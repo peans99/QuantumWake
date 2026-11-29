@@ -190,7 +190,35 @@ are all bound by default. More power is still on the mouse wheel. The other
   less power, and both door commands.
 - The six shield faces, shield reset, and shields on and off. They are on
   his sticks: js4's hat and buttons 11–13, and js6 buttons 16 and 18.
-- Gear down and gear up, which are on nothing.
+- Gear down and gear up, which are on nothing. Checked again 2026-11-29 with
+  the CLI's `--keys`: Deploy and Retract have no keyboard, stick or gamepad
+  default, and the Toggle is on N (a tap) and on his Warthog button 26.
+
+### Gear by telemetry (1.2.72)
+
+With Settings → Game telemetry on and a frame from the last 2 seconds, gear
+down and gear up look at `vehicle.state.flight.state.gear` before pressing
+anything (docs/telemetry.md):
+
+- **Already there, or on its way** (DEPLOYED or DEPLOYING for "gear down"):
+  nothing is pressed. The reply is still "Gear down", because that is now
+  true, and the Log page says "The gear is already down (telemetry): nothing
+  pressed." A toggle while the gear moves would only send it back.
+- **The other way, and no key of its own**: the landing gear toggle is pressed
+  instead. That is N by default, which is why gear down now works on an
+  install that never gave Deploy a key. The Log page adds "the toggle,
+  because telemetry showed the gear was up".
+- **A key of its own**: that key, as before. Deploy only ever lowers the gear,
+  so a pilot's own binding stays the better key.
+- **No telemetry, on foot, or a value it does not know**: exactly what it did
+  before 1.2.72.
+
+The page shows "checks the gear first" beside both while telemetry is on, and
+the toggle's key in place of "no keyboard key". The rule is `VoiceStateGuards`
+in Data, a pure function the service calls, so it is tested without a
+microphone. The gear is the only switch guarded because it is the only one
+seen moving in a real stream (Hull B take-off, 2026-11-29). Shields on and off
+could follow once a recording shows which way `power.shield_generators` runs.
 
 ### Next mode, for 4.10.3 (1.2.25)
 

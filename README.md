@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.71
+### 1.2.72
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -461,8 +461,16 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   has the line `grpc.client.server.enabled = 1`. The card says whether yours
   has it and can add it for you, keeping a copy of the file as it was, and the
   game picks it up the next time it starts. While it is on, the card shows
-  what the game is sending, so you can see it working. Nothing else in the
-  app uses it yet: that comes next.
+  what the game is sending, so you can see it working. The first thing to
+  use it is the voice gear commands, below.
+- **"Gear down" and "gear up" know where your gear is.** With game
+  telemetry on, saying either checks the gear first. If it is already there,
+  or on its way, nothing is pressed. If it is the other way, the landing gear
+  toggle (N by default) is pressed, so both work without giving the game's
+  separate deploy and retract actions keys of their own, which they have none
+  of by default. If you did give them keys, yours are used. Without telemetry
+  they work as before. The voice commands list shows "checks the gear first"
+  beside them while it is on.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

@@ -39374,7 +39374,7 @@ function renderVoiceCommands() {
   }));
 
   const drawn = JSON.stringify([s.enabled, s.trigger, s.key, s.button, s.buttonDevicePresent, s.learning, voiceKeyWaiting,
-    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why]), s.spare, s.gameRunning, voiceSpareNote]);
+    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why, c.guard]), s.spare, s.gameRunning, voiceSpareNote]);
   if (drawn === voiceDrawn) return;
   voiceDrawn = drawn;
 
@@ -39456,7 +39456,11 @@ function renderVoiceCommands() {
 
   const list = el('div', 'voice-command-list');
   for (const c of s.commands || []) {
-    const row = el('div', `voice-command${c.canPress ? '' : ' voice-command-unbound'}`);
+    // With telemetry on, a command that checks the game's state first (1.2.72)
+    // can use the toggle's key when its own action has none.
+    const guarded = Boolean(c.guard?.telemetry);
+    const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
+    const row = el('div', `voice-command${c.canPress || viaToggle ? '' : ' voice-command-unbound'}`);
     row.dataset.voiceRow = c.id;
     const input = el('input');
     input.type = 'checkbox';
@@ -39471,8 +39475,15 @@ function renderVoiceCommands() {
     label.append(input, words);
     const key = c.canPress
       ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
-      : el('span', 'voice-command-why muted', c.why);
+      : viaToggle
+        ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
+        : el('span', 'voice-command-why muted', c.why);
     const extra = el('span', 'voice-command-extra');
+    if (guarded) {
+      const check = el('span', 'voice-command-confirm', tx('checks {what} first', { what: c.guard.what }));
+      check.title = tx('Game telemetry is on, so this looks at {what} first: nothing is pressed when it is already as asked, and the toggle is pressed only when that moves it the way you asked.', { what: c.guard.what });
+      extra.append(check);
+    }
     if (c.confirm) extra.append(el('span', 'voice-command-confirm', tx('asks to confirm')));
     if (s.canSpeak) {
       const hear = el('button', 'ghost tiny', tx('Hear it'));

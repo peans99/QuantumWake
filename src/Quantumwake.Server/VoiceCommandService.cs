@@ -30,7 +30,8 @@ public sealed class VoiceCommandService(
     GameInstall? install = null,
     ISpeechListener? listener = null,
     IGameKeyboard? keyboard = null,
-    ICalloutVoice? voice = null) : BackgroundService
+    ICalloutVoice? voice = null,
+    TelemetryService? telemetry = null) : BackgroundService
 {
     /// <summary>The loop's pace: fast enough that push-to-talk feels held the moment it is.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(50);
@@ -169,7 +170,17 @@ public sealed class VoiceCommandService(
             return;
         }
 
-        var plan = PlanFor(command);
+        // With telemetry on and fresh, a command whose result the game reports
+        // checks it first (1.2.72): already there presses nothing, and the
+        // other way may use the toggle when its own action has no key.
+        var chosen = VoiceStateGuards.Choose(command, telemetry?.Fresh(), PlanFor);
+        if (chosen.Plan is not { } plan)
+        {
+            Say(settings, command.Reply);
+            Record(heard, $"{chosen.Check.Guard!.AlreadyLine} (telemetry): nothing pressed.", command.Id);
+            return;
+        }
+        var via = chosen.Via;
         if (!plan.CanPress)
         {
             Say(settings, VoiceCommands.SayCannotPress);
@@ -190,7 +201,7 @@ public sealed class VoiceCommandService(
             if (pressed.Sent)
             {
                 Say(settings, command.Reply);
-                Record(heard, $"Pressed {plan.Shown}{(plan.Taps > 1 ? " twice" : "")}.", command.Id);
+                Record(heard, $"Pressed {plan.Shown}{(plan.Taps > 1 ? " twice" : "")}{via}.", command.Id);
             }
             else
             {
@@ -261,6 +272,23 @@ public sealed class VoiceCommandService(
         return true;
     }
 
+    /// <summary>
+    /// For the page: whether a command checks the game's state first, whether
+    /// telemetry is on to let it, and the toggle's key it falls back on.
+    /// </summary>
+    private object? Guard(VoiceCommand c)
+    {
+        if (!VoiceStateGuards.ById.TryGetValue(c.Id, out var guard))
+            return null;
+        var toggle = PlanFor(VoiceStateGuards.ViaToggle(c, guard));
+        return new
+        {
+            what = guard.What,
+            telemetry = telemetry is not null && telemetry.Link != TelemetryLink.Off,
+            toggleKey = toggle.CanPress ? toggle.Shown : null,
+        };
+    }
+
     private static string SpokenFor(VoiceCommand c) => c.Confirm ? c.Prompt ?? $"Confirm {c.Phrase}?" : c.Reply;
 
     /// <summary>Everything the page shows.</summary>
@@ -323,6 +351,7 @@ public sealed class VoiceCommandService(
                     fromProfile = plan.FromProfile,
                     says = SpokenFor(c),
                     voice = voice?.VoiceFor(SpokenFor(c)),
+                    guard = Guard(c),
                 };
             }),
             heard = heard.Select(h => new { at = h.At, h.Text, confidence = Math.Round(h.Confidence, 2), h.Outcome, h.Command }),
