@@ -33,11 +33,16 @@ public sealed class TelemetryWatch
     public const string FuelKind = "fuel";
     public const string OxygenKind = "oxygen";
     public const string MissileKind = "missile";
+    public const string SuitKind = "suit";
 
     public const string MissileText = "Missile inbound";
     public const string HitText = "Taking hits";
     public const string FuelText = "Hydrogen low";
     public const string OxygenText = "Oxygen low";
+    public const string SuitText = "Outside suit range";
+
+    /// <summary>How long the air must be back within the suit's range before leaving it again is said again.</summary>
+    public static readonly TimeSpan SuitRearm = TimeSpan.FromSeconds(20);
 
     /// <summary>Below this fraction, hydrogen is low; it re-arms above <see cref="FuelRearm"/>.</summary>
     public const double FuelLow = 0.20, FuelRearm = 0.30;
@@ -51,7 +56,8 @@ public sealed class TelemetryWatch
 
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
-    private bool _fuelSaid, _oxygenSaid;
+    private bool _fuelSaid, _oxygenSaid, _suitSaid;
+    private DateTimeOffset? _suitOkSince;
     private string? _ship;
 
     public IReadOnlyList<CombatCallout> See(TelemetryFrame? frame, DateTimeOffset at)
@@ -106,6 +112,29 @@ public sealed class TelemetryWatch
         }
 
         return said;
+    }
+
+    /// <summary>
+    /// The suit check from the live snapshot (1.2.78): "cold" or "hot" is said
+    /// once, and again only after the air has been back within range for
+    /// <see cref="SuitRearm"/>, so stepping in and out of a doorway is one call.
+    /// No verdict (no suit known, no reading) changes nothing.
+    /// </summary>
+    public IReadOnlyList<CombatCallout> SeeSuit(string? verdict, DateTimeOffset at)
+    {
+        if (verdict is "cold" or "hot")
+        {
+            _suitOkSince = null;
+            if (_suitSaid) return [];
+            _suitSaid = true;
+            return [new CombatCallout(at, SuitKind, SuitText)];
+        }
+        if (verdict == "ok")
+        {
+            _suitOkSince ??= at;
+            if (_suitSaid && at - _suitOkSince >= SuitRearm) _suitSaid = false;
+        }
+        return [];
     }
 
     /// <summary>Any lit level, steady or flashing, minor or major.</summary>

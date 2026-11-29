@@ -50,6 +50,8 @@ const phrases = [
   'Next mode',
   // 1.2.74: the game's own warnings, from its telemetry stream (TelemetryWatch).
   'Taking hits', 'Hydrogen low', 'Oxygen low',
+  // 1.2.78: the worn suit against the air the game reports (SuitCheck).
+  'Outside suit range',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

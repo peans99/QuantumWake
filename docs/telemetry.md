@@ -5,7 +5,7 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.77: **the app reads it when switched on** (Settings → Game
+Status in 1.2.78: **the app reads it when switched on** (Settings → Game
 telemetry), and shows what arrives on that card. Voice "gear down" and "gear
 up" check the gear through it before pressing (docs/voice-commands.md), and
 Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
@@ -13,7 +13,8 @@ vision light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and l
 oxygen are spoken callouts (below). The Ledger's cash on hand is the game's
 balance, and moves the logs missed are listed. The ship on Now, the MFD and the overlay is
 the one you sit in. The MFD has a Landing page that turns up by
-itself on an approach (docs/mfd-mode.md). It has been seen working on this install, on foot and in a ship (below).
+itself on an approach (docs/mfd-mode.md). The Now page sets the outside temperature
+against your suit, and says when you step out of its range. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
 ## What the exe holds
@@ -222,6 +223,7 @@ row in Settings → Callouts.
 | `hit` (combat) | "Taking hits" | `annunciators.hit` lit at any level | after 15 s dark |
 | `fuel` (ship) | "Hydrogen low" | `hydrogen_fuel` below 0.20 | after it goes back above 0.30, or in another ship |
 | `oxygen` (ship) | "Oxygen low" | oxygen below 0.25 of its max | after it goes back above 0.50 |
+| `suit` (ship, 1.2.78) | "Outside suit range" | the outside reading beyond the worn suit's range | after 20 s back within range |
 
 - **Any lit level counts.** Which level the game shows for a real lock or a
   real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
@@ -281,6 +283,37 @@ The Now card adds the seat's role ("MISC Hull B · pilot"), and the header's
 ship says where the name came from on hover. On foot the frame has no
 vehicle, so the log's last ship retrieved stands, as before. The MFD and the
 overlay strip read the same field.
+
+## Your suit against the air (1.2.78)
+
+The stream sends the outside temperature, radiation and whether the air is
+breathable, plus your body temperature. `SuitCheck` sets the outside reading
+against the worn suit:
+
+- **What is worn**: the newest log sighting in each of the five armour ports
+  (`Armor_Helmet`, `Armor_Torso`, `Armor_Arms`, `Armor_Legs`,
+  `Armor_Undersuit`), looked up by class in the install's armour. The classes
+  in the log's attachment lines match the armour records exactly; checked for
+  every piece worn on 2026-11-29.
+- **Its range** is the narrowest of the worn pieces, the Climate tab's rule
+  (docs/armoury.md). How the game combines different sets is not in the
+  files, so a mixed outfit is judged the same way and labelled a guess.
+  Without a core or an undersuit the body is unprotected: 4 to 35 °C.
+- **Worked example**, the outfit worn on 2026-11-29: Arden-SL helmet, arms and
+  legs (−38 to 68 °C), Arden-SL core (−35 to 65) and an Odyssey II undersuit
+  (−30 to 60). That makes −30 to 60 °C, set by the undersuit, named Arden-SL
+  after the core, and marked mixed.
+
+The Now page shows it under the ship: "Outside 22 °C · Arden-SL copes (−30 °C
+to 60 °C) · mixed outfit: a guess from its narrowest piece · body 36.5 °C",
+in amber with how far out when the air is outside the range. "Outside suit
+range" is a callout (ship group, its own row), said once and again only
+after 20 s back within range, so a doorway is one call. It needs a fresh
+frame and a known suit; it says nothing otherwise.
+
+Not checked in game: what the outside reading does on a planet, and how the
+body temperature moves when the suit is outmatched. Only 21-22 °C inside a
+station has been seen.
 
 ## The mock
 

@@ -1460,6 +1460,7 @@ function renderNow(state) {
   if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || '';
 
   renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
+  renderNowEnvironment(state.environment);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
   $('#now-mode').textContent = closed ? tx('game closed')
@@ -29781,6 +29782,38 @@ function makerOf(shipName) {
 }
 
 /** The active ship deserves the same manufacturer mark as the Fleet page. */
+/**
+ * The air around the pilot from the game's telemetry, and the worn suit
+ * against it (1.2.78). The outside and body temperatures are the game's own
+ * readings; the suit's range is the install's, judged by its narrowest worn
+ * piece, and said as a guess for a mixed outfit, since how the game combines
+ * different sets is not in the files.
+ */
+function renderNowEnvironment(env) {
+  const line = $('#now-env');
+  if (!line) return;
+  line.hidden = !env || env.outside == null;
+  line.classList.toggle('warn', env?.verdict === 'cold' || env?.verdict === 'hot');
+  if (line.hidden) return;
+  const deg = (n) => `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 })} °C`;
+  const parts = [tx('Outside {t}', { t: deg(env.outside) })];
+  if (env.breathable === false) parts.push(tx('not breathable'));
+  if (env.radiation > 0) parts.push(tx('radiation {r}', { r: env.radiation }));
+  const suit = env.suit;
+  if (suit) {
+    const range = `${deg(suit.min)} ${tx('to')} ${deg(suit.max)}`;
+    const name = suit.name === 'No suit' ? tx('unprotected') : suit.name;
+    parts.push(env.verdict === 'cold'
+      ? tx('{by} colder than {name} copes with ({range})', { by: deg(env.by), name, range })
+      : env.verdict === 'hot'
+        ? tx('{by} hotter than {name} copes with ({range})', { by: deg(env.by), name, range })
+        : tx('{name} copes ({range})', { name, range }));
+    if (suit.mixed) parts.push(tx('mixed outfit: a guess from its narrowest piece'));
+  }
+  if (env.body != null) parts.push(tx('body {t}', { t: deg(env.body) }));
+  line.textContent = parts.join(' · ');
+}
+
 function renderNowShip(shipName, role = null) {
   // The hero value opens the ship's Reference card, as every ship name does.
   const value = $('#now-ship');

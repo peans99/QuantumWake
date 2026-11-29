@@ -30,6 +30,7 @@ public static class Callouts
         new("online", Ship, "Ship HUD online", "Quantum Wake system online"),
         new(TelemetryWatch.FuelKind, Ship, "Hydrogen low (game telemetry)", TelemetryWatch.FuelText),
         new(TelemetryWatch.OxygenKind, Ship, "Oxygen low (game telemetry)", TelemetryWatch.OxygenText),
+        new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.SuitText),
         new("identified", Combat, "Target identified", "Target identified: Vanduul Blade"),
         new("hostile", Combat, "Hostile", "Hostile target identified: Vanduul Blade"),
         new("likely", Combat, "Unknown contact, likely hull", "Unknown contact, likely Anvil Arrow"),

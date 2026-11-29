@@ -18,7 +18,8 @@ public sealed class TelemetryCalloutService(
     TelemetryService telemetry,
     LiveScreenStore settings,
     ILogger<TelemetryCalloutService> logger,
-    ICalloutVoice? voice = null) : BackgroundService
+    ICalloutVoice? voice = null,
+    LiveSessionService? session = null) : BackgroundService
 {
     /// <summary>A little faster than the stream's 15-17 frames, so a warning is said within a frame or two.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(150);
@@ -52,7 +53,9 @@ public sealed class TelemetryCalloutService(
     {
         if (telemetry.Link == TelemetryLink.Off)
             return [];
-        var said = _watch.See(telemetry.Fresh(), at);
+        var said = _watch.See(telemetry.Fresh(), at).ToList();
+        // The suit check needs the worn armour, which the live session keeps (1.2.78).
+        said.AddRange(_watch.SeeSuit(session?.Current?.Environment?.Verdict, at));
         foreach (var callout in said)
         {
             logger.LogInformation("Telemetry callout: {Text}", callout.Text);

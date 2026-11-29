@@ -37,6 +37,12 @@ public sealed record NowState
 
     /// <summary>The seat's role from telemetry - "pilot", "gunner", "crew" - or null.</summary>
     public string? ShipRole { get; init; }
+
+    /// <summary>
+    /// The air the game reports around the pilot and whether the worn suit
+    /// copes (1.2.78); null without fresh telemetry.
+    /// </summary>
+    public EnvironmentNow? Environment { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -612,7 +618,8 @@ public sealed partial class LiveSessionService : BackgroundService
     {
         var summary = _builder.Build();
         var location = _builder.Location;
-        var game = GameShip(_telemetry?.Fresh());
+        var frame = _telemetry?.Fresh();
+        var game = GameShip(frame);
 
         _openMissions = summary.Contracts
             .Where(c => c.MissionId is { Length: > 0 } && c.CompletedAt is null
@@ -674,6 +681,9 @@ public sealed partial class LiveSessionService : BackgroundService
             Ship = game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
             ShipFromGame = game is not null,
             ShipRole = game?.Role,
+            Environment = frame is null ? null : SuitCheck.Now(frame, SuitCheck.Worn(summary.Loadout,
+                _library.GameCommodities.Armoury.Armour,
+                _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,

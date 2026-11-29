@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.77
+### 1.2.78
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -503,6 +503,13 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   300 m on a descent or with the gear out, and goes back once you are down or
   clear. It sits in the MFD menu that was called Combat and is now Live, next
   to Target and Callouts. Buttons you had set to that menu still work.
+- **Your suit against the air outside.** With game telemetry on, the Now
+  page shows the outside temperature the game reports, whether the air is
+  breathable, your body temperature, and the temperature range of the armour
+  you are wearing. When the air is outside that range it turns amber and says
+  by how much, and the voice says "Outside suit range", once per trip out. A
+  mix of sets is judged by its narrowest piece and says so, because how the
+  game combines them is not in its files.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

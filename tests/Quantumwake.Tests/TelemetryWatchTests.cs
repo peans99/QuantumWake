@@ -129,7 +129,7 @@ public class TelemetryWatchTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
         using var manifest = File.OpenRead(Path.Combine(dir!.FullName, "src", "Quantumwake.Ocr", "Voices", "af_bella", "manifest.json"));
         var pack = VoicePack.Load(manifest);
-        foreach (var kind in new[] { TelemetryWatch.MissileKind, TelemetryWatch.HitKind, TelemetryWatch.FuelKind, TelemetryWatch.OxygenKind })
+        foreach (var kind in new[] { TelemetryWatch.MissileKind, TelemetryWatch.HitKind, TelemetryWatch.FuelKind, TelemetryWatch.OxygenKind, TelemetryWatch.SuitKind })
         {
             var row = Callouts.Find(kind);
             Assert.NotNull(row);
