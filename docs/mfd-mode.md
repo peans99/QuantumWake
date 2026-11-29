@@ -11,7 +11,7 @@ bottom ones.
 
 <table>
   <tr>
-    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Flight, Operations, Resources, Pilot and Combat, one per top button</td>
+    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Flight, Operations, Resources, Pilot and Combat (Live since 1.2.77), one per top button</td>
     <td width="33%" valign="top"><a href="images/mfd-nav.png"><img src="images/mfd-nav.png" alt="The MFD Navigation page"></a><br><b>Navigation</b> · the next stop, where you are and the server. The left frame's default</td>
     <td width="33%" valign="top"><a href="images/mfd-task.png"><img src="images/mfd-task.png" alt="The MFD Mission page"></a><br><b>Mission</b> · the tracked plan's next stop and what to do there. The right frame's default</td>
   </tr>
@@ -477,7 +477,7 @@ The category layout is stable as data arrives:
 | Operations | Flight plan, Checklist, Contract, Event progress, Shopping |
 | Resources | Cargo & trade, Ledger, Mining, Fracture charge, Earnings |
 | Pilot | Session, Server, Activity, Crew, Log |
-| Combat | Target, Callouts |
+| Live (was Combat) | Target, Callouts, Landing |
 
 Server (0.12.4) names the shard the matchmaker placed you on - by its id,
 since the game writes no friendlier name to the log - with how long you have
@@ -493,8 +493,27 @@ the next tier, the fewest recorded runs to it, and the current contract's point
 award. Category bars are available under **More**. Campaign selection, reward
 browsing and route planning stay on the dashboard, where they have room.
 
-**Combat** says something only with live reading on: the target panel is read
-off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
+**Landing** (1.2.77) comes from the game's telemetry stream, so it needs
+Settings → Game telemetry on, and no screen reading (docs/telemetry.md). It
+shows the radar altitude as the main figure, or "On the ground" once landed,
+then vertical speed, gear, speed, and VTOL when the ship has it. The gear
+still retracted below 100 m on a descent, and a lit proximity light, are
+amber and sorted straight under the altitude, so the three-row overview
+always shows them. In space the radar altitude is the stream's "no reading"
+value (`float.MaxValue`), which the page says as "Out of radar range" rather
+than as a number. The frame that follows the action turns to it by itself
+below 300 m when descending (vertical speed under −0.5 m/s) or with the gear
+out, and not on a pad or a level pass with the gear up. It goes back 20 s
+after that stops being true, like Charge. A lock or a rock still comes first.
+It was rendered against the mock with an approach held at 99 m, gear up and
+the proximity light on; it has not been flown.
+
+The menu that holds it was called **Combat** until 1.2.77 and is now **Live**
+(LIVE on the button). Its id is still `combat`, so a button saved to that menu
+opens it as before. Flight already had a page on each of its five buttons.
+
+**Target** and **Callouts** say something only with live reading on: the
+target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
 draws the locked ship the way the dashboard's Garage pictures it, tried in the
 Garage's order: the paint picked for that hull in the Garage, else the game's
 own render of its first paint, else its silhouette, else a plain ship mark. A

@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.76
+### 1.2.77
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -496,6 +496,13 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   Now page, the MFD and the overlay is the one whose seat you are in, with
   your role ("pilot", "gunner"), not the last one the logs saw you retrieve.
   On foot it goes back to the last ship retrieved, as before.
+- **A Landing page on the MFD.** With game telemetry on, a new Landing page
+  shows your radar altitude, vertical speed, gear, speed and VTOL. Gear still
+  up below 100 m on the way down, and the proximity warning, show in amber at
+  the top. The frame that follows the action turns to it by itself below
+  300 m on a descent or with the gear out, and goes back once you are down or
+  clear. It sits in the MFD menu that was called Combat and is now Live, next
+  to Target and Callouts. Buttons you had set to that menu still work.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'land'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'LAND'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -128,6 +128,8 @@ window.QwMfd = (() => {
       icon: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0M12 11.2v1.6' },
     { id: 'charge', label: 'Page · Fracture charge', caption: 'CHARGE', short: 'CHRG',
       icon: 'M5 19a10 10 0 0 1 14-14M7.5 19a7.5 7.5 0 0 1 10-10M14 4h6v3h-6zM3 21h4' },
+    { id: 'land', label: 'Page · Landing', caption: 'LAND', short: 'LAND',
+      icon: 'M12 3v11M8 10l4 4 4-4M4 20.5h16M7 17.5h10' },
     { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
       icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
@@ -206,15 +208,17 @@ window.QwMfd = (() => {
       children: ['cargo', 'ledger', 'mine', 'charge', 'money'] },
     { id: 'pilot', title: 'Pilot', short: 'PLT', icon: 'status', hint: 'Session, server, activity, crew and log',
       children: ['status', 'server', 'feed', 'crew', 'log'] },
-    /* Only says anything with live reading on: the target panel is read off
-       the screen, and the logs know nothing of a lock. */
-    { id: 'combat', title: 'Combat', short: 'CMBT', icon: 'target', hint: 'The ship targeted and what was called out',
-      children: ['target', 'calls'] }
+    /* What is happening right now, each page needing a live source: the
+       target panel is read off the screen, and landing comes from the game's
+       telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
+       so a button saved to this menu still opens it. */
+    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing and callouts, as they happen',
+      children: ['target', 'calls', 'land'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', land: 'Landing' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -381,6 +385,9 @@ window.QwMfd = (() => {
     [/SCREEN|NO SCREENSHOT/, 'M3.5 5h17v11h-17zM9 20h6M12 16v4'],
     [/DEATH|INCAPACIT|THIS SESSION/, 'M12 3.4 21 19.4H3zM12 9.6v4.2M12 16.4v.4'],
     [/MINE|ROCK|RANKED|NEARBY/, 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3-1 4-2.1 9.2-5.1 12.2M14.2 6.2l4 4'],
+    [/RADAR ALTITUDE|VERTICAL SPEED|LANDING/, 'M12 3v11M8 10l4 4 4-4M4 20.5h16'],
+    [/GEAR|LANDED|VTOL|PROXIMITY/, 'M12 3v9m-7-4 7 4 7-4M5 8v9m14-9v9M5 19.5h.01M19 19.5h.01M12 15.5h.01'],
+    [/SPEED/, 'M4 17a8 8 0 1 1 16 0M12 17l4.5-5.5'],
   ];
   const rowIcon = label => (glyphs.find(([test]) => test.test(String(label || '')))
     || [, 'M6.5 12h11'])[1];
@@ -601,15 +608,70 @@ window.QwMfd = (() => {
      frame that saw the lock: to the page the fight took it from, the page
      the pilot came from, or the frame's own default page. */
   const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, FOLLOW_MISSILE = 15000, TARGET_GONE = 6000;
-  const followWant = (live, now) => {
-    if (!live?.available || !live.enabled) return null;
-    const combat = live.status?.combat;
-    // A missile can come from a ship nobody locked.
-    const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
-    if (combat?.target || missile) return 'target';
-    if (live.status?.fracture?.active) return 'charge';
-    return null;
+  const followWant = (live, now, telemetry = null) => {
+    if (live?.available && live.enabled) {
+      const combat = live.status?.combat;
+      // A missile can come from a ship nobody locked.
+      const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
+      if (combat?.target || missile) return 'target';
+      if (live.status?.fracture?.active) return 'charge';
+    }
+    // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
+    return landingWanted(telemetry) ? 'land' : null;
   };
+
+  /* Landing from the game's telemetry (1.2.77). The surface instruments are
+     only there near a planet: in space radar altitude is float.MaxValue, the
+     stream's "no reading", and heading and vertical speed stop arriving
+     (docs/telemetry.md). So a radar altitude that is a real number is what
+     says the ground is close. */
+  const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38;
+  const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
+  const landing = t => {
+    const v = telemetryValues(t);
+    if (!v || !v['vehicle.state.class_name']) return null;
+    const radar = v['vehicle.state.flight.instruments.radar_altitude'];
+    return {
+      radar: typeof radar === 'number' && radar < NO_READING ? radar : null,
+      // proto3 leaves a zero out: a missing climb rate near the ground is level.
+      climb: Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']) || 0,
+      speed: Number(v['vehicle.state.flight.instruments.speed']) || 0,
+      landed: v['vehicle.state.flight.state.is_landed'] === true,
+      gear: v['vehicle.state.flight.state.gear'] || null,
+      vtol: v['vehicle.state.flight.state.vtol'] || null,
+      prox: v['vehicle.state.annunciators.prox'] || null,
+    };
+  };
+  /* Near the ground and coming down, or near it with the gear out: that
+     covers the approach and the moments after lift-off, and leaves a ship
+     sitting on a pad, or skimming at height with the gear up, alone. */
+  const landingWanted = t => {
+    const l = landing(t);
+    if (!l || l.landed || l.radar === null || l.radar > LAND_BELOW) return false;
+    return l.climb < -0.5 || l.gear === 'DEPLOYED' || l.gear === 'DEPLOYING';
+  };
+  const lit = state => typeof state === 'string' && /^(MINOR|MAJOR)/.test(state);
+  function landingRows(t) {
+    if (!t?.enabled) return [['LANDING', say('Needs game telemetry: Settings → Game telemetry.')]];
+    if (t.link !== 'streaming') return [['LANDING', say('Waiting for the game’s telemetry.')]];
+    const l = landing(t);
+    if (!l) return [['LANDING', say('Not in a ship.')]];
+    const word = state => say(String(state).toLowerCase());
+    const gearUpLow = l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
+    const rows = [
+      l.landed ? ['LANDED', say('On the ground')]
+        : ['RADAR ALTITUDE', l.radar === null ? say('Out of radar range') : `${Math.round(l.radar)} m`],
+      ['VERTICAL SPEED', l.radar === null ? say('No reading') : `${l.climb > 0 ? '+' : ''}${l.climb.toFixed(1)} m/s`],
+      ['GEAR', l.gear ? word(l.gear) + (gearUpLow ? ` · ${say('still up')}` : '') : say('Not reported'), null, gearUpLow ? 'warn' : null],
+      ['SPEED', `${Math.round(l.speed)} m/s`],
+    ];
+    if (l.vtol) rows.push(['VTOL', word(l.vtol)]);
+    if (lit(l.prox)) rows.push(['PROXIMITY', say('Warning'), null, 'warn']);
+    // The overview shows three rows: a warning goes straight under the
+    // altitude so it is never the one left behind More details.
+    const [hero, ...rest] = rows;
+    return [hero, ...rest.filter(r => r[3] === 'warn'), ...rest.filter(r => r[3] !== 'warn')];
+  }
   /* auto: the page the fight or the rock chose; back: where it came from;
      on: the page this memory is about; held: whether a lock was seen while
      Target was up, which is what makes an empty Target worth leaving. */
@@ -670,7 +732,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge'];
+  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'land'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -752,6 +814,7 @@ window.QwMfd = (() => {
       ? [['PLAN UNAVAILABLE', say('Cannot read the flight plan. Check the dashboard connection.')]]
       : !briefing ? [['FLIGHT PLAN', say('Loading your tracked plan…')]] : null;
     switch (pageIds[page]) {
+      case 'land': return landingRows(view.extra?.telemetry);
       /* Where you are going, then where you are. A nav page exists for the
          first of those and it had been sitting third - below the plan, under
          the map, off the bottom of a 480 px panel that left 53 pixels of
@@ -1296,7 +1359,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { landingWanted, landingRows, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

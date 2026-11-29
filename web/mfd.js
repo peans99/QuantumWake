@@ -218,7 +218,7 @@ function navigate(target, auto = false) {
    frame that follows the action is ever sent to a page by the fight. */
 function followTheAction() {
   const now = Date.now();
-  const want = followsHere() ? QwMfd.followWant(extra.live, now) : null;
+  const want = followsHere() ? QwMfd.followWant(extra.live, now, extra.telemetry) : null;
   const locked = !!(extra.live?.enabled && extra.live?.status?.combat?.target);
   const { memory, go } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen });
@@ -940,6 +940,24 @@ async function bootMfd() {
       if (response.ok) { extra = { ...extra, live: await response.json() }; lastRows = ''; followTheAction(); render(); }
     } catch { /* the page says what it is missing */ }
   }, 1500);
+  /* The game's telemetry (1.2.77), for the Landing page and for the frame
+     that follows the action to turn to it near the ground. Twice a second
+     while either could use it; every few seconds while telemetry is off,
+     only to notice it being turned on. */
+  let telemetryTicks = 0;
+  const telemetryTimer = setInterval(async () => {
+    telemetryTicks++;
+    const onLanding = screen === 'land';
+    if (!onLanding && !followsHere()) return;
+    if (extra.telemetry && !extra.telemetry.enabled && telemetryTicks % 10) return;
+    try {
+      const response = await fetch('/api/telemetry', { signal: AbortSignal.timeout(3000) });
+      if (!response.ok) return;
+      extra = { ...extra, telemetry: await response.json() };
+      followTheAction();
+      if (screen === 'land') { lastRows = ''; render(); }
+    } catch { /* the page says what it is missing */ }
+  }, 500);
   /* What the voice said, every tick on the frame that follows the action and
      whatever reading is doing: copilot replies are spoken with reading off.
      Its own small answer rather than part of /api/live, which carries the
@@ -967,7 +985,7 @@ async function bootMfd() {
   };
   stream.onerror = () => { connection = state ? 'DISCONNECTED · LAST DATA' : 'SERVER UNAVAILABLE'; drawIdentity(); };
   window.addEventListener('beforeunload', () => {
-    stream.close(); clearInterval(briefingTimer); clearInterval(extraTimer); clearInterval(liveTimer); clearInterval(heardTimer); clearInterval(dozeTimer);
+    stream.close(); clearInterval(briefingTimer); clearInterval(extraTimer); clearInterval(liveTimer); clearInterval(heardTimer); clearInterval(dozeTimer); clearInterval(telemetryTimer);
   });
 }
 bootMfd();
