@@ -9103,6 +9103,15 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .mcp-call { display: flex; gap: 10px; padding: 3px 0; font-size: 12px; border-bottom: 1px solid rgba(53, 200, 240, .06); }
 .mcp-call:last-child { border-bottom: 0; }
 .mcp-call.wrote span:nth-child(2) { color: var(--green); }
+/* Game telemetry (1.2.71): what the game sends now, as label and value. */
+#settings-telemetry .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
+#settings-telemetry .toggle input { margin-top: 3px; }
+.telemetry-cfg { margin: 8px 0 4px 26px; }
+.telemetry-cfg p { margin: 0; font-size: 12px; }
+.telemetry-now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0 26px; font-size: 12px; }
+.telemetry-now dt { color: var(--muted); }
+.telemetry-now dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .telemetry-cfg, .telemetry-now { margin-left: 0; } }
 @media (max-width: 700px) { .mcp-snippet { margin-left: 0; } }
 /* .toggle does not wrap on its own, and these notes are sentences. */
 #settings-mcp .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }

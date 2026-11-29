@@ -495,6 +495,7 @@ function showView(name) {
     loadGameData().catch(() => {});
     loadVoice().catch(() => {});
     loadMcp().catch(() => {});
+    loadTelemetry().catch(() => {});
   }
 
   // A log is a live reference, not an Overlay setting. Read it when the pilot
@@ -21286,6 +21287,139 @@ $('#mcp-changes')?.addEventListener('change', (event) => postMcp({ allowChanges:
 $('#mcp-claude-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-claude').textContent, event.currentTarget));
 $('#mcp-codex-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-codex').textContent, event.currentTarget));
 $('#mcp-desktop-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-desktop').textContent, event.currentTarget));
+
+/* ---------- Game telemetry (1.2.71) ---------- */
+
+let telemetryState = null;
+
+async function loadTelemetry() {
+  try {
+    telemetryState = await getJson('/api/telemetry');
+  } catch {
+    telemetryState = null;
+  }
+  renderTelemetry();
+}
+
+/**
+ * The switch, the user.cfg line, and what the game is sending now.
+ *
+ * Each state is said for what it means to do: nothing listening while the
+ * game runs is the user.cfg line, while it does not run is just waiting, and
+ * a quiet connection is the main menu, which sends nothing - none of them is
+ * an error, and none should read like one.
+ */
+function renderTelemetry() {
+  const block = $('#settings-telemetry');
+  if (!block) return;
+  const state = telemetryState;
+  const on = Boolean(state?.enabled);
+  $('#telemetry-enabled').checked = on;
+
+  const cfg = state?.userCfg;
+  $('#telemetry-cfg').hidden = !on || !cfg?.found;
+  $('#telemetry-cfg-line').textContent = cfg?.line || '';
+  $('#telemetry-cfg-add').hidden = cfg?.on !== false;
+  $('#telemetry-cfg-state').textContent = cfg?.on
+    ? tx('Your user.cfg has the line that makes the game serve it:')
+    : cfg?.on === false
+      ? tx('The game serves it only when its user.cfg has this line, and reads the file when it starts:')
+      : tx('Your user.cfg could not be read. The game serves it only with this line:');
+
+  $('#telemetry-state').textContent = telemetryLine(state);
+  renderTelemetryNow(state);
+}
+
+function telemetryLine(state) {
+  if (!state) return tx('The app did not answer about telemetry.');
+  if (!state.enabled) return tx('Off. Quantum Wake does not connect to the game.');
+  const at = state.defaultEndpoint ? '' : ` ${tx('(reading {endpoint}, not the game’s own address)', { endpoint: state.endpoint })}`;
+  switch (state.link) {
+    case 'streaming':
+      return tx('Receiving: {rate} frames a second.', { rate: state.rate || '…' }) + at;
+    case 'quiet':
+      return tx('Connected. The game sends nothing until you are in the world.') + at;
+    case 'stalled':
+      return tx('Connected, but nothing for a while: back at the menu? Connecting again.') + at;
+    case 'not-listening':
+      if (state.userCfg?.on === false) return tx('Nothing is listening. Add the line above, then start the game.') + at;
+      if (state.game?.running) return tx('Star Citizen is running but nothing is listening. If the line went in while it ran, restart the game.') + at;
+      return tx('Waiting for Star Citizen to start.') + at;
+    case 'connecting':
+      return tx('Connecting…') + at;
+    default:
+      return (state.message || tx('The stream could not be read.')) + at;
+  }
+}
+
+const TELEMETRY_LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
+const TELEMETRY_LAMP_ORDER = ['MAJOR_FLASHING', 'MAJOR_ON', 'MINOR_FLASHING', 'MINOR_ON'];
+
+/**
+ * A few lines of what the game says now, so the switch can be seen working.
+ * Only what arrived: proto3 leaves a value out at its default, so a missing
+ * ship means not in one, and the lines that need one are not drawn.
+ */
+function renderTelemetryNow(state) {
+  const box = $('#telemetry-now');
+  if (!box) return;
+  const v = state?.link === 'streaming' ? state.values || {} : {};
+  const rows = [];
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const ship = v['vehicle.state.class_name'];
+  const where = { ON_FOOT: tx('on foot'), EVA: tx('in EVA'), SEATED: tx('seated') }[v['actor.state.locomotion']];
+  if (ship) rows.push([tx('Ship'), `${String(ship).replace(/_/g, ' ')}${v['actor.state.crew_role'] ? ` · ${String(v['actor.state.crew_role']).toLowerCase()}` : ''}`]);
+  else if (where) rows.push([tx('You'), where]);
+  if (ship) {
+    const gear = v['vehicle.state.flight.state.gear'];
+    if (gear) rows.push([tx('Gear'), String(gear).toLowerCase()]);
+    rows.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
+    rows.push([tx('Speed'), `${Math.round(Number(v['vehicle.state.flight.instruments.speed'] || 0))} m/s`]);
+    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) rows.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
+    const lit = TELEMETRY_LAMPS
+      .map((k) => [k, v[`vehicle.state.annunciators.${k}`]])
+      .filter(([, s]) => s && s !== 'NOMINAL' && s !== 'OFF')
+      // The worst first: a flashing missile warning before a steady minor light.
+      .sort((a, b) => TELEMETRY_LAMP_ORDER.indexOf(a[1]) - TELEMETRY_LAMP_ORDER.indexOf(b[1]))
+      .map(([k, s]) => `${k.toUpperCase()}${String(s).includes('FLASHING') ? ` ${tx('flashing')}` : ''}`);
+    rows.push([tx('Warnings'), lit.length ? lit.join(', ') : tx('none')]);
+    const decoys = v['weapons.countermeasures[0].type'] === 'DECOY' ? v['weapons.countermeasures[0].amount'] : null;
+    const noise = v['weapons.countermeasures[1].type'] === 'NOISE' ? v['weapons.countermeasures[1].amount'] : null;
+    if (decoys != null || noise != null) rows.push([tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: decoys ?? 0, noise: noise ?? 0 })]);
+  }
+  if (v['actor.vitals.health.current'] != null) rows.push([tx('Health'), `${Math.round(v['actor.vitals.health.current'])}`]);
+  if (v['actor.vitals.oxygen.current'] != null) rows.push([tx('Oxygen'), pct(v['actor.vitals.oxygen.current'])]);
+  if (v['actor.state.uec_balance'] != null) rows.push([tx('Balance'), `${Number(v['actor.state.uec_balance']).toLocaleString('en-US')} aUEC`]);
+
+  box.hidden = !rows.length;
+  box.textContent = '';
+  for (const [k, value] of rows) box.append(el('dt', null, k), el('dd', null, value));
+}
+
+async function postTelemetry(path, change, box) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change || {}),
+    });
+    if (!response.ok) throw new Error(`telemetry ${response.status}`);
+    telemetryState = await response.json();
+  } catch {
+    if (box) box.checked = !box.checked;
+    $('#telemetry-state').textContent = tx('The change did not save.');
+    return;
+  }
+  renderTelemetry();
+}
+
+$('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
+$('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
+
+// Only while it can be seen: Settings open, the group unfolded, the switch on.
+setInterval(() => {
+  if (shownView === 'settings' && $('#settings-telemetry-group')?.open && telemetryState?.enabled) loadTelemetry().catch(() => {});
+}, 1000);
 
 /**
  * Puts text on the clipboard and says so on the button.

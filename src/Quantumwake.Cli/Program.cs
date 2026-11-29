@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -1419,7 +1419,10 @@ static async Task<int> TelemetryProbe(string endpoint, double seconds, string? o
     Console.WriteLine($"Telemetry  {endpoint}, for {seconds:0.#} s");
     try
     {
-        await foreach (var message in client.StreamAsync(stop.Token))
+        // Said apart from the first frame because in the main menu it is all
+        // that happens: the call is taken and nothing is sent.
+        await foreach (var message in client.StreamAsync(
+            () => Console.WriteLine($"  accepted at {started.Elapsed.TotalSeconds:0.00} s"), stop.Token))
         {
             first ??= started.Elapsed;
             frames++;
@@ -1474,7 +1477,7 @@ static async Task<int> TelemetryProbe(string endpoint, double seconds, string? o
                       + (first is { } t ? $", first after {t.TotalMilliseconds:0} ms" : ""));
     if (frames == 0)
     {
-        Console.WriteLine("  ! the call was accepted and nothing was sent. In a menu or loading screen there may be nothing to report.");
+        Console.WriteLine("  ! nothing was sent. The game sends nothing until the player is in the world.");
         return 1;
     }
 

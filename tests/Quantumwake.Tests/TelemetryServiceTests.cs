@@ -1,0 +1,317 @@
+using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
+using Quantumwake.Core.Telemetry;
+using Quantumwake.Data;
+using Quantumwake.LogSim;
+using Quantumwake.Server;
+
+namespace Quantumwake.Tests;
+
+public class TelemetryEncoderTests
+{
+    [Theory]
+    [InlineData(12)]   // on foot
+    [InlineData(35)]   // seated, powered, on the pad
+    [InlineData(55)]   // climbing, gear moving
+    [InlineData(78)]   // space, missile warning
+    [InlineData(127)]  // paid, back on foot
+    public void Every_moment_of_the_flight_survives_the_wire(double seconds)
+    {
+        var moment = new TelemetryFlight().At(seconds - 0.1, seconds);
+
+        var frame = TelemetryFrame.Decode(TelemetryEncoder.Encode(moment.Values, moment.Sections));
+
+        Assert.Empty(frame.Unknown);
+        foreach (var (path, value) in moment.Values)
+        {
+            var isDefault = value is false || value is 0 or 0L or 0f || value as string is "" or "UNSPECIFIED";
+            if (isDefault)
+                Assert.False(frame.Values.ContainsKey(path), $"{path} at its default should not be sent");
+            else
+                Assert.Equal(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
+                    Convert.ToString(frame.Values[path], System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Fact]
+    public void A_path_the_table_lacks_is_refused_rather_than_dropped()
+    {
+        var e = Assert.Throws<ArgumentException>(() => TelemetryEncoder.Encode(
+            new Dictionary<string, object> { ["vehicle.state.flight.instruments.spede"] = 3f }));
+        Assert.Contains("spede", e.Message);
+    }
+
+    [Fact]
+    public void A_repeated_field_needs_its_index()
+    {
+        Assert.Throws<ArgumentException>(() => TelemetryEncoder.Encode(
+            new Dictionary<string, object> { ["weapons.weapons.name"] = "gun" }));
+    }
+
+    [Fact]
+    public void An_empty_section_is_sent_when_named()
+    {
+        var frame = TelemetryFrame.Decode(TelemetryEncoder.Encode([], ["vehicle.state.flight"]));
+
+        Assert.Contains("vehicle.state.flight", frame.Sections);
+        Assert.Empty(frame.Values);
+    }
+}
+
+public class TelemetryFlightTests
+{
+    private static TelemetryMoment At(double s) => new TelemetryFlight().At(s - 0.05, s);
+
+    [Fact]
+    public void The_menu_sends_nothing_as_the_game_does()
+    {
+        Assert.False(At(3).InWorld);
+        Assert.True(At(TelemetryFlight.Spawn + 1).InWorld);
+    }
+
+    [Fact]
+    public void Events_fire_once_at_their_moment_and_again_next_loop()
+    {
+        var script = new TelemetryFlight();
+
+        Assert.Equal(["ACTOR_ENTER_SEAT"], script.At(29.9, 30.1).Events);
+        Assert.Empty(script.At(30.1, 30.3).Events);
+        Assert.Equal(["ACTOR_ENTER_SEAT"], script.At(TelemetryFlight.Length + 29.9, TelemetryFlight.Length + 30.1).Events);
+    }
+
+    [Fact]
+    public void Space_turns_the_surface_instruments_into_the_no_reading_marker()
+    {
+        var pad = At(36).Values;
+        var space = At(70).Values;
+
+        Assert.Equal(0f, pad["vehicle.state.flight.instruments.radar_altitude"]);
+        Assert.Equal(float.MaxValue, space["vehicle.state.flight.instruments.radar_altitude"]);
+        Assert.Equal(float.MaxValue, space["vehicle.state.flight.instruments.altitude"]);
+        Assert.False(space.ContainsKey("vehicle.state.flight.instruments.heading"));
+    }
+
+    [Fact]
+    public void The_payout_lands_after_leaving_the_seat()
+    {
+        Assert.Equal(TelemetryFlight.Balance, At(TelemetryFlight.Paid - 1).Values["actor.state.uec_balance"]);
+        Assert.Equal(TelemetryFlight.Balance + TelemetryFlight.Payout, At(TelemetryFlight.Paid + 1).Values["actor.state.uec_balance"]);
+    }
+}
+
+/// <summary>The reader against the mock: the same HTTP/2 stream the game serves, scripted.</summary>
+public class TelemetryServiceTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "qw-telemetry-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    private static async Task Until(Func<bool> condition, int seconds = 10)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("The condition never held.");
+            await Task.Delay(50);
+        }
+    }
+
+    private async Task<(TelemetryMock Mock, TelemetryStore Store, TelemetryService Service)> Start(double seekTo, TimeSpan? stallAfter = null)
+    {
+        var mock = new TelemetryMock(new TelemetryFlight(), TimeSpan.FromMilliseconds(20));
+        await mock.StartAsync();
+        mock.Seek(seekTo);
+        var store = new TelemetryStore(_dir);
+        store.Change(s => s with { Endpoint = mock.Endpoint });
+        var service = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => false, stallAfter: stallAfter);
+        await service.StartAsync(CancellationToken.None);
+        return (mock, store, service);
+    }
+
+    [Fact]
+    public async Task Off_means_no_connection_at_all()
+    {
+        var (mock, _, service) = await Start(seekTo: 40);
+        await using var _ = mock;
+        await Task.Delay(300);
+
+        Assert.Equal(TelemetryLink.Off, service.Link);
+        Assert.Equal(0, mock.Clients);
+        Assert.Null(service.Fresh());
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task On_it_streams_and_the_ship_is_readable()
+    {
+        var (mock, store, service) = await Start(seekTo: 40);
+        await using var _ = mock;
+
+        store.Change(s => s with { Enabled = true });
+        await Until(() => service.Link == TelemetryLink.Streaming && service.Fresh() is not null);
+
+        var frame = service.Fresh()!;
+        Assert.Equal("ANVL_Hornet_F7C_Mk2", frame.Text("vehicle.state.class_name"));
+        Assert.Equal("DEPLOYED", frame.Text("vehicle.state.flight.state.gear"));
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Turning_it_off_drops_the_connection_at_once()
+    {
+        var (mock, store, service) = await Start(seekTo: 40);
+        await using var _ = mock;
+        store.Change(s => s with { Enabled = true });
+        await Until(() => mock.Clients == 1 && service.Fresh() is not null);
+
+        store.Change(s => s with { Enabled = false });
+
+        await Until(() => mock.Clients == 0 && service.Link == TelemetryLink.Off, seconds: 3);
+        Assert.Null(service.Fresh());
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_menu_is_a_quiet_connection_not_a_failure()
+    {
+        var (mock, store, service) = await Start(seekTo: 1);
+        await using var _ = mock;
+        mock.Pause(true);
+
+        store.Change(s => s with { Enabled = true });
+        await Until(() => mock.Clients == 1);
+        await Task.Delay(300);
+
+        Assert.Equal(TelemetryLink.Quiet, service.Link);
+        Assert.Null(service.Fresh());
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Frames_that_stop_make_the_state_stale_and_the_link_reconnect()
+    {
+        var (mock, store, service) = await Start(seekTo: 40, stallAfter: TimeSpan.FromMilliseconds(600));
+        await using var _ = mock;
+        store.Change(s => s with { Enabled = true });
+        await Until(() => service.Fresh() is not null);
+
+        // Back to the menu: the connection stays open and nothing comes.
+        await new HttpClient().PostAsync($"{mock.ControlUrl}/world?inWorld=false", null);
+
+        // Stalled, then remade and waiting quietly like any menu connection;
+        // either way the last ship state is no longer offered.
+        await Until(() => service.Fresh() is null, seconds: 5);
+        await Until(() => service.Link is TelemetryLink.Stalled or TelemetryLink.Connecting or TelemetryLink.Quiet, seconds: 5);
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Nothing_listening_is_said_as_such()
+    {
+        var store = new TelemetryStore(_dir);
+        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        store.Change(s => s with { Enabled = true, Endpoint = $"http://127.0.0.1:{port}" });
+        var service = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => false);
+        await service.StartAsync(CancellationToken.None);
+
+        await Until(() => service.Link == TelemetryLink.NotListening, seconds: 8);
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_held_value_overrides_the_script()
+    {
+        var (mock, store, service) = await Start(seekTo: 70);
+        await using var _ = mock;
+        mock.Hold(new Dictionary<string, object> { ["vehicle.state.flight.state.gear"] = "DEPLOYED" });
+        store.Change(s => s with { Enabled = true });
+
+        await Until(() => service.Fresh()?.Text("vehicle.state.flight.state.gear") == "DEPLOYED");
+        await service.StopAsync(CancellationToken.None);
+    }
+}
+
+public class TelemetrySettingsTests
+{
+    [Theory]
+    [InlineData("http://127.0.0.1:2952", "http://127.0.0.1:2952")]
+    [InlineData("http://localhost:2952/", "http://localhost:2952")]
+    [InlineData("http://127.0.0.1:2942", null)]
+    [InlineData("", null)]
+    [InlineData("http://192.168.1.20:2942", null)]
+    [InlineData("https://127.0.0.1:2942", null)]
+    [InlineData("http://evil.example:2942", null)]
+    [InlineData("http://127.0.0.1:2942/other", null)]
+    public void Only_a_loopback_address_is_kept(string given, string? kept)
+    {
+        Assert.Equal(kept, TelemetryStore.CleanEndpoint(given));
+    }
+
+    [Fact]
+    public void It_starts_off_and_survives_a_restart()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qw-tstore-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.False(new TelemetryStore(dir).Current.Enabled);
+            new TelemetryStore(dir).Change(s => s with { Enabled = true, Endpoint = "http://127.0.0.1:2952" });
+
+            var again = new TelemetryStore(dir).Current;
+            Assert.True(again.Enabled);
+            Assert.Equal("http://127.0.0.1:2952", again.Address);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}
+
+public class TelemetryUserCfgTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("qw-usercfg-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Theory]
+    [InlineData("grpc.client.server.enabled = 1", true)]
+    [InlineData("grpc.client.server.enabled=true\r\n", true)]
+    [InlineData("  GRPC.Client.Server.Enabled = \"1\"", true)]
+    [InlineData("grpc.client.server.enabled = 1\r\ngrpc.client.server.enabled = 0", false)]
+    [InlineData("server.game.telemetry.enabled = 1", false)]
+    [InlineData("; grpc.client.server.enabled = 1", false)]
+    [InlineData("", false)]
+    public void It_reads_the_line_the_way_the_game_would(string text, bool on)
+    {
+        Assert.Equal(on, TelemetryUserCfg.IsOn(text));
+    }
+
+    [Fact]
+    public void Switching_on_appends_keeps_the_rest_and_a_copy()
+    {
+        var path = TelemetryUserCfg.PathIn(_root);
+        File.WriteAllText(path, "g_language = english\r\nr_DisplayInfo = 0");
+
+        Assert.True(TelemetryUserCfg.SwitchOn(_root));
+
+        Assert.Equal("g_language = english\r\nr_DisplayInfo = 0\r\ngrpc.client.server.enabled = 1\r\n", File.ReadAllText(path));
+        Assert.Equal("g_language = english\r\nr_DisplayInfo = 0", File.ReadAllText(path + TelemetryUserCfg.BackupSuffix));
+        Assert.False(TelemetryUserCfg.SwitchOn(_root));
+    }
+
+    [Fact]
+    public void A_missing_file_is_made_with_just_the_line()
+    {
+        Assert.True(TelemetryUserCfg.SwitchOn(_root));
+
+        Assert.Equal("grpc.client.server.enabled = 1\r\n", File.ReadAllText(TelemetryUserCfg.PathIn(_root)));
+        Assert.False(File.Exists(TelemetryUserCfg.PathIn(_root) + TelemetryUserCfg.BackupSuffix));
+    }
+}

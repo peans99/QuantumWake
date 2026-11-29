@@ -221,6 +221,11 @@ public static partial class ServerHost
         if (keyboard is not null) builder.Services.AddSingleton(keyboard);
         builder.Services.AddSingleton<VoiceCommandService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<VoiceCommandService>());
+        // The game's telemetry stream (1.2.71): its own switch, off until turned
+        // on, reading only from this machine. docs/telemetry.md.
+        builder.Services.AddSingleton<TelemetryStore>();
+        builder.Services.AddSingleton<TelemetryService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
 
         // The keybinding profile, kept whenever the game rewrites it, and the
         // stick pictures the Controls page draws bindings on.
@@ -819,6 +824,7 @@ public static partial class ServerHost
 
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
+        TelemetryEndpoints.Map(app, install);
         McpEndpoints.Map(app);
         StreamDeckProfiles.Map(app, install);
         MapDataRead(app, install);

@@ -7,4 +7,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The telemetry mock (1.2.71) speaks HTTP/2 gRPC through Kestrel and
+         writes frames with the app's own encoder. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Quantumwake.Core\Quantumwake.Core.csproj" />
+  </ItemGroup>
+
 </Project>

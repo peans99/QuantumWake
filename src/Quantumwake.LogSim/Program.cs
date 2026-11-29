@@ -11,6 +11,12 @@ using Quantumwake.LogSim;
 // because those are the cases worth testing. A tidy generator would prove
 // nothing.
 
+// A stand-in for the game's telemetry stream (docs/telemetry.md), for when
+// Star Citizen is not running. Not a log at all, so it leaves before the
+// install options are read.
+if (args.Contains("--telemetry-mock"))
+    return await TelemetryMockCommand.Run(args);
+
 var options = Args.Parse(args);
 
 if (options.ShowHelp)

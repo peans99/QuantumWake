@@ -450,18 +450,23 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.70
+### 1.2.71
 
-- **A first look at the game's telemetry stream.** Star Citizen can serve a
-  local feed of ship and player state, 15 times a second: the ship you sit
-  in, speed, hydrogen, gear, warning lights, guns and countermeasures, health,
-  hunger, and your aUEC balance. It is off unless `user.cfg` in your
-  `StarCitizen\LIVE` folder has the line `grpc.client.server.enabled = 1`
-  (restart the game after adding it). The CLI in the zip can read it with
-  `--telemetry`, and `--telemetry-schema` checks the installed game's format
-  against the app's own copy after a patch. The dashboard does not use it yet,
-  and nothing connects to it unless you run the CLI. What it sends, and what
-  it cannot do (no position, no quantum fuel, no actions on 4.10.3), is in
+- **Game telemetry, read by the app.** Star Citizen can tell programs on
+  your PC the state of your ship and suit about 16 times a second: the ship
+  you sit in, gear, coupled or not, speed, hydrogen, warning lights, guns,
+  countermeasures, health, oxygen and your aUEC balance. Settings has a new
+  **Game telemetry** group to switch reading it on; it is off until you do,
+  and it only listens on this PC. The game serves it only when its `user.cfg`
+  has the line `grpc.client.server.enabled = 1`. The card says whether yours
+  has it and can add it for you, keeping a copy of the file as it was, and the
+  game picks it up the next time it starts. While it is on, the card shows
+  what the game is sending, so you can see it working. Nothing else in the
+  app uses it yet: that comes next.
+- **For checking it from a terminal**, the CLI in the zip has
+  `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
+  whether a patch changed the format. What the stream carries, and what it
+  cannot do (no position, no quantum fuel, no actions on 4.10.3), is in
   [docs/telemetry.md](docs/telemetry.md).
 
 ### 1.2.69

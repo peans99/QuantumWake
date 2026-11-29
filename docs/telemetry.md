@@ -5,9 +5,10 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.70: **read only from the CLI.** The app does not connect to it
-yet. It has been seen working on this install, on foot and in a ship (below).
-What the app should show is the next step.
+Status in 1.2.71: **the app reads it when switched on** (Settings → Game
+telemetry), and shows what arrives on that card. Nothing else in the app uses
+it yet. It has been seen working on this install, on foot and in a ship (below).
+A mock stands in for the game when it is not running.
 
 ## What the exe holds
 
@@ -153,13 +154,13 @@ the stream ends, and should not take a silent connection as a sign of anything.
 dotnet run --project src\Quantumwake.Cli -c Release -- --telemetry 30 --out stream.bin
 ```
 
-This connects for 30 seconds and prints the first frames, how many frames
-carried each part, and every path with its last value and how often it
-changed (`-` means it stopped arriving). `--telemetry-replay stream.bin
-[--only text]` decodes a kept recording again and lists every change of every
-path by frame. It also lists any field the table does not know, by number. `--out`
-keeps the raw messages, each behind a four-byte little-endian length, so a
-real stream can become a test fixture.
+This connects for 30 seconds and prints when the game accepted the call, the
+first frames, how many frames carried each part, and every path with its last
+value and how often it changed (`-` means it stopped arriving). It also lists
+any field the table does not know, by number. `--out` keeps the raw messages,
+each behind a four-byte little-endian length, so a real stream can become a
+test fixture. `--telemetry-replay stream.bin [--only text]` decodes a kept
+recording again and lists every change of every path by frame.
 
 The failures are told apart because each means something else to do:
 
@@ -173,6 +174,73 @@ The client is about 150 lines over `HttpClient` (HTTP/2 with prior knowledge,
 five-byte gRPC message prefix, `grpc-status` trailer). It uses no gRPC package
 and no generated code, so a new build's extra fields come out by number
 instead of vanishing into an unknown-field set.
+
+## In the app
+
+`TelemetryService` holds one connection while Settings → Game telemetry is on,
+and none while it is off. The switch is stored in `telemetry.json` in the
+app's folder, and nothing else turns it on. Turning it off drops the connection
+at once rather than at the next frame. `GET /api/telemetry` gives the state of
+the link, the newest frame's values and whether `user.cfg` has the line.
+`POST /api/telemetry` takes `{enabled, endpoint}`, and an endpoint that is not
+an http address on this machine is refused.
+
+The link is said for what it means rather than as an error:
+
+| `link` | Meaning |
+| --- | --- |
+| `not-listening` | Nothing on the port. The card says why: the line is missing, the game is not running, or it runs and was started before the line went in. |
+| `quiet` | Connected and nothing sent: the main menu. |
+| `streaming` | Frames arriving; the card shows the ship, gear, coupled, speed, hydrogen, warning lights (worst first), countermeasures, health, oxygen and balance. |
+| `stalled` | A stream that had frames went 10 s without one. It is dropped and made again, since the game only notices a dead client when it next sends. |
+
+A frame is offered as the game's state for 2 s only. After that a reader gets
+nothing, so a gear state from before the game went back to the menu is never
+acted on.
+
+**Add the line** appends `grpc.client.server.enabled = 1` to the install's
+`user.cfg`, only when pressed and only when the file does not already switch
+it on. The file as it was is kept beside it as `user.cfg.before-quantumwake`
+the first time. Nothing else in the file is touched. The game reads the file
+when it starts, so it takes effect at the next launch.
+
+## The mock
+
+For when Star Citizen is not running:
+
+```powershell
+dotnet run --project src\Quantumwake.LogSim -c Release -- --telemetry-mock
+dotnet run --project src\Quantumwake.LogSim -c Release -- --telemetry-mock --replay stream.bin
+```
+
+It serves the same HTTP/2 gRPC stream on the game's own port, 2942, so the app
+needs no change of address. It cannot start while the game holds the port;
+`--port 2952` picks another, and the address then goes in the endpoint
+setting. Without `--replay` it plays `TelemetryFlight`, a 130 s loop:
+
+- 8 s of menu, sending nothing;
+- on foot, then seated and powered up on a planet pad;
+- lift-off at 42 s, gear up at 50 s, space at 62 s;
+- a missile warning at 75 s with two decoys fired, hits at 82 s, decoupled
+  from 90 to 96 s;
+- landing at 118 s, out of the seat at 124 s and 45,000 aUEC paid at 126 s.
+
+The values follow what the real stream did: a surface instrument turns into
+the "no reading" marker or stops arriving in space, quantum fuel is never
+sent, and a value at its default is left out. The ship is a Hornet with
+made-up entity numbers. Its shape is plausible, but nothing in it was measured
+on a Hornet.
+
+The control page on the next port (2943 by default) seeks the script,
+pauses it, holds any value over it (gear down, decoupled, missile warning,
+hydrogen at 8%), fires an event or sends the stream back to the menu. Its
+`POST /set` takes `{"path": value}` with the same paths the decoder prints.
+
+Checked on this machine, 2026-11-29: with the mock on 2952 and a second
+server pointed at it, the Settings card read 15.8 frames a second and showed
+the Hornet, the flashing missile warning and the decoy count falling to 47.
+An endpoint of `http://192.168.1.5:2942` was refused. Pressing "Add the line"
+twice on a LogSim install added one line and kept one copy.
 
 ## History
 

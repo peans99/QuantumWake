@@ -4921,6 +4921,38 @@
     </div>
       </div>
     </details>
+
+    <!-- The game's own telemetry stream (1.2.71): off until turned on, and
+         read only from this PC. Drawn by renderTelemetry. -->
+    <details class="settings-group" id="settings-telemetry-group">
+      <summary>
+        <span class="settings-group-index">06</span>
+        <span class="settings-group-copy"><strong>Game telemetry</strong><span>Read the ship and suit state Star Citizen itself sends to programs on this PC.</span></span>
+      </summary>
+      <div class="settings-group-content">
+    <div class="option-block" id="settings-telemetry">
+      <div class="option-head">
+        <h3>Telemetry stream</h3>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="telemetry-enabled">
+        <span>
+          Read the game&rsquo;s telemetry
+          <em class="muted">The game can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. Quantum Wake only listens, on this PC, and sends nothing to the game. It has no position, no target and no cargo. Off until you turn it on.</em>
+        </span>
+      </label>
+      <div class="telemetry-cfg" id="telemetry-cfg" hidden>
+        <p class="muted" id="telemetry-cfg-state"></p>
+        <div class="mcp-line">
+          <code id="telemetry-cfg-line"></code>
+          <button type="button" class="ghost tiny" id="telemetry-cfg-add" hidden>Add the line</button>
+        </div>
+      </div>
+      <p class="muted" id="telemetry-state" aria-live="polite"></p>
+      <dl class="telemetry-now" id="telemetry-now" hidden></dl>
+    </div>
+      </div>
+    </details>
   </section>
 
   <section id="view-about" class="view">

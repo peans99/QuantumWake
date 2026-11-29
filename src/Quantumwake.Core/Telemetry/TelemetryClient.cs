@@ -61,8 +61,13 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
     /// Opens the stream and yields each message's bytes as it arrives, until
     /// the game ends the call or <paramref name="cancel"/> fires.
     /// </summary>
+    /// <param name="accepted">
+    /// Called once the game has answered the call with a gRPC stream, before
+    /// any frame: in the main menu that is all that happens, and a reader
+    /// needs to tell "connected, nothing to send" from "still connecting".
+    /// </param>
     /// <exception cref="TelemetryUnavailableException">The call could not be made or ended in error.</exception>
-    public async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamAsync([EnumeratorCancellation] CancellationToken cancel = default)
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamAsync(Action? accepted = null, [EnumeratorCancellation] CancellationToken cancel = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post,
             $"{Endpoint}/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetrySchema.StreamMethod}")
@@ -112,6 +117,7 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
                 throw new TelemetryUnavailableException(TelemetryFailure.NotGrpc,
                     $"{Endpoint} answered HTTP {(int)response.StatusCode} with '{type}', not a gRPC stream.");
 
+            accepted?.Invoke();
             await using var body = await response.Content.ReadAsStreamAsync(cancel);
             var prefix = new byte[5];
             while (true)
