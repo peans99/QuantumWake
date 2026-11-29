@@ -5,13 +5,14 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.75: **the app reads it when switched on** (Settings → Game
+Status in 1.2.76: **the app reads it when switched on** (Settings → Game
 telemetry), and shows what arrives on that card. Voice "gear down" and "gear
 up" check the gear through it before pressing (docs/voice-commands.md), and
 Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
 vision light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
 oxygen are spoken callouts (below). The Ledger's cash on hand is the game's
-balance, and moves the logs missed are listed. It has been seen working on this install, on foot and in a ship (below).
+balance, and moves the logs missed are listed. The ship on Now, the MFD and the overlay is
+the one you sit in. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
 ## What the exe holds
@@ -266,6 +267,19 @@ keeping only the changes, up to 5,000, plus when it was last seen at all.
 The first check this is for: on 2026-11-29 telemetry read 10,477,490 while
 the morning's screen reading was 10,500,376, with no log line between. That
 22,886 is the kind of move this lists. What it was is still unknown.
+
+## The ship you are in (1.2.76)
+
+The log knows the ship last retrieved, which is not always the one flown: a
+second ship claimed, or a friend's ship crewed. While a fresh frame has a
+vehicle, the live snapshot's ship is the seat's own: `vehicle.state.class_name`
+with underscores as spaces. That is the same "MISC Hull B" the log's maker and
+model make, so the Reference link and the maker's logo behave the same.
+
+The Now card adds the seat's role ("MISC Hull B · pilot"), and the header's
+ship says where the name came from on hover. On foot the frame has no
+vehicle, so the log's last ship retrieved stands, as before. The MFD and the
+overlay strip read the same field.
 
 ## The mock
 

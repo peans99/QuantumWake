@@ -1380,6 +1380,11 @@ function renderFlightTelemetry(state) {
     ? (state.travellingTo || tx('In quantum'))
     : (state.location || tx('No current fix'));
   ship.textContent = state.ship || '—';
+  // Said where it came from (1.2.76): the seat the game reports, or the log's
+  // last ship retrieved, which is not always the one being flown.
+  ship.title = state.shipFromGame
+    ? tx('The ship you are sitting in, from the game’s telemetry')
+    : state.ship ? tx('The ship last retrieved, from the game log') : '';
   // Following a log is not the same as the game running: the log outlives it.
   const closed = gameClosed(state);
   link.textContent = closed ? tx('Game closed') : state.connected ? tx('Live') : tx('Standing by');
@@ -1454,7 +1459,7 @@ function renderNow(state) {
   travel.hidden = !state.travelling || closed;
   if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || '';
 
-  renderNowShip(state.ship);
+  renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
   $('#now-mode').textContent = closed ? tx('game closed')
@@ -29776,12 +29781,14 @@ function makerOf(shipName) {
 }
 
 /** The active ship deserves the same manufacturer mark as the Fleet page. */
-function renderNowShip(shipName) {
+function renderNowShip(shipName, role = null) {
   // The hero value opens the ship's Reference card, as every ship name does.
   const value = $('#now-ship');
   value.textContent = '';
   if (shipName) value.append(refLink('ship', shipName, shipName));
   else value.textContent = '—';
+  // The seat, when the game's telemetry says which (1.2.76).
+  if (shipName && role) value.append(el('span', 'muted now-ship-role', ` · ${tx(role)}`));
 
   const badge = $('#now-ship-logo');
   badge.textContent = '';

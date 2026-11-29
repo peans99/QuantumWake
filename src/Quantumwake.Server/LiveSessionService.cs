@@ -28,6 +28,15 @@ public sealed record NowState
     public string? TravellingToId { get; init; }
 
     public string? Ship { get; init; }
+
+    /// <summary>
+    /// The ship came from the game's telemetry (1.2.76): the one the pilot is
+    /// sitting in now, rather than the log's last one retrieved.
+    /// </summary>
+    public bool ShipFromGame { get; init; }
+
+    /// <summary>The seat's role from telemetry - "pilot", "gunner", "crew" - or null.</summary>
+    public string? ShipRole { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -316,6 +325,9 @@ public sealed partial class LiveSessionService : BackgroundService
     }
 
     private readonly ScreenReadingStore? _screen;
+
+    /// <summary>The game's telemetry, for the ship the pilot sits in; null on a server without it.</summary>
+    private readonly TelemetryService? _telemetry;
     private readonly ScreenSettingsStore? _screenSettings;
 
     /// <summary>The pilot's server notes. Optional like the rest; absent means the Now card names the shard and nothing more.</summary>
@@ -396,8 +408,10 @@ public sealed partial class LiveSessionService : BackgroundService
         ShardNoteStore? shards = null,
         NearbyHulls? nearby = null,
         LiveScreenStore? liveScreen = null,
-        ICalloutVoice? voice = null)
+        ICalloutVoice? voice = null,
+        TelemetryService? telemetry = null)
     {
+        _telemetry = telemetry;
         _liveScreen = liveScreen;
         _voice = voice;
         _hub = hub;
@@ -598,6 +612,7 @@ public sealed partial class LiveSessionService : BackgroundService
     {
         var summary = _builder.Build();
         var location = _builder.Location;
+        var game = GameShip(_telemetry?.Fresh());
 
         _openMissions = summary.Contracts
             .Where(c => c.MissionId is { Length: > 0 } && c.CompletedAt is null
@@ -656,7 +671,9 @@ public sealed partial class LiveSessionService : BackgroundService
             Travelling = location.IsTravelling,
             TravellingTo = location.TravellingTo?.DisplayName,
             TravellingToId = location.TravellingTo?.RawId,
-            Ship = _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
+            Ship = game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
+            ShipFromGame = game is not null,
+            ShipRole = game?.Role,
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,
@@ -671,6 +688,26 @@ public sealed partial class LiveSessionService : BackgroundService
             GameRunning = GameRunningNow(summary.EndedAt),
             LastSeen = summary.EndedAt == default ? null : summary.EndedAt
         };
+    }
+
+    /// <summary>
+    /// The ship the pilot sits in, from a fresh telemetry frame (1.2.76).
+    /// </summary>
+    /// <remarks>
+    /// The log knows the ship last retrieved, which is not always the one
+    /// flown: a second ship claimed, a friend's ship crewed. Telemetry names
+    /// the seat's own vehicle. Its class name is the record name,
+    /// <c>MISC_Hull_B</c>, which with underscores as spaces is the same
+    /// "MISC Hull B" the log's maker-and-model makes, so the Reference link
+    /// and the maker's logo work the same. On foot there is no vehicle in the
+    /// frame, and the log's answer stands.
+    /// </remarks>
+    internal static (string Name, string? Role)? GameShip(Quantumwake.Core.Telemetry.TelemetryFrame? frame)
+    {
+        if (frame?.Text("vehicle.state.class_name") is not { Length: > 0 } className)
+            return null;
+        var role = frame.Text("actor.state.crew_role") is { } r && r != "UNSPECIFIED" ? r.ToLowerInvariant() : null;
+        return (className.Replace('_', ' '), role);
     }
 
     /// <summary>The game's process, or a log written to in the last two minutes.</summary>

@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.75
+### 1.2.76
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -492,6 +492,10 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   is checked against the ledger: a move no log line explains, such as a fee,
   a fine, an insurance claim or a trade the logs do not record, is listed
   under Cash on hand with its amount and when it happened.
+- **The ship you are actually in.** With game telemetry on, the ship on the
+  Now page, the MFD and the overlay is the one whose seat you are in, with
+  your role ("pilot", "gunner"), not the last one the logs saw you retrieve.
+  On foot it goes back to the last ship retrieved, as before.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it
