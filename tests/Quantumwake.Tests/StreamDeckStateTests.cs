@@ -1,0 +1,109 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Quantumwake.Core.Telemetry;
+using Quantumwake.Server;
+
+namespace Quantumwake.Tests;
+
+/// <summary>
+/// Lit Stream Deck keys (1.2.73): which keys the game's telemetry can speak
+/// for, how they read, and the two settings a profile gives those keys.
+/// </summary>
+public class StreamDeckStateTests
+{
+    private static TelemetryFrame Frame(Dictionary<string, object> values, params string[] sections) =>
+        TelemetryFrame.Decode(TelemetryEncoder.Encode(values, sections));
+
+    private const string Gear = "spaceship_movement/v_toggle_landing_system";
+    private const string Decouple = "spaceship_movement/v_ifcs_vector_decoupling_toggle";
+
+    [Theory]
+    [InlineData("DEPLOYED", "on")]
+    [InlineData("RETRACTED", "off")]
+    [InlineData("DEPLOYING", "moving")]
+    [InlineData("RETRACTING", "moving")]
+    public void The_gear_keys_follow_the_gear(string gear, string lit)
+    {
+        var read = StreamDeckState.Read(Frame(new() { ["vehicle.state.flight.state.gear"] = gear }));
+
+        Assert.Equal(lit, read[Gear]);
+        Assert.Equal(lit, read["spaceship_movement/v_deploy_landing_system"]);
+        Assert.Equal(lit, read["spaceship_movement/v_retract_landing_system"]);
+    }
+
+    [Fact]
+    public void Decouple_is_lit_when_decoupled()
+    {
+        var coupled = StreamDeckState.Read(Frame(new() { ["vehicle.state.flight.settings.ifcs_coupled.active"] = true }));
+        // Coupled off is a false proto3 leaves out: the settings message still came.
+        var decoupled = StreamDeckState.Read(Frame(new() { ["vehicle.state.flight.settings.course_prediction"] = true }));
+
+        Assert.Equal("off", coupled[Decouple]);
+        Assert.Equal("on", decoupled[Decouple]);
+    }
+
+    [Fact]
+    public void A_false_counts_as_off_only_when_its_message_arrived()
+    {
+        var powered = StreamDeckState.Read(Frame(new() { ["vehicle.state.power.engines"] = true }));
+        var noPower = StreamDeckState.Read(Frame(new() { ["vehicle.state.name"] = "X" }));
+
+        Assert.Equal("on", powered["spaceship_power/v_power_toggle_thrusters"]);
+        Assert.Equal("off", powered["spaceship_power/v_power_toggle_shields"]);
+        Assert.False(noPower.ContainsKey("spaceship_power/v_power_toggle_shields"));
+        Assert.Equal("off", noPower["lights_controller/v_lights"]);
+    }
+
+    [Fact]
+    public void On_foot_or_without_telemetry_no_key_is_lit()
+    {
+        Assert.Empty(StreamDeckState.Read(null));
+        Assert.Empty(StreamDeckState.Read(Frame(new() { ["actor.state.locomotion"] = "ON_FOOT" })));
+    }
+
+    [Fact]
+    public void A_gear_value_it_does_not_know_lights_nothing()
+    {
+        var read = StreamDeckState.Read(Frame(new() { ["vehicle.state.flight.state.gear"] = "7" }));
+
+        Assert.False(read.ContainsKey(Gear));
+    }
+
+    [Fact]
+    public void Every_lit_key_is_a_preset_or_one_of_the_gear_pair()
+    {
+        // A light on an action no deck key can carry would be dead code.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
+        var presets = File.ReadAllText(Path.Combine(dir!.FullName, "integrations", "streamdeck", "presets.json"));
+
+        foreach (var action in StreamDeckState.Actions.Except(["spaceship_movement/v_deploy_landing_system", "spaceship_movement/v_retract_landing_system"]))
+            Assert.Contains($"\"{action}\"", presets);
+    }
+
+    [Fact]
+    public void Only_keys_that_can_be_lit_are_told_the_action_and_where_to_ask()
+    {
+        var commands = new[]
+        {
+            new DeckCommand(Gear, "Flight", "Landing Gear", "n", "", null),
+            new DeckCommand("spaceship_general/v_flightready", "Flight", "Flight Ready", "r", "", null),
+        };
+        const string url = "http://127.0.0.1:31337/api/streamdeck/state";
+
+        using var zip = new ZipArchive(new MemoryStream(StreamDeckProfiles.Build("15", commands, null, url)));
+        var settings = new Dictionary<string, JsonElement>();
+        foreach (var entry in zip.Entries.Where(e => e.FullName.Contains("/Profiles/") && e.FullName.EndsWith("manifest.json")))
+        {
+            using var doc = JsonDocument.Parse(entry.Open());
+            foreach (var action in doc.RootElement.GetProperty("Controllers")[0].GetProperty("Actions").EnumerateObject())
+                if (action.Value.GetProperty("UUID").GetString() == "com.nlebel.starcitizen.command")
+                    settings[action.Value.GetProperty("Settings").GetProperty("label").GetString()!] = action.Value.GetProperty("Settings").Clone();
+        }
+
+        Assert.Equal(Gear, settings["Landing Gear"].GetProperty("action").GetString());
+        Assert.Equal(url, settings["Landing Gear"].GetProperty("stateUrl").GetString());
+        Assert.False(settings["Flight Ready"].TryGetProperty("action", out _));
+        Assert.False(settings["Flight Ready"].TryGetProperty("stateUrl", out _));
+    }
+}

@@ -120,6 +120,51 @@ The plugin's version is held in two places, its `manifest.json` and
 when it is newer than the one in place, and a test fails if the packed installer
 differs from its source.
 
+## Lit keys (1.2.73)
+
+With Settings → Game telemetry on, keys for switches the game reports show a
+lamp in the top-right corner. It is green when the thing is on, dim when it is
+off, and amber while gear or VTOL is moving:
+
+| Keys | Lit from |
+| --- | --- |
+| Landing Gear, and Deploy / Retract if added | `vehicle.state.flight.state.gear` |
+| VTOL | `vehicle.state.flight.state.vtol` |
+| Decouple (lit means decoupled) | `vehicle.state.flight.settings.ifcs_coupled.active`, inverted |
+| Lights, Headlights | `vehicle.state.lights_enabled` |
+| Gimbal | `weapons.settings.gimbals_locked` |
+| Power All, Engines, Shield Power, Weapon Power | `vehicle.state.power.*` |
+| Night Vision | `vehicle.state.flight.settings.flight_light_amplification` |
+
+How it works: a profile built by 1.2.73 or later gives those keys two more
+settings, their action id and this app's address
+(`http://127.0.0.1:<port>/api/streamdeck/state`). While one of them is on
+screen, plugin 1.2.0.0 asks that address every 450 ms, and only a key whose
+answer changed is redrawn. **A lamp never changes what a press does.** No
+answer, a stale frame (over 2 s), telemetry off, the app closed, or no ship
+all draw the key as before, with no lamp. A failed ask waits 5 s before the
+next one. Profiles built before 1.2.73 carry neither setting and never light,
+so rebuild the profile to get lamps.
+
+What has been checked:
+
+- The plugin's real `plugin.js` was run in Node with the Stream Deck SDK
+  stubbed and a fake state endpoint. It lit the gear key on, then moving,
+  dropped the lamp on a stale answer and when the endpoint went away, redrew
+  nothing while the answer held, never touched keys without the settings, and
+  stopped asking once the key left the screen.
+- The rendered lamps were looked at.
+- **Not yet checked:** a real Stream Deck. Of the values, only the gear and
+  the VTOL were seen changing in a real stream. The others read "on" in a Hull
+  B and are taken at their field names, so a lamp that turns out inverted
+  would be a wrong colour, never a wrong press.
+
+The plugin went from 1.1.4.0 to **1.2.0.0**, so Open in Stream Deck installs
+it over the old one. The installer was rebuilt by swapping the three changed
+files into the previous `.streamDeckPlugin`: plugin.js, key-art.js and
+manifest.json. Its `node_modules` are byte for byte what `streamdeck pack`
+made before, and the packed-source test holds the rest.
+
 ## Key art
 
 Each command key is drawn by `bin/key-art.js`, the same file the dashboard's

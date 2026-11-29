@@ -5,9 +5,11 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.72: **the app reads it when switched on** (Settings → Game
+Status in 1.2.73: **the app reads it when switched on** (Settings → Game
 telemetry), and shows what arrives on that card. Voice "gear down" and "gear
-up" check the gear through it before pressing (docs/voice-commands.md). It has been seen working on this install, on foot and in a ship (below).
+up" check the gear through it before pressing (docs/voice-commands.md), and
+Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
+vision light up from it (docs/stream-deck.md). It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
 ## What the exe holds

@@ -1,0 +1,84 @@
+using Quantumwake.Core.Telemetry;
+
+namespace Quantumwake.Server;
+
+/// <summary>
+/// Which deck keys the game's telemetry can light, and how they stand now
+/// (1.2.73).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A key is lit "on" when the thing it switches is on, "off" when it is off,
+/// and "moving" while gear or VTOL is on its way. A key whose state is not in
+/// the frame (no ship, telemetry off, a value not sent) gets no entry, and the
+/// plugin draws it exactly as before: no light is better than a wrong one.
+/// </para>
+/// <para>
+/// What has been seen in a real stream (docs/telemetry.md): the gear and the
+/// VTOL moving on a Hull B take-off, and every other value here sitting still
+/// at "on". The meanings below are the stream's own field names, so a light
+/// that turns out the wrong way round shows a wrong colour, never a wrong
+/// press - the key presses its key exactly as it did without a light.
+/// </para>
+/// <para>
+/// proto3 leaves a false out, so a value missing from a message that did
+/// arrive is "off"; a value missing because its message is missing is unknown.
+/// That is why each entry names the section that has to be there.
+/// </para>
+/// </remarks>
+public static class StreamDeckState
+{
+    private sealed record Light(string Section, Func<TelemetryFrame, string?> Read);
+
+    private static string? Deployment(TelemetryFrame f, string path) => f.Text(path) switch
+    {
+        "DEPLOYED" => "on",
+        "RETRACTED" => "off",
+        "DEPLOYING" or "RETRACTING" => "moving",
+        _ => null,
+    };
+
+    private static string OnOff(bool on) => on ? "on" : "off";
+
+    private const string Flight = "vehicle.state.flight";
+    private const string Power = "vehicle.state.power";
+
+    private static readonly Light Gear = new(Flight, f => Deployment(f, "vehicle.state.flight.state.gear"));
+    private static readonly Light PowerPlant = new(Power, f => OnOff(f.Bool("vehicle.state.power.powerplants")));
+
+    private static readonly IReadOnlyDictionary<string, Light> Lights = new Dictionary<string, Light>(StringComparer.Ordinal)
+    {
+        ["spaceship_movement/v_toggle_landing_system"] = Gear,
+        ["spaceship_movement/v_deploy_landing_system"] = Gear,
+        ["spaceship_movement/v_retract_landing_system"] = Gear,
+        ["spaceship_movement/v_vtol_toggle"] = new(Flight, f => Deployment(f, "vehicle.state.flight.state.vtol")),
+        // "Decouple" lit means decoupled: the key's own word, not the IFCS mode's.
+        ["spaceship_movement/v_ifcs_vector_decoupling_toggle"] = new("vehicle.state.flight.settings",
+            f => OnOff(!f.Bool("vehicle.state.flight.settings.ifcs_coupled.active"))),
+        ["lights_controller/v_lights"] = new("vehicle.state", f => OnOff(f.Bool("vehicle.state.lights_enabled"))),
+        ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.gimbals_locked"))),
+        ["spaceship_power/v_power_toggle"] = PowerPlant,
+        ["spaceship_power/v_power_toggle_thrusters"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.engines"))),
+        ["spaceship_power/v_power_toggle_shields"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.shield_generators"))),
+        ["spaceship_power/v_power_toggle_weapons"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.weapons"))),
+        ["seat_general/v_light_amplification_toggle"] = new("vehicle.state.flight.settings",
+            f => OnOff(f.Bool("vehicle.state.flight.settings.flight_light_amplification"))),
+    };
+
+    /// <summary>The actions a key can be lit for.</summary>
+    public static IEnumerable<string> Actions => Lights.Keys;
+
+    public static bool CanLight(string action) => Lights.ContainsKey(action);
+
+    /// <summary>Action id to "on", "off" or "moving", for the keys the frame can speak for.</summary>
+    public static Dictionary<string, string> Read(TelemetryFrame? frame)
+    {
+        var lit = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (frame is null)
+            return lit;
+        foreach (var (action, light) in Lights)
+            if (frame.Sections.Contains(light.Section) && light.Read(frame) is { } state)
+                lit[action] = state;
+        return lit;
+    }
+}

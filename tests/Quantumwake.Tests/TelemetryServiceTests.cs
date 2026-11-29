@@ -183,10 +183,13 @@ public class TelemetryServiceTests : IDisposable
         mock.Pause(true);
 
         store.Change(s => s with { Enabled = true });
-        await Until(() => mock.Clients == 1);
+        // Waited for rather than slept on: under a full suite the headers can
+        // take longer than any fixed pause to be read.
+        await Until(() => service.Link == TelemetryLink.Quiet);
         await Task.Delay(300);
 
         Assert.Equal(TelemetryLink.Quiet, service.Link);
+        Assert.Equal(1, mock.Clients);
         Assert.Null(service.Fresh());
         await service.StopAsync(CancellationToken.None);
     }
