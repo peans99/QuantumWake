@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.74
+### 1.2.75
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -486,6 +486,12 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   Callouts. They need no screen reading: the voice can now be turned on with
   only telemetry on. When both are on, the missile warning is said once, not
   twice.
+- **Your exact balance, and money the logs missed.** With game telemetry
+  on, Cash on hand on the Ledger and the Now page is the game's own figure,
+  to the aUEC, marked live while the game is sending it. Every change in it
+  is checked against the ledger: a move no log line explains, such as a fee,
+  a fine, an insurance claim or a trade the logs do not record, is listed
+  under Cash on hand with its amount and when it happened.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

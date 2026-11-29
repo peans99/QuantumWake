@@ -1816,6 +1816,17 @@ function renderNowCash(read) {
   line.hidden = false;
   note.hidden = false;
   $('#now-cash-value').textContent = moved ? tx('about {money}', { money: money(read.estimate) }) : money(read.balance);
+  // The game's own figure (1.2.75): exact, and live while the stream is.
+  if (read.source === 'telemetry') {
+    note.textContent = read.live && !moved
+      ? tx('Live from the game.')
+      : moved
+        ? txn(moved, 'Estimate: {money} from the game {date}, carried by {count} movement logged since.',
+          'Estimate: {money} from the game {date}, carried by {count} movements logged since.',
+          { money: money(read.balance), date: dateOf(read.shotAt) })
+        : tx('From the game {date}; nothing has moved in the logs since.', { date: dateOf(read.shotAt) });
+    return;
+  }
   note.textContent = moved
     ? txn(moved, 'Estimate: {money} on a screenshot {date}, carried by {count} movement logged since.',
       'Estimate: {money} on a screenshot {date}, carried by {count} movements logged since.',
@@ -4037,10 +4048,10 @@ async function loadLedgerWallet() {
     return;
   }
 
-  renderLedgerWallet(got.read);
+  renderLedgerWallet(got.read, got.unlogged);
 }
 
-function renderLedgerWallet(read) {
+function renderLedgerWallet(read, unlogged = []) {
   renderNowCash(read);
 
   const card = $('#ledger-wallet');
@@ -4067,9 +4078,13 @@ function renderLedgerWallet(read) {
 
   const body = el('div', 'wallet-body');
   const when = new Date(read.shotAt).toLocaleString(QW_DATE_LOCALES);
-  body.append(el('div', null, read.shot
-    ? tx('Last updated {when}, from {shot}.', { when, shot: read.shot })
-    : tx('Last updated {when}, from a screenshot.', { when })));
+  body.append(el('div', null, read.source === 'telemetry'
+    ? read.live
+      ? tx('Live from the game’s telemetry, to the aUEC.')
+      : tx('Last read from the game’s telemetry {when}.', { when })
+    : read.shot
+      ? tx('Last updated {when}, from {shot}.', { when, shot: read.shot })
+      : tx('Last updated {when}, from a screenshot.', { when })));
 
   const moved = Number(read.movedSince) || 0;
   const lines = Number(read.movementsSince) || 0;
@@ -4084,7 +4099,37 @@ function renderLedgerWallet(read) {
       { net: `${sign}${money(Math.abs(moved))}`, estimate: money(read.estimate) })));
   }
 
+  renderUnlogged(body, unlogged || []);
   card.append(body);
+}
+
+/**
+ * Money the game's balance moved that no log line explains (1.2.75): fees,
+ * fines, insurance, trades the parser does not know. A move across a gap in
+ * the readings - the stream off, or the app closed - is said as a span,
+ * because what happened in between is not known, only the sum.
+ */
+function renderUnlogged(body, unlogged) {
+  if (!unlogged.length) return;
+  const net = unlogged.reduce((total, m) => total + Number(m.amount), 0);
+  const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+  const block = el('div', 'wallet-unlogged');
+  block.append(el('div', 'muted', txn(unlogged.length,
+    'The game’s balance moved {count} time without a line in the logs, netting {net}:',
+    'The game’s balance moved {count} times without a line in the logs, netting {net}:',
+    { net: `${sign(net)}${money(Math.abs(net))}` })));
+  const list = el('ul', 'wallet-unlogged-list');
+  for (const move of unlogged.slice(0, 5)) {
+    const from = new Date(move.from);
+    const to = new Date(move.to);
+    const amount = `${sign(move.amount)}${money(Math.abs(move.amount))}`;
+    const when = to - from > 5 * 60 * 1000
+      ? tx('between {from} and {to}', { from: from.toLocaleString(QW_DATE_LOCALES), to: to.toLocaleString(QW_DATE_LOCALES) })
+      : to.toLocaleString(QW_DATE_LOCALES);
+    list.append(el('li', move.amount < 0 ? 'out' : 'in', `${amount} · ${when}`));
+  }
+  block.append(list);
+  body.append(block);
 }
 
 function renderLedger() {

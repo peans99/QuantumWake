@@ -5,12 +5,13 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.74: **the app reads it when switched on** (Settings → Game
+Status in 1.2.75: **the app reads it when switched on** (Settings → Game
 telemetry), and shows what arrives on that card. Voice "gear down" and "gear
 up" check the gear through it before pressing (docs/voice-commands.md), and
 Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
 vision light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
-oxygen are spoken callouts (below). It has been seen working on this install, on foot and in a ship (below).
+oxygen are spoken callouts (below). The Ledger's cash on hand is the game's
+balance, and moves the logs missed are listed. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
 ## What the exe holds
@@ -239,6 +240,32 @@ row in Settings → Callouts.
 Checked against the mock: through its missile, "Missile inbound" was said
 exactly once, and with the missile row switched off it was noticed but not
 said.
+
+## The wallet (1.2.75)
+
+The game sends the aUEC balance in every frame. `TelemetryWalletService`
+reads it once a second into `telemetry-wallet.json` (`TelemetryWalletStore`),
+keeping only the changes, up to 5,000, plus when it was last seen at all.
+
+- **Cash on hand** (Ledger and the Now page) takes the game's figure whenever
+  it is newer than the last screen reading. It is "Live from the game" while
+  it was confirmed in the last 10 s, and "Last read from the game's telemetry
+  <when>" otherwise. As with a screenshot, ledger lines after it carry it
+  forward as an estimate.
+- **Money the logs did not record.** Each change in the game's balance is
+  matched to ledger lines of the same amount within 20 s, one, two or three
+  of them, nearest first, so a payout and a purchase a second apart are not
+  mixed up. What no combination explains is set against the lines inside the
+  interval, and the remainder is listed under Cash on hand as moved without a
+  line in the logs. A remainder across a gap of more than five minutes (stream
+  off, app closed) is said as "between <from> and <to>", because only the sum
+  is known.
+- A balance of exactly 0 never arrives (proto3 leaves zeros out), so it is
+  not recorded.
+
+The first check this is for: on 2026-11-29 telemetry read 10,477,490 while
+the morning's screen reading was 10,500,376, with no log line between. That
+22,886 is the kind of move this lists. What it was is still unknown.
 
 ## The mock
 

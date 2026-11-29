@@ -227,6 +227,8 @@ public static partial class ServerHost
         builder.Services.AddSingleton<TelemetryService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
         builder.Services.AddHostedService<TelemetryCalloutService>();
+        builder.Services.AddSingleton<TelemetryWalletStore>();
+        builder.Services.AddHostedService<TelemetryWalletService>();
 
         // The keybinding profile, kept whenever the game rewrites it, and the
         // stick pictures the Controls page draws bindings on.
@@ -1939,10 +1941,22 @@ public static partial class ServerHost
         // screenshot showed, carried forward by the movements logged since. An
         // object either way, so the page can tell "nothing read yet" from a
         // request that failed.
-        app.MapGet("/api/ledger/wallet", (LogLibrary lib, ScreenReadingStore readings) =>
-            WalletStandings.Now(readings, lib) is { } standing
-                ? Results.Ok(new { read = standing })
-                : Results.Ok(new { read = (WalletStanding?)null }));
+        // Since 1.2.75 the game's telemetry is the newer word when it has one,
+        // and every change it reported is set against the ledger: the moves no
+        // log line explains come back as "unlogged", newest first.
+        app.MapGet("/api/ledger/wallet", (LogLibrary lib, ScreenReadingStore readings, TelemetryWalletStore game) =>
+        {
+            var points = game.Points;
+            var unlogged = points.Count > 1
+                ? WalletMoves.Unlogged(points, lib.Ledger()).Reverse().Take(20).ToArray()
+                : [];
+            return Results.Ok(new
+            {
+                read = WalletStandings.Now(readings, lib, game),
+                unlogged,
+                gameSince = points.Count > 0 ? points[0].At : (DateTimeOffset?)null,
+            });
+        });
 
         /*
          * Why a number is what it is: the rule that made it, the records behind

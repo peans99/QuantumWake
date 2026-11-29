@@ -9103,6 +9103,11 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .mcp-call { display: flex; gap: 10px; padding: 3px 0; font-size: 12px; border-bottom: 1px solid rgba(53, 200, 240, .06); }
 .mcp-call:last-child { border-bottom: 0; }
 .mcp-call.wrote span:nth-child(2) { color: var(--green); }
+/* Money the game moved without a log line (1.2.75). */
+.wallet-unlogged { margin-top: 8px; }
+.wallet-unlogged-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.wallet-unlogged-list li.out { color: var(--amber, #ffbf3c); }
+.wallet-unlogged-list li.in { color: var(--green); }
 /* Game telemetry (1.2.71): what the game sends now, as label and value. */
 #settings-telemetry .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
 #settings-telemetry .toggle input { margin-top: 3px; }
