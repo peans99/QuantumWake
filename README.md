@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.78
+### 1.2.79
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -471,6 +471,12 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   of by default. If you did give them keys, yours are used. Without telemetry
   they work as before. The voice commands list shows "checks the gear first"
   beside them while it is on.
+- **"Shields on" and "shields off" work without a key of their own.** The
+  game gives its separate shields-on and shields-off actions no keyboard key,
+  so voice could not press them. With game telemetry on, they now check
+  whether the shields are up and press the shield power toggle (O by default)
+  only when that goes the way you asked. "Shields off" still asks you to
+  confirm. Keys you gave them yourself are still used.
 - **Stream Deck keys that light up.** With game telemetry on, the keys for
   the landing gear, VTOL, decouple, lights, gimbal lock, the power switches
   and night vision show a small lamp: green when on, dim when off, amber while

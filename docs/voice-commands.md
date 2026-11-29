@@ -216,9 +216,28 @@ anything (docs/telemetry.md):
 The page shows "checks the gear first" beside both while telemetry is on, and
 the toggle's key in place of "no keyboard key". The rule is `VoiceStateGuards`
 in Data, a pure function the service calls, so it is tested without a
-microphone. The gear is the only switch guarded because it is the only one
-seen moving in a real stream (Hull B take-off, 2026-11-29). Shields on and off
-could follow once a recording shows which way `power.shield_generators` runs.
+microphone.
+
+### Shields by telemetry (1.2.79)
+
+Shields on and off follow the same rule from
+`vehicle.state.power.shield_generators`: already on presses nothing, and off
+with no key of its own presses Toggle Power - Shields, which is O by default.
+On this install (checked with `--keys` 2026-11-29) Set Shields Power On has no
+keyboard key, only his F16 MFD button 16, so voice "shields on" could not press
+anything before.
+
+The field has **not** been seen changing. It read true in a Hull B with its
+shields up, and it is taken at its name. It went in before being seen because
+the cost of being wrong is bounded:
+
+- A pilot's own key for Set On or Off is still used, and it only ever sets
+  the state asked for.
+- If the field stayed true whatever the shields did, "shields on" would say
+  "already on" and press nothing, which is what it did before 1.2.79.
+- "Shields off" still waits for "confirm" before pressing the toggle.
+
+A recording that switches the shields off and on will settle it.
 
 ### Next mode, for 4.10.3 (1.2.25)
 

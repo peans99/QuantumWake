@@ -18,6 +18,11 @@ public class VoiceStateGuardTests
          <ActivationModes>
           <ActivationMode name="press" onPress="1" onHold="0" onRelease="0" multiTap="1" multiTapBlock="1" pressTriggerThreshold="-1" releaseTriggerThreshold="-1" releaseTriggerDelay="0" retriggerable="0"/>
          </ActivationModes>
+         <actionmap name="spaceship_power">
+          <action name="v_power_toggle_shields" activationMode="press" keyboard="o"/>
+          <action name="v_power_set_shields_on" activationMode="press" keyboard=" "/>
+          <action name="v_power_set_shields_off" activationMode="press" keyboard=" "/>
+         </actionmap>
          <actionmap name="spaceship_movement">
           <action name="v_toggle_landing_system" activationMode="press" keyboard="n"/>
           <action name="v_deploy_landing_system" activationMode="press" keyboard=" "/>
@@ -124,6 +129,37 @@ public class VoiceStateGuardTests
 
         Assert.Null(chosen.Check.Guard);
         Assert.Equal("N", chosen.Plan!.Shown);
+    }
+
+    private static TelemetryFrame Power(bool shields) => TelemetryFrame.Decode(TelemetryEncoder.Encode(
+        new Dictionary<string, object> { ["vehicle.state.power.engines"] = true, [VoiceStateGuards.ShieldPath] = shields }));
+
+    [Fact]
+    public void Shields_on_with_them_off_presses_the_toggle_and_with_them_on_presses_nothing()
+    {
+        var off = VoiceStateGuards.Choose(Say("shieldson"), Power(false), Plans());
+        var on = VoiceStateGuards.Choose(Say("shieldson"), Power(true), Plans());
+
+        Assert.Equal("O", off.Plan!.Shown);
+        Assert.Contains("the shields were off", off.Via);
+        Assert.Null(on.Plan);
+        Assert.Equal("The shields are already on", on.Check.Guard!.AlreadyLine);
+    }
+
+    [Fact]
+    public void Shields_off_mirrors_it()
+    {
+        Assert.Equal("O", VoiceStateGuards.Choose(Say("shieldsoff"), Power(true), Plans()).Plan!.Shown);
+        Assert.Null(VoiceStateGuards.Choose(Say("shieldsoff"), Power(false), Plans()).Plan);
+    }
+
+    [Fact]
+    public void A_missing_power_message_is_not_read_as_shields_off()
+    {
+        // proto3 drops a false, so without the power message nothing is known.
+        var noPower = TelemetryFrame.Decode(TelemetryEncoder.Encode(new Dictionary<string, object> { ["vehicle.state.name"] = "X" }));
+
+        Assert.Equal(GuardState.Unknown, VoiceStateGuards.Choose(Say("shieldson"), noPower, Plans()).Check.State);
     }
 
     [Fact]

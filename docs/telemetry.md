@@ -5,9 +5,10 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.78: **the app reads it when switched on** (Settings → Game
-telemetry), and shows what arrives on that card. Voice "gear down" and "gear
-up" check the gear through it before pressing (docs/voice-commands.md), and
+Status in 1.2.79: **the app reads it when switched on** (Settings → Game
+telemetry), and shows what arrives on that card. Voice "gear down", "gear
+up", "shields on" and "shields off" check through it before pressing
+(docs/voice-commands.md), and
 Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
 vision light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
 oxygen are spoken callouts (below). The Ledger's cash on hand is the game's

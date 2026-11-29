@@ -22,6 +22,10 @@ public enum GuardState
 /// <param name="Toggle">The toggle action, used when the command's own action has no key.</param>
 /// <param name="AlreadyLine">The Log page's line when nothing is pressed.</param>
 /// <param name="OppositeLine">How the Log page explains pressing the toggle.</param>
+/// <param name="OnOff">
+/// The value is a bool, read as "ON" or "OFF". proto3 leaves a false out, so
+/// it counts as OFF only when the message holding it arrived (1.2.79).
+/// </param>
 public sealed record StateGuard(
     string What,
     string Path,
@@ -30,7 +34,8 @@ public sealed record StateGuard(
     string ToggleMap,
     string Toggle,
     string AlreadyLine,
-    string OppositeLine);
+    string OppositeLine,
+    bool OnOff = false);
 
 public sealed record GuardCheck(GuardState State, StateGuard? Guard, string? Value);
 
@@ -53,23 +58,37 @@ public sealed record GuardedPlan(GuardCheck Check, KeyPlan? Plan, string Via);
 /// the gear the way asked, and nothing is pressed when the gear is already there.
 /// </para>
 /// <para>
-/// Only the gear for now, because it is the only switch seen moving in a real
-/// stream: <c>vehicle.state.flight.state.gear</c> went DEPLOYED, RETRACTING,
-/// RETRACTED on take-off in a Hull B (2026-11-29). Shields and lights have
-/// values in the stream too, but none was seen changing, so nothing is
-/// claimed about which way their values run.
+/// The gear is the switch seen moving in a real stream:
+/// <c>vehicle.state.flight.state.gear</c> went DEPLOYED, RETRACTING,
+/// RETRACTED on take-off in a Hull B (2026-11-29). The shields below are taken
+/// at the field's name, for the reason given there.
 /// </para>
 /// <para>
 /// Moving counts as arriving: "gear down" while the gear is DEPLOYING presses
 /// nothing, because a toggle then would send it back up.
 /// </para>
+/// <para>
+/// Shields on and off (1.2.79) follow the same rule from
+/// <c>vehicle.state.power.shield_generators</c>, which has not been seen
+/// changing. Why it is safe to add before it has: their own actions have no
+/// keyboard key by default (Set Shields On and Off; checked with --keys), so
+/// without a guard they press nothing at all. A pilot who gave them keys keeps
+/// those keys, which only ever set the state asked for. So if the field meant
+/// something else and stayed true, "shields on" would answer "already on" and
+/// press nothing, as it would have anyway, and "shields off" still waits for
+/// "confirm" before pressing the toggle.
+/// </para>
 /// </remarks>
 public static class VoiceStateGuards
 {
     public const string GearPath = "vehicle.state.flight.state.gear";
+    public const string ShieldPath = "vehicle.state.power.shield_generators";
 
     private static readonly HashSet<string> GearDown = ["DEPLOYED", "DEPLOYING"];
     private static readonly HashSet<string> GearUp = ["RETRACTED", "RETRACTING"];
+    // Above ById on purpose: static fields start in the order they are written.
+    private static readonly HashSet<string> On = ["ON"];
+    private static readonly HashSet<string> Off = ["OFF"];
 
     public static readonly IReadOnlyDictionary<string, StateGuard> ById = new Dictionary<string, StateGuard>
     {
@@ -77,6 +96,13 @@ public static class VoiceStateGuards
             "The gear is already down", "the gear was up"),
         ["gearup"] = new("the gear", GearPath, GearUp, GearDown, "spaceship_movement", "v_toggle_landing_system",
             "The gear is already up", "the gear was down"),
+        // 1.2.79, not yet seen changing: shield_generators read true in a Hull
+        // B with its shields up, and is taken at its name. If it turns out to
+        // mean something else, the cost is bounded - see the remarks above.
+        ["shieldson"] = new("the shields", ShieldPath, On, Off, "spaceship_power", "v_power_toggle_shields",
+            "The shields are already on", "the shields were off", OnOff: true),
+        ["shieldsoff"] = new("the shields", ShieldPath, Off, On, "spaceship_power", "v_power_toggle_shields",
+            "The shields are already off", "the shields were on", OnOff: true),
     };
 
     /// <param name="frame">The newest frame if it is still current, else null.</param>
@@ -84,7 +110,7 @@ public static class VoiceStateGuards
     {
         if (!ById.TryGetValue(command.Id, out var guard))
             return new GuardCheck(GuardState.Unknown, null, null);
-        var value = frame?.Text(guard.Path);
+        var value = guard.OnOff ? OnOffValue(frame, guard.Path) : frame?.Text(guard.Path);
         var state = value is null ? GuardState.Unknown
             : guard.Already.Contains(value) ? GuardState.Already
             : guard.Opposite.Contains(value) ? GuardState.Opposite
@@ -108,6 +134,12 @@ public static class VoiceStateGuards
         if (!own.CanPress && check.State == GuardState.Opposite && planFor(ViaToggle(command, check.Guard!)) is { CanPress: true } toggle)
             return new GuardedPlan(check, toggle, $", the toggle, because telemetry showed {check.Guard!.OppositeLine}");
         return new GuardedPlan(check, own, "");
+    }
+
+    private static string? OnOffValue(TelemetryFrame? frame, string path)
+    {
+        var parent = path[..path.LastIndexOf('.')];
+        return frame is not null && frame.Sections.Contains(parent) ? (frame.Bool(path) ? "ON" : "OFF") : null;
     }
 
     /// <summary>The same command, pressing its guard's toggle instead of its own action.</summary>
