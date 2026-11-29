@@ -48,6 +48,8 @@ const phrases = [
   'Shields balanced', 'Shields on', 'Shields off', 'Shields toggled', 'Confirm shields off?', 'Confirm abort self destruct?',
   // 1.2.25: the industrial-mode cycle the 4.10.3 PTU puts on M.
   'Next mode',
+  // 1.2.74: the game's own warnings, from its telemetry stream (TelemetryWatch).
+  'Taking hits', 'Hydrogen low', 'Oxygen low',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

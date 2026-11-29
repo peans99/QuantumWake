@@ -38663,11 +38663,11 @@ function renderLiveScreen() {
 
   $('#live-enabled').checked = Boolean(state.enabled);
 
-  // The voice only where there is one, and only under a yes to reading:
-  // with reading off there is nothing for it to say.
+  // The voice only where there is one, and only with something to say:
+  // what the screen shows, or the game telemetry's warnings (1.2.74).
   const voiceRow = $('#live-voice-row');
   if (voiceRow) {
-    voiceRow.hidden = !(state.enabled && state.canSpeak);
+    voiceRow.hidden = !((state.enabled || state.telemetry) && state.canSpeak);
     $('#live-voice').checked = Boolean(state.voice);
     const kinds = $('#live-voice-kinds');
     if (kinds) {
@@ -38704,7 +38704,7 @@ function renderLiveScreen() {
     }
     const trouble = $('#live-voice-trouble');
     if (trouble) {
-      trouble.hidden = !(state.enabled && state.voice && state.voiceTrouble);
+      trouble.hidden = !((state.enabled || state.telemetry) && state.voice && state.voiceTrouble);
       trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
     }
   }
@@ -39121,9 +39121,12 @@ function renderSettingsVoice() {
   const reading = $('#settings-live-enabled');
   if (reading) reading.checked = Boolean(state.enabled);
   const voice = $('#settings-live-voice');
+  // Something to say: what the screen shows, or the game telemetry's
+  // warnings (1.2.74), which need no screen reading.
+  const sayable = Boolean(state.enabled || state.telemetry);
   if (voice) {
     voice.checked = Boolean(state.voice);
-    voice.disabled = !state.enabled;
+    voice.disabled = !sayable;
   }
   const targets = $('#settings-live-targets');
   if (targets) {
@@ -39136,11 +39139,13 @@ function renderSettingsVoice() {
   if (note) {
     note.textContent = state.enabled
       ? tx('Said by a voice carried in the app. Nothing is sent anywhere.')
-      : tx('Turn on reading the screen first: with it off there is nothing to say.');
+      : state.telemetry
+        ? tx('Said by a voice carried in the app. With the screen not read, only the game telemetry’s warnings are said.')
+        : tx('Turn on reading the screen or game telemetry first: with both off there is nothing to say.');
   }
   const trouble = $('#settings-live-voice-trouble');
   if (trouble) {
-    trouble.hidden = !(state.enabled && state.voice && state.voiceTrouble);
+    trouble.hidden = !(sayable && state.voice && state.voiceTrouble);
     trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
   }
 }

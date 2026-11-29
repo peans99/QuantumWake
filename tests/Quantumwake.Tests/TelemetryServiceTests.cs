@@ -228,6 +228,61 @@ public class TelemetryServiceTests : IDisposable
         await service.StopAsync(CancellationToken.None);
     }
 
+    private sealed class Heard : ICalloutVoice
+    {
+        public readonly List<string> Lines = [];
+        public void Say(string text) { lock (Lines) Lines.Add(text); }
+    }
+
+    [Fact]
+    public async Task The_mock_missile_is_said_once_through_the_callout_switches()
+    {
+        var (mock, store, service) = await Start(seekTo: TelemetryFlight.Missile - 1);
+        await using var _ = mock;
+        var live = new LiveScreenStore(_dir);
+        live.SetVoice(true);
+        var voice = new Heard();
+        var callouts = new TelemetryCalloutService(service, live, NullLogger<TelemetryCalloutService>.Instance, voice);
+        store.Change(s => s with { Enabled = true });
+
+        // Through the missile and the two decoys, ticked by hand.
+        var deadline = DateTime.UtcNow.AddSeconds(8);
+        while (DateTime.UtcNow < deadline && !voice.Lines.Contains("Missile inbound"))
+        {
+            callouts.Tick(DateTimeOffset.UtcNow);
+            await Task.Delay(50);
+        }
+        for (var i = 0; i < 20; i++) { callouts.Tick(DateTimeOffset.UtcNow); await Task.Delay(50); }
+
+        Assert.Equal(["Missile inbound"], voice.Lines);
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_muted_kind_is_not_said()
+    {
+        var (mock, store, service) = await Start(seekTo: TelemetryFlight.Missile - 1);
+        await using var _ = mock;
+        var live = new LiveScreenStore(_dir);
+        live.SetVoice(true);
+        live.SetCallout(TelemetryWatch.MissileKind, false);
+        var voice = new Heard();
+        var callouts = new TelemetryCalloutService(service, live, NullLogger<TelemetryCalloutService>.Instance, voice);
+        store.Change(s => s with { Enabled = true });
+
+        var said = new List<CombatCallout>();
+        var deadline = DateTime.UtcNow.AddSeconds(8);
+        while (DateTime.UtcNow < deadline && said.Count == 0)
+        {
+            said.AddRange(callouts.Tick(DateTimeOffset.UtcNow));
+            await Task.Delay(50);
+        }
+
+        Assert.Equal("missile", Assert.Single(said).Kind);
+        Assert.Empty(voice.Lines);
+        await service.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task A_held_value_overrides_the_script()
     {

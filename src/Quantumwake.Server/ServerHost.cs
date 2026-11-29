@@ -226,6 +226,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton<TelemetryStore>();
         builder.Services.AddSingleton<TelemetryService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
+        builder.Services.AddHostedService<TelemetryCalloutService>();
 
         // The keybinding profile, kept whenever the game rewrites it, and the
         // stick pictures the Controls page draws bindings on.

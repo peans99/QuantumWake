@@ -5,11 +5,12 @@ tools on the same machine: a stream of ship, weapon and player state. CIG has
 not documented it. Everything below was read out of the installed exe or
 measured on this install, unless it says otherwise.
 
-Status in 1.2.73: **the app reads it when switched on** (Settings → Game
+Status in 1.2.74: **the app reads it when switched on** (Settings → Game
 telemetry), and shows what arrives on that card. Voice "gear down" and "gear
 up" check the gear through it before pressing (docs/voice-commands.md), and
 Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
-vision light up from it (docs/stream-deck.md). It has been seen working on this install, on foot and in a ship (below).
+vision light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
+oxygen are spoken callouts (below). It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
 ## What the exe holds
@@ -205,6 +206,39 @@ acted on.
 it on. The file as it was is kept beside it as `user.cfg.before-quantumwake`
 the first time. Nothing else in the file is touched. The game reads the file
 when it starts, so it takes effect at the next launch.
+
+## Callouts (1.2.74)
+
+`TelemetryWatch` turns frames into four spoken callouts, through the same
+switches as every other one: the voice, the group's switch, and the kind's own
+row in Settings → Callouts.
+
+| Kind | Said | When | Said again |
+| --- | --- | --- | --- |
+| `missile` | "Missile inbound" | `annunciators.misl` lit at any level | after 5 s dark |
+| `hit` (combat) | "Taking hits" | `annunciators.hit` lit at any level | after 15 s dark |
+| `fuel` (ship) | "Hydrogen low" | `hydrogen_fuel` below 0.20 | after it goes back above 0.30, or in another ship |
+| `oxygen` (ship) | "Oxygen low" | oxygen below 0.25 of its max | after it goes back above 0.50 |
+
+- **Any lit level counts.** Which level the game shows for a real lock or a
+  real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
+  flight.
+- **Hydrogen needs a value that arrived.** A missing one may be an empty tank,
+  but it is as likely a vehicle the game sends no tank for. An empty tank was
+  called at 20% on its way down anyway.
+- **The voice needs no screen reading.** With telemetry on, the voice switch
+  can be turned on while reading the screen is off. Then these four are the
+  only callouts said.
+- **"Missile inbound" is not said twice.** While a ship is in the stream, the
+  screen reader's missile callout is kept for the page but not spoken.
+- **The clips are recorded.** "Taking hits", "Hydrogen low" and "Oxygen low"
+  were added to the af_bella pack by `make-pack.mjs` with an empty names list,
+  so only those three were recorded: 0.81, 0.94 and 0.90 s, beside "Missile
+  inbound" at 0.94. A test fails if a telemetry callout has no clip.
+
+Checked against the mock: through its missile, "Missile inbound" was said
+exactly once, and with the missile row switched off it was noticed but not
+said.
 
 ## The mock
 

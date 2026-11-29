@@ -28,6 +28,8 @@ public static class Callouts
     public static readonly IReadOnlyList<CalloutKind> All =
     [
         new("online", Ship, "Ship HUD online", "Quantum Wake system online"),
+        new(TelemetryWatch.FuelKind, Ship, "Hydrogen low (game telemetry)", TelemetryWatch.FuelText),
+        new(TelemetryWatch.OxygenKind, Ship, "Oxygen low (game telemetry)", TelemetryWatch.OxygenText),
         new("identified", Combat, "Target identified", "Target identified: Vanduul Blade"),
         new("hostile", Combat, "Hostile", "Hostile target identified: Vanduul Blade"),
         new("likely", Combat, "Unknown contact, likely hull", "Unknown contact, likely Anvil Arrow"),
@@ -35,6 +37,8 @@ public static class Callouts
         new("disabled", Combat, "Target disabled", "Target disabled"),
         new("missile", Combat, "Missile inbound", "Missile inbound"),
         new("territory", Combat, "Entering hostile territory", "Entering hostile territory"),
+        // From the game's telemetry stream (1.2.74), not the screen: TelemetryWatch.
+        new(TelemetryWatch.HitKind, Combat, "Taking hits (game telemetry)", TelemetryWatch.HitText),
         new("objective-health", Missions, "Escort or objective health low", "Escort hull below 50 percent"),
         new("objective", Missions, "New objective", "New objective"),
         new("objective-done", Missions, "Objective complete", "Objective complete"),

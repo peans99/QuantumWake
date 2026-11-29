@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.73
+### 1.2.74
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -478,6 +478,14 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   with telemetry off, or the game at the menu, the keys look as they always
   did. The plugin is now 1.2.0.0 and installs over the old one; rebuild your
   profile for the keys to light, since older profiles do not know to ask.
+- **The game's own warnings, spoken.** With game telemetry on and the voice
+  on, Quantum Wake says "Missile inbound" when the missile warning lights,
+  "Taking hits" when the hit warning does, "Hydrogen low" below 20%, and
+  "Oxygen low" below a quarter of your suit's oxygen. Each is said once and
+  again only after it has cleared, and each has its own row in Settings →
+  Callouts. They need no screen reading: the voice can now be turned on with
+  only telemetry on. When both are on, the missile warning is said once, not
+  twice.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

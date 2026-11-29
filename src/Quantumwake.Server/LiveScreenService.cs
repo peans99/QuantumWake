@@ -61,7 +61,8 @@ public sealed record LiveScreenState(
     bool TargetsAnswered = false,
     bool CatchStrayBars = false,
     int StrayPictures = 0,
-    string? StrayFolder = null);
+    string? StrayFolder = null,
+    bool Telemetry = false);
 
 /// <summary>The target switch, posted to <c>/api/live/targets</c>.</summary>
 public sealed record LiveTargets(bool On);
@@ -157,7 +158,8 @@ public sealed class LiveScreenService(
     CombatLog? fights = null,
     RockLog? rocks = null,
     StrayBarCatcher? strays = null,
-    LogLibrary? library = null) : BackgroundService
+    LogLibrary? library = null,
+    TelemetryService? telemetry = null) : BackgroundService
 {
     /// <summary>The tick, at a fight's pace. Out of a fight every other tick is skipped.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
@@ -229,7 +231,10 @@ public sealed class LiveScreenService(
                 [.. insight.PingPlaces().Select(p => new PingPlaceName(p.Name, p.System, p.Asteroids))],
                 answer.Wanted ?? [], answer.WantedOnly),
             answer.KeepFights, answer.Targets == true, answer.Targets is not null,
-            answer.CatchStrayBars, _strays.Count, _strays.Folder);
+            answer.CatchStrayBars, _strays.Count, _strays.Folder,
+            // Game telemetry has callouts of its own (1.2.74), so the voice is
+            // worth turning on with screen reading off.
+            Telemetry: telemetry is not null && telemetry.Link != TelemetryLink.Off);
     }
 
     /// <summary>The place with a deposit table the log puts the pilot at: the body, the place, then where a jump is headed.</summary>
@@ -284,9 +289,18 @@ public sealed class LiveScreenService(
             // powering up, said in peace as often as not.
             if (what is "Combat" or "HUD" && callout.Kind != "online" && settings.Current.KeepFights)
                 _fights.Add(callout);
-            if (settings.Current.Speaks(callout.Kind)) voice?.Say(callout.Text);
+            if (settings.Current.Speaks(callout.Kind) && !TelemetrySays(callout.Kind)) voice?.Say(callout.Text);
         }
     }
+
+    /// <summary>
+    /// Whether game telemetry already says this one (1.2.74): while a ship is
+    /// in the stream, its MISL light is the game's own word on a missile, so
+    /// the screen's reading of the warning band stays quiet rather than say it
+    /// a second time half a second later. It is still kept for the page.
+    /// </summary>
+    private bool TelemetrySays(string kind) =>
+        kind == TelemetryWatch.MissileKind && telemetry?.Fresh()?.Sections.Contains("vehicle.state") == true;
 
     /// <summary>Whether a fight is on: the territory banner lately, or a hostile lock.</summary>
     /// <summary>
