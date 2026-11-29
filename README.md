@@ -450,6 +450,20 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.2.70
+
+- **A first look at the game's telemetry stream.** Star Citizen can serve a
+  local feed of ship and player state, 15 times a second: the ship you sit
+  in, speed, hydrogen, gear, warning lights, guns and countermeasures, health,
+  hunger, and your aUEC balance. It is off unless `user.cfg` in your
+  `StarCitizen\LIVE` folder has the line `grpc.client.server.enabled = 1`
+  (restart the game after adding it). The CLI in the zip can read it with
+  `--telemetry`, and `--telemetry-schema` checks the installed game's format
+  against the app's own copy after a patch. The dashboard does not use it yet,
+  and nothing connects to it unless you run the CLI. What it sends, and what
+  it cannot do (no position, no quantum fuel, no actions on 4.10.3), is in
+  [docs/telemetry.md](docs/telemetry.md).
+
 ### 1.2.69
 
 - **Ships and ground vehicles on a shopping list.** The finder on Shopping

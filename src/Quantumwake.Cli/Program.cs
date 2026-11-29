@@ -163,6 +163,22 @@ if (GetOption(args, "--target") is { } targetFrames)
 if (GetOption(args, "--ocr") is { } ocrTarget)
     return await Ocr(ocrTarget, GetOption(args, "--out"), args.Contains("--show"), GetOption(args, "--rec"));
 
+// The game's local telemetry stream (docs/telemetry.md): connects, prints every
+// field the first frames carry and what each section did over the run. Needs
+// the game running, not the install. --out keeps the raw messages, each behind
+// a four-byte little-endian length, so a real stream can become a test fixture.
+// A stream kept with --out, decoded again: every change of every path, by
+// frame, so a real recording can be read for what moved and when.
+if (GetOption(args, "--telemetry-replay") is { } replayFile)
+    return TelemetryReplay(replayFile, GetOption(args, "--only"));
+
+if (args.Contains("--telemetry"))
+{
+    var seconds = double.TryParse(GetOption(args, "--telemetry"), CultureInfo.InvariantCulture, out var s) ? s : 10;
+    return await TelemetryProbe(GetOption(args, "--endpoint") ?? Quantumwake.Core.Telemetry.TelemetrySchema.DefaultEndpoint,
+        seconds, GetOption(args, "--out"));
+}
+
 var pathArg = GetOption(args, "--path");
 var install = pathArg is not null
     ? GameInstallLocator.FromPath(pathArg)
@@ -174,6 +190,25 @@ if (install is null)
         ? "No Star Citizen install found. Pass --path <StarCitizen\\LIVE>."
         : "No Star Citizen install found in any Wine prefix. Pass --path <prefix>, or the LIVE folder under its drive_c.");
     return 1;
+}
+
+// The telemetry schema embedded in this install's exe against the decoder's
+// table. Run it after every patch: a renumbered field decodes without error,
+// as the wrong reading.
+if (args.Contains("--telemetry-schema"))
+{
+    var exePath = System.IO.Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe");
+    if (!File.Exists(exePath)) { Console.Error.WriteLine($"No exe at {exePath}"); return 1; }
+    var found = Quantumwake.Core.Telemetry.TelemetrySchemaCheck.Read(File.ReadAllBytes(exePath));
+    if (found is null) { Console.WriteLine($"{exePath}: no sc/game/telemetry descriptors"); return 1; }
+    Console.WriteLine($"{exePath} ({File.GetLastWriteTime(exePath):yyyy-MM-dd})");
+    Console.WriteLine($"  files    {string.Join(", ", found.Files)}");
+    Console.WriteLine($"  messages {found.Messages.Count}, enums {found.Enums.Count}");
+    foreach (var m in found.Methods) Console.WriteLine($"  rpc      {m}");
+    var diffs = Quantumwake.Core.Telemetry.TelemetrySchemaCheck.Compare(found);
+    Console.WriteLine($"  ! differences from the table  {diffs.Count}");
+    foreach (var d in diffs) Console.WriteLine($"    {d}");
+    return diffs.Count == 0 ? 0 : 2;
 }
 
 // The table behind docs/garage.md's maker-logo claim: every non-paint
@@ -1309,6 +1344,152 @@ static string? GetOption(string[] args, string name)
 {
     var index = Array.IndexOf(args, name);
     return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+}
+
+/// <summary>Every value change in a recorded stream, path by path.</summary>
+/// <remarks>
+/// The recording keeps no clock, so the time shown is the frame number over
+/// the stream's own rate, which the live probe measured at 15-16 a second. A
+/// path that appears or disappears is a change too: proto3 drops a value at
+/// its default, so "gone" usually means it went to zero.
+/// </remarks>
+static int TelemetryReplay(string file, string? only)
+{
+    var bytes = File.ReadAllBytes(file);
+    var frames = new List<Quantumwake.Core.Telemetry.TelemetryFrame>();
+    for (var at = 0; at + 4 <= bytes.Length;)
+    {
+        var length = BitConverter.ToInt32(bytes, at);
+        frames.Add(Quantumwake.Core.Telemetry.TelemetryFrame.Decode(bytes.AsMemory(at + 4, length)));
+        at += 4 + length;
+    }
+    Console.WriteLine($"{file}: {frames.Count} frames");
+
+    var paths = frames.SelectMany(f => f.Values.Keys).Distinct().Where(p => only is null || p.Contains(only, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal);
+    foreach (var path in paths)
+    {
+        var steps = new List<string>();
+        object? last = null;
+        var first = true;
+        for (var i = 0; i < frames.Count; i++)
+        {
+            var value = frames[i].Values.GetValueOrDefault(path);
+            if (!first && Equals(value, last))
+                continue;
+            steps.Add($"#{i}={Shown(value)}");
+            last = value;
+            first = false;
+        }
+        Console.WriteLine($"  {path} ({steps.Count - 1} changes)");
+        Console.WriteLine("    " + string.Join("  ", steps.Count <= 14 ? steps : [.. steps.Take(7), "...", .. steps.TakeLast(6)]));
+    }
+    return 0;
+
+    static string Shown(object? v) => v switch
+    {
+        null => "-",
+        float.MaxValue => "MAX",
+        float f => Math.Abs(f) < 1e7 ? f.ToString("0.###", CultureInfo.InvariantCulture) : f.ToString("G4", CultureInfo.InvariantCulture),
+        _ => v.ToString()!,
+    };
+}
+
+/// <summary>Opens the telemetry stream for a while and reports what came down it.</summary>
+/// <remarks>
+/// A failure is told apart by kind because each means something different to
+/// do: nothing listening is "start the game" (or the API is switched off for
+/// this build, which is what the 5.0 PTU did), a gRPC status is the service
+/// refusing, and a bad frame is a bug here.
+/// </remarks>
+static async Task<int> TelemetryProbe(string endpoint, double seconds, string? outFile)
+{
+    using var client = new Quantumwake.Core.Telemetry.TelemetryClient(endpoint);
+    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+    using var raw = outFile is null ? null : File.Create(outFile);
+
+    var frames = 0;
+    long bytes = 0;
+    var started = Stopwatch.StartNew();
+    TimeSpan? first = null;
+    var sectionFrames = new SortedDictionary<string, int>(StringComparer.Ordinal);
+    var lastValues = new SortedDictionary<string, object>(StringComparer.Ordinal);
+    var changes = new Dictionary<string, int>(StringComparer.Ordinal);
+    var unknown = new SortedSet<string>(StringComparer.Ordinal);
+
+    Console.WriteLine($"Telemetry  {endpoint}, for {seconds:0.#} s");
+    try
+    {
+        await foreach (var message in client.StreamAsync(stop.Token))
+        {
+            first ??= started.Elapsed;
+            frames++;
+            bytes += message.Length;
+            if (raw is not null)
+            {
+                raw.Write(BitConverter.GetBytes(message.Length));
+                raw.Write(message.Span);
+            }
+
+            var frame = Quantumwake.Core.Telemetry.TelemetryFrame.Decode(message);
+            foreach (var section in frame.Sections.Where(p => !p.Contains('.')))
+                sectionFrames[section] = sectionFrames.GetValueOrDefault(section) + 1;
+            foreach (var (path, value) in frame.Values)
+            {
+                if (lastValues.TryGetValue(path, out var before) && !Equals(before, value))
+                    changes[path] = changes.GetValueOrDefault(path) + 1;
+                lastValues[path] = value;
+            }
+            // proto3 stops sending a value that falls to its default, so a path
+            // going missing is a change too: is_landed going false shows up
+            // only as is_landed no longer arriving.
+            foreach (var gone in lastValues.Where(kv => !frame.Values.ContainsKey(kv.Key) && !Equals(kv.Value, "-")).Select(kv => kv.Key).ToList())
+            {
+                changes[gone] = changes.GetValueOrDefault(gone) + 1;
+                lastValues[gone] = "-";
+            }
+            unknown.UnionWith(frame.Unknown);
+
+            if (frames <= 3)
+            {
+                Console.WriteLine($"  frame {frames} at {started.Elapsed.TotalSeconds:0.00} s, {message.Length} bytes, sections: "
+                                  + (frame.Sections.Count == 0 ? "none" : string.Join(", ", frame.Sections.Where(p => !p.Contains('.')))));
+            }
+        }
+        Console.WriteLine("  the game ended the stream");
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+    {
+    }
+    catch (Quantumwake.Core.Telemetry.TelemetryUnavailableException e)
+    {
+        Console.WriteLine($"  ! {e.Failure}: {e.Message}");
+        if (e.Failure == Quantumwake.Core.Telemetry.TelemetryFailure.NotListening)
+            Console.WriteLine("    Is the game running, with 'grpc.client.server.enabled = 1' in user.cfg? It is off by default (docs/telemetry.md).");
+        if (frames == 0)
+            return 1;
+    }
+
+    var elapsed = started.Elapsed.TotalSeconds;
+    Console.WriteLine($"  frames   {frames} in {elapsed:0.0} s ({(frames > 1 && first is { } f ? (frames - 1) / Math.Max(0.001, elapsed - f.TotalSeconds) : 0):0.0} a second), {bytes:N0} bytes"
+                      + (first is { } t ? $", first after {t.TotalMilliseconds:0} ms" : ""));
+    if (frames == 0)
+    {
+        Console.WriteLine("  ! the call was accepted and nothing was sent. In a menu or loading screen there may be nothing to report.");
+        return 1;
+    }
+
+    Console.WriteLine("  sections (frames carrying each)");
+    foreach (var (section, count) in sectionFrames)
+        Console.WriteLine($"    {section,-16} {count}");
+    Console.WriteLine($"  values seen  {lastValues.Count} paths (last value, times it changed)");
+    foreach (var (path, value) in lastValues)
+        Console.WriteLine($"    {path,-58} {(value is float fl ? (fl == float.MaxValue ? "MAX" : Math.Abs(fl) < 1e7 ? fl.ToString("0.###", CultureInfo.InvariantCulture) : fl.ToString("G4", CultureInfo.InvariantCulture)) : value),-16} {changes.GetValueOrDefault(path)}");
+    Console.WriteLine($"  ! fields not in the table  {unknown.Count}");
+    foreach (var u in unknown)
+        Console.WriteLine($"    {u}");
+    if (outFile is not null)
+        Console.WriteLine($"  raw messages written to {outFile}");
+    return 0;
 }
 
 /// <summary>Reads the probe's own output, boxes and all.</summary>

@@ -1,0 +1,184 @@
+# The game's local telemetry stream
+
+Star Citizen carries a small gRPC service, `sc.game.telemetry.v1`, meant for
+tools on the same machine: a stream of ship, weapon and player state. CIG has
+not documented it. Everything below was read out of the installed exe or
+measured on this install, unless it says otherwise.
+
+Status in 1.2.70: **read only from the CLI.** The app does not connect to it
+yet. It has been seen working on this install, on foot and in a ship (below).
+What the app should show is the next step.
+
+## What the exe holds
+
+LIVE 4.10.3, `Bin64\StarCitizen.exe` dated 2026-11-19, changelist 13220821:
+
+- Two embedded descriptors, `sc/game/telemetry/v1/types.proto` (7,390 bytes)
+  and `api.proto` (626 bytes): 28 messages, 9 enums.
+- One call, `GameTelemetryService.TelemetryStream(TelemetryStreamRequest)
+  returns (stream TelemetryStreamResponse)`. The request is empty.
+- No actions. `ListTriggerableActions` and `TriggerGameAction` are in the 5.0
+  PTU exe only (8 references there, 0 on LIVE), so on 4.10.3 the stream is
+  display-only. Voice and Stream Deck still have to press keys.
+- Three settings in an `SGameTelemetryConfig`:
+  `server.game.telemetry.stream.interval.ms`, `.test.data` and
+  `.generate.without.clients`. None of them switches anything on. The
+  `server.game.telemetry.enabled` that community guides tell people to put in
+  `user.cfg` exists only in the 5.0 exe. On LIVE the line is ignored.
+
+## Switching it on (LIVE 4.10.3)
+
+`127.0.0.1:2942` is not a telemetry setting. It is the default address of the
+game's general local gRPC host, `SServiceConfigGrpcClientServer`, whose switch
+is described in the exe as "Boolean telling whether grpc services are hosted"
+and is off by default. One line in `StarCitizen\LIVE\user.cfg` turns it on:
+
+```
+grpc.client.server.enabled = 1
+```
+
+Measured on this install, 2026-11-29. Without the line, a session that spawned
+the player at Rough & Ready opened nothing on 2942, although the log said
+`Initializing game telemetry component of local player`. Typing the setting
+into the console mid-session did not open the port either. After a restart
+with the line in `user.cfg`, the log shows:
+
+```
+[User CFG ] grpc.client.server.enabled=true
+<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered
+   [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:2942 [Insecure]
+<GameTelemetry> Client connected (id=1 total=1)
+```
+
+It takes about 14 s from the process starting to the service registering. The
+same group also exists as `--grpc-client-server-enabled` on the command line
+and `GRPC_CLIENT_SERVER_ENABLED` in the environment. Neither was tried, because
+`user.cfg` is enough.
+
+A connection made from the main menu is accepted and nothing is sent: in 35 s
+of probing before the player spawned, not one frame came.
+
+`--telemetry-schema` finds the descriptors in whichever exe is installed and
+compares them field by field with the decoder's table. On the exe above it
+reports 0 differences. Run it after every patch: a renumbered field decodes
+without an error, as the wrong reading.
+
+## What the stream carries
+
+One `TelemetryStreamResponse` per tick, each part optional:
+
+| Part | What is in it |
+| --- | --- |
+| `vehicle` | Name, class name, maker, kind (ship, ground, gravlev, boat), lights; doors open and locked; ten annunciators (PWR WPN THR SHLD COOL QDRV RADR PROX HIT MISL, each off, nominal, minor or major, steady or flashing); landed, gear, VTOL, transformation; speed, hydrogen and quantum fuel, G meter, boost, altitude, radar altitude, vertical speed, air density, heading; the IFCS switches (coupled, cruise, G-safe, ESP, speed limiter, proximity assist and others); power to each system group |
+| `weapons` | Firing preset by index and name, each weapon's name, powered and ready to fire, countermeasures by type and count, gimbal lock and the pip settings |
+| `events` | Spawn, death, downed, respawn, entering and leaving a seat |
+| `actor` | Health, oxygen, hunger, thirst and body temperature as current and max; heart rate, gravity, pressure, intoxication; on foot, EVA or seated; pilot, gunner or crew; seat name; **aUEC balance**; outside temperature, radiation, breathable air |
+| `force_feedback` | Stick resistance and damping per axis, gunfire and stick shaker |
+| `turret` | Light amplification |
+
+No position, no location, no target, no cargo, no contract. It does not replace
+the log for where the pilot is or what they are doing. Next to the log and the
+screen readers it would give exact values: the aUEC balance a wallet reading
+now takes OCR for, the ship the pilot sits in, fuel, and hull and missile
+warnings for callouts.
+
+The schema is proto3, so a value at its default (0, false, empty) is not sent.
+A missing speed means zero or not sent, and the two look the same. Whether a
+whole part is present does tell: no `vehicle.state.flight` means not flying.
+
+## What a real stream sent
+
+**On foot**, 2026-11-29 at 21:14 UTC, 60 s from 10 s after spawning:
+
+- 907 frames, 15.1 a second, 86,838 bytes, so about 96 bytes each. The first
+  frame came 176 ms after connecting.
+- Every frame carried `actor` and nothing else. 17 paths had a value, and none
+  were outside the table.
+- `oxygen` is a fraction: current 1 of max 1. `health`, `thirst` and
+  `body_temperature` run out of 100.
+- `hunger.current` fell steadily (84.4 at the end) and changed in 746 frames.
+  `heart_rate` changed 55 times and ended at 111.4.
+- `uec_balance` read 10,477,490. The app's last screen reading of the wallet,
+  at 06:54 UTC the same day, said 10,500,376, and the log recorded no money
+  moving between the two. They agree to 22,886 aUEC (0.2%). The gap is not
+  explained, so this is close but not yet a confirmed match.
+
+**In a ship**, the same session at 21:18:49 UTC, 120 s in a MISC Hull B, from
+the pilot's seat through take-off from the hangar and out into space:
+
+- 1,903 frames, 15.9 a second, 859,448 bytes, about 452 bytes each. Every
+  frame carried `vehicle`, `weapons` and `actor`, 89 paths in all, and none
+  were outside the table.
+- **Identity.** `class_name` is the record name (`MISC_Hull_B`), not the
+  display name. `name` is the entity, `MISC_Hull_B_961684292478`, and its id is
+  the same vehicle entity `Game.log` shows being spawned at 21:16:40
+  (`SetVehicleSpawningInformations - VehicleEntityId: [961684292478]`). The
+  seat comes as `MISC_Hull_B_Pilot_Seat_961684292529` and the role as
+  `PILOT`. `manufacturer` was never sent.
+- **Take-off**, frame by frame (the recording keeps no clock, so times are
+  frames ÷ 15.9): `vtol` went DEPLOYED, RETRACTING (frame 151), RETRACTED
+  (181). `is_landed` stopped arriving at frame 193, which is how a false
+  shows on the wire. The gear went RETRACTING at 606 and RETRACTED at 710,
+  about 6.5 s later.
+- **Altitude.** `altitude` read 3.4×10³⁸, `float.MaxValue`, in all 1,903
+  frames: a marker for "no reading", not a height. `radar_altitude` read
+  7.0 m on the pad, climbed to 59.4 m and turned into the same marker at frame
+  451. At that frame `heading` froze at 91.1° and `vertical_speed_indicator`
+  stopped arriving, so these are surface instruments that stop in space.
+  `atmospheric_density` was 1.2 inside and 0 outside.
+- **Speed** went from 0 to 615.3 m/s. `hydrogen_fuel` is a fraction (1 down
+  to 0.999). `quantum_fuel` was never sent, so it read zero for the whole run,
+  which cannot be right for a Hull B: treat it as missing on 4.10.3.
+- **Annunciators.** `prox` flashed MAJOR_ON 8 times between frames 212 and 466,
+  while clearing the hangar and station. `thr` went MAJOR_ON for a frame as the
+  VTOL started to retract (151) and just after the gear finished (720), then
+  stayed on from 1,090 to 1,629.
+  In frame 723, `qdrv` went OFF→NOMINAL and `shld` MINOR_ON→OFF together. The
+  log has nothing at that moment. Leaving the armistice zone would fit, but
+  that is a guess, not something checked. `hit` and `misl` stayed NOMINAL, as
+  nothing shot at the ship.
+- **Weapons**: two `AMRS_LaserCannon_S3_<entity>`, powered, ready and in the
+  preset. Countermeasures were 48 decoys and 5 noise. `preset_name` was never
+  sent. `uec_balance` did not move.
+
+**Connections**: each probe shows up in the log as `Client connected (id=N)`.
+A client that goes away is only noticed when there is a frame to send: both
+menu-time probes were logged as disconnected at the moment the player spawned,
+a minute after they had ended. A reader should therefore reconnect whenever
+the stream ends, and should not take a silent connection as a sign of anything.
+
+## Reading it
+
+```powershell
+dotnet run --project src\Quantumwake.Cli -c Release -- --telemetry 30 --out stream.bin
+```
+
+This connects for 30 seconds and prints the first frames, how many frames
+carried each part, and every path with its last value and how often it
+changed (`-` means it stopped arriving). `--telemetry-replay stream.bin
+[--only text]` decodes a kept recording again and lists every change of every
+path by frame. It also lists any field the table does not know, by number. `--out`
+keeps the raw messages, each behind a four-byte little-endian length, so a
+real stream can become a test fixture.
+
+The failures are told apart because each means something else to do:
+
+- **NotListening**: nothing on the port. The game is not running, or the API is
+  off for this build.
+- **GrpcStatus**: the service is there and refused the call.
+- **NotGrpc**: something else holds the port.
+- **BadFrame**: a bug here.
+
+The client is about 150 lines over `HttpClient` (HTTP/2 with prior knowledge,
+five-byte gRPC message prefix, `grpc-status` trailer). It uses no gRPC package
+and no generated code, so a new build's extra fields come out by number
+instead of vanishing into an unknown-field set.
+
+## History
+
+- **5.0 PTU, 2026-11-25 onward:** the server stopped answering from build
+  13273298 (GitHub issue ROBdk97/star-citizen-local-telemetry#1). On this
+  install, build 13284307 with `server.game.telemetry.enabled=1` in `user.cfg`
+  logged the setting as true, but nothing listened on 2942. A
+  `<CVar Config loaded> /cvars/environment:PTU/...` loads from CIG at start-up,
+  which is the likely kill switch.
