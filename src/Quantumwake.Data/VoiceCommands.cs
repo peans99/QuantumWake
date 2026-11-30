@@ -277,6 +277,7 @@ public static class VoiceBinding
             .Where(b => b.Action == command.Action && (b.ActionMap == command.ActionMap || b.ActionMap == action.ActionMap))
             .ToList();
         var keyboard = mine.Where(b => DeviceOf(b.Input) == "kb").ToList();
+        var mouse = mine.Where(b => DeviceOf(b.Input) == "mo").ToList();
 
         ControlInput input;
         string? bindingMode = null;
@@ -287,17 +288,32 @@ public static class VoiceBinding
             bindingMode = bound.ActivationMode;
             fromProfile = true;
         }
-        else if (keyboard.Count > 0)
-        {
-            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys." + StickNote(mine), needsKey: true);
-        }
-        else if (action.Keyboard.Length > 0)
+        else if (keyboard.Count == 0 && action.Keyboard.Length > 0)
         {
             input = ControlInput.Parse(action.Keyboard);
         }
+        // A mouse button only after the keyboard (1.2.89): the sender has
+        // pressed mouse buttons since 1.2.5, but the plan never looked, so an
+        // action the pilot keeps on Mouse 4 read as having no key at all.
+        // The keyboard still wins, so nothing that pressed a key before
+        // presses a button now.
+        else if (mouse.FirstOrDefault(b => b.Input.Kind != InputKind.None && IsMouseButton(b.Input)) is { } clicked)
+        {
+            input = clicked.Input;
+            bindingMode = clicked.ActivationMode;
+            fromProfile = true;
+        }
+        else if (mouse.Count == 0 && action.Mouse.Length > 0 && IsMouseButton(ControlInput.Parse(action.Mouse)))
+        {
+            input = ControlInput.Parse(action.Mouse);
+        }
+        else if (keyboard.Count > 0)
+        {
+            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys and mouse buttons." + StickNote(mine), needsKey: true);
+        }
         else
         {
-            return KeyPlan.Not("It has no keyboard key, and voice can only press keys." + StickNote(mine), needsKey: true);
+            return KeyPlan.Not("It has no keyboard key or mouse button, and voice can only press those." + StickNote(mine), needsKey: true);
         }
 
         // The game writes some chords modifier last - Shields Decrease is
@@ -372,6 +388,10 @@ public static class VoiceBinding
         }
         return spare;
     }
+
+    /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>
+    private static bool IsMouseButton(ControlInput input) =>
+        GameKeys.IsMouse(input.Name) && input.Modifiers.All(m => GameKeys.CanPress(m.Name.Length > 0 ? m.Name : m.Raw));
 
     private static string Chord(IEnumerable<string> keys) =>
         string.Join('+', keys.Select(k => k.ToLowerInvariant()).OrderBy(k => k, StringComparer.Ordinal));

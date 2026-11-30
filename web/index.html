@@ -3836,11 +3836,46 @@
 
     <nav class="subtabs" id="controls-tabs" aria-label="Controls pages">
       <button type="button" data-pane="devices" class="active">Sticks</button>
+      <button type="button" data-pane="keys">Keyboard &amp; mouse</button>
       <button type="button" data-pane="actions">Actions</button>
       <button type="button" data-pane="backups">Backups</button>
       <button type="button" data-pane="pictures">Pictures</button>
       <button type="button" data-pane="check">Checklist</button>
     </nav>
+
+    <!-- Every action Quantum Wake presses - voice, the MFD pages, the
+         Stream Deck - and the key or mouse button each will press, set in
+         one place (1.2.89). -->
+    <div class="controls-pane" id="controls-pane-keys">
+      <p class="muted small">Voice commands, the MFD's FLIGHT and POWER pages and your Stream Deck all work by pressing
+        the key Star Citizen has for an action. Here is every one they press. An action with no key does nothing
+        when you press it in the app, so give it one here: press <em>Set</em>, then press the key, chord or mouse
+        button you want. Changes collect in the list above and are written together, with a backup.</p>
+      <div class="controls armoury-filters">
+        <select id="controls-keys-use" class="select" title="Which part of the app presses it">
+          <option value="">Everything the app presses</option>
+          <option value="voice">Voice commands</option>
+          <option value="mfd">MFD pages</option>
+          <option value="deck">Stream Deck</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="controls-keys-missing"> <span>Only ones with no key</span></label>
+        <button class="ghost" id="controls-keys-fill" hidden></button>
+      </div>
+      <p class="muted small" id="controls-keys-count"></p>
+      <div class="table-wrap">
+        <table id="controls-keys">
+          <thead><tr>
+            <th>Action</th>
+            <th>Pressed by</th>
+            <th title="What the app presses for it: your binding, or the game's default">Key the app presses</th>
+            <th>Keyboard</th>
+            <th>Mouse</th>
+            <th title="Give it a key or a mouse button, or put the game's default back">Change</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
 
     <!-- One stick at a time: its picture with the bindings written on, and
          the same as a table beside it. -->
@@ -3893,9 +3928,9 @@
             <th>Action</th>
             <th>Group</th>
             <th>On your sticks</th>
-            <th>Keyboard</th>
+            <th>Keyboard / mouse</th>
             <th class="num" title="How the action fires">Mode</th>
-            <th title="Bind this action to a stick's control">Bind</th>
+            <th title="Bind this action to a stick's control, a key or a mouse button">Bind</th>
           </tr></thead>
           <tbody></tbody>
         </table>

@@ -16431,7 +16431,7 @@ try { controlsDevice = localStorage.getItem('qw-controls-stick') || null; } catc
 let controlsBackups = [];
 let controlsDiffPick = [];
 let controlsExportSource = null;
-const CONTROLS_PANES = ['devices', 'actions', 'backups', 'pictures', 'check'];
+const CONTROLS_PANES = ['devices', 'keys', 'actions', 'backups', 'pictures', 'check'];
 let controlsChecklistPins = [];
 
 try {
@@ -16458,6 +16458,7 @@ function showControlsPane(name) {
     button.classList.toggle('active', button.dataset.pane === name);
   if (name === 'backups') loadControlsBackups().catch(() => {});
   if (name === 'check') loadControlsCheck().catch(() => {});
+  if (name === 'keys') loadControlsKeys().catch(() => {});
   if (name === 'devices' && controlsModel?.ready) controlsLiveStart(); else controlsLiveStop();
 }
 
@@ -17744,7 +17745,7 @@ function renderControlsPending() {
   const box = $('#controls-pending');
   if (!box) return;
   box.hidden = !controlsPending.length;
-  if (!controlsPending.length) return;
+  if (!controlsPending.length) { if (controlsKeys) renderControlsKeys(); return; }
   $('#controls-pending-title').textContent = txn(controlsPending.length, '{count} change to apply', '{count} changes to apply');
   const list = $('#controls-pending-list');
   list.textContent = '';
@@ -17752,8 +17753,10 @@ function renderControlsPending() {
   controlsPending.forEach((c, i) => {
     const li = el('li');
     const stick = sticks.get(ControlInput_deviceKey(c.input));
-    const where = `${stick ? stick.product : ControlInput_deviceKey(c.input)} ${c.input.replace(/^[a-z]{2}\d+_/, '').replace('_', ' ')}`;
-    li.append(el('span', null, c.remove ? tx('{action}: unbind from {where}', { action: c.label, where }) : `${where} → ${c.label}${c.activationMode ? ` (${controlsModeWord(c.activationMode)})` : ''}`));
+    const where = controlsKeyDevice(c.input)
+      ? `${controlsKeyDevice(c.input) === 'mo' ? tx('Mouse') : tx('Keyboard')} ${controlsKeyWords(c.input)}`
+      : `${stick ? stick.product : ControlInput_deviceKey(c.input)} ${c.input.replace(/^[a-z]{2}\d+_/, '').replace('_', ' ')}`;
+    li.append(el('span', null, c.remove && controlsKeyDevice(c.input) ? tx("{action}: take {where} off, back to the game's default", { action: c.label, where }) : c.remove ? tx('{action}: unbind from {where}', { action: c.label, where }) : `${where} → ${c.label}${c.activationMode ? ` (${controlsModeWord(c.activationMode)})` : ''}`));
     if (!c.remove) {
       // A staged change replaces the exact input's current assignment. A
       // second action is never left sharing the same plain button to be
@@ -17768,6 +17771,7 @@ function renderControlsPending() {
     list.append(li);
   });
   $('#controls-pending-apply').textContent = controlsModel?.gameRunning ? tx('Apply as an import file') : tx('Apply to the profile');
+  if (controlsKeys) renderControlsKeys();
   $('#controls-pending-note').textContent = controlsModel?.gameRunning
     ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports.')
     : tx('Written into the game\'s profile, after keeping it as it is; the game reads it at its next start.');
@@ -17948,6 +17952,354 @@ function controlsInputPicker() {
   return wrap;
 }
 
+/* ---------- keyboard and mouse (1.2.89) ---------- */
+
+/*
+ * Every action the app presses, from /api/controls/app-keys, and a way to
+ * give each a key by pressing it. Voice, the MFD pages and the Stream Deck
+ * used to find their missing keys on three pages, each on its own; the
+ * server now finds them in one pass and this tab sets them in one place,
+ * through the same pending list and write as a stick binding.
+ */
+let controlsKeys = null;
+
+/**
+ * The game's key names by KeyboardEvent.code - the physical key, which is
+ * what the game binds too: its "a" is the key in the A position whatever is
+ * printed on it, so an AZERTY board's Q gives KeyA and the right binding.
+ * Only keys the app's sender can press are here; anything else is refused at
+ * capture rather than bound to something voice could never press.
+ */
+const CONTROLS_CODE_KEYS = (() => {
+  const keys = {};
+  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') keys[`Key${c}`] = c.toLowerCase();
+  for (let d = 0; d <= 9; d++) { keys[`Digit${d}`] = String(d); keys[`Numpad${d}`] = `np_${d}`; }
+  for (let f = 1; f <= 12; f++) keys[`F${f}`] = `f${f}`;
+  return Object.assign(keys, {
+    Minus: 'minus', Equal: 'equals', BracketLeft: 'lbracket', BracketRight: 'rbracket', Semicolon: 'semicolon',
+    Quote: 'apostrophe', Backquote: 'grave', Backslash: 'backslash', Comma: 'comma', Period: 'period', Slash: 'slash',
+    Space: 'space', Tab: 'tab', Enter: 'enter', Backspace: 'backspace', CapsLock: 'capslock', ScrollLock: 'scrolllock',
+    Insert: 'insert', Delete: 'delete', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn',
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    NumpadAdd: 'np_add', NumpadSubtract: 'np_subtract', NumpadMultiply: 'np_multiply', NumpadDivide: 'np_divide',
+    NumpadDecimal: 'np_period', NumpadEnter: 'np_enter',
+    ControlLeft: 'lctrl', ControlRight: 'rctrl', AltLeft: 'lalt', AltRight: 'ralt', ShiftLeft: 'lshift', ShiftRight: 'rshift',
+  });
+})();
+
+const CONTROLS_MODIFIER_KEYS = ['lctrl', 'rctrl', 'lalt', 'ralt', 'lshift', 'rshift'];
+
+/** MouseEvent.button to the game's name. The left button is left out: it fires and it clicks this page. */
+const CONTROLS_MOUSE_BUTTONS = { 1: 'mouse3', 2: 'mouse2', 3: 'mouse4', 4: 'mouse5' };
+
+const CONTROLS_KEY_NAMES = {
+  lalt: 'LAlt', ralt: 'RAlt', lctrl: 'LCtrl', rctrl: 'RCtrl', lshift: 'LShift', rshift: 'RShift',
+  space: 'Space', tab: 'Tab', enter: 'Enter', backspace: 'Backspace', escape: 'Esc', capslock: 'Caps Lock', scrolllock: 'Scroll Lock',
+  pgup: 'Page Up', pgdn: 'Page Down', home: 'Home', end: 'End', insert: 'Insert', delete: 'Delete',
+  up: 'Up', down: 'Down', left: 'Left', right: 'Right',
+  minus: '-', equals: '=', lbracket: '[', rbracket: ']', semicolon: ';', apostrophe: "'", grave: '`', backslash: '\\',
+  comma: ',', period: '.', slash: '/',
+  mouse1: 'Left mouse', mouse2: 'Right mouse', mouse3: 'Middle mouse', mouse4: 'Mouse 4', mouse5: 'Mouse 5',
+  np_add: 'Numpad +', np_subtract: 'Numpad -', np_multiply: 'Numpad *', np_divide: 'Numpad /', np_period: 'Numpad .', np_enter: 'Numpad Enter',
+};
+
+/** One key the way the keybinding screen writes it: "RCtrl", "Numpad 1", "F7". */
+function controlsKeyLabel(name) {
+  const key = String(name || '').toLowerCase();
+  if (CONTROLS_KEY_NAMES[key]) return CONTROLS_KEY_NAMES[key];
+  if (/^np_\d$/.test(key)) return `Numpad ${key.slice(3)}`;
+  if (/^f\d{1,2}$/.test(key) || key.length === 1) return key.toUpperCase();
+  return key;
+}
+
+/** kb or mo for a keyboard or mouse input (a chord carries its prefix once, at the front); '' for anything else. */
+function controlsKeyDevice(raw) {
+  const m = /^(kb|mo)\d+_/i.exec(raw || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+/** The keys of an input in the order they are held, without the device: ['rctrl', 'np_1']. */
+function controlsKeyParts(raw) {
+  return String(raw || '').trim().replace(/^[a-z]{2}\d+_/i, '').split('+').map((k) => k.trim().toLowerCase()).filter(Boolean);
+}
+
+/** An input as words: "RCtrl + Numpad 1". */
+function controlsKeyWords(raw) {
+  return controlsKeyParts(raw).map(controlsKeyLabel).join(' + ');
+}
+
+/** A chord the same whichever order its keys are written in - the game writes some modifier last. */
+function controlsChord(raw) {
+  return controlsKeyParts(raw).sort().join('+');
+}
+
+/**
+ * Which actions already answer an input, as the game will see it: the
+ * pilot's binding on that device where there is one, else the game's
+ * default. Binding a key the game gives to something else by default
+ * does not take it off that action - both would fire wherever both are
+ * live - so the page says so before anything is staged.
+ */
+function controlsKeyUsers(input, except) {
+  const device = controlsKeyDevice(input);
+  const chord = controlsChord(input);
+  if (!device || !chord || !controlsModel?.catalogue) return [];
+  const rebound = new Map();
+  for (const b of controlsModel.profile?.bindings || []) {
+    if (controlsKeyDevice(b.input.raw) !== device) continue;
+    const id = `${b.actionMap}/${b.action}`;
+    if (!rebound.has(id)) rebound.set(id, []);
+    rebound.get(id).push(b.input.raw);
+  }
+  const users = controlsPending
+    .filter((c) => !c.remove && `${c.actionMap}/${c.action}` !== except && controlsKeyDevice(c.input) === device && controlsChord(c.input) === chord)
+    .map((c) => tx('{action} (staged)', { action: c.label }));
+  for (const a of controlsModel.catalogue.actions) {
+    const id = `${a.actionMap}/${a.name}`;
+    if (id === except) continue;
+    const inputs = rebound.get(id) || [device === 'kb' ? a.keyboard : a.mouse];
+    if (inputs.some((raw) => controlsChord(raw) === chord)) {
+      const map = controlsModel.catalogue.maps.find((m) => m.name === a.actionMap);
+      users.push(`${a.label}${map ? ` (${map.label})` : ''}`);
+    }
+  }
+  return users;
+}
+
+/**
+ * The capture: a box that takes the next key, chord or mouse button pressed
+ * while it has focus. Modifiers are held until a key comes with them; one
+ * released alone is taken on its own. Escape on its own cancels. AltGr on
+ * a European layout arrives as LCtrl then RAlt, and is taken as RAlt.
+ */
+function controlsKeyCapture(row, done) {
+  const wrap = el('span', 'controls-key-capture');
+  const box = el('span', 'controls-key-box', tx('Press a key, a chord or a mouse button… (Esc cancels)'));
+  box.tabIndex = 0;
+  const result = el('span', 'controls-key-result');
+  wrap.append(box, result);
+  let held = [];
+  let keyed = false;
+  let input = null;
+  const finish = () => { wrap.remove(); done(); };
+
+  const offer = (raw) => {
+    input = raw;
+    box.textContent = controlsKeyWords(raw);
+    box.classList.add('caught');
+    result.textContent = '';
+    const users = controlsKeyUsers(raw, row.id);
+    if (users.length) {
+      result.append(el('span', 'controls-key-clash', ` ${tx('Also does: {actions}. Both would fire where both are live.', {
+        actions: users.slice(0, 3).join(', ') + (users.length > 3 ? ` ${tx('and {count} more', { count: users.length - 3 })}` : ''),
+      })}`));
+    }
+    const stage = el('button', 'ghost small', users.length ? tx('Use it anyway') : tx('Stage'));
+    stage.type = 'button';
+    stage.addEventListener('click', () => {
+      controlsStage({ actionMap: row.actionMap, action: row.action, input, label: row.label });
+      finish();
+    });
+    const again = el('button', 'ghost small', tx('Try again'));
+    again.type = 'button';
+    again.addEventListener('click', () => {
+      input = null; held = []; keyed = false;
+      box.textContent = tx('Press a key, a chord or a mouse button… (Esc cancels)');
+      box.classList.remove('caught');
+      result.textContent = '';
+      box.focus();
+    });
+    const cancel = el('button', 'ghost small', tx('Cancel'));
+    cancel.type = 'button';
+    cancel.addEventListener('click', finish);
+    result.append(' ', stage, again, cancel);
+  };
+
+  const keyChord = (key) => {
+    let mods = held.filter((k) => k !== key);
+    // AltGr: Windows sends a left Ctrl ahead of the right Alt.
+    if (mods.includes('ralt') || key === 'ralt') mods = mods.filter((k) => k !== 'lctrl');
+    return `kb1_${[...mods, key].join('+')}`;
+  };
+
+  box.addEventListener('keydown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input) return;
+    if (e.code === 'Escape' && !held.length) { finish(); return; }
+    const key = CONTROLS_CODE_KEYS[e.code];
+    if (!key) {
+      box.textContent = tx('The app cannot press that key. Try another.');
+      return;
+    }
+    if (CONTROLS_MODIFIER_KEYS.includes(key)) {
+      if (!held.includes(key)) held.push(key);
+      box.textContent = `${held.map(controlsKeyLabel).join(' + ')} + …`;
+      return;
+    }
+    keyed = true;
+    offer(keyChord(key));
+  });
+  box.addEventListener('keyup', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input) return;
+    const key = CONTROLS_CODE_KEYS[e.code];
+    if (!key || !CONTROLS_MODIFIER_KEYS.includes(key)) return;
+    // A modifier let go before any key: the modifier itself is the binding.
+    if (!keyed && held.includes(key)) { offer(keyChord(key)); return; }
+    held = held.filter((k) => k !== key);
+  });
+  box.addEventListener('mousedown', (e) => {
+    const button = CONTROLS_MOUSE_BUTTONS[e.button];
+    if (!button || input) return;
+    e.preventDefault();
+    offer(`mo1_${button}`);
+  });
+  // The right button would open a menu, and the side buttons go back a page.
+  box.addEventListener('contextmenu', (e) => e.preventDefault());
+  box.addEventListener('mouseup', (e) => { if (e.button >= 3) e.preventDefault(); });
+  box.addEventListener('auxclick', (e) => e.preventDefault());
+  return { wrap, focus: () => box.focus() };
+}
+
+async function loadControlsKeys() {
+  try {
+    controlsKeys = await getJson('/api/controls/app-keys');
+  } catch {
+    controlsKeys = null;
+  }
+  renderControlsKeys();
+}
+
+/** The change staged for an action on a keyboard or mouse, if any. */
+function controlsKeyStaged(row, device) {
+  return controlsPending.find((c) => c.actionMap === row.actionMap && c.action === row.action && controlsKeyDevice(c.input) === device);
+}
+
+const CONTROLS_USE_WORDS = { voice: 'Voice', mfd: 'MFD', deck: 'Stream Deck' };
+
+function renderControlsKeys() {
+  const body = $('#controls-keys tbody');
+  if (!body) return;
+  body.textContent = '';
+  const count = $('#controls-keys-count');
+  const fill = $('#controls-keys-fill');
+  if (!controlsKeys) {
+    count.textContent = tx('The keys could not be read.');
+    if (fill) fill.hidden = true;
+    return;
+  }
+  const use = $('#controls-keys-use')?.value || '';
+  const missingOnly = $('#controls-keys-missing')?.checked;
+  const q = ($('#controls-search')?.value || '').trim().toLowerCase();
+  const rows = controlsKeys.rows || [];
+  const keyless = rows.filter((r) => !r.missing && !r.canPress);
+  // Nothing staged twice: an action already given a key here is left alone.
+  const fillable = rows.filter((r) => r.spare && !controlsKeyStaged(r, 'kb'));
+
+  let shown = 0;
+  // The ones with no key first: they are what this tab is for.
+  const ordered = [...rows].sort((a, b) => Number(a.canPress) - Number(b.canPress));
+  for (const r of ordered) {
+    if (use && !r.uses.some((u) => u.kind === use)) continue;
+    if (missingOnly && r.canPress) continue;
+    if (q && !`${r.label} ${r.action} ${r.map} ${r.key} ${r.uses.map((u) => u.text).join(' ')}`.toLowerCase().includes(q)) continue;
+    shown++;
+    const tr = el('tr', r.canPress ? null : 'controls-unbound');
+    const name = el('td', null, r.label);
+    name.append(el('div', 'armoury-kind', r.map));
+    tr.append(name);
+
+    const by = el('td');
+    for (const u of r.uses) {
+      const tag = el('span', `controls-stick-tag controls-use-${u.kind}`, tx(CONTROLS_USE_WORDS[u.kind] || u.kind));
+      tag.title = u.text;
+      by.append(tag);
+    }
+    by.title = r.uses.map((u) => `${tx(CONTROLS_USE_WORDS[u.kind] || u.kind)}: ${u.text}`).join('\n');
+    tr.append(by);
+
+    const now = el('td');
+    if (r.missing) now.append(el('span', 'muted', tx('Not in this version of the game')));
+    else if (r.canPress) {
+      now.append(el('strong', null, r.key));
+      now.append(el('span', 'muted', ` ${r.fromProfile ? tx('yours') : tx('game default')}${r.viaMouse ? ` · ${tx('mouse')}` : ''}`));
+    } else {
+      now.append(el('span', 'controls-key-none', tx('none')));
+      now.title = serverText(r.why) || '';
+      if (r.spare) now.append(el('span', 'muted', ` ${tx('free: {key}', { key: r.spare.shown })}`));
+    }
+    tr.append(now);
+
+    for (const [device, info] of [['kb', r.keyboard], ['mo', r.mouse]]) {
+      const cell = el('td', 'muted');
+      const staged = controlsKeyStaged(r, device);
+      if (staged && !staged.remove) cell.append(el('span', 'controls-key-staged', `→ ${controlsKeyWords(staged.input)}`));
+      else if (staged?.remove) cell.append(el('span', 'controls-key-staged', `→ ${info.defaultShown || tx('nothing')} (${tx('default')})`));
+      else if (info.cleared) cell.textContent = tx('cleared');
+      else if (info.mine) cell.textContent = info.shown;
+      else cell.textContent = info.defaultShown ? tx('default: {input}', { input: info.defaultShown }) : '—';
+      tr.append(cell);
+    }
+
+    const change = el('td', 'controls-bind-cell');
+    if (!r.missing) {
+      const set = el('button', 'ghost small', tx('Set…'));
+      set.type = 'button';
+      set.title = tx('Press the key, chord or mouse button to give {action}', { action: r.label });
+      set.addEventListener('click', () => {
+        set.hidden = true;
+        const capture = controlsKeyCapture(r, () => { set.hidden = false; });
+        change.append(capture.wrap);
+        capture.focus();
+      });
+      change.append(set);
+      if (r.spare && !controlsKeyStaged(r, 'kb')) {
+        const free = el('button', 'ghost small', tx('Free key'));
+        free.type = 'button';
+        free.title = tx('Give it {key}, which nothing in the game uses', { key: r.spare.shown });
+        free.addEventListener('click', () => controlsStage({ actionMap: r.actionMap, action: r.action, input: r.spare.input, label: r.label }));
+        change.append(free);
+      }
+      for (const [device, info] of [['kb', r.keyboard], ['mo', r.mouse]]) {
+        if (!info.mine || controlsKeyStaged(r, device)) continue;
+        const back = el('button', 'ghost small', device === 'kb' ? tx('Default key') : tx('Default mouse'));
+        back.type = 'button';
+        back.title = tx('Take your {input} off and put the game\'s default back: {fallback}', {
+          input: info.shown, fallback: info.defaultShown || tx('nothing'),
+        });
+        back.addEventListener('click', () => controlsStage({ actionMap: r.actionMap, action: r.action, input: info.mine, remove: true, label: r.label }));
+        change.append(back);
+      }
+    }
+    tr.append(change);
+    body.append(tr);
+  }
+
+  const parts = [
+    txn(rows.length, '{count} action the app presses', '{count} actions the app presses'),
+    keyless.length ? txn(keyless.length, '{count} has no key yet', '{count} have no key yet') : tx('every one has a key'),
+  ];
+  if (shown !== rows.length) parts.push(tx('{count} shown', { count: shown }));
+  if (!controlsKeys.deckChosen) parts.push(tx('Stream Deck keys join the list once you pick them on the Stream Deck page'));
+  if (!controlsKeys.profileFound) parts.push(tx('the game has not written a keybinding profile yet, so these are its defaults'));
+  count.textContent = parts.join(' · ') + '.';
+  if (fill) {
+    fill.hidden = !fillable.length;
+    fill.textContent = txn(fillable.length, 'Give {count} a free key', 'Give all {count} a free key');
+    fill.title = tx('Each gets a right Ctrl or right Alt chord on the numpad or a function key that nothing in the game uses');
+  }
+}
+
+$('#controls-keys-fill')?.addEventListener('click', () => {
+  for (const r of controlsKeys?.rows || [])
+    if (r.spare && !controlsKeyStaged(r, 'kb'))
+      controlsStage({ actionMap: r.actionMap, action: r.action, input: r.spare.input, label: r.label });
+});
+for (const id of ['#controls-keys-use', '#controls-keys-missing'])
+  $(id)?.addEventListener('change', renderControlsKeys);
+
 /* ---------- the actions ---------- */
 
 function renderControlsActions() {
@@ -17989,7 +18341,10 @@ function renderControlsActions() {
       const mine = byAction.get(`${map.name}/${a.name}`) || [];
       const onSticks = mine.filter((b) => b.input.device === 'js' && b.input.kind !== 'none');
       const cleared = mine.some((b) => b.input.device === 'js' && b.input.kind === 'none');
-      const keyboard = mine.filter((b) => b.input.device === 'kb').map((b) => b.input.label);
+      // By the raw prefix: a chord carries its device once, on its first part,
+      // so its last part reads as having none and a chord was never listed.
+      const keyboard = mine.filter((b) => controlsKeyDevice(b.input.raw) === 'kb' && b.input.kind !== 'none').map((b) => controlsKeyWords(b.input.raw));
+      const mouse = mine.filter((b) => controlsKeyDevice(b.input.raw) === 'mo' && b.input.kind !== 'none').map((b) => controlsKeyWords(b.input.raw));
       if (unboundOnly && onSticks.length) continue;
       if (reboundOnly && !mine.length) continue;
       if (q && !`${a.label} ${a.name} ${map.label} ${onSticks.map(controlsBindingWords).join(' ')}`.toLowerCase().includes(q)) continue;
@@ -18010,7 +18365,9 @@ function renderControlsActions() {
         on.append(line);
       }
       tr.append(on);
-      tr.append(el('td', 'muted', keyboard.length ? keyboard.join(', ') : a.keyboard ? tx('default: {input}', { input: a.keyboard }) : '—'));
+      const keys = el('td', 'muted', keyboard.length ? keyboard.join(', ') : a.keyboard ? tx('default: {input}', { input: controlsKeyWords(a.keyboard) }) : '—');
+      if (mouse.length || (a.mouse && /mouse\d/i.test(a.mouse))) keys.append(el('div', 'small', mouse.length ? mouse.join(', ') : tx('default: {input}', { input: controlsKeyWords(a.mouse) })));
+      tr.append(keys);
       tr.append(el('td', 'num muted', controlsModeWord((onSticks[0] || mine[0])?.activationMode || a.activationMode)));
       // Bind: a stick and a control for this action; × on a binding takes it off.
       const bind = el('td', 'controls-bind-cell');
@@ -18021,6 +18378,18 @@ function renderControlsActions() {
         off.addEventListener('click', () => controlsStage({ actionMap: map.name, action: a.name, input: b.input.raw, remove: true, label: a.label }));
         bind.append(off);
       }
+      // A key or mouse button, by pressing it - the same capture as the
+      // Keyboard & mouse tab, for any action rather than the app's own.
+      const setKey = el('button', 'ghost small', tx('Key…'));
+      setKey.type = 'button';
+      setKey.title = tx('Press the key, chord or mouse button to give {action}', { action: a.label });
+      setKey.addEventListener('click', () => {
+        setKey.hidden = true;
+        const capture = controlsKeyCapture({ id: `${map.name}/${a.name}`, actionMap: map.name, action: a.name, label: a.label }, () => { setKey.hidden = false; });
+        bind.append(capture.wrap);
+        capture.focus();
+      });
+      bind.append(setKey);
       if (controlsSticks().length) {
         const add = el('button', 'ghost small', tx('Bind to…'));
         add.type = 'button';
@@ -18056,7 +18425,7 @@ function renderControlsActions() {
 for (const id of ['#controls-category', '#controls-unbound', '#controls-rebound'])
   $(id)?.addEventListener('change', renderControlsActions);
 $('#controls-layout')?.addEventListener('change', () => { renderControlsDevice().catch(() => {}); });
-onInput('#controls-search', () => { renderControlsActions(); renderControlsDevice().catch(() => {}); });
+onInput('#controls-search', () => { renderControlsActions(); renderControlsKeys(); renderControlsDevice().catch(() => {}); });
 $('#controls-refresh')?.addEventListener('click', () => { loadControls().catch(() => {}); });
 
 /* ---------- backups ---------- */

@@ -9124,3 +9124,12 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 /* .toggle does not wrap on its own, and these notes are sentences. */
 #settings-mcp .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
 #settings-mcp .toggle input { margin-top: 3px; }
+
+/* Keyboard & mouse (1.2.89): the capture box takes the next key pressed in it. */
+.controls-key-capture { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.controls-key-box { display: inline-block; min-width: 14em; padding: 3px 8px; border: 1px dashed var(--rule-hot); border-radius: 3px; font: 11px var(--mono); color: var(--muted); cursor: default; }
+.controls-key-box:focus { outline: none; border-style: solid; color: var(--text); }
+.controls-key-box.caught { border-style: solid; color: var(--cyan-hot); }
+.controls-key-clash { color: var(--amber); font-size: 11px; white-space: normal; }
+.controls-key-none { color: var(--amber); font-weight: 600; }
+.controls-key-staged { color: var(--cyan-hot); }

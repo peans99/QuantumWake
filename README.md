@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.89
+### 1.2.90
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -550,6 +550,19 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   running you get a file to load in its console instead. The actions keep
   working from their keyboard keys, and each one can be put on any MFD
   button in setup.
+- **Every key the app presses, set in one place.** Settings → Controls has a
+  new **Keyboard & mouse** tab that lists every action voice commands, the
+  MFD's FLIGHT and POWER pages and your Stream Deck press, what presses each,
+  and the key it will press. The ones with no key come first. Press **Set**
+  and then the key, chord or mouse button you want; the tab warns you if the
+  game already uses that key for something else. One button gives every
+  action without a key a free one. The Actions tab can now give any action a
+  key or mouse button the same way. Changes are written together, after a
+  backup, or as a file to import while the game is running.
+- **Mouse buttons count.** An action you keep on a mouse button is now
+  pressed with it by voice and the MFD pages, instead of being listed as
+  having no key. Where an action has both, the keyboard key is still the
+  one pressed.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

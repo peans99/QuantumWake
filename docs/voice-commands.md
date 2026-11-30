@@ -160,7 +160,10 @@ known bad, and each command's Hear it button is how to listen.
   means. The extended keys (Right Alt and Right Ctrl, the arrows, Insert,
   Delete, Home, End, Page Up and Down, Numpad / and Numpad Enter) share codes
   with numpad or left-hand keys and are sent with the E0 flag. Mouse buttons
-  1 to 5 can be pressed. The mouse wheel and stick buttons cannot.
+  1 to 5 can be pressed. The mouse wheel and stick buttons cannot. Since
+  1.2.90 the plan also uses an action's mouse button when it has no keyboard
+  key. The pilot's own mouse binding is used first, then the game's default.
+  The keyboard still wins whenever an action has both.
 - **Only into the game.** The window in front is checked to be Star Citizen
   (title and the `CryENGINE` class) immediately before every key goes down.
   With the game not running the press is refused, as checked on this PC.
@@ -256,6 +259,10 @@ industrial mode", "next operator mode") presses it.
   `tools/voice-pack/make-pack.mjs` - which keeps every clip already there.
 
 ### Spare keys (1.2.5)
+
+Since 1.2.90 the same free keys are also offered on Settings → Controls →
+Keyboard & mouse, together with the MFD's and the Stream Deck's, all found
+in one pass. See [joystick-mapping.md](joystick-mapping.md#built-keyboard--mouse-1289-1290).
 
 Settings → Voice commands lists the commands with no keyboard key and offers
 a free key for each (`VoiceBinding.SpareKeys`):
