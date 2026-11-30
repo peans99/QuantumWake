@@ -34,11 +34,12 @@ but one built yesterday does.
 - **Folders by category.** The home page holds one folder per category; Back
   sits top left on every page, and a category with more commands than fit gets
   More at the bottom right.
-- **132 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
+- **136 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
   Shields 7, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
-  Ship & Utilities 14, Extended 9. The first 97 were transcribed from the
+  Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
+  Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
   original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
-  each tied to one action-map id; all 132 name an action this install's game
+  each tied to one action-map id; all 136 name an action this install's game
   defines. Extended is off by default, so a first profile offers 123 commands in
   10 folders, less any your bindings cannot reach (below). Any of the game's
   other actions can be added from "All game commands".
@@ -135,6 +136,14 @@ off, and amber while gear or VTOL is moving:
 | Gimbal | `weapons.settings.gimbals_locked` |
 | Power All, Engines, Shield Power, Weapon Power | `vehicle.state.power.*` |
 | Night Vision | `vehicle.state.flight.settings.flight_light_amplification` |
+| G-Safe, ESP, Speed Limiter, Proximity Assist (1.2.83) | `vehicle.state.flight.settings.<assist>.enabled` |
+
+The assists are read from `enabled`, not `active`: over a whole evening in a
+Hull B (2026-11-29, docs/telemetry.md) G-safe's and ESP's `active` changed 29
+and 21 times on their own while `enabled` only came and went with the ship.
+Whether `enabled` follows the pilot's own toggle has not been seen yet. The
+MFD's FLIGHT and POWER pages box their legends from this same table, sent
+with `/api/telemetry` as `lit`, so the deck and the frames cannot disagree.
 
 How it works: a profile built by 1.2.73 or later gives those keys two more
 settings, their action id and this app's address
