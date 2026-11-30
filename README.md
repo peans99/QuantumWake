@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.81
+### 1.2.82
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -482,7 +482,9 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   and night vision show a small lamp: green when on, dim when off, amber while
   the gear or VTOL is moving. A lamp never changes what the key presses, and
   with telemetry off, or the game at the menu, the keys look as they always
-  did. The plugin is now 1.2.0.0 and installs over the old one; rebuild your
+  did. The Decoy and Noise keys also show how many are left, in amber when
+  you are down to three, and a ground vehicle's Boost key shows its reserve.
+  The plugin is now 1.2.1.0 and installs over the old one; rebuild your
   profile for the keys to light, since older profiles do not know to ask.
 - **The game's own warnings, spoken.** With game telemetry on and the voice
   on, Quantum Wake says "Missile inbound" when the missile warning lights,

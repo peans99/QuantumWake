@@ -65,10 +65,54 @@ public static class StreamDeckState
             f => OnOff(f.Bool("vehicle.state.flight.settings.flight_light_amplification"))),
     };
 
-    /// <summary>The actions a key can be lit for.</summary>
+    /// <summary>A figure a key shows (1.2.82), and whether it is low.</summary>
+    public sealed record KeyValue(string Text, bool Warn);
+
+    /// <summary>At or below this many, a countermeasure key turns amber.</summary>
+    public const int CountermeasuresLow = 3;
+
+    /// <summary>
+    /// Figures for keys whose action has one in the stream: how many decoys
+    /// and noise are left on their launch keys, and the boost reserve on the
+    /// boost key. Only from a message that arrived: a count missing from the
+    /// countermeasure list it belongs to is a 0 the game left out, but no
+    /// weapons message says nothing.
+    /// </summary>
+    public static Dictionary<string, KeyValue> Values(TelemetryFrame? frame)
+    {
+        var values = new Dictionary<string, KeyValue>(StringComparer.Ordinal);
+        if (frame is null) return values;
+        for (var i = 0; frame.Sections.Contains($"weapons.countermeasures[{i}]"); i++)
+        {
+            var count = frame.Long($"weapons.countermeasures[{i}].amount") ?? 0;
+            var action = frame.Text($"weapons.countermeasures[{i}].type") switch
+            {
+                "DECOY" => "spaceship_defensive/v_weapon_countermeasure_decoy_launch",
+                "NOISE" => "spaceship_defensive/v_weapon_countermeasure_noise_launch",
+                _ => null,
+            };
+            if (action is not null)
+                values[action] = new KeyValue(count.ToString(System.Globalization.CultureInfo.InvariantCulture), count <= CountermeasuresLow);
+        }
+        if (frame.Sections.Contains("vehicle.state.flight.instruments.boost"))
+        {
+            var reserve = frame.Float("vehicle.state.flight.instruments.boost.reserves") ?? 0f;
+            values["vehicle_driver/v_boost"] = new KeyValue($"{Math.Round(reserve * 100)}%", reserve < 0.2f);
+        }
+        return values;
+    }
+
+    /// <summary>The actions a key can be lit for or show a figure on.</summary>
     public static IEnumerable<string> Actions => Lights.Keys;
 
-    public static bool CanLight(string action) => Lights.ContainsKey(action);
+    public static bool CanLight(string action) => Lights.ContainsKey(action) || ValueActions.Contains(action);
+
+    private static readonly HashSet<string> ValueActions =
+    [
+        "spaceship_defensive/v_weapon_countermeasure_decoy_launch",
+        "spaceship_defensive/v_weapon_countermeasure_noise_launch",
+        "vehicle_driver/v_boost",
+    ];
 
     /// <summary>Action id to "on", "off" or "moving", for the keys the frame can speak for.</summary>
     public static Dictionary<string, string> Read(TelemetryFrame? frame)

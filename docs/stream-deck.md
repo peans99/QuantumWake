@@ -159,6 +159,16 @@ What has been checked:
   B and are taken at their field names, so a lamp that turns out inverted
   would be a wrong colour, never a wrong press.
 
+**Figures on keys (1.2.82).** Keys whose action has a number in the stream
+show it in the top-left corner: the Decoy and Noise launch keys show how many
+are left, in amber at 3 or fewer, and the ground vehicle's Boost key shows
+its reserve, in amber below 20%. A launcher whose count reaches zero still
+reads 0, because its entry in the countermeasure list still arrives even
+though proto3 leaves the zero out. The figure goes with the lamp: none when
+there is no fresh frame. The real `plugin.js` was run again with the SDK
+stubbed: 48, nothing redrawn while it held, 3 in amber, gone with the app.
+Plugin **1.2.1.0**.
+
 The plugin went from 1.1.4.0 to **1.2.0.0**, so Open in Stream Deck installs
 it over the old one. The installer was rebuilt by swapping the three changed
 files into the previous `.streamDeckPlugin`: plugin.js, key-art.js and

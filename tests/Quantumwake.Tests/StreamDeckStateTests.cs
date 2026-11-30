@@ -70,6 +70,44 @@ public class StreamDeckStateTests
     }
 
     [Fact]
+    public void Countermeasure_keys_show_how_many_are_left_and_turn_amber_when_low()
+    {
+        var values = StreamDeckState.Values(Frame(new()
+        {
+            ["weapons.countermeasures[0].type"] = "DECOY", ["weapons.countermeasures[0].amount"] = 48,
+            ["weapons.countermeasures[1].type"] = "NOISE", ["weapons.countermeasures[1].amount"] = 3,
+        }));
+
+        Assert.Equal(new StreamDeckState.KeyValue("48", false), values["spaceship_defensive/v_weapon_countermeasure_decoy_launch"]);
+        Assert.Equal(new StreamDeckState.KeyValue("3", true), values["spaceship_defensive/v_weapon_countermeasure_noise_launch"]);
+    }
+
+    [Fact]
+    public void An_empty_launcher_reads_zero_because_its_entry_still_arrived()
+    {
+        // proto3 drops the 0 amount; the entry naming the type still comes.
+        var values = StreamDeckState.Values(Frame(new() { ["weapons.countermeasures[0].type"] = "DECOY" }));
+
+        Assert.Equal(new StreamDeckState.KeyValue("0", true), values["spaceship_defensive/v_weapon_countermeasure_decoy_launch"]);
+    }
+
+    [Fact]
+    public void Boost_shows_its_reserve_and_nothing_shows_without_a_frame()
+    {
+        var values = StreamDeckState.Values(Frame(new() { ["vehicle.state.flight.instruments.boost.reserves"] = 0.15f }));
+
+        Assert.Equal(new StreamDeckState.KeyValue("15%", true), values["vehicle_driver/v_boost"]);
+        Assert.Empty(StreamDeckState.Values(null));
+    }
+
+    [Fact]
+    public void Keys_with_a_figure_are_given_the_state_address_too()
+    {
+        Assert.True(StreamDeckState.CanLight("spaceship_defensive/v_weapon_countermeasure_decoy_launch"));
+        Assert.False(StreamDeckState.CanLight("spaceship_general/v_flightready"));
+    }
+
+    [Fact]
     public void Every_lit_key_is_a_preset_or_one_of_the_gear_pair()
     {
         // A light on an action no deck key can carry would be dead code.

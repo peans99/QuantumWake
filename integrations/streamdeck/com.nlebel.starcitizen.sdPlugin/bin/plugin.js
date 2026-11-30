@@ -26,11 +26,11 @@ function resolve(settings) {
   return { cmd, key, hold, label, color, icon: settings.icon || appearance.icon, tap: settings.tap === undefined ? !!cmd.tap : !!settings.tap };
 }
 
-function face(settings, pressed = false, warn = false, lit = undefined) {
+function face(settings, pressed = false, warn = false, lit = undefined, value = undefined) {
   const r = resolve(settings);
   return svgDataUrl(renderKey({
     label: r.label, color: r.color, icon: r.icon,
-    keyText: settings.hideKey ? "" : prettyKey(r.key), pressed, warn, lit,
+    keyText: settings.hideKey ? "" : prettyKey(r.key), pressed, warn, lit, value,
   }));
 }
 
@@ -52,10 +52,14 @@ let polling = false;
 
 const wantsLight = (settings) => typeof settings?.action === "string" && /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(settings?.stateUrl || "");
 
-async function redraw(entry, lit, held) {
-  if (entry.lit === lit) return;
+/* A figure counts as changed by its text and its warning, so a count that
+   holds steady is not redrawn 2 times a second (1.2.82). */
+const sameValue = (a, b) => (a?.text ?? null) === (b?.text ?? null) && !!a?.warn === !!b?.warn;
+async function redraw(entry, lit, value, held) {
+  if (entry.lit === lit && sameValue(entry.value, value)) return;
   entry.lit = lit;
-  if (!held) await entry.action.setImage(face(entry.settings, false, false, lit)).catch(() => {});
+  entry.value = value;
+  if (!held) await entry.action.setImage(face(entry.settings, false, false, lit, value)).catch(() => {});
 }
 
 async function pollOnce(heldKeys) {
@@ -74,7 +78,8 @@ async function pollOnce(heldKeys) {
     for (const [context, entry] of visible) {
       if (entry.settings.stateUrl !== url) continue;
       const lit = answer?.fresh ? answer.lit?.[entry.settings.action] : undefined;
-      await redraw(entry, lit, heldKeys.has(context));
+      const value = answer?.fresh ? answer.values?.[entry.settings.action] : undefined;
+      await redraw(entry, lit, value, heldKeys.has(context));
     }
   }
   return !failed;
@@ -105,7 +110,7 @@ class ScCommand extends SingletonAction {
       settings = { ...settings, command: "flight_ready" };
       await ev.action.setSettings(settings);
     }
-    visible.set(ev.action.id, { action: ev.action, settings, lit: undefined });
+    visible.set(ev.action.id, { action: ev.action, settings, lit: undefined, value: undefined });
     await ev.action.setImage(face(settings));
     if (wantsLight(settings)) startPolling(this.held);
   }
@@ -113,13 +118,18 @@ class ScCommand extends SingletonAction {
   async onDidReceiveSettings(ev) {
     const entry = visible.get(ev.action.id);
     if (entry) entry.settings = ev.payload.settings;
-    await ev.action.setImage(face(ev.payload.settings, false, false, entry?.lit));
+    await ev.action.setImage(face(ev.payload.settings, false, false, entry?.lit, entry?.value));
     if (wantsLight(ev.payload.settings)) startPolling(this.held);
   }
 
   /** The lamp a key shows now, so a press does not blink it out. */
   litOf(ev) {
     return visible.get(ev.action.id)?.lit;
+  }
+
+  /** The figure a key shows now, for the same reason. */
+  valueOf(ev) {
+    return visible.get(ev.action.id)?.value;
   }
 
   async onKeyDown(ev) {
@@ -138,7 +148,7 @@ class ScCommand extends SingletonAction {
       const inputs = parseCombo(r.key, globals.layout);
       const state = { inputs, downAt: Date.now(), hold: r.hold };
       this.held.set(ev.action.id, state);
-      ev.action.setImage(face(settings, true, false, this.litOf(ev)));
+      ev.action.setImage(face(settings, true, false, this.litOf(ev), this.valueOf(ev)));
       if (r.tap) {
         // Fixed quick tap, independent of how long the button is held (e.g. F5 tap = +1 pip, hold = max).
         state.tapDone = (async () => { await press(inputs); await sleep(60); await release(inputs); })();
@@ -160,7 +170,7 @@ class ScCommand extends SingletonAction {
     if (state.tapDone) {
       await state.tapDone.catch(() => {});
       this.held.delete(ev.action.id);
-      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev)));
+      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev), this.valueOf(ev)));
       return;
     }
     const elapsed = Date.now() - state.downAt;
@@ -173,7 +183,7 @@ class ScCommand extends SingletonAction {
       log.error(err.message);
     } finally {
       this.held.delete(ev.action.id);
-      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev)));
+      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev), this.valueOf(ev)));
     }
   }
 

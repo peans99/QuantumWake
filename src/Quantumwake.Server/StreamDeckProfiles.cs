@@ -28,7 +28,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.0.0";
+    public const string PluginVersion = "1.2.1.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -209,7 +209,7 @@ public static class StreamDeckProfiles
         app.MapGet("/api/streamdeck/state", (TelemetryService telemetry) =>
         {
             var frame = telemetry.Fresh();
-            return Results.Ok(new { fresh = frame is not null, lit = StreamDeckState.Read(frame) });
+            return Results.Ok(new { fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame) });
         });
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));
     }
