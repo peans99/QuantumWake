@@ -1621,7 +1621,7 @@ public sealed class LogLibrary : IDisposable
                     // The annotations come off the name and become fields: a
                     // contract should still read as its own title.
                     ContractTags.Clean(c.Name),
-                    c.Issuer,
+                    IssuerOf(c),
                     c.Type,
                     c.System,
                     c.Difficulty,
@@ -1656,7 +1656,28 @@ public sealed class LogLibrary : IDisposable
     /// mission ids and outcomes, not the logbook lines.
     /// </summary>
     public IEnumerable<ContractRecord> ContractRecords() =>
-        Counted(WipeScope.History).SelectMany(s => s.Contracts);
+        Counted(WipeScope.History).SelectMany(s => s.Contracts).Select(Issued);
+
+    private ContractorNames? _contractors;
+
+    /// <summary>
+    /// Who the game says offers a contract, else the first word of its id.
+    /// Resolved when served rather than stored, so every session already
+    /// summarised reads the same without the logs being read again.
+    /// </summary>
+    public string IssuerOf(ContractRecord contract)
+    {
+        var rep = GameCommodities.Reputation;
+        var names = _contractors;
+        if (names is null || !names.IsFor(rep))
+            _contractors = names = ContractorNames.From(rep);
+        return names.IssuerOf(contract);
+    }
+
+    /// <summary>The record with <see cref="IssuerOf"/> as its issuer.</summary>
+    public ContractRecord Issued(ContractRecord contract) =>
+        IssuerOf(contract) is var issuer && !string.Equals(issuer, contract.Issuer, StringComparison.Ordinal)
+            ? contract with { Issuer = issuer } : contract;
 
     /// <summary>
     /// Work done per faction, most first.
@@ -1678,6 +1699,7 @@ public sealed class LogLibrary : IDisposable
         [
             .. Counted(WipeScope.History)
                 .SelectMany(s => s.Contracts)
+                .Select(Issued)
                 .Where(c => c.FirstSeen >= cutoff && !string.IsNullOrWhiteSpace(c.Issuer))
                 .GroupBy(c => ContractTags.IssuerKey(c.Issuer))
                 .Select(g =>
@@ -2514,7 +2536,7 @@ public sealed class LogLibrary : IDisposable
             .OrderByDescending(d => d.Visits)
             .ToList();
 
-        var contracts = sessions.SelectMany(s => s.Contracts).ToList();
+        var contracts = sessions.SelectMany(s => s.Contracts).Select(Issued).ToList();
         var purchases = spending.SelectMany(s => s.Purchases).Where(p => p.Confirmed).ToList();
 
         // Grouped by display name rather than class, so the same weapon bought

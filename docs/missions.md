@@ -34,6 +34,18 @@ needs the same unscrambling (`DataCore.GuidAt`). Read straight, it matches nothi
 - **751 of 751 logged contracts found by id**; the debug name agrees on every one.
 - `ContractRecord.DefinitionId` carries it (PayloadVersion 20).
 
+**The issuer comes from the join too (1.2.92).** It used to be the first word
+of the debug name, and on this install that word was wrong for 204 of 392
+contracts: 180 read "Iasi" (an event's sub-contracts, handed out by Foxwell
+Enforcement 84, Adagio Holdings 41, Northrock 18, Ling 13, Covalex 8, FTL 8,
+Shubin 6 and RSI 2), 19 read "HH" beside 81 "Head Hunters", 3 read "Haul
+Cargo" (Covalex Independent Contractors) and 2 read "Foxwell". Every one of
+the 392 joins the catalogue, so `ContractorNames` serves the mobiGlas's
+contractor line, or the ladder's organisation when that line is empty. It is
+applied when served, not stored, so no PayloadVersion moves. On the reputation
+cards Foxwell Enforcement's finished work went from 4 contracts to 60 and
+Headhunters' from 65 to 78.
+
 ## Reputation
 
 Each contract lists `contractResults`. Reputation is

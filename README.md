@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.91
+### 1.2.92
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -567,6 +567,19 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   log now reads "Hornet F7C Mk II destroyed" in the Now page's recent events
   and the session debrief, not "ANVL_Hornet_F7C_Mk2_9000000001 destroyed".
   Older sessions get the names too, without being read again.
+- **Contracts name the company that gave them.** The contracts list, the
+  Now page, Standings and the reputation cards used to take the issuer from
+  the first word of the contract's id, so a contract could be credited to
+  "Iasi" (an event, not a company), "HH" beside "Head Hunters", or "Haul
+  Cargo". They now use the contractor the game itself names for that
+  contract: an Iasi contract shows as Foxwell Enforcement, Adagio Holdings
+  or whichever company handed it out, and its finished work counts on that
+  company's reputation card. Older sessions read the same way at once.
+- **Stream Deck folder pictures.** Folders such as Vehicles - Cockpit,
+  MFDs, Seats, View and Mobiglas showed the ground-vehicle picture; they now
+  show the flight or utilities one, and Turret, Lights and E.V.A get a
+  picture instead of the blank one. Exported profiles pick this up; the
+  plugin itself does not need reinstalling.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

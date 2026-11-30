@@ -5,13 +5,13 @@
     {"icon":"salvage","color":"#71d5b5","match":["salvage"]},
     {"icon":"scan","color":"#8cb8ff","match":["scan"]},
     {"icon":"tractor","color":"#f2a7d6","match":["tractor"]},
-    {"icon":"combat","color":"#ffa08b","match":["combat","weapon","target","missile","countermeasure"]},
+    {"icon":"combat","color":"#ffa08b","match":["combat","weapon","target","missile","countermeasure","turret"]},
     {"icon":"shield","color":"#7fe3d8","match":["shield"]},
     {"icon":"power","color":"#e6bcff","match":["power"]},
-    {"icon":"ground","color":"#c4d98b","match":["ground","vehicle","on foot"]},
-    {"icon":"utilities","color":"#b2c5e5","match":["ship & utilities","utility","utilities","interaction","social","camera"]},
+    {"icon":"ground","color":"#c4d98b","match":["ground","on foot","e.v.a"]},
+    {"icon":"utilities","color":"#b2c5e5","match":["ship & utilities","utility","utilities","interaction","social","camera","seats","view","mobiglas","lights","voip"]},
     {"icon":"extended","color":"#d4b2f5","match":["extended"]},
-    {"icon":"flight","color":"#77d8f0","match":["flight","spaceship","ship","navigation","quantum"]}
+    {"icon":"flight","color":"#77d8f0","match":["flight","spaceship","ship","navigation","quantum","cockpit","multi function"]}
   ],
   "actions": [
     {"icon":"warning","color":"#ffa08b","match":["self_destruct","self destruct","eject"]},

@@ -27,6 +27,26 @@ public class StreamDeckTests
     }
 
     /// <summary>
+    /// The game names its ship folders "Vehicles - ...", so matching "vehicle" for
+    /// the ground-vehicle picture put a buggy on Cockpit, MFDs, Seats, View and
+    /// Mobiglas (1.2.92). Names are the ones the 4.10.3 catalogue gives.
+    /// </summary>
+    [Theory]
+    [InlineData("Vehicles - Cockpit", "flight")] [InlineData("Vehicles - Multi Function Displays (MFDs)", "flight")]
+    [InlineData("Vehicles - Seats and Operator Modes", "utilities")] [InlineData("Vehicles - View", "utilities")]
+    [InlineData("Vehicle - Mobiglas", "utilities")] [InlineData("Lights", "utilities")]
+    [InlineData("VOIP, FOIP and Head Tracking", "utilities")]
+    [InlineData("Turret Movement", "combat")] [InlineData("Turret Advanced", "combat")]
+    [InlineData("E.V.A - All", "ground")] [InlineData("On Foot - All", "ground")]
+    [InlineData("Ground Vehicle - Movement", "ground")] [InlineData("Ground Vehicle", "ground")]
+    [InlineData("Flight - HUD", "flight")] [InlineData("Vehicles - Mining", "mining")]
+    public void Ship_folders_are_not_given_the_ground_vehicle_picture(string group, string icon)
+    {
+        Assert.Equal(icon, StreamDeckProfiles.GroupAppearance(group).Icon);
+        Assert.NotNull(typeof(StreamDeckProfiles).Assembly.GetManifestResourceStream("streamdeck.icon." + icon));
+    }
+
+    /// <summary>
     /// Scan and Tractor Beam (1.2.66) and Shields (1.2.68) are folders of their own, each with a
     /// folder picture: a group whose icon has no PNG would fail every profile
     /// build, since every page carries every group's picture.

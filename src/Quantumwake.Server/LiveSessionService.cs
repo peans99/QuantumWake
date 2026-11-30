@@ -171,7 +171,7 @@ public sealed record NowContract(
     /// a log carrying 24 acceptance toasts.
     /// </para>
     /// </remarks>
-    public static IReadOnlyList<NowContract> OpenIn(SessionSummary summary, EventPay? events = null) =>
+    public static IReadOnlyList<NowContract> OpenIn(SessionSummary summary, EventPay? events = null, Func<ContractRecord, string>? issuer = null) =>
         [.. summary.Contracts
             .Where(c => c.CompletedAt is null
                 && c.Outcome is ContractOutcome.Unknown or ContractOutcome.InProgress)
@@ -187,7 +187,7 @@ public sealed record NowContract(
                 // The annotations come off the title here for the same reason
                 // the logbook takes them off: a contract reads as its own name.
                 ContractTags.Clean(c.Name),
-                c.Issuer,
+                issuer?.Invoke(c) ?? c.Issuer,
                 c.Type,
                 c.Difficulty,
                 c.Steps,
@@ -690,7 +690,7 @@ public sealed partial class LiveSessionService : BackgroundService
             Kills = summary.Kills,
             RecentEvents = Feed(),
             Screen = screen,
-            Contracts = NowContract.OpenIn(summary, EventsPaid()),
+            Contracts = NowContract.OpenIn(summary, EventsPaid(), _library.IssuerOf),
             Cargo = NowCargo.From(summary, _library.CommodityName),
             Party = ReadParty(summary.PartyNotes),
             PartyDisbanded = summary.PartyNotes.Count > 0

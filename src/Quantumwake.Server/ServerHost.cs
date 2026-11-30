@@ -952,7 +952,8 @@ public static partial class ServerHost
         // so a stored session gets the name without being read again.
         app.MapGet("/api/sessions/{id}", (string id, LogLibrary lib) =>
             lib.Session(id) is { } session
-                ? Results.Ok(session with { Timeline = [.. session.Timeline.Select(e => LiveSessionService.VehicleNamed(e, c => LiveSessionService.ShipName(lib, c)))] })
+                ? Results.Ok(session with { Timeline = [.. session.Timeline.Select(e => LiveSessionService.VehicleNamed(e, c => LiveSessionService.ShipName(lib, c)))],
+                    Contracts = [.. session.Contracts.Select(lib.Issued)] })
                 : Results.NotFound());
 
         // The logbook proper: the latest things the pilot did, one merged
