@@ -3818,6 +3818,10 @@ body.overlay .checklist-attachments, body.overlay .checklist-due { display: none
   margin-bottom: 8px;
 }
 .setup-feed { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+/* display: flex outranks the [hidden] attribute, so the start question showed
+   options it meant to leave out: listening where nothing can listen, and the
+   user.cfg line where the file already has it (1.2.94). */
+.setup-feed[hidden] { display: none; }
 .setup-feed input { margin-top: 3px; accent-color: var(--cyan); }
 .setup-feed b { font-size: 12px; }
 .setup-feed .cost { color: var(--dim); font-size: 10px; letter-spacing: .08em; }

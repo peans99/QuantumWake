@@ -127,6 +127,19 @@ file into `controls\mappings\` for the game to import, never over the
 live profile while the game runs - the game rewrites that file itself,
 and a write under it is lost or worse.
 
+**Every write keeps a copy first (1.2.94).** Restore, curves and bindings
+written into the live profile kept it before and after. The import file
+written while the game runs (`controls\mappings\`, loaded with
+`pp_rebindkeys`) kept nothing, so a change loaded in game could be undone
+only if the watcher had caught that version earlier, and the watcher runs
+only while the app does. `ControlsEndpoints.KeepBeforeImport` now keeps
+the profile as it is before each import file and before an export is put
+where the game imports. A copy that matches one already kept is not kept twice.
+The Keyboard & mouse tab, MFD setup and voice spare keys all say where the
+copy is, and the Keyboard & mouse tab links to Backups, which lists every
+kept version: download it as a file, add one from a file, restore one with
+the game closed, or export one for the game to import.
+
 **The swap fix.** When a device's instance changes - the throttle that
 was js2 is now js3 - the profile's `<options>` block says what each
 instance was, the live enumeration says what it is, and rewriting the

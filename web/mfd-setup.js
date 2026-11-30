@@ -456,8 +456,8 @@ async function freeCougars() {
     const result = await response.json();
     if (!response.ok) { status(result.message || say('The keybindings could not be changed.'), true); return; }
     status(result.how === 'live'
-      ? say('Moved. Star Citizen reads the new keys when it next starts.')
-      : say('Saved as an import file: type {command} in the game console to load it.', { command: result.command || 'pp_rebindkeys' }));
+      ? say('Moved. Star Citizen reads the new keys when it next starts. Your keybindings as they were are kept in the app under Controls, Backups.')
+      : say('Saved as an import file: type {command} in the game console to load it. Your keybindings as they were are kept in the app under Controls, Backups.', { command: result.command || 'pp_rebindkeys' }));
   } catch {
     status(say('The app did not answer.'), true);
   } finally {
@@ -516,8 +516,8 @@ async function giveFreeKeys() {
     const result = await response.json();
     if (!response.ok) { status(result.message || say('The keybindings could not be changed.'), true); return; }
     status(result.how === 'live'
-      ? say('Bound. Star Citizen reads the new keys when it next starts.')
-      : say('Saved as an import file: type {command} in the game console to load it.', { command: result.command || 'pp_rebindkeys' }));
+      ? say('Bound. Star Citizen reads the new keys when it next starts. Your keybindings as they were are kept in the app under Controls, Backups.')
+      : say('Saved as an import file: type {command} in the game console to load it. Your keybindings as they were are kept in the app under Controls, Backups.', { command: result.command || 'pp_rebindkeys' }));
   } catch {
     status(say('The app did not answer.'), true);
   } finally {

@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.93
+### 1.2.94
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -594,6 +594,23 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 - **One log count everywhere.** The top bar and the channel list counted
   the backups but not the current Game.log, so they were one short of
   Settings → What was read. All of them count both now.
+- **Your keybindings are kept before every change.** Changes written
+  straight into the profile were already backed up first. Changes written as
+  a file to import while the game runs were not; now they are too. Every
+  change made from the Keyboard & mouse tab, MFD setup or voice spare keys
+  says where the copy is. **Controls → Backups** holds every kept version:
+  download it as a file, add one from a file (another PC's, say), restore
+  one with the game closed, or export one for the game to import. The
+  Keyboard & mouse tab now links straight to it.
+- **Game telemetry is offered at start.** The question that asks about
+  reading the screen and voice commands now asks about game telemetry too,
+  off unless you tick it. It can also add the line the game needs to its
+  `user.cfg` (keeping a copy of the file as it was) when that line is
+  missing. On a new install it comes right after the first setup. If you
+  already turned telemetry on, you are not asked.
+- **The start question shows only what it means to ask.** An option it
+  meant to leave out, such as voice on a copy that cannot listen, could
+  still appear; now it does not.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

@@ -3851,6 +3851,9 @@
         the key Star Citizen has for an action. Here is every one they press. An action with no key does nothing
         when you press it in the app, so give it one here: press <em>Set</em>, then press the key, chord or mouse
         button you want. Changes collect in the list above and are written together, with a backup.</p>
+      <p class="muted small controls-keys-backups">Before anything is written your profile is kept as it was.
+        <button type="button" class="ghost tiny" id="controls-keys-to-backups">Backups</button> lists every kept
+        version: download one as a file, add one from a file, or restore one with the game closed.</p>
       <div class="controls armoury-filters">
         <select id="controls-keys-use" class="select" title="Which part of the app presses it">
           <option value="">Everything the app presses</option>
@@ -5426,7 +5429,17 @@
         <input type="checkbox" id="live-ask-voice">
         <div><b>Listen for voice commands</b><span>Say &ldquo;Quantum Wake copilot on&rdquo;, then a command such as &ldquo;gear down&rdquo;, and the app presses that key in the game for you. Windows&rsquo; own speech recogniser listens on this PC with no network; nothing is recorded or kept. Choose which commands, and push-to-talk, in Settings.</span></div>
       </label>
-      <p class="muted">Change any of these at any time in Settings &rarr; Voice &amp; callouts.</p>
+      <div id="live-ask-telemetry-row">
+        <label class="setup-feed">
+          <input type="checkbox" id="live-ask-telemetry">
+          <div><b>Read the game&rsquo;s telemetry</b><span>Star Citizen can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. It lights the MFD&rsquo;s FLIGHT and POWER pages and lets &ldquo;gear down&rdquo; check the gear first. Quantum Wake only listens, on this PC, and sends nothing to the game.</span></div>
+        </label>
+        <label class="setup-feed" id="live-ask-cfg-row">
+          <input type="checkbox" id="live-ask-cfg">
+          <div><b>Add the line the game needs to user.cfg</b><span>The game sends it only when its <code>user.cfg</code> has <code>grpc.client.server.enabled = 1</code>. The line is added and a copy of the file as it was is kept beside it; the game picks it up at its next start.</span></div>
+        </label>
+      </div>
+      <p class="muted">Change any of these at any time in Settings: Voice &amp; callouts, and Game telemetry.</p>
       <div class="setup-actions">
         <button id="live-ask-yes" class="primary">Save my choices</button>
         <button id="live-ask-no" class="ghost">Leave them all off</button>

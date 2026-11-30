@@ -17773,8 +17773,8 @@ function renderControlsPending() {
   $('#controls-pending-apply').textContent = controlsModel?.gameRunning ? tx('Apply as an import file') : tx('Apply to the profile');
   if (controlsKeys) renderControlsKeys();
   $('#controls-pending-note').textContent = controlsModel?.gameRunning
-    ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports.')
-    : tx('Written into the game\'s profile, after keeping it as it is; the game reads it at its next start.');
+    ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports, after keeping your profile as it is under Backups.')
+    : tx('Written into the game\'s profile, after keeping it as it is under Backups; the game reads it at its next start.');
 }
 
 async function controlsApplyBindings(button) {
@@ -17798,7 +17798,8 @@ async function controlsApplyBindings(button) {
       $('#controls-status').textContent += ` ${tx('Bindings written; the profile as it was is kept under Backups.')}`;
     } else {
       renderControlsPending();
-      $('#controls-status').textContent = tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command });
+      $('#controls-status').textContent = tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command })
+        + (result.keptBefore ? ` ${tx('Your profile as it was is kept under Backups.')}` : '');
     }
   } catch (err) {
     note.textContent = tx('Could not apply: {problem}', { problem: err.message });
@@ -17808,6 +17809,7 @@ async function controlsApplyBindings(button) {
 }
 
 $('#controls-pending-apply')?.addEventListener('click', (e) => controlsApplyBindings(e.currentTarget));
+$('#controls-keys-to-backups')?.addEventListener('click', () => showControlsPane('backups'));
 $('#controls-pending-discard')?.addEventListener('click', () => { controlsPending = []; renderControlsPending(); });
 
 /** The modes a binding can be given; blank keeps the action's own. */
@@ -39048,13 +39050,15 @@ let liveState = null;
  */
 async function maybeAskLive() {
   if (isOverlay || isSnapshot) return;
-  const [live, voice] = await Promise.all([
+  const [live, voice, telemetry] = await Promise.all([
     getJson('/api/live').catch(() => null),
     getJson('/api/voice').catch(() => null),
+    getJson('/api/telemetry').catch(() => null),
   ]);
   const askLive = Boolean(live?.ask);
   const askVoice = Boolean(voice?.ask);
-  if (!askLive && !askVoice) return;
+  const askTelemetry = Boolean(telemetry?.ask);
+  if (!askLive && !askVoice && !askTelemetry) return;
 
   const panel = $('#live-ask');
   if (!panel) return;
@@ -39064,6 +39068,21 @@ async function maybeAskLive() {
   const listen = $('#live-ask-voice');
   $('#live-ask-reading').hidden = !askLive;
   $('#live-ask-voice-row').hidden = !askVoice;
+  $('#live-ask-telemetry-row').hidden = !askTelemetry;
+  // The user.cfg line is offered only where it is missing: a file that has it
+  // needs nothing, and an install with no user.cfg to find has nowhere to add it.
+  const stream = $('#live-ask-telemetry');
+  const cfg = $('#live-ask-cfg');
+  const cfgMissing = Boolean(telemetry?.userCfg?.found) && telemetry?.userCfg?.on !== true;
+  $('#live-ask-cfg-row').hidden = !cfgMissing;
+  stream.checked = false;
+  cfg.checked = false;
+  const tieCfg = () => {
+    cfg.disabled = !stream.checked;
+    cfg.checked = stream.checked;
+  };
+  stream.onchange = tieCfg;
+  tieCfg();
 
   // A pilot who already said yes to reading sees it ticked: this asks about
   // targets, it does not take the reading back.
@@ -39084,6 +39103,7 @@ async function maybeAskLive() {
     try {
       if (askLive) await postLiveAnswer(keep && read.checked, keep && read.checked && targets.checked);
       if (askVoice) await postVoiceAnswer(keep && listen.checked);
+      if (askTelemetry) await postTelemetryAnswer(keep && stream.checked, keep && stream.checked && cfgMissing && cfg.checked);
       panel.hidden = true;
     } catch {
       $('#live-ask-status').textContent = tx('The answer did not save. It is asked again next start, and Settings has the switches.');
@@ -39094,6 +39114,19 @@ async function maybeAskLive() {
 
   $('#live-ask-yes').onclick = () => answer(true);
   $('#live-ask-no').onclick = () => answer(false);
+}
+
+/**
+ * The telemetry answer, and the user.cfg line when it was asked for. The line
+ * goes in after the switch, so a file that cannot be written still leaves the
+ * answer saved - Settings says the line is missing and has the button.
+ */
+async function postTelemetryAnswer(enabled, addLine) {
+  const response = await fetch('/api/telemetry', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+  if (!response.ok) throw new Error(`telemetry ${response.status}`);
+  if (addLine) await fetch('/api/telemetry/user-cfg', { method: 'POST' }).catch(() => null);
 }
 
 /** The reading answer, and the target one when the question offered it. */
@@ -39720,7 +39753,8 @@ async function giveVoiceSpareKeys(button) {
       ? (serverText(result.message) || result.title || tx('Could not apply ({status}).', { status: response.status }))
       : result.how === 'live'
         ? tx('Keys written; the profile as it was is kept under Controls → Backups. Star Citizen reads them at its next start.')
-        : tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command });
+        : tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command })
+          + (result.keptBefore ? ` ${tx('The profile as it was is kept under Controls → Backups.')}` : '');
   } catch (err) {
     voiceSpareNote = tx('Could not apply: {problem}', { problem: err.message });
   } finally {

@@ -243,6 +243,15 @@ A frame is offered as the game's state for 2 s only. After that a reader gets
 nothing, so a gear state from before the game went back to the menu is never
 acted on.
 
+**Asked once at start (1.2.94).** The start question that offers screen
+reading and voice offers telemetry too, off unless ticked, with "Add the line
+the game needs to user.cfg" under it, ticked with it and shown only when the
+file is found and lacks the line. On a new install the setup wizard reloads
+the page when it is done and the question comes then. Any answer, there or
+in Settings, sets `Asked` in `telemetry.json`; a pilot who already turned it
+on is never asked. The switch alone was in Settings only, and on 2026-11-29
+his running copy had it off, so the MFD pages had nothing to show all night.
+
 **Add the line** appends `grpc.client.server.enabled = 1` to the install's
 `user.cfg`, only when pressed and only when the file does not already switch
 it on. The file as it was is kept beside it as `user.cfg.before-quantumwake`

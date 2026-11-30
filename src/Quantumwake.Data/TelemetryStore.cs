@@ -6,9 +6,17 @@ namespace Quantumwake.Data;
 /// <summary>Whether the app reads the game's telemetry stream, and from where.</summary>
 /// <param name="Enabled">Off until the pilot turns it on.</param>
 /// <param name="Endpoint">Null for the game's own address; set to read a mock instead.</param>
-public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = null)
+/// <param name="Asked">The pilot has answered the start question about it, either way.</param>
+public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = null, bool Asked = false)
 {
     public string Address => Endpoint ?? TelemetrySchema.DefaultEndpoint;
+
+    /// <summary>
+    /// Asked once, beside screen reading and voice (1.2.94): a switch only in
+    /// Settings was one nobody found, and the MFD pages stayed blank for it.
+    /// Never asked of a pilot who already turned it on.
+    /// </summary>
+    public bool NeedsAsking => !Asked && !Enabled;
 }
 
 /// <summary>

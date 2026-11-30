@@ -195,4 +195,64 @@ public class LiveScreenQuestionTests
         Assert.True(page.Truth("__dom.node('#live-enabled').checked"));
         Assert.Contains("Star Citizen is not the window in front", page.NodeText("#live-status"));
     }
+
+    private const string TelemetryUnasked = """
+        {"enabled":false,"ask":true,"userCfg":{"found":true,"path":"D:/SC/LIVE/user.cfg","on":false,"line":"grpc.client.server.enabled = 1"}}
+        """;
+
+    /// <summary>
+    /// Game telemetry is asked about once, beside reading and listening (1.2.94),
+    /// with the user.cfg line it needs offered under it and ticked with it.
+    /// </summary>
+    [Fact]
+    public void Telemetry_is_offered_and_a_yes_also_adds_the_user_cfg_line()
+    {
+        var page = new Page();
+        page.Serve("/api/live", Answered(false));
+        page.Serve("/api/telemetry", TelemetryUnasked);
+        page.Serve("/api/telemetry/user-cfg", "{}");
+        page.Do("await maybeAskLive();");
+
+        Assert.False(page.Truth("__dom.node('#live-ask').hidden"));
+        Assert.False(page.Truth("__dom.node('#live-ask-telemetry-row').hidden"));
+        Assert.False(page.Truth("__dom.node('#live-ask-cfg-row').hidden"));
+        Assert.True(page.Truth("__dom.node('#live-ask-cfg').disabled"));
+
+        page.Do("""
+            __dom.node('#live-ask-telemetry').checked = true;
+            __dom.node('#live-ask-telemetry').onchange();
+            await __dom.node('#live-ask-yes').onclick();
+            """);
+
+        Assert.Equal("""{"enabled":true}""", page.BodyOf("/api/telemetry"));
+        Assert.Contains("POST /api/telemetry/user-cfg", page.Fetched());
+        Assert.True(page.Truth("__dom.node('#live-ask').hidden"));
+    }
+
+    [Fact]
+    public void Telemetry_left_off_is_an_answer_and_user_cfg_is_not_touched()
+    {
+        var page = new Page();
+        page.Serve("/api/live", Answered(false));
+        page.Serve("/api/telemetry", TelemetryUnasked);
+        page.Do("""
+            await maybeAskLive();
+            await __dom.node('#live-ask-no').onclick();
+            """);
+
+        Assert.Equal("""{"enabled":false}""", page.BodyOf("/api/telemetry"));
+        Assert.DoesNotContain("POST /api/telemetry/user-cfg", page.Fetched());
+    }
+
+    [Fact]
+    public void The_user_cfg_line_is_not_offered_when_the_file_has_it()
+    {
+        var page = new Page();
+        page.Serve("/api/live", Answered(false));
+        page.Serve("/api/telemetry", TelemetryUnasked.Replace("\"on\":false", "\"on\":true"));
+        page.Do("await maybeAskLive();");
+
+        Assert.False(page.Truth("__dom.node('#live-ask-telemetry-row').hidden"));
+        Assert.True(page.Truth("__dom.node('#live-ask-cfg-row').hidden"));
+    }
 }

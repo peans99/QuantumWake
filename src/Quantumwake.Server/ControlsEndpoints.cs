@@ -67,6 +67,22 @@ public sealed class ControlsWatchService(ControlsStore store, ILogger<ControlsWa
 /// <summary>The Controls page's endpoints: the profile read against the catalogue, backups, exports, templates.</summary>
 public static class ControlsEndpoints
 {
+    /// <summary>
+    /// The profile kept as it is before an import file goes where the game reads it.
+    /// </summary>
+    /// <remarks>
+    /// The direct writes kept a copy first; the import file did not, so a change
+    /// loaded in the game was undoable only if the watcher had caught the file
+    /// before - and it only runs while the app does (1.2.94). A copy that matches
+    /// one already kept is not kept twice. Not finding or reading the file is no
+    /// reason to refuse the change: the game holds the same profile either way.
+    /// </remarks>
+    internal static string? KeepBeforeImport(ControlsStore store, string profilePath)
+    {
+        try { return File.Exists(profilePath) ? store.Snapshot(profilePath)?.Backup.Id : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     public static void Map(WebApplication app, GameInstall? install)
     {
         // Everything the page draws, in one read: the live profile against
@@ -227,9 +243,10 @@ public static class ControlsEndpoints
             var name = ControlsExport.SafeName(body.Name ?? "quantumwake-axes");
             var export = ControlsExport.Build(changed, name);
             var mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
+            var kept = KeepBeforeImport(store, path);
             Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
             File.WriteAllText(mappings, export.ToString(), new UTF8Encoding(false));
-            return Results.Ok(new { how, name, mappings, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
+            return Results.Ok(new { how, name, mappings, keptBefore = kept, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
         });
 
         // Bindings changed - a control given an action, or taken off one -
@@ -266,9 +283,10 @@ public static class ControlsEndpoints
             var name = ControlsExport.SafeName(body.Name ?? "quantumwake-bindings");
             var export = ControlsExport.Build(changed, name);
             var mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
+            var kept = KeepBeforeImport(store, path);
             Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
             File.WriteAllText(mappings, export.ToString(), new UTF8Encoding(false));
-            return Results.Ok(new { how, name, mappings, changed = changes.Count, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
+            return Results.Ok(new { how, name, mappings, changed = changes.Count, keptBefore = kept, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
         });
 
         // The sticks as Windows sees them this instant, matched to the profile
@@ -374,6 +392,7 @@ public static class ControlsEndpoints
             string? mappings = null;
             if (body.Install && install is not null)
             {
+                KeepBeforeImport(store, ControlsWatchService.ProfilePath(install));
                 mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
                 Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
                 File.Copy(path, mappings, overwrite: true);

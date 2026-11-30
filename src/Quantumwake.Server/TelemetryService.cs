@@ -244,6 +244,8 @@ public sealed class TelemetryService : BackgroundService
             return new
             {
                 enabled = settings.Enabled,
+                // The start question: only where there is a game to read it from.
+                ask = settings.NeedsAsking && _install is not null,
                 endpoint = settings.Address,
                 defaultEndpoint = settings.Endpoint is null,
                 link = Name(_link),
@@ -303,6 +305,9 @@ public static class TelemetryEndpoints
             {
                 Enabled = body.Enabled ?? s.Enabled,
                 Endpoint = body.Endpoint is null ? s.Endpoint : body.Endpoint,
+                // Any answer to the switch, from the question or from Settings,
+                // means the question has been answered.
+                Asked = s.Asked || body.Enabled is not null,
             });
             return Results.Ok(service.Describe());
         });
