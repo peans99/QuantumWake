@@ -3,10 +3,11 @@ using Jint;
 namespace Quantumwake.WebTests;
 
 /// <summary>
-/// The Landing page (1.2.77): rows from the game's telemetry, and the frame
-/// that follows the action turning to it near the ground.
+/// The FLIGHT page (1.2.83, Landing until then): big figures from the game's
+/// telemetry, and the frame that follows the action turning to it near the
+/// ground (1.2.77).
 /// </summary>
-public class MfdLandingTests
+public class MfdFlightTests
 {
     private static Engine Engine()
     {
@@ -23,8 +24,8 @@ public class MfdLandingTests
               'vehicle.state.flight.state.gear': 'RETRACTED',
               'vehicle.state.flight.instruments.radar_altitude': MAX,
               'vehicle.state.flight.instruments.speed': 600 }, extra || {});
-            var rows = (t) => QwMfd.rows(QwMfd.pageIds.indexOf('land'), {}, null, false, { extra: { telemetry: t } });
-            var text = (t) => rows(t).map(r => r[0] + ': ' + r[1] + (r[3] ? ' [' + r[3] + ']' : '')).join(' | ');
+            var show = (t) => { const m = QwMfd.instrument('fly', t);
+              return [m.status + m.warnings.map(w => ' ! ' + w).join('')].concat(m.tiles.map(x => x.label + ' ' + x.value + (x.unit ? ' ' + x.unit : ''))).join(' | '); };
             """);
         return engine;
     }
@@ -32,7 +33,7 @@ public class MfdLandingTests
     private static bool Wanted(Engine e, string values) => e.Evaluate($"QwMfd.landingWanted(tel(ship({values})))").AsBoolean();
 
     [Fact]
-    public void An_approach_below_three_hundred_metres_wants_the_landing_page()
+    public void An_approach_below_three_hundred_metres_wants_the_flight_page()
     {
         var e = Engine();
 
@@ -63,12 +64,12 @@ public class MfdLandingTests
     }
 
     [Fact]
-    public void The_follow_rule_turns_to_landing_without_screen_reading()
+    public void The_follow_rule_turns_to_flight_without_screen_reading()
     {
         var e = Engine();
         var want = e.Evaluate("QwMfd.followWant(null, 1000, tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 150, 'vehicle.state.flight.instruments.vertical_speed_indicator': -5 })))");
 
-        Assert.Equal("land", want.AsString());
+        Assert.Equal("fly", want.AsString());
         // A lock still comes first.
         Assert.Equal("target", e.Evaluate("""
             QwMfd.followWant({ available: true, enabled: true, status: { combat: { target: { name: 'X' }, callouts: [] } } }, 1000,
@@ -77,72 +78,58 @@ public class MfdLandingTests
     }
 
     [Fact]
-    public void The_rows_read_the_approach_and_flag_gear_still_up_low()
+    public void The_centre_reads_the_approach_in_big_figures_and_flags_gear_still_up_low()
     {
         var e = Engine();
-        var approach = e.Evaluate("text(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 62.4, 'vehicle.state.flight.instruments.vertical_speed_indicator': -3.25, 'vehicle.state.flight.instruments.speed': 18.6 })))").AsString();
+        var approach = e.Evaluate("show(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 62.4, 'vehicle.state.flight.instruments.vertical_speed_indicator': -3.25, 'vehicle.state.flight.instruments.speed': 18.6 })))").AsString();
 
-        Assert.StartsWith("RADAR ALTITUDE: 62 m", approach);
-        Assert.Contains("VERTICAL SPEED: -3.3 m/s", approach);
-        Assert.Contains("GEAR: retracted · still up [warn]", approach);
-        Assert.Contains("SPEED: 19 m/s", approach);
+        Assert.Equal("FLYING ! GEAR UP | SPEED 19 m/s | RADAR ALT 62 m | V/S -3.3 m/s | G 0.0", approach);
     }
 
     [Fact]
-    public void On_the_pad_it_says_landed_and_lists_vtol_and_a_lit_proximity_light()
+    public void On_the_pad_it_says_landed_and_flags_a_lit_proximity_light()
     {
         var e = Engine();
-        var pad = e.Evaluate("text(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 7, 'vehicle.state.flight.state.is_landed': true, 'vehicle.state.flight.state.gear': 'DEPLOYED', 'vehicle.state.flight.state.vtol': 'DEPLOYED', 'vehicle.state.annunciators.prox': 'MAJOR_ON', 'vehicle.state.flight.instruments.speed': 0 })))").AsString();
+        var pad = e.Evaluate("show(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 7, 'vehicle.state.flight.state.is_landed': true, 'vehicle.state.flight.state.gear': 'DEPLOYED', 'vehicle.state.annunciators.prox': 'MAJOR_ON', 'vehicle.state.flight.instruments.speed': 0 })))").AsString();
 
-        Assert.StartsWith("LANDED: On the ground", pad);
-        Assert.Contains("GEAR: deployed |", pad);
-        Assert.Contains("VTOL: deployed", pad);
-        Assert.Contains("PROXIMITY: Warning [warn]", pad);
+        Assert.StartsWith("LANDED ! PROXIMITY | SPEED 0 m/s | RADAR ALT 7 m", pad);
     }
 
     [Fact]
-    public void Warnings_come_straight_under_the_altitude_so_the_overview_shows_them()
+    public void In_space_it_shows_a_dash_rather_than_a_huge_number()
     {
         var e = Engine();
-        var shown = e.Evaluate("""
-            QwMfd.readingView('land', rows(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 98,
-              'vehicle.state.flight.instruments.vertical_speed_indicator': -57, 'vehicle.state.annunciators.prox': 'MAJOR_ON' }))), false)
-              .rows.map(r => r[0]).join(',')
-            """).AsString();
+        var space = e.Evaluate("show(tel(ship()))").AsString();
 
-        Assert.Equal("RADAR ALTITUDE,GEAR,PROXIMITY", shown);
-    }
-
-    [Fact]
-    public void In_space_it_says_out_of_range_rather_than_a_huge_number()
-    {
-        var e = Engine();
-        var space = e.Evaluate("text(tel(ship()))").AsString();
-
-        Assert.StartsWith("RADAR ALTITUDE: Out of radar range", space);
-        Assert.Contains("VERTICAL SPEED: No reading", space);
+        Assert.Contains("RADAR ALT — | V/S —", space);
         Assert.DoesNotContain("e+38", space);
     }
 
     [Fact]
-    public void Without_telemetry_the_page_says_what_it_needs()
+    public void Without_a_ship_the_centre_is_one_line_saying_why()
     {
         var e = Engine();
 
-        Assert.Contains("Settings → Game telemetry", e.Evaluate("text(null)").AsString());
-        Assert.Contains("Waiting for the game", e.Evaluate("text(tel({}, 'quiet'))").AsString());
-        Assert.Contains("Not in a ship", e.Evaluate("text(tel({ 'actor.state.locomotion': 'ON_FOOT' }))").AsString());
+        Assert.Contains("Turn on game telemetry in Settings", e.Evaluate("QwMfd.instrument('fly', null).message").AsString());
+        Assert.Contains("Waiting for the game", e.Evaluate("QwMfd.instrument('fly', tel({}, 'quiet')).message").AsString());
+        Assert.Equal("Not in a ship.", e.Evaluate("QwMfd.instrument('power', tel({ 'actor.state.locomotion': 'ON_FOOT' })).message").AsString());
+        Assert.True(e.Evaluate("QwMfd.instrument('nav', tel(ship())) === null").AsBoolean());
     }
 
     [Fact]
-    public void Landing_sits_in_the_Live_menu_and_the_old_ids_still_resolve()
+    public void Flight_takes_Landings_slot_and_the_retired_pages_lead_to_the_new_ones()
     {
         var e = Engine();
 
-        Assert.True(e.Evaluate("QwMfd.validScreen('land')").AsBoolean());
-        // Existing pages keep their numbers: Land is added at the end.
+        // Existing pages keep their numbers: FLIGHT sits where Landing was.
         Assert.Equal(21, e.Evaluate("QwMfd.pageIds.indexOf('charge')").AsNumber());
-        Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('land')").AsNumber());
+        Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('fly')").AsNumber());
+        Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
+        Assert.Equal("target,calls,fly,power", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        // A button or a frame saved on a retired page opens its successor.
+        Assert.Equal("fly", e.Evaluate("QwMfd.resolveCommand('land', 'nav')").AsString());
+        Assert.Equal("power", e.Evaluate("QwMfd.resolveCommand('shields', 'nav')").AsString());
+        Assert.Equal("power", e.Evaluate("QwMfd.restoreScreen({ screen: 'systems' })").AsString());
     }
 }

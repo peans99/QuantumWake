@@ -63,7 +63,20 @@ public static class StreamDeckState
         ["spaceship_power/v_power_toggle_weapons"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.weapons"))),
         ["seat_general/v_light_amplification_toggle"] = new("vehicle.state.flight.settings",
             f => OnOff(f.Bool("vehicle.state.flight.settings.flight_light_amplification"))),
+        // The flight assists (1.2.83), for the MFD's FLIGHT page and the deck.
+        // Each is an {enabled, active} pair; enabled is read as the pilot's
+        // switch. A Hull B on 4.10.3 sent proximity assist enabled with no
+        // active at all, sitting on a pad, and G-safe carries its own "disabled
+        // by boost" flag - both say active is the assist acting at that moment,
+        // which a switch's lamp should not follow.
+        ["spaceship_movement/v_ifcs_toggle_gforce_safety"] = Assist("ifcs_g_safe"),
+        ["spaceship_movement/v_ifcs_toggle_esp"] = Assist("ifcs_esp"),
+        ["spaceship_movement/v_ifcs_speed_limiter_toggle"] = Assist("ifcs_speed_limiter"),
+        ["spaceship_movement/v_ifcs_proximity_assist_toggle"] = Assist("ifcs_proximity_assist"),
     };
+
+    private static Light Assist(string name) => new("vehicle.state.flight.settings",
+        f => OnOff(f.Bool($"vehicle.state.flight.settings.{name}.enabled")));
 
     /// <summary>A figure a key shows (1.2.82), and whether it is low.</summary>
     public sealed record KeyValue(string Text, bool Warn);

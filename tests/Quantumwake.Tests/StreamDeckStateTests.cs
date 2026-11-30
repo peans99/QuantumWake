@@ -43,6 +43,24 @@ public class StreamDeckStateTests
     }
 
     [Fact]
+    public void The_flight_assists_follow_their_switch_not_whether_they_are_acting()
+    {
+        // As a Hull B sat on a pad on 4.10.3: proximity assist switched on,
+        // not acting; G-safe on and acting; ESP and the limiter left out (off).
+        var read = StreamDeckState.Read(Frame(new()
+        {
+            ["vehicle.state.flight.settings.ifcs_proximity_assist.enabled"] = true,
+            ["vehicle.state.flight.settings.ifcs_g_safe.enabled"] = true,
+            ["vehicle.state.flight.settings.ifcs_g_safe.active"] = true,
+        }));
+
+        Assert.Equal("on", read["spaceship_movement/v_ifcs_proximity_assist_toggle"]);
+        Assert.Equal("on", read["spaceship_movement/v_ifcs_toggle_gforce_safety"]);
+        Assert.Equal("off", read["spaceship_movement/v_ifcs_toggle_esp"]);
+        Assert.Equal("off", read["spaceship_movement/v_ifcs_speed_limiter_toggle"]);
+    }
+
+    [Fact]
     public void A_false_counts_as_off_only_when_its_message_arrived()
     {
         var powered = StreamDeckState.Read(Frame(new() { ["vehicle.state.power.engines"] = true }));

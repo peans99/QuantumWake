@@ -467,3 +467,63 @@ async function freeCougars() {
 }
 setupElement('cougar-free')?.addEventListener('click', freeCougars);
 loadCougarPlan();
+
+/* Ship functions with no key (1.2.83). FLIGHT and POWER press the game's own
+   keys, and some switches - G-safe, ESP, the speed limiter, proximity assist
+   on a default profile - have none. This finds a free chord for each, all at
+   once so no two share one, and binds them on a second click: it changes the
+   pilot's keybindings, so it waits for a yes given here rather than for a
+   press in flight. */
+let freeKeysPlan = null, freeKeysArmed = false;
+async function loadFreeKeys() {
+  const block = setupElement('free-keys');
+  if (!block) return;
+  try {
+    const response = await fetch('/api/mfd/free-keys?ids=' + encodeURIComponent(QwMfd.pageGameActions().join(',')));
+    if (!response.ok) throw new Error(String(response.status));
+    freeKeysPlan = await response.json();
+  } catch {
+    block.hidden = true;
+    return;
+  }
+  const moves = freeKeysPlan.moves || [];
+  block.hidden = !moves.length;
+  if (!moves.length) return;
+  setupElement('free-keys-state').textContent = say('{count} buttons on the FLIGHT and POWER pages have no key in Star Citizen, so pressing them does nothing yet:', { count: moves.length });
+  setupElement('free-keys-list').replaceChildren(...moves.map(m => {
+    const item = document.createElement('li');
+    item.textContent = `${QwMfd.caption('game:' + m.id) || m.label} · ${m.label} → ${m.key ? say('new key {key}', { key: m.key }) : say('no free key left')}`;
+    if (!m.key) item.classList.add('error');
+    return item;
+  }));
+  freeKeysArmed = false;
+  setupElement('free-keys-go').textContent = say('Give them free keys');
+  setupElement('free-keys-note').textContent = '';
+}
+async function giveFreeKeys() {
+  if (!freeKeysPlan?.changes?.length) return;
+  if (!freeKeysArmed) {
+    freeKeysArmed = true;
+    setupElement('free-keys-go').textContent = say('Confirm: change my keybindings');
+    setupElement('free-keys-note').textContent = say('Your keybinding profile is backed up first.');
+    return;
+  }
+  freeKeysArmed = false;
+  setupElement('free-keys-go').disabled = true;
+  try {
+    const response = await fetch('/api/controls/bindings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: freeKeysPlan.name, changes: freeKeysPlan.changes }) });
+    const result = await response.json();
+    if (!response.ok) { status(result.message || say('The keybindings could not be changed.'), true); return; }
+    status(result.how === 'live'
+      ? say('Bound. Star Citizen reads the new keys when it next starts.')
+      : say('Saved as an import file: type {command} in the game console to load it.', { command: result.command || 'pp_rebindkeys' }));
+  } catch {
+    status(say('The app did not answer.'), true);
+  } finally {
+    setupElement('free-keys-go').disabled = false;
+    loadFreeKeys();
+  }
+}
+setupElement('free-keys-go')?.addEventListener('click', giveFreeKeys);
+loadFreeKeys();

@@ -246,7 +246,9 @@ public class TelemetryServiceTests : IDisposable
         store.Change(s => s with { Enabled = true });
 
         // Through the missile and the two decoys, ticked by hand.
-        var deadline = DateTime.UtcNow.AddSeconds(8);
+        // Generous: under the full suite the mock can take seconds to connect,
+        // and the loop leaves as soon as the callout comes.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (DateTime.UtcNow < deadline && !voice.Lines.Contains("Missile inbound"))
         {
             callouts.Tick(DateTimeOffset.UtcNow);
@@ -271,7 +273,9 @@ public class TelemetryServiceTests : IDisposable
         store.Change(s => s with { Enabled = true });
 
         var said = new List<CombatCallout>();
-        var deadline = DateTime.UtcNow.AddSeconds(8);
+        // Generous: under the full suite the mock can take seconds to connect,
+        // and the loop leaves as soon as the callout comes.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (DateTime.UtcNow < deadline && said.Count == 0)
         {
             said.AddRange(callouts.Tick(DateTimeOffset.UtcNow));

@@ -1,3 +1,4 @@
+using Quantumwake.Core.Controls;
 using Quantumwake.Core.Logging;
 using Quantumwake.Data;
 
@@ -55,6 +56,14 @@ public static class GameActions
         };
     }
 
+    /// <summary>The game actions bound to either Cougar, once each.</summary>
+    private static List<VoiceCommand> CougarCommands(LogLibrary lib, ControlProfile? profile) =>
+        new[] { 1, 2 }.SelectMany(c => CougarBindings.On(profile, c))
+            .Select(b => Command($"{b.ActionMap}/{b.Action}", lib))
+            .OfType<VoiceCommand>()
+            .DistinctBy(c => c.Id)
+            .ToList();
+
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/game/actions", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
@@ -74,6 +83,37 @@ public static class GameActions
             // keeps its key down for its threshold, and the page waits to say so.
             var pressed = await Task.Run(() => voice.PressPlan(plan));
             return Results.Ok(new { sent = pressed.Sent, key = plan.Shown, why = pressed.Why });
+        });
+
+        // Free keys for page actions that have none (1.2.83), found together
+        // so no two are offered the same chord. Only a preview, as for the
+        // Cougars: setup shows it, and the pilot's yes posts the changes to
+        // /api/controls/bindings.
+        app.MapGet("/api/mfd/free-keys", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
+        {
+            var commands = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Take(64)
+                .Select(id => Command(id, lib))
+                .OfType<VoiceCommand>()
+                .DistinctBy(c => c.Id)
+                .Where(c => !voice.PlanFor(c).CanPress)
+                .ToList();
+            // Found after the Cougars' own, in one pass: the two previews hand
+            // out chords from the same free list, and while the game runs
+            // neither is written to the profile, so found apart they would
+            // both offer RCtrl + Numpad 1.
+            var cougars = CougarCommands(lib, voice.CurrentProfile()).Where(c => !voice.PlanFor(c).CanPress);
+            var spares = voice.SpareKeysFor(cougars.Concat(commands).DistinctBy(c => c.Id)).ToDictionary(k => k.Command.Id, k => k);
+            var moves = commands.Select(c => new
+            {
+                id = c.Id["game:".Length..],
+                label = c.Phrase,
+                key = spares.TryGetValue(c.Id, out var k) ? k.Shown : null,
+            }).ToArray();
+            var changes = commands.Where(c => spares.ContainsKey(c.Id))
+                .Select(c => new { actionMap = c.ActionMap, action = c.Action, input = spares[c.Id].Input })
+                .ToArray();
+            return Results.Ok(new { moves, changes, name = "quantumwake-mfd" });
         });
 
         // Which Cougar buttons the game reads for itself, so a page action is
@@ -97,11 +137,7 @@ public static class GameActions
         {
             var profile = voice.CurrentProfile();
             var found = new[] { 1, 2 }.SelectMany(c => CougarBindings.On(profile, c).Select(b => (Cougar: c, Binding: b))).ToList();
-            var commands = found
-                .Select(f => Command($"{f.Binding.ActionMap}/{f.Binding.Action}", lib))
-                .OfType<VoiceCommand>()
-                .DistinctBy(c => c.Id)
-                .ToList();
+            var commands = CougarCommands(lib, profile);
             var keyless = commands.Where(c => !voice.PlanFor(c).CanPress).ToList();
             var spares = voice.SpareKeysFor(keyless).ToDictionary(k => k.Command.Id, k => k);
 

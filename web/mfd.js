@@ -184,11 +184,25 @@ function drawLabels() {
     // the caption says why before the pilot presses it.
     const owned = typeof command === 'string' && command.startsWith('game:') && gameOwned.get(number);
     button.classList.toggle('game-owned', !!owned);
-    text.textContent = owned ? say('IN GAME') : caption || '';
+    /* FLIGHT and POWER (1.2.83): a switch's legend is boxed while the game
+       says it is on, and blinks while gear or VTOL is on its way - an F/A-18
+       page's boxed option. A count rides on the legend: DECOY 48. */
+    const lamp = owned ? null : QwMfd.switchState(command, extra.telemetry);
+    const figure = owned ? null : QwMfd.switchFigure(command, extra.telemetry);
+    button.classList.toggle('on', lamp === 'on');
+    button.classList.toggle('moving', lamp === 'moving');
+    button.classList.toggle('low', !!figure?.warn);
+    const keyless = !owned && typeof command === 'string' && command.startsWith('game:') && noKey.has(command.slice(5));
+    button.classList.toggle('no-key', keyless);
+    // An owned button keeps its own name, in amber: eight "IN GAME"s on one
+    // page said nothing about what the page was for (1.2.83).
+    text.textContent = caption ? caption + (figure ? ' ' + figure.text : '') : '';
     shape.setAttribute('d', path || '');
     glyph.style.visibility = path ? '' : 'hidden';
     button.disabled = !caption;
-    button.title = caption ? say('Cougar button {number}: {caption}', { number, caption }) : say('Cougar button {number}: unassigned', { number });
+    button.title = owned ? say('Cougar button {number}: Star Citizen reads this button itself ({action}), so the frame leaves it alone. MFD setup can move that binding to the keyboard.', { number, action: owned.label })
+      : keyless ? say('Cougar button {number}: {caption} has no key in Star Citizen yet. MFD setup can give it one.', { number, caption })
+      : caption ? say('Cougar button {number}: {caption}', { number, caption }) : say('Cougar button {number}: unassigned', { number });
     button.setAttribute('aria-label', caption ? say('{name} · Cougar button {number}', { name: QwMfd.title(command) === 'Cockpit' ? caption : say(QwMfd.title(command)), number }) : say('Unused button {number}', { number }));
     button.classList.toggle('selected', command === screen);
     button.setAttribute('aria-pressed', String(command === screen));
@@ -347,9 +361,10 @@ function render() {
   drawMenu(plan);
   drawMap(showing === 'map', plan, true);
   drawTarget(showing === 'target');
+  drawInstrument(showing);
   drawMaker();
   const view = QwMfd.readingView(screen, isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
-    { selected, armed, map: plan, extra: { ...extra, nearestServices: nearestServices(), lastSent }, offset, now: Date.now() }), details);
+    { selected, armed, map: plan, extra: { ...extra, nearestServices: nearestServices() }, offset, now: Date.now() }), details);
   hasDetails = view.more;
   const rows = view.rows;
   const key = JSON.stringify([screen, details, rows]);
@@ -693,11 +708,20 @@ function standDown() { armed = false; armedTask = null; lastRows = ''; }
 
 /* Game actions from a page (1.2.80). The server resolves the key and presses
    it only while Star Citizen is in front. A button the game reads for itself
-   on this Cougar is never used for one - a press there would do two things -
-   and an action with no key is offered a free one, bound only on a second
-   press: the pilot's yes, given with the same thumb. */
-let gameOwned = new Map(), lastSent = [], bindOffer = null;
-const BIND_WINDOW = 6000;
+   on this Cougar is never used for one - a press there would do two things.
+   An action with no key is dimmed and says so; MFD setup gives every such
+   action a free key at once, with the pilot's yes (1.2.83). The 1.2.80
+   "press again to bind" asked that question mid-flight, under the thumb. */
+let gameOwned = new Map(), noKey = new Set();
+async function refreshGameKeys() {
+  try {
+    const ids = QwMfd.pageGameActions();
+    const response = await fetch('/api/game/actions?ids=' + encodeURIComponent(ids.join(',')), { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    noKey = new Set((await response.json()).filter(a => !a.missing && !a.canPress).map(a => a.id));
+    drawLabels();
+  } catch { /* without the list, no button is dimmed */ }
+}
 async function refreshGameButtons() {
   try {
     const response = await fetch('/api/mfd/game-buttons', { signal: AbortSignal.timeout(8000) });
@@ -711,40 +735,79 @@ async function pressGame(id, number) {
   const owned = gameOwned.get(number);
   if (owned) { note(say('Button {number} is Star Citizen’s own: {action}. Free it in MFD setup.', { number, action: owned.label })); return; }
   const caption = QwMfd.caption('game:' + id, false) || id;
-  if (bindOffer && bindOffer.id === id && Date.now() - bindOffer.at < BIND_WINDOW) { await bindGame(bindOffer); return; }
-  bindOffer = null;
   try {
     const response = await fetch('/api/game/press', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }), signal: AbortSignal.timeout(8000) });
     const result = await response.json();
     if (!response.ok) { note(result.message || say('The game has no such action.')); return; }
-    if (result.sent) {
-      lastSent = [{ caption, key: result.key, at: Date.now() }, ...lastSent].slice(0, 6);
-      lastRows = ''; render();
-      note(say('{caption}: sent {key}', { caption, key: result.key }));
-      return;
-    }
-    const spare = result.action?.spare;
-    if (result.needsKey && spare) {
-      bindOffer = { id, spare, at: Date.now() };
-      note(say('{caption} has no key. Press again to bind it to {key}.', { caption, key: spare.shown }));
+    if (result.sent) { note(say('{caption}: sent {key}', { caption, key: result.key })); return; }
+    if (result.needsKey) {
+      noKey.add(id); drawLabels();
+      note(say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
       return;
     }
     note(result.why ? say('Not sent: {why}.', { why: result.why }) : say('Not sent.'));
   } catch { note(say('The app did not answer.')); }
 }
-async function bindGame(offer) {
-  bindOffer = null;
-  try {
-    const response = await fetch('/api/controls/bindings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'quantumwake-mfd', changes: [{ actionMap: offer.spare.actionMap, action: offer.spare.action, input: offer.spare.input }] }),
-      signal: AbortSignal.timeout(15000) });
-    const result = await response.json();
-    if (!response.ok) { note(result.message || say('The key could not be bound.')); return; }
-    note(result.how === 'live'
-      ? say('Bound to {key}. The game reads it when it next starts.', { key: offer.spare.shown })
-      : say('Bound to {key}: type {command} in the game console to load it.', { key: offer.spare.shown, command: result.command || 'pp_rebindkeys' }));
-  } catch { note(say('The app did not answer.')); }
+/* The centre of FLIGHT and POWER: figures, a caution panel and gauges,
+   redrawn only when what they say changes. */
+let lastInstrument = '';
+function drawInstrument(showing) {
+  const figure = byId('instrument');
+  if (!figure) return;
+  const model = QwMfd.instrument(showing, extra.telemetry);
+  figure.hidden = !model;
+  // Buttons on this page the game also reads: said once, with the way out.
+  const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
+  const key = JSON.stringify([model, owned]);
+  if (key === lastInstrument) return;
+  lastInstrument = key;
+  figure.replaceChildren();
+  if (!model) return;
+  figure.className = model.kind || 'message';
+  const add = (parent, tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  };
+  if (owned) add(figure, 'p', 'instrument-owned', sayn(owned,
+    '{count} button here is also bound in Star Citizen, so the frame leaves it to the game. MFD setup → Move them to the keyboard frees it.',
+    '{count} buttons here are also bound in Star Citizen, so the frame leaves them to the game. MFD setup → Move them to the keyboard frees them.', { count: owned }));
+  if (model.message) { add(figure, 'p', 'instrument-message', model.message); return; }
+  if (model.kind === 'flight') {
+    const head = add(figure, 'div', 'instrument-status');
+    add(head, 'span', 'state', model.status);
+    for (const w of model.warnings) add(head, 'span', 'warning', w);
+    const tiles = add(figure, 'div', 'tiles');
+    for (const t of model.tiles) {
+      const tile = add(tiles, 'div', 'tile');
+      add(tile, 'span', 'label', t.label);
+      const value = add(tile, 'b', 'value', t.value);
+      if (t.unit) add(value, 'small', null, ' ' + t.unit);
+    }
+    return;
+  }
+  const lamps = add(figure, 'div', 'lamps');
+  for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
+  const bars = add(figure, 'div', 'bars');
+  for (const b of model.bars) {
+    const row = add(bars, 'div', 'bar' + (b.warn ? ' warn' : ''));
+    add(row, 'span', 'label', b.label);
+    const track = add(row, 'span', 'track');
+    add(track, 'span', 'fill').style.width = `${Math.round(b.ratio * 100)}%`;
+    add(row, 'b', 'value', b.text);
+  }
+  if (model.counts.length) {
+    const counts = add(figure, 'div', 'counts');
+    for (const c of model.counts) {
+      const tile = add(counts, 'div', 'tile' + (c.warn ? ' warn' : ''));
+      add(tile, 'span', 'label', c.label);
+      add(tile, 'b', 'value', c.value);
+    }
+  }
+  if (model.off) add(figure, 'p', 'instrument-off', model.off);
 }
 function press(number) {
   // Any press is the pilot being there: it wakes the frame before anything
@@ -974,6 +1037,7 @@ async function bootMfd() {
   loadMakers();
   refreshExtras();
   refreshGameButtons();
+  refreshGameKeys();
   if (mfdParams.has('snapshot')) {
     try {
       const response = await fetch('/api/now');
@@ -985,7 +1049,7 @@ async function bootMfd() {
   }
   stream = new EventSource('/api/stream');
   const briefingTimer = setInterval(refreshBriefing, 5000);
-  const extraTimer = setInterval(() => { refreshExtras(); refreshGameButtons(); }, 30000);
+  const extraTimer = setInterval(() => { refreshExtras(); refreshGameButtons(); refreshGameKeys(); }, 30000);
   /* A fight moves by the second, and the other extras by the half minute:
      the combat pages ask for the live reading on their own, and only while
      one of them is on the glass. */
@@ -1002,22 +1066,22 @@ async function bootMfd() {
       if (response.ok) { extra = { ...extra, live: await response.json() }; lastRows = ''; followTheAction(); render(); }
     } catch { /* the page says what it is missing */ }
   }, 1500);
-  /* The game's telemetry (1.2.77), for the Landing page and for the frame
-     that follows the action to turn to it near the ground. Twice a second
-     while either could use it; every few seconds while telemetry is off,
-     only to notice it being turned on. */
+  /* The game's telemetry (1.2.77), for FLIGHT and POWER and for the frame
+     that follows the action to turn to FLIGHT near the ground. Twice a
+     second while either could use it; every few seconds while telemetry is
+     off, only to notice it being turned on. */
   let telemetryTicks = 0;
   const telemetryTimer = setInterval(async () => {
     telemetryTicks++;
-    const onLanding = ['land', 'power', 'shields'].includes(screen);
-    if (!onLanding && !followsHere()) return;
+    const onShipPage = ['fly', 'power'].includes(screen);
+    if (!onShipPage && !followsHere()) return;
     if (extra.telemetry && !extra.telemetry.enabled && telemetryTicks % 10) return;
     try {
       const response = await fetch('/api/telemetry', { signal: AbortSignal.timeout(3000) });
       if (!response.ok) return;
       extra = { ...extra, telemetry: await response.json() };
       followTheAction();
-      if (['land', 'power', 'shields'].includes(screen)) { lastRows = ''; render(); }
+      if (onShipPage) render();
     } catch { /* the page says what it is missing */ }
   }, 500);
   /* What the voice said, every tick on the frame that follows the action and

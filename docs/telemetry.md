@@ -10,10 +10,10 @@ telemetry), and shows what arrives on that card. Voice "gear down", "gear
 up", "shields on" and "shields off" check through it before pressing
 (docs/voice-commands.md), and
 Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
-vision light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
+vision, G-safe, ESP, speed limiter and proximity assist light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
 oxygen are spoken callouts (below). The Ledger's cash on hand is the game's
 balance, and moves the logs missed are listed. The ship on Now, the MFD and the overlay is
-the one you sit in. The MFD has a Landing page that turns up by
+the one you sit in. The MFD has FLIGHT and POWER pages whose buttons show each switch's state, and FLIGHT turns up by
 itself on an approach (docs/mfd-mode.md). The Now page sets the outside temperature
 against your suit, and says when you step out of its range. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.

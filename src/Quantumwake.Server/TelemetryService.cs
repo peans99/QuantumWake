@@ -257,6 +257,11 @@ public sealed class TelemetryService : BackgroundService
                 sections = fresh ? _frame!.Sections.Where(s => !s.Contains('.')).Order(StringComparer.Ordinal).ToArray() : Array.Empty<string>(),
                 values = fresh ? _frame!.Values : (IReadOnlyDictionary<string, object>)new Dictionary<string, object>(),
                 unknown = fresh ? _frame!.Unknown : Array.Empty<string>(),
+                // How each switch the MFD and the deck can light stands, and the
+                // figures they show (1.2.83): one reading for both, so a lamp on
+                // the frame and a key on the deck cannot disagree.
+                lit = StreamDeckState.Read(fresh ? _frame : null),
+                figures = StreamDeckState.Values(fresh ? _frame : null),
                 game = new { running = SafeRunning() },
                 userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, line = TelemetryUserCfg.Line },
             };

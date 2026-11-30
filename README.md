@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.82
+### 1.2.83
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -478,9 +478,10 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   only when that goes the way you asked. "Shields off" still asks you to
   confirm. Keys you gave them yourself are still used.
 - **Stream Deck keys that light up.** With game telemetry on, the keys for
-  the landing gear, VTOL, decouple, lights, gimbal lock, the power switches
-  and night vision show a small lamp: green when on, dim when off, amber while
-  the gear or VTOL is moving. A lamp never changes what the key presses, and
+  the landing gear, VTOL, decouple, lights, gimbal lock, the power switches,
+  night vision, G-safe, ESP, the speed limiter and proximity assist show a
+  small lamp: green when on, dim when off, amber while the gear or VTOL is
+  moving. The last four are new keys in the Extended folder. A lamp never changes what the key presses, and
   with telemetry off, or the game at the menu, the keys look as they always
   did. The Decoy and Noise keys also show how many are left, in amber when
   you are down to three, and a ground vehicle's Boost key shows its reserve.
@@ -504,13 +505,23 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   Now page, the MFD and the overlay is the one whose seat you are in, with
   your role ("pilot", "gunner"), not the last one the logs saw you retrieve.
   On foot it goes back to the last ship retrieved, as before.
-- **A Landing page on the MFD.** With game telemetry on, a new Landing page
-  shows your radar altitude, vertical speed, gear, speed and VTOL. Gear still
-  up below 100 m on the way down, and the proximity warning, show in amber at
-  the top. The frame that follows the action turns to it by itself below
-  300 m on a descent or with the gear out, and goes back once you are down or
-  clear. It sits in the MFD menu that was called Combat and is now Live, next
-  to Target and Callouts. Buttons you had set to that menu still work.
+- **FLIGHT and POWER pages on the MFD, F/A-18 style.** Every button around
+  these two pages is one switch of your ship. Its name is boxed while the game
+  says it is on and blinks while the gear or VTOL is moving, and a press flips
+  it. FLIGHT has gear, VTOL, lights, decoupled, G-safe, ESP, speed limiter,
+  proximity assist and night vision around big figures for speed, radar
+  altitude, vertical speed and G. Gear still up below 100 m on the way down,
+  and the proximity warning, show in amber. POWER has engines, shields,
+  weapons, flight ready, decoys, noise and gimbal lock around the ship's ten
+  warning lights as a caution panel (green when fine, amber, red), gauges for
+  hydrogen and boost, and how many decoys and noise are left; the Decoy and
+  Noise buttons carry the count too. The fifth top button crosses between
+  the two. Only what the game reports is shown: it does not send the pip
+  split or the shield faces' levels, so there are no pip or face buttons. The
+  frame that follows the action turns to FLIGHT by itself below 300 m on a
+  descent or with the gear out. Both sit in the MFD menu that was called
+  Combat and is now Live, next to Target and Callouts; a button you had set
+  to that menu, or to a page from an earlier test build, still works.
 - **Your suit against the air outside.** With game telemetry on, the Now
   page shows the outside temperature the game reports, whether the air is
   breathable, your body temperature, and the temperature range of the armour
@@ -518,26 +529,22 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   by how much, and the voice says "Outside suit range", once per trip out. A
   mix of sets is judged by its narrowest piece and says so, because how the
   game combines them is not in its files.
-- **MFD pages that act: Power and Shields.** Two new pages in the MFD's Live
-  menu press the game's own keys: shields, weapons and engines up and down,
-  shields or engines to max, balance, the six shield faces, balance the
-  faces and shield power. The top row raises, and the left column, new as
-  page options, lowers. Each page shows which systems are off, the warning
-  lights, and what was just sent. The game does not send how the pips or the
-  faces are split, so the pages do not draw bars they would have to invent.
-  An action with no key offers a free one; press again to bind it. A Cougar
-  button that Star Citizen itself is bound to is never used for a page
-  action: it shows IN GAME, and the press is refused, because it would do two
-  things at once.
+- **Give the MFD's switches keys in one go.** G-safe, ESP, the speed
+  limiter and proximity assist have no keyboard key in a default profile, so
+  their buttons show dimmed with a dashed frame and say so when pressed. MFD
+  setup has a new "Ship functions with no key" section that lists each with
+  a free key; press "Give them free keys" and confirm. A Cougar button that
+  Star Citizen itself is bound to keeps its name on the page, in amber, but
+  the press is left to the game, because it would do two things at once; the
+  page says how many there are and how to free them.
 - **Free your Cougar buttons for the MFD.** If Star Citizen has its own
   actions bound to the Cougar buttons, MFD setup now lists them, each with
   the keyboard key it would move to: the one it already has, or a free one.
   Press "Move them to the keyboard" and confirm, and the buttons belong to
   the MFD alone. Your keybindings are backed up first, and while the game is
   running you get a file to load in its console instead. The actions keep
-  working: a new Ship systems page on the MFD has doors, door locks, docking
-  camera, hail, master mode, jump, night vision, expand and retract, and
-  eject, and every other moved action can be put on any button in setup.
+  working from their keyboard keys, and each one can be put on any MFD
+  button in setup.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

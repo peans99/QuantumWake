@@ -482,7 +482,7 @@ The category layout is stable as data arrives:
 | Operations | Flight plan, Checklist, Contract, Event progress, Shopping |
 | Resources | Cargo & trade, Ledger, Mining, Fracture charge, Earnings |
 | Pilot | Session, Server, Activity, Crew, Log |
-| Live (was Combat) | Target, Callouts, Landing, Power, Shields, Ship systems (on the side column) |
+| Live (was Combat) | Target, Callouts, Flight systems, Power |
 
 Server (0.12.4) names the shard the matchmaker placed you on - by its id,
 since the game writes no friendlier name to the log - with how long you have
@@ -498,61 +498,85 @@ the next tier, the fewest recorded runs to it, and the current contract's point
 award. Category bars are available under **More**. Campaign selection, reward
 browsing and route planning stay on the dashboard, where they have room.
 
-**Landing** (1.2.77) comes from the game's telemetry stream, so it needs
-Settings → Game telemetry on, and no screen reading (docs/telemetry.md). It
-shows the radar altitude as the main figure, or "On the ground" once landed,
-then vertical speed, gear, speed, and VTOL when the ship has it. The gear
-still retracted below 100 m on a descent, and a lit proximity light, are
-amber and sorted straight under the altitude, so the three-row overview
-always shows them. In space the radar altitude is the stream's "no reading"
-value (`float.MaxValue`), which the page says as "Out of radar range" rather
-than as a number. The frame that follows the action turns to it by itself
-below 300 m when descending (vertical speed under −0.5 m/s) or with the gear
-out, and not on a pad or a level pass with the gear up. It goes back 20 s
-after that stops being true, like Charge. A lock or a rock still comes first.
-It was rendered against the mock with an approach held at 99 m, gear up and
-the proximity light on; it has not been flown.
-
-The menu that holds it was called **Combat** until 1.2.77 and is now **Live**
-(LIVE on the button). Its id is still `combat`, so a button saved to that menu
-opens it as before. Flight already had a page on each of its five buttons.
-
-**Power** and **Shields** (1.2.80) are pages that act. Their buttons press
-the game's own keys through the app, the same way voice commands do, and only
-while Star Citizen is the window in front:
+**FLIGHT** and **POWER** (1.2.83) are pages where every edge button is one
+switch of the ship, the F/A-18 way: the legend is boxed while the game says
+the switch is on, dashed and blinking while the gear or VTOL is moving, and a
+press flips it. They replaced Landing (1.2.77), Power, Shields (1.2.80) and
+Ship systems (1.2.81), which were rows of sentences and buttons whose effect
+no page could show; a button or a frame saved on one of those opens its
+successor (`land` → FLIGHT, `shields` and `systems` → POWER).
 
 | Page | Top row (1–5) | Side column (20–16) |
 | --- | --- | --- |
-| Power | SHLD +, WPN +, ENG +, RESET, Shields page | SHLD −, WPN −, ENG −, SHLD MAX, ENG MAX |
-| Shields | FRONT, REAR, LEFT, RIGHT, Power page | TOP, BOTTOM, BALANCE, SHLD PWR, SHLD MAX |
+| FLIGHT (`fly`) | GEAR, VTOL, LIGHTS, DCPL, POWER page | G-SAFE, ESP, LIMIT, PROX, NIGHT VIS |
+| POWER | ENG, SHLD, WPN, FLT RDY, FLIGHT page | DECOY, NOISE, GIMBAL |
 
-Every one of these is also a command in setup, so it can go on any button.
-The key is the pilot's own binding, else the game's default. On this install
-(checked 2026-11-29): shields up F7, down LAlt+F7, weapons F5, engines F6,
-reset F8, shield power O. The shield faces have no keyboard key (his are on
-the Warthog hat), so pressing one offers a free chord. A **second press binds
-it**, through the same path as the voice commands' spare keys: written into
-the profile with a backup while the game is closed, or as an import file to
-load with `pp_rebindkeys` in the console while it runs. Any other press
-withdraws the offer.
+Every one is the game's own **toggle**, pressed through the app the way voice
+commands are, and only while Star Citizen is the window in front. Toggles on
+purpose: 4.10.3 takes no commands over telemetry, only keys, and the explicit
+on and off actions have no key by default. The box shows which way a press
+will go before it is made. Which state lights a legend is read on the server
+by the same table as the Stream Deck's lamps (`StreamDeckState`), and sent as
+`lit` with `/api/telemetry`, so the frame and the deck cannot disagree. The
+flight assists are read from `enabled`, not `active`: a Hull B on a pad sent
+proximity assist enabled with no active, and G-safe carries its own "disabled
+by boost" flag, so active is the assist acting at that moment. That reading is
+from field names and one session; it has not been seen flipping by hand.
 
-The pages show what the game's telemetry reports: which systems are off
-(or "All on"), the PWR / COOL / THR / SHLD lights, whether the shields are
-powered, and the last two presses sent from the page with their keys. **The
-pip split and the shield faces' levels are not shown, because the game does
-not send them** (docs/telemetry.md). Reading them off the ship's own power
-screen is the next thing being looked at.
+The centre shows only what the game sends:
 
-**A button the game reads for itself is never used for a page action.** The
-game sees the Cougars as joysticks "F16 MFD 1" and "F16 MFD 2", and a binding
+- **FLIGHT**: FLYING or LANDED, then speed, radar altitude, vertical speed and
+  G as big figures. In space the radar altitude is the stream's "no reading"
+  value (`float.MaxValue`) and shows as a dash. GEAR UP (gear retracted below
+  100 m while descending) and PROXIMITY (the light lit) show in amber beside
+  the status.
+- **POWER**: the ten warning lights as a caution panel, in the game's order
+  (PWR WPN THR SHLD COOL / QDRV RADR PROX HIT MISL): dark when the stream
+  leaves it out, green NOMINAL, amber MINOR, red MAJOR. Gauges for hydrogen,
+  quantum fuel and boost, each only when the frame carries it (4.10.3 never
+  sends quantum fuel). Decoys and noise left, amber at three or fewer; the
+  DECOY and NOISE legends carry the count as well. A line names any power
+  plant, coolers, life support or sensors that are off, since they have no
+  button.
+
+The pip split and the shield faces' levels are not on either page because the
+game does not send them (docs/telemetry.md); the 1.2.80 pip and face buttons
+went with the pages that had them. They are still commands in setup for any
+button. Without telemetry, or out of a ship, the centre is one line saying
+why, and the buttons still press.
+
+The frame that follows the action turns to FLIGHT by itself below 300 m when
+descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
+pad or a level pass with the gear up. It goes back 20 s after that stops being
+true, like Charge. A lock or a rock still comes first.
+
+**Keys.** On this install (checked 2026-11-29 against the live profile) gear
+is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,
+weapons P, flight ready RAlt+R, decoy H, noise J, gimbals G. G-safe, ESP, the
+speed limiter and proximity assist have none. A button without a key is
+dimmed with a dashed frame, and a press says so and points at setup. Setup's
+**Ship functions with no key** lists each with a free chord, found in the
+same pass as the Cougar section's so the two never offer the same one (here
+RCtrl+F5–F8, after the Cougars' RCtrl+Numpad 1–0 and RCtrl+F1–F4), and binds
+them on a confirmed click through `/api/controls/bindings`. The 1.2.80
+"press again to bind" asked that question mid-flight under the thumb, and is
+gone.
+
+**A button the game reads for itself is never pressed by a page.** The game
+sees the Cougars as joysticks "F16 MFD 1" and "F16 MFD 2", and a binding
 there makes the same press do two things. `/api/mfd/game-buttons` lists them
 from the live keybinding profile, by device name, not instance number. On
-those buttons the caption says IN GAME, and a press is refused with the
-game's action named. On this install that is most of the left column on both
-Cougars (MFD 1: 1, 4, 7, 9, 10, 13, 15–20; MFD 2: 1, 5, 7, 11, 14, 19–22, 24),
-so moving those game bindings off the Cougars is the job of the next section.
-Rendered against the mock with this install's profile: on the left MFD only
-WPN + and ENG + were free; on the right, FRONT, TOP and BOTTOM were the game's.
+those buttons the legend keeps its name in amber with a dashed amber frame,
+and a press is refused with the game's action named; the page says once how
+many there are and that MFD setup can move them. On this install that is most
+of the left column on both Cougars (MFD 1: 1, 4, 7, 9, 10, 13, 15–20; MFD 2:
+1, 5, 7, 11, 14, 19–22, 24): rendered against the mock with this install's
+profile, seven of FLIGHT's nine switches were the game's. Showing IN GAME on
+each, as 1.2.80 did, filled a page with one word and said nothing about it.
+
+The menu that holds them was called **Combat** until 1.2.77 and is now **Live**
+(LIVE on the button). Its id is still `combat`, so a button saved to that menu
+opens it as before. Flight already had a page on each of its five buttons.
 
 **Freeing the Cougars** (1.2.81). Setup has a "Buttons Star Citizen also uses"
 section that lists every game binding on the two Cougars, and what each one
@@ -569,17 +593,10 @@ on 22 buttons. Nine keep a key they already have (docking camera 0, hail 9,
 eject RAlt+Y, master mode B, mining modules LAlt+1/2/3, night vision RAlt+L,
 self destruct Backspace). Fourteen get new chords: RCtrl+Numpad 1–0 and
 RCtrl+F1–F4. None would be left without a key. A test applies the same kind of
-change list and checks the buttons come out free and the new keys stand.
-
-**Ship systems** (1.2.81) holds the actions that were on the Cougars:
-DOORS, LOCKS, DOCK CAM, HAIL and MASTER on the top row; JUMP, NIGHT VIS,
-EXPAND, RETRACT and EJECT on the side column. Eject keeps the game's own hold.
-It shows the doors (open or closed, locked or unlocked) and the configuration
-from telemetry, and night vision. Every other moved action (open and close
-all doors, self destruct, the mining modules, power on and off per system)
-is a command in setup for any button. The Live menu has six entries now,
-and Ship systems is reached from the side column: since 1.2.81 a menu's sixth
-to tenth entries sit on 20–16.
+change list and checks the buttons come out free and the new keys stand. The
+moved actions (doors, locks, docking camera, hail, master mode, jump, expand
+and retract, eject, self destruct, the mining modules) are commands in setup
+for any button.
 
 **Target** and **Callouts** say something only with live reading on: the
 target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
