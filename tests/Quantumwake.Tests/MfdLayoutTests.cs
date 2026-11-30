@@ -178,11 +178,16 @@ public class MfdLayoutTests
         var stored = new Dictionary<int, string>
         {
             [0] = "nav", [1] = "nav", [28] = "confirm", [29] = "nav",
-            [7] = "  ", [8] = new string('x', 33), [9] = "a-command-added-later"
+            [7] = "  ", [8] = new string('x', 97), [9] = "a-command-added-later",
+            [10] = "game:spaceship_power/v_engineering_assignment_shields_increase",
         };
         var kept = (MfdLayout.Default(Monitors) with { Buttons = stored }).Validate(Monitors).Buttons!;
-        Assert.Equal([1, 9, 28], kept.Keys.Order());
+        Assert.Equal([1, 7, 9, 10, 28], kept.Keys.Order());
         Assert.Equal("a-command-added-later", kept[9]);
+        // A blank is a button the pilot cleared, kept so a later default does
+        // not fill it (1.2.80); a game action's 60-character id survives.
+        Assert.Equal("", kept[7]);
+        Assert.Equal("game:spaceship_power/v_engineering_assignment_shields_increase", kept[10]);
     }
 
     /// <summary>

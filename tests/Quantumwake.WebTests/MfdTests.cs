@@ -113,7 +113,15 @@ public class MfdTests
         Assert.Equal(0, e.Evaluate("QwMfd.action(2,{2:'nav'}).page").AsNumber());
         Assert.True(e.Evaluate("QwMfd.action(3,{3:'invented-command'}) === null").AsBoolean());
         Assert.Equal("menu-1", e.Evaluate("QwMfd.buttons(null)[1]").AsString());
-        Assert.True(e.Evaluate("Object.keys(QwMfd.buttons({})).length === 0").AsBoolean());
+        // A saved map is the whole answer, except for the side column added in
+        // 1.2.80: a map saved before it could not have chosen anything there,
+        // so 16-20 take their new default unless the pilot cleared them, which
+        // is now saved as null and stays clear.
+        Assert.Equal("16,17,18,19,20", e.Evaluate("Object.keys(QwMfd.buttons({})).join(',')").AsString());
+        Assert.Equal("side-1", e.Evaluate("QwMfd.buttons({})[20]").AsString());
+        Assert.True(e.Evaluate("QwMfd.buttons({16: null})[16] === null").AsBoolean());
+        Assert.True(e.Evaluate("QwMfd.buttons({16: ''})[16] === null").AsBoolean());
+        Assert.True(e.Evaluate("QwMfd.action(16, {16: null}) === null").AsBoolean());
     }
 
     [Fact]
@@ -577,7 +585,7 @@ public class MfdTests
     public void EveryPageIsReachableThroughADeepMenuAndHasAWayBack()
     {
         var e = Engine();
-        Assert.Equal(23, e.Evaluate("QwMfd.pageIds.length").AsNumber());
+        Assert.Equal(25, e.Evaluate("QwMfd.pageIds.length").AsNumber());
         Assert.True(e.Evaluate(
             "QwMfd.pageIds.every(id => QwMfd.trail(id)[0] === 'home'"
             + " && QwMfd.trail(id)[QwMfd.trail(id).length - 1] === id"

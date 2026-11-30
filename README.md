@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.79
+### 1.2.80
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -516,6 +516,18 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   by how much, and the voice says "Outside suit range", once per trip out. A
   mix of sets is judged by its narrowest piece and says so, because how the
   game combines them is not in its files.
+- **MFD pages that act: Power and Shields.** Two new pages in the MFD's Live
+  menu press the game's own keys: shields, weapons and engines up and down,
+  shields or engines to max, balance, the six shield faces, balance the
+  faces and shield power. The top row raises, and the left column, new as
+  page options, lowers. Each page shows which systems are off, the warning
+  lights, and what was just sent. The game does not send how the pips or the
+  faces are split, so the pages do not draw bars they would have to invent.
+  An action with no key offers a free one; press again to bind it. A Cougar
+  button that Star Citizen itself is bound to is never used for a page
+  action: it shows IN GAME, and the press is refused, because it would do two
+  things at once. On many set-ups that is a lot of buttons, and moving those
+  game bindings off the Cougars is the next step.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

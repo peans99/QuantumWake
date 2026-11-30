@@ -233,6 +233,21 @@ public sealed class VoiceCommandService(
     public IReadOnlyList<SpareKey> SpareKeys() =>
         VoiceBinding.SpareKeys(VoiceCommands.All, library.GameCommodities.Controls.Catalogue, Profile());
 
+    /// <summary>The live keybinding profile, for the MFD's check of which Cougar buttons the game reads (1.2.80).</summary>
+    public ControlProfile? CurrentProfile() => Profile();
+
+    /// <summary>Free chords for commands that have no keyboard key, against the live profile.</summary>
+    public IReadOnlyList<SpareKey> SpareKeysFor(IEnumerable<VoiceCommand> commands) =>
+        VoiceBinding.SpareKeys(commands, library.GameCommodities.Controls.Catalogue, Profile());
+
+    /// <summary>
+    /// Presses a plan for a page of the MFD (1.2.80). Through here so that this
+    /// stays the one part of the app that presses keys in the game, with the
+    /// same rule: only while Star Citizen is the window in front.
+    /// </summary>
+    public KeyPress PressPlan(KeyPlan plan) =>
+        keyboard is null ? KeyPress.Not("this copy of the app cannot press keys") : keyboard.Press(plan);
+
     /// <summary>The live keybinding profile, read again only when the game has rewritten it.</summary>
     private ControlProfile? Profile()
     {

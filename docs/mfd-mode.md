@@ -467,7 +467,12 @@ assignments without changing the firmware.
 | 10 | More / Less: secondary readings where available |
 | 14 / 12 | Up / Down: select on Checklist, scroll elsewhere, including a menu too tall for its frame (1.2.7) |
 | 8 | Done: arm, then confirm the selected checklist task |
+| 20–16 | Side options (1.2.80), top to bottom; captions follow the page, blank where a page has none |
 | Other OSBs and rockers | Unassigned |
+
+A profile saved before 1.2.80 takes the side options on 16–20, because it
+could not have chosen anything for them. A button cleared in setup is saved
+as cleared and stays clear.
 
 The category layout is stable as data arrives:
 
@@ -477,7 +482,7 @@ The category layout is stable as data arrives:
 | Operations | Flight plan, Checklist, Contract, Event progress, Shopping |
 | Resources | Cargo & trade, Ledger, Mining, Fracture charge, Earnings |
 | Pilot | Session, Server, Activity, Crew, Log |
-| Live (was Combat) | Target, Callouts, Landing |
+| Live (was Combat) | Target, Callouts, Landing, Power, Shields |
 
 Server (0.12.4) names the shard the matchmaker placed you on - by its id,
 since the game writes no friendlier name to the log - with how long you have
@@ -511,6 +516,44 @@ the proximity light on; it has not been flown.
 The menu that holds it was called **Combat** until 1.2.77 and is now **Live**
 (LIVE on the button). Its id is still `combat`, so a button saved to that menu
 opens it as before. Flight already had a page on each of its five buttons.
+
+**Power** and **Shields** (1.2.80) are pages that act. Their buttons press
+the game's own keys through the app, the same way voice commands do, and only
+while Star Citizen is the window in front:
+
+| Page | Top row (1–5) | Side column (20–16) |
+| --- | --- | --- |
+| Power | SHLD +, WPN +, ENG +, RESET, Shields page | SHLD −, WPN −, ENG −, SHLD MAX, ENG MAX |
+| Shields | FRONT, REAR, LEFT, RIGHT, Power page | TOP, BOTTOM, BALANCE, SHLD PWR, SHLD MAX |
+
+Every one of these is also a command in setup, so it can go on any button.
+The key is the pilot's own binding, else the game's default. On this install
+(checked 2026-11-29): shields up F7, down LAlt+F7, weapons F5, engines F6,
+reset F8, shield power O. The shield faces have no keyboard key (his are on
+the Warthog hat), so pressing one offers a free chord. A **second press binds
+it**, through the same path as the voice commands' spare keys: written into
+the profile with a backup while the game is closed, or as an import file to
+load with `pp_rebindkeys` in the console while it runs. Any other press
+withdraws the offer.
+
+The pages show what the game's telemetry reports: which systems are off
+(or "All on"), the PWR / COOL / THR / SHLD lights, whether the shields are
+powered, and the last two presses sent from the page with their keys. **The
+pip split and the shield faces' levels are not shown, because the game does
+not send them** (docs/telemetry.md). Reading them off the ship's own power
+screen is the next thing being looked at.
+
+**A button the game reads for itself is never used for a page action.** The
+game sees the Cougars as joysticks "F16 MFD 1" and "F16 MFD 2", and a binding
+there makes the same press do two things. `/api/mfd/game-buttons` lists them
+from the live keybinding profile, by device name, not instance number. On
+those buttons the caption says IN GAME, and a press is refused with the
+game's action named. On this install that is most of the left column on both
+Cougars (MFD 1: 1, 4, 7, 9, 10, 13, 15–20; MFD 2: 1, 5, 7, 11, 14, 19–22, 24),
+so moving those game bindings off the Cougars, with the pilot's OK, is the
+next step. Rendered against the mock with this install's profile: on the
+left MFD only WPN + and ENG + were free; on the right, FRONT, TOP and BOTTOM
+were the game's.
 
 **Target** and **Callouts** say something only with live reading on: the
 target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)

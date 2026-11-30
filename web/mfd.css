@@ -119,6 +119,8 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .reading.warn { border-left: 2px solid #ffb054; padding-left: 2.5%; background: rgba(255, 160, 60, .1); }
 .reading.warn svg { stroke: #ffb054; }
 .reading.warn p { color: #ffd29a; }
+/* A page action on a button the game reads for itself (1.2.80): refused, and said. */
+[id^="osb-"].game-owned { color: #ffb054; }
 .reading.armed h2 { color: var(--hot); }
 #alignment { position: absolute; inset: 1%; z-index: 2; border: 3px solid var(--glow); background: #04070ceb;
   text-align: center; padding: 25% 12% 5%; pointer-events: none; }

@@ -828,6 +828,7 @@ public static partial class ServerHost
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
         TelemetryEndpoints.Map(app, install);
+        GameActions.Map(app);
         McpEndpoints.Map(app);
         StreamDeckProfiles.Map(app, install);
         MapDataRead(app, install);

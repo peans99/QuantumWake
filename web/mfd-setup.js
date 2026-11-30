@@ -243,7 +243,8 @@ function optionGroups() {
 
 function assign(number, id) {
   const next = QwMfd.buttons(layout.buttons);
-  if (id) next[number] = id; else delete next[number];
+  // Cleared is kept as null, so a default added later never fills it (1.2.80).
+  if (id) next[number] = id; else next[number] = null;
   layout.buttons = next;
   syncDirty();
   drawButtons();
