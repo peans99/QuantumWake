@@ -126,6 +126,24 @@ carries a density to get from one to the other. scminer's "Is It Worth
 Mining?" takes the extracted cSCU as input for the same reason. The
 extraction beam's power is read and unused until that gap is closed.
 
+## Places the star map does not name (1.2.92)
+
+A deposit table is named by the star-map record of its designation. 11 of the
+46 places on 4.10.3 have none, or a blank one, and showed as designations:
+`AaronHalo`, `Nyx GlaciemRing`, `Stanton2c Belt`, `Pyro Cool01`. They now
+read by what the game does say. The English table has `AaronHalo` = Aaron
+Halo, and `Nyx_AsteroidBelt1`/`2` = Glaciem Ring and Keeger Belt (used when
+the spaced feature is a whole name there). Otherwise the body or system in
+front is named by the star map: Yela Belt, Pyro Deep Space Asteroids. Nyx and
+Pyro have no star-map name of their own, but the star map numbers bodies under
+them (`Nyx1`, `Pyro1`), which is what marks a system. That also gives these
+belts a system, so the Pyro fields now use Pyro's own quality range. Pyro
+Cool01/02 and Warm01/02 are named nowhere in the files and stay "Pyro Cool01":
+the digit is how the ping filter knows them for asteroid fields. Glaciem Ring
+and Keeger Belt now match the names the log resolver gives, so a ping there is
+read against their tables. Lagrange A-G and the two AsteroidCluster yields
+were already their own words and are unchanged.
+
 ## Prices and the refinery, joined
 
 Every head, module and gadget on the page carries UEX's cheapest terminal

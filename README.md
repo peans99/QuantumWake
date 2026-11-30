@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.92
+### 1.2.93
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -580,6 +580,20 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   show the flight or utilities one, and Turret, Lights and E.V.A get a
   picture instead of the blank one. Exported profiles pick this up; the
   plugin itself does not need reinstalling.
+- **Mining places by their names.** The Mining page listed some places by
+  the game's internal labels: AaronHalo, Nyx GlaciemRing, Stanton2c Belt.
+  They now read Aaron Halo, Glaciem Ring, Keeger Belt and Yela Belt, and the
+  Nyx and Pyro fields show their system, so Pyro's fields use Pyro's own
+  quality range. A radar ping in the Glaciem Ring or Keeger Belt is now read
+  against what spawns there. Pyro's Cool and Warm fields are named nowhere
+  in the game and keep their labels.
+- **The Logbook says when it counts only the latest entries.** It shows the
+  newest 150 entries, so in a busy range its session count and trade total
+  covered only those but read as the whole range. When the list is full it
+  now says so.
+- **One log count everywhere.** The top bar and the channel list counted
+  the backups but not the current Game.log, so they were one short of
+  Settings → What was read. All of them count both now.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

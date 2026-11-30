@@ -68,7 +68,7 @@ public sealed record GameSpawn(
 /// one.
 /// </para>
 /// </remarks>
-public static class GameSpawns
+public static partial class GameSpawns
 {
     /// <summary>Reads every deposit table, given an open blob and its English table.</summary>
     public static List<GameSpawn> Read(
@@ -110,14 +110,18 @@ public static class GameSpawns
             }
         }
 
+        var english = new HashSet<string>(text.Values, StringComparer.Ordinal);
+
         foreach (var record in core.Records())
         {
             if (!record.Name.StartsWith("HarvestableProviderPreset.", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var designation = Designation(Bare(record.Name));
-            var location = Place(core, text, starMap, designation) ?? Tidied(designation);
-            var system = System(core, text, starMap, designation);
+            var location = Place(core, text, starMap, designation)
+                ?? Named(core, text, starMap, english, designation)
+                ?? Tidied(designation);
+            var system = System(core, text, starMap, designation) ?? SystemAhead(core, text, starMap, designation);
 
             var at = core.InstanceAt(record, record.VariantIndex);
             var groups = core.ClassArrayAt(at, record.StructIndex, "harvestableGroups");
@@ -444,6 +448,73 @@ public static class GameSpawns
         // asked to spell it more nicely, not to supply it.
         return Place(core, text, starMap, prefix) ?? prefix;
     }
+
+    /// <summary>
+    /// A name for a designation the star map leaves blank, from what the game does say.
+    /// </summary>
+    /// <remarks>
+    /// The Mining page showed 11 of 46 places by designation (1.2.92). The
+    /// English table names some outright - <c>AaronHalo</c> is "Aaron Halo".
+    /// Others are a body or system and a feature: <c>Stanton2c_Belt</c> is
+    /// Yela's belt, and <c>Nyx_GlaciemRing</c> has a star-map record whose name
+    /// is blank, though the table calls Nyx's first belt "Glaciem Ring". The
+    /// feature alone is used only when the table has it as a name of more than
+    /// one word: "Belt" alone is a word the table also holds. <c>Pyro_Cool01</c>
+    /// is named nowhere, so it reads "Pyro Cool01" - honest, if not pretty. The
+    /// digits stay on the word because the ping filter knows those fields by it.
+    /// </remarks>
+    private static string? Named(
+        DataCore core, IReadOnlyDictionary<string, string> text,
+        Dictionary<string, DataRecord> starMap, HashSet<string> english, string designation) =>
+        PlaceName(designation,
+            key => text.TryGetValue(key, out var own) && own.Length > 0 ? own : null,
+            english.Contains,
+            word => Place(core, text, starMap, word),
+            word => starMap.ContainsKey(word + "1"));
+
+    private static string? SystemAhead(
+        DataCore core, IReadOnlyDictionary<string, string> text,
+        Dictionary<string, DataRecord> starMap, string designation) =>
+        SystemName(designation, word => Place(core, text, starMap, word), word => starMap.ContainsKey(word + "1"));
+
+    /// <summary>The naming rule of <see cref="Named"/>, apart from the files so it can be tested.</summary>
+    /// <param name="englishFor">The English table's text for a key, or null.</param>
+    /// <param name="isEnglish">Whether some key's English is exactly this.</param>
+    /// <param name="starName">The star map's name for a designation, or null.</param>
+    /// <param name="numbersBodies">Whether the star map has <c>word1</c>, i.e. numbers bodies under it.</param>
+    internal static string? PlaceName(string designation, Func<string, string?> englishFor, Func<string, bool> isEnglish,
+        Func<string, string?> starName, Func<string, bool> numbersBodies)
+    {
+        if (englishFor(designation) is { } own) return own;
+
+        var cut = designation.IndexOf('_');
+        if (cut <= 0) return null;
+        var head = starName(designation[..cut]) ?? SystemName(designation, starName, numbersBodies);
+        if (head is null) return null;
+
+        var feature = CamelBoundary().Replace(designation[(cut + 1)..].Replace('_', ' '), " ").Trim();
+        return feature.Contains(' ') && isEnglish(feature) ? feature : $"{head} {feature}";
+    }
+
+    /// <summary>
+    /// The system in front of a feature's designation: <c>Nyx</c> in
+    /// <c>Nyx_KeegerBelt</c>. Only when the star map numbers bodies under that
+    /// word (<c>Nyx1</c>, <c>Pyro5</c>), so a feature called
+    /// <c>ShipGraveyard_001</c> is not made a system.
+    /// </summary>
+    internal static string? SystemName(string designation, Func<string, string?> starName, Func<string, bool> numbersBodies)
+    {
+        var cut = designation.IndexOf('_');
+        if (cut <= 0) return null;
+
+        var head = designation[..cut];
+        if (!head.All(char.IsLetter) || !numbersBodies(head)) return null;
+
+        return starName(head) ?? head;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=[a-z])(?=[A-Z])")]
+    private static partial System.Text.RegularExpressions.Regex CamelBoundary();
 
     /// <summary><c>HPP_Stanton1a</c> is the designation <c>Stanton1a</c>.</summary>
     private static string Designation(string presetName) =>

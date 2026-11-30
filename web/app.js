@@ -19241,9 +19241,16 @@ async function loadChannels(refresh = false) {
   return channelState;
 }
 
+/*
+ * The server counts backups; Game.log is read too, and Settings → What was
+ * read counts it, so a top bar saying 327 logs beside 328 there was one short
+ * (1.2.92). Every "logs" figure counts both.
+ */
+const logFiles = (backups, hasGameLog) => (backups || 0) + (hasGameLog ? 1 : 0);
+
 /** A switch's line: "PTU · 12 logs · played 4m ago". */
 function channelDetail(c) {
-  const parts = [txn(c.logs || 0, '{count} log', '{count} logs')];
+  const parts = [txn(logFiles(c.logs, c.hasGameLog), '{count} log', '{count} logs')];
   parts.push(c.lastPlayed ? tx('played {when}', { when: ago(c.lastPlayed) }) : tx('never played'));
   return parts.join(' · ');
 }
@@ -27732,6 +27739,14 @@ function initStarStrings() {
  * The logbook page: one merged timeline of what the pilot actually did -
  * sessions, trades, purchases, first-seen loot - straight from /api/logbook.
  */
+/*
+ * /api/logbook sends the newest 150 entries unless asked for more. A full list
+ * is a cut, not the range: on a real install it showed 62 sessions where the
+ * range held 71, and a net trade value over whatever trades fitted. So a full
+ * list says its counts are of the latest 150 (1.2.92).
+ */
+const LOGBOOK_LIMIT = 150;
+
 function renderLogbookBrief(rows) {
   const latestTitle = $('#logbook-latest-title');
   const latestDetail = $('#logbook-latest-detail');
@@ -27761,8 +27776,11 @@ function renderLogbookBrief(rows) {
   if (sessions) activity.push(txn(sessions, '{count} session', '{count} sessions'));
   if (trades) activity.push(txn(trades, '{count} trade record', '{count} trade records'));
   if (discoveries) activity.push(txn(discoveries, '{count} discovery', '{count} discoveries'));
+  const cut = rows.length >= LOGBOOK_LIMIT;
   activityTitle.textContent = activity.length ? activity.join(' · ') : txn(rows.length, '{count} recorded event', '{count} recorded events');
-  activityDetail.textContent = txn(rows.length, '{count} event in the selected range.', '{count} events in the selected range.');
+  activityDetail.textContent = cut
+    ? tx('Counted in the latest {count} events only; the range holds more, older ones.', { count: rows.length })
+    : txn(rows.length, '{count} event in the selected range.', '{count} events in the selected range.');
 
   const valued = rows.filter(row => row.amount != null && Number(row.amount) !== 0);
   if (!valued.length) {
@@ -27773,7 +27791,10 @@ function renderLogbookBrief(rows) {
 
   const net = valued.reduce((total, row) => total + Number(row.amount), 0);
   netTitle.textContent = `${net < 0 ? '−' : '+'}${money(Math.abs(net))}`;
-  netDetail.textContent = txn(valued.length, 'Net of {count} recorded trade entry in this range.', 'Net of {count} recorded trade entries in this range.');
+  netDetail.textContent = cut
+    ? txn(valued.length, 'Net of {count} recorded trade entry in the latest {limit} events, not the whole range.',
+      'Net of {count} recorded trade entries in the latest {limit} events, not the whole range.', { limit: rows.length })
+    : txn(valued.length, 'Net of {count} recorded trade entry in this range.', 'Net of {count} recorded trade entries in this range.');
 }
 
 /* The kind column: the class keeps the server's word, the reader gets the page's. */
@@ -40063,11 +40084,12 @@ async function boot() {
 
   try {
     const install = await getJson('/api/install');
-    $('#install').textContent = `${install.channel} · ${txn(install.backups, '{count} log', '{count} logs')}`;
+    const logs = logFiles(install.backups, install.hasGameLog);
+    $('#install').textContent = `${install.channel} · ${txn(logs, '{count} log', '{count} logs')}`;
     // Said in full on hover: on a window too narrow for the top bar the label
     // still gives way to an ellipsis, and a count cut to "60 LO…" says nothing.
-    $('#install').title = txn(install.backups, '{channel} install · {count} log read', '{channel} install · {count} logs read', { channel: install.channel });
-    $('#about-install').textContent = `${install.channel} · ${txn(install.backups, '{count} log', '{count} logs')}`;
+    $('#install').title = txn(logs, '{channel} install · {count} log read', '{channel} install · {count} logs read', { channel: install.channel });
+    $('#about-install').textContent = `${install.channel} · ${txn(logs, '{count} log', '{count} logs')}`;
   } catch {
     $('#install').textContent = tx('no install found');
     $('#about-install').textContent = 'none found';

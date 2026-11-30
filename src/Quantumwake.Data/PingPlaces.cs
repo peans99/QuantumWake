@@ -4,7 +4,7 @@ using Quantumwake.Core.GameData;
 namespace Quantumwake.Data;
 
 /// <summary>One place's rocks, as its deposit table lists them.</summary>
-/// <param name="Name">The table's place - "Daymar", "Pyro IV", "Lagrange A", "Stanton2c Belt".</param>
+/// <param name="Name">The table's place - "Daymar", "Pyro IV", "Lagrange A", "Yela Belt", "Glaciem Ring".</param>
 /// <param name="System">Its system when the designation says so; null for belts and Lagrange points.</param>
 /// <param name="Asteroids">An asteroid field rather than a planet or moon's surface.</param>
 /// <param name="Ores">The ship rocks that spawn there, by ore, as <see cref="PingPlaces.Ore"/> spells them.</param>
