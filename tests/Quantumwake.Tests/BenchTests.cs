@@ -150,4 +150,109 @@ public sealed class BenchTests : IAsyncLifetime
             Directory.Delete(stranger, recursive: true);
         }
     }
+
+    // ---------------- scenario runs ----------------
+
+    private async Task<JsonElement> Run()
+    {
+        var status = await _http.GetFromJsonAsync<JsonElement>("status");
+        return status.GetProperty("run");
+    }
+
+    private async Task<JsonElement> UntilFinished()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            var run = await Run();
+            if (run.TryGetProperty("finished", out var done) && done.GetBoolean())
+                return run;
+            await Task.Delay(100);
+        }
+        throw new TimeoutException("The run did not finish.");
+    }
+
+    private async Task<JsonElement> Telemetry() =>
+        (await _http.GetFromJsonAsync<JsonElement>("status")).GetProperty("telemetry").GetProperty("frame");
+
+    [Fact]
+    public async Task A_run_writes_its_steps_in_order_as_it_plays_and_ends()
+    {
+        var lines = File.ReadAllLines(_bench.GameLog).Length;
+        (await _http.PostAsync("run/start?name=cargo-haul&speed=100", null)).EnsureSuccessStatusCode();
+        var run = await UntilFinished();
+
+        Assert.Equal("cargo-haul", run.GetProperty("name").GetString());
+        Assert.Equal(run.GetProperty("steps").GetInt32(), run.GetProperty("step").GetInt32());
+        Assert.True(run.GetProperty("problem").ValueKind == JsonValueKind.Null);
+
+        var written = string.Join('\n', File.ReadAllLines(_bench.GameLog).Skip(lines));
+        int At(string text)
+        {
+            var i = written.IndexOf(text, StringComparison.Ordinal);
+            Assert.True(i >= 0, $"{text} was not written");
+            return i;
+        }
+        var order = new[]
+        {
+            At("Location[Stanton4_NewBabbage]"),
+            At("SendCommodityBuyRequest"),
+            At("selected point RR_MIC_LEO"),
+            At("Location[RR_MIC_LEO]"),
+            At("SendCommoditySellRequest"),
+        };
+        Assert.Equal(order.Order(), order);
+        Assert.Equal("Port Tressler", _bench.Here);
+        Assert.True(Stamps()[^1] <= DateTimeOffset.UtcNow.AddSeconds(1));
+
+        // The wallet followed the receipts: 1,250,000 - 9,600 + 12,480.
+        var frame = await Telemetry();
+        Assert.Equal(1_252_880, frame.GetProperty("values").GetProperty("actor.state.uec_balance").GetInt64());
+    }
+
+    [Fact]
+    public async Task Stopping_a_run_lets_go_of_what_it_held_and_nothing_else()
+    {
+        const string balance = "actor.state.uec_balance", gear = "vehicle.state.flight.state.gear";
+        (await _http.PostAsync("run/start?name=cargo-haul&speed=100", null)).EnsureSuccessStatusCode();
+        await UntilFinished();
+        // Held by the page after the run started, so not the run's to release.
+        (await _http.PostAsJsonAsync("tm/set", new Dictionary<string, object> { [gear] = "RETRACTED" })).EnsureSuccessStatusCode();
+        var during = await Telemetry();
+        Assert.True(during.GetProperty("held").TryGetProperty(balance, out _));
+        Assert.True(during.GetProperty("paused").GetBoolean());
+
+        (await _http.PostAsync("run/stop", null)).EnsureSuccessStatusCode();
+
+        var after = await Telemetry();
+        Assert.False(after.GetProperty("held").TryGetProperty(balance, out _));
+        Assert.True(after.GetProperty("held").TryGetProperty(gear, out _));
+        Assert.False(after.GetProperty("paused").GetBoolean());
+        Assert.False((await Run()).GetProperty("running").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Starting_a_run_stops_the_one_playing()
+    {
+        (await _http.PostAsync("run/start?name=combat-sortie&speed=1", null)).EnsureSuccessStatusCode();
+        await Task.Delay(300);
+        (await _http.PostAsync("run/start?name=shot-down&speed=100", null)).EnsureSuccessStatusCode();
+        var run = await UntilFinished();
+        await Task.Delay(300);
+
+        Assert.Equal("shot-down", run.GetProperty("name").GetString());
+        var log = File.ReadAllText(_bench.GameLog);
+        // The sortie's contract comes six run-seconds in; at 1x it never got there.
+        Assert.DoesNotContain("Covalex_Stanton_VeryHard", log);
+        Assert.Contains("Medical Bed", log);
+        Assert.Equal("shot-down", (await Run()).GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task An_unknown_run_is_refused_with_its_name()
+    {
+        var answer = await _http.PostAsync("run/start?name=moon-landing", null);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, answer.StatusCode);
+        Assert.Contains("moon-landing", await answer.Content.ReadAsStringAsync());
+    }
 }

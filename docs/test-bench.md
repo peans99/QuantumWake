@@ -74,6 +74,44 @@ the game does at launch. *Stories* plays any LogSim scenario into the log at
 once; hovering one shows what the app should make of it. *Raw lines* appends
 whatever is pasted, stamped now unless a line brings its own `<stamp>`.
 
+## Scenario runs
+
+*Stories* write a whole scenario at once, which tests what the app makes of a
+finished log but not what it does while one grows. A *run* (1.2.89) plays a
+scenario live: each step's `Game.log` lines are written at its moment, and
+the 130 s sortie is flown alongside, so the Now page, the MFD, the deck lamps
+and the callouts move the way they would in an evening in the game. Speed is
+1×, 4×, 10× or 30× (anything from 0.25 to 100 over HTTP).
+
+| Run | 1× length | What happens |
+| --- | --- | --- |
+| `combat-sortie` | 184 s | On foot at New Babbage, a Covalex recovery accepted, seated and lifting off, a jump to microTech L1, missile lock and hits (MISL, HIT, SHLD), a pirate kill and a destroyed Cutlass, the pickup step, the jump home, landing, *Contract Complete* and the +45,000 balance. |
+| `cargo-haul` | 126 s | 16 SCU of Quantainium bought at New Babbage for 9,600, flown to Port Tressler and sold for 12,480; the telemetry balance is held at each receipt (1,250,000 → 1,240,400 → 1,252,880). |
+| `shot-down` | 112 s | Lift-off, missile and hits, health 35 then 5 with HIT and PWR lit, the Hornet destroyed, `ACTOR_DOWNED` and an incapacitation, a player death and `ACTOR_DEAD`, then `ACTOR_RESPAWN` and a medical bed at New Babbage. |
+
+How it is put together, and why:
+
+- **The sortie is moved by the run, not left on its clock.** The mock is
+  paused and sought forward each tick, so 10× flies the take-off ten times as
+  fast, and a thirty-second jump holds the ship in space instead of letting
+  the loop land it. Seeking forward is what makes the sortie's own events
+  (spawn, enter seat, leave seat) fire as their seconds are crossed.
+- **The log's ship is the telemetry's ship.** Quantum lines name
+  `ANVL_Hornet_F7C_Mk2_9000000001`, the vehicle the stream sends, so the
+  log and the stream agree on what the pilot is in.
+- **Each run has its own contract id**, so a run played twice, or after the
+  stories, is a new contract rather than a repeat of one the app has seen.
+- **Each step goes through the same write as the stories**, so its last line
+  lands now and the notification numbering carries on.
+- **Starting a run clears what the page held**, so the app sees the run's
+  flight, and stops any run already playing. **Stop** lets go of exactly the
+  values the run held (a value the page held afterwards stays held) and puts
+  the sortie back on its loop. A run that finishes stays on its last frame
+  until stopped, as a game left running would.
+
+The panel shows the step, the run clock and, under it, every step done with
+what it wrote and held. Hovering a run lists its steps.
+
 ## Why stories are written twice
 
 The app's "now" for a live session is its newest line, so a story must not
@@ -95,6 +133,7 @@ curl -X POST "http://127.0.0.1:31339/log/jump?id=Stanton3_Area18"
 curl -X POST "http://127.0.0.1:31339/log/scenario?name=contract-complete"
 curl -X POST http://127.0.0.1:31339/tm/set -H "Content-Type: application/json" -d '{"vehicle.state.flight.state.gear":"RETRACTED"}'
 curl -X POST http://127.0.0.1:31339/tm/set -H "Content-Type: application/json" -d '{"vehicle.state.flight.state.gear":null}'
+curl -X POST "http://127.0.0.1:31339/run/start?name=combat-sortie&speed=10"
 curl http://127.0.0.1:31339/status
 ```
 
@@ -106,6 +145,8 @@ curl http://127.0.0.1:31339/status
 | `POST /tm/clear`, `/tm/pause`, `/tm/resume`, `/tm/seek?seconds=`, `/tm/event?type=`, `/tm/world?inWorld=` | The mock's controls. |
 | `POST /tm/script?replay=<file>` | Plays a recording; with no `replay`, back to the sortie. |
 | `POST /log/location?id=`, `/log/jump?id=`, `/log/notify?text=`, `/log/scenario?name=`, `/log/leave`, `/log/session`, `/log/raw` | Writes to `Game.log`; answers with the number of lines and the tail. |
+| `GET /runs` | The runs, with each one's steps and length. |
+| `POST /run/start?name=&speed=`, `/run/pause`, `/run/resume`, `/run/speed?speed=`, `/run/stop` | Scenario runs; `/status` carries the run's state under `run`. |
 | `POST /app/restart`, `/app/stop` | The sandboxed app, e.g. after rebuilding the server with the bench still open. |
 
 Without the script: `Quantumwake.LogSim --bench --help` lists the options
@@ -124,9 +165,28 @@ Run 2026-11-30 against this install, with the game closed:
 - holding the gear up on the pad turned `/api/streamdeck/state`'s three
   landing-gear keys `off`.
 
+Runs, 2026-11-30, on ports 31458/31459/2972 with the game closed:
+
+- `combat-sortie` at 10× took 18.4 s. Sampled every ~2.3 s, `/api/now` went
+  New Babbage → travelling with the ship read from telemetry as "ANVL Hornet
+  F7C Mk2" → microTech L1 Rest Stop → kills 1 → 2 → New Babbage, and the
+  telemetry balance went 1,250,000 → 1,295,000 at the end. Out of the seat
+  the Now page went back to the log's ship.
+- `shot-down` at 10×: MISL went NOMINAL → MAJOR_FLASHING → NOMINAL, health
+  100 → 35 → 5 → not sent (0) → 100; `/api/now` then counted one more death
+  and one more incapacitation, and its recent events read *Killed by
+  AI_CRIM_Gunner_Medium_02*, *Incapacitated* and the Hornet destroyed.
+- `/run/stop` left nothing held and the sortie playing again.
+
+At 10× the missile lamp is lit for under a second, so a check of a callout
+is better made at 1× or 4×.
+
 `BenchTests` covers the setup, the timing of stories, numbering across
 repeated stories, the jump's origin, log rotation, holding and letting go of a
-value, a refused path, and `--fresh` refusing a folder the bench did not make.
+value, a refused path, `--fresh` refusing a folder the bench did not make,
+and runs: a cargo haul at 100× writing its steps in order and leaving the
+balance at 1,252,880, Stop releasing only what the run held, a second run
+stopping the first, and an unknown run refused with its name.
 
 ## Limits
 

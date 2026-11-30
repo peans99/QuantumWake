@@ -71,6 +71,7 @@ public sealed class Bench : IAsyncDisposable
     private readonly string _geid = "100000000042";
 
     private TelemetryMock? _mock;
+    private BenchRuns? _runs;
     private WebApplication? _page;
     private Process? _app;
     private string? _appProblem;
@@ -107,6 +108,7 @@ public sealed class Bench : IAsyncDisposable
         // The mock first, so telemetry.json is written with the port it took.
         _mock = new TelemetryMock(new TelemetryFlight());
         await _mock.StartAsync(_options.TelemetryPort, 0);
+        _runs = new BenchRuns(this, _mock);
         Prepare();
         await StartPageAsync();
         if (!_options.NoApp)
@@ -479,6 +481,7 @@ public sealed class Bench : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, _options.BenchPort));
         var app = builder.Build();
         var mock = _mock!;
+        var runs = _runs!;
 
         app.MapGet("/", () => Results.Content(PageHtml(), "text/html; charset=utf-8"));
         app.MapGet("/status", () => Results.Ok(new
@@ -491,6 +494,7 @@ public sealed class Bench : IAsyncDisposable
             app = AppStatus(),
             telemetry = new { endpoint = TelemetryEndpoint, frame = mock.Snapshot() },
             log = new { path = GameLog, lines = Tail(GameLog, 25) },
+            run = runs.State(),
         }));
         app.MapGet("/catalogue", () => Results.Ok(new
         {
@@ -570,6 +574,24 @@ public sealed class Bench : IAsyncDisposable
             }));
         });
 
+        // Scenario runs (1.2.89): a story played live, log and telemetry together.
+        app.MapGet("/runs", () => Results.Ok(BenchRuns.All.Select(r => new
+        {
+            r.Name, r.Title, r.Description, r.Length,
+            steps = r.Steps.Select(s => new { s.At, s.Title }),
+        })));
+        app.MapPost("/run/start", (string name, double? speed) =>
+        {
+            if (BenchRuns.Find(name) is not { } run)
+                return Results.BadRequest(new { error = $"No run {name}." });
+            runs.Start(run, speed ?? 1);
+            return Results.Ok(runs.State());
+        });
+        app.MapPost("/run/pause", () => { runs.Pause(true); return Results.Ok(runs.State()); });
+        app.MapPost("/run/resume", () => { runs.Pause(false); return Results.Ok(runs.State()); });
+        app.MapPost("/run/speed", (double speed) => { runs.Speed(speed); return Results.Ok(runs.State()); });
+        app.MapPost("/run/stop", () => { runs.Stop(); return Results.Ok(runs.State()); });
+
         app.MapPost("/app/restart", () => { StartApp(); return Results.Ok(AppStatus()); });
         app.MapPost("/app/stop", () => { StopApp(); return Results.Ok(AppStatus()); });
 
@@ -598,6 +620,7 @@ public sealed class Bench : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_runs is not null) await _runs.DisposeAsync();
         StopApp();
         if (_page is not null) await _page.DisposeAsync();
         if (_mock is not null) await _mock.DisposeAsync();
@@ -690,6 +713,7 @@ internal static class BenchCommand
 
         Everything the page does is plain HTTP, so it can be scripted too:
           curl -X POST "http://127.0.0.1:31339/log/scenario?name=contract-complete"
+          curl -X POST "http://127.0.0.1:31339/run/start?name=combat-sortie&speed=10"
           curl -X POST http://127.0.0.1:31339/tm/set -d "{\"vehicle.state.flight.state.gear\":\"RETRACTED\"}"
         """;
 }

@@ -64,6 +64,11 @@
   .timeline { display: flex; gap: 10px; align-items: center; }
   .timeline input { flex: 1; width: auto; }
   code { font-family: Consolas, monospace; color: var(--dim); }
+  .runs .story b { color: var(--text); }
+  progress { width: 100%; height: 8px; accent-color: var(--cyan); }
+  #run-done { max-height: 220px; }
+  #run-now { color: var(--dim); }
+  #run-now b { color: var(--cyan); }
 </style>
 </head>
 <body>
@@ -147,6 +152,24 @@
 </div>
 
 <div>
+  <section>
+    <h2>Scenario runs</h2>
+    <p class="hint">A story played live: Game.log lines written as they happen and the ship flown alongside, so the app reacts the way it
+      would in the game. Starting one clears what this page holds; Stop lets go of what the run held and puts the sortie back on its loop.</p>
+    <div class="stories runs" id="runs"></div>
+    <div class="row">
+      <span>Speed</span>
+      <span class="seg" id="run-speed">
+        <button data-speed="1">1×</button><button data-speed="4">4×</button><button data-speed="10">10×</button><button data-speed="30">30×</button>
+      </span>
+      <button id="run-pause">Pause</button>
+      <button id="run-stop">Stop</button>
+    </div>
+    <progress id="run-bar" max="1" value="0"></progress>
+    <p class="hint" id="run-now">No run playing.</p>
+    <pre id="run-done" hidden></pre>
+  </section>
+
   <section>
     <h2>Game.log</h2>
     <p class="hint">Lines are appended to the bench's own Game.log, stamped so the last one lands now, the way the game writes them.</p>
@@ -365,6 +388,57 @@ fetch('/catalogue').then((r) => r.json()).then((c) => {
   }
 });
 
+// ---- scenario runs ----
+let runSpeed = 4;
+const markSpeed = () => document.querySelectorAll('#run-speed button').forEach((b) => b.classList.toggle('on', Number(b.dataset.speed) === runSpeed));
+document.querySelectorAll('#run-speed button').forEach((b) => {
+  b.onclick = () => {
+    runSpeed = Number(b.dataset.speed);
+    markSpeed();
+    if (bench.run && bench.run.name && !bench.run.finished) post(`/run/speed?speed=${runSpeed}`).then(refresh);
+  };
+});
+markSpeed();
+$('run-pause').onclick = () => post(bench.run && bench.run.paused ? '/run/resume' : '/run/pause').then(refresh);
+$('run-stop').onclick = () => post('/run/stop').then(() => { toast('Run stopped; telemetry back on its loop'); refresh(); });
+fetch('/runs').then((r) => r.json()).then((list) => {
+  for (const run of list) {
+    const row = document.createElement('div');
+    row.className = 'story';
+    row.title = 'Steps:\n' + run.steps.map((s) => `${String(s.at).padStart(4)} s  ${s.title}`).join('\n');
+    row.innerHTML = `<div><b></b> <code></code><small></small></div><button>Start</button>`;
+    row.querySelector('b').textContent = run.title;
+    row.querySelector('code').textContent = `${run.length} s at 1×`;
+    row.querySelector('small').textContent = run.description;
+    row.querySelector('button').onclick = () => post(`/run/start?name=${encodeURIComponent(run.name)}&speed=${runSpeed}`)
+      .then(() => { toast(`${run.title} started at ${runSpeed}×`); refresh(); });
+    $('runs').append(row);
+  }
+});
+
+function showRun(run) {
+  bench.run = run;
+  if (!run || !run.name) {
+    $('run-now').textContent = 'No run playing.';
+    $('run-bar').value = 0;
+    $('run-done').hidden = true;
+    $('run-pause').textContent = 'Pause';
+    return;
+  }
+  $('run-bar').value = run.length ? run.seconds / run.length : 0;
+  $('run-pause').textContent = run.paused ? 'Resume' : 'Pause';
+  const state = run.problem ? `stopped: ${run.problem}` : run.finished ? 'finished, holding its last frame until Stop'
+    : run.paused ? 'paused' : `playing at ${run.speed}×`;
+  $('run-now').innerHTML = '';
+  const title = document.createElement('b');
+  title.textContent = run.title;
+  $('run-now').append(title, ` · ${state} · ${Math.round(run.seconds)} of ${run.length} s · step ${run.step} of ${run.steps}`
+    + (run.next && !run.finished ? ` · next: ${run.next}` : ''));
+  const text = run.done.map((d) => `${String(Math.round(d.at)).padStart(4)} s  ${d.step}${d.did.length ? '\n        ' + d.did.join('\n        ') : ''}`).join('\n');
+  $('run-done').hidden = false;
+  if ($('run-done').textContent !== text) { $('run-done').textContent = text; $('run-done').scrollTop = 1e9; }
+}
+
 // ---- status ----
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
@@ -373,6 +447,7 @@ async function refresh() {
   try { s = await (await fetch('/status')).json(); }
   catch { $('app-text').textContent = 'Bench stopped'; $('app-dot').className = 'dot bad'; return; }
   const t = s.telemetry.frame;
+  showRun(s.run);
   bench.frame = t.values || {};
   bench.held = t.held || {};
   bench.paused = t.paused;
