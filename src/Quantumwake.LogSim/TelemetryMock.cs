@@ -45,7 +45,7 @@ public interface ITelemetryScript
 /// </remarks>
 public sealed class TelemetryMock : IAsyncDisposable
 {
-    private readonly ITelemetryScript _script;
+    private ITelemetryScript _script;
     private readonly TimeSpan _interval;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, object> _held = new(StringComparer.Ordinal);
@@ -69,6 +69,17 @@ public sealed class TelemetryMock : IAsyncDisposable
     public string ControlUrl { get; private set; } = "";
 
     public int Clients { get; private set; }
+
+    /// <summary>
+    /// What drives the frames. Swappable while clients are connected, so the
+    /// test bench can move from the made-up flight to a recording without the
+    /// app seeing the stream drop.
+    /// </summary>
+    public ITelemetryScript Script
+    {
+        get { lock (_gate) return _script; }
+        set { lock (_gate) { _script = value; _offset = 0; _clock.Restart(); if (_paused) _clock.Reset(); } }
+    }
 
     /// <summary>Seconds into the script.</summary>
     public double Now
@@ -131,6 +142,20 @@ public sealed class TelemetryMock : IAsyncDisposable
                 _held[k] = v;
     }
 
+    /// <summary>Lets go of some held values, leaving the rest held.</summary>
+    public void Release(IEnumerable<string> paths)
+    {
+        lock (_gate)
+            foreach (var path in paths)
+                _held.Remove(path);
+    }
+
+    /// <summary>Forces the menu (false) or the world (true) over the script; null hands it back.</summary>
+    public void World(bool? inWorld)
+    {
+        lock (_gate) _worldHeld = inWorld;
+    }
+
     public void Clear()
     {
         lock (_gate) { _held.Clear(); _worldHeld = null; }
@@ -161,7 +186,7 @@ public sealed class TelemetryMock : IAsyncDisposable
     public byte[]? FrameNow(ref double previous)
     {
         var now = Now;
-        var moment = _script.At(previous, now);
+        var moment = Script.At(previous, now);
         previous = now;
         lock (_gate)
         {
@@ -177,6 +202,9 @@ public sealed class TelemetryMock : IAsyncDisposable
             return TelemetryEncoder.Encode(values, moment.Sections);
         }
     }
+
+    /// <summary>The frame now and what is held over it, as the control page shows it.</summary>
+    public object Snapshot() => State();
 
     private object State()
     {

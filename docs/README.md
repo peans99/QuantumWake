@@ -19,6 +19,7 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [mfd-mode.md](mfd-mode.md) | Cougar MFD HUD: pages, paired-display setup, USB profile, the screen-reading summaries it can use and verification. |
 | [screen-insight.md](screen-insight.md) | Reading the screen: saved screenshots, the clipboard and, since 1.1, the game's screen live - local OCR, what is kept, what is checked against logs, the record of fights (1.2.21) and rocks worked (1.2.23), what the reader keeps missing (1.2.24), and what it deliberately cannot claim. |
 | [log-simulator.md](log-simulator.md) | The fake-log generator: how to use it and why it reproduces the format's quirks. |
+| [test-bench.md](test-bench.md) | `bench.ps1`: the app against a fake install and fake telemetry, driven from one page, with the game closed. |
 | [untapped-signals.md](untapped-signals.md) | Log signals we have not used yet, ranked, with formats and counts. |
 | [commodity-names.md](commodity-names.md) | Why a cargo sale cannot be named, and where the mapping actually lives. |
 | [commodity-catalogue.md](commodity-catalogue.md) | What the DataCore does and does not hold about commodities and shops. |

@@ -14,4 +14,9 @@
     <ProjectReference Include="..\Quantumwake.Core\Quantumwake.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The test bench's page, read from beside the exe on each request. -->
+    <None Include="bench.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

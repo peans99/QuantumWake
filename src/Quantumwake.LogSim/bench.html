@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Wake · test bench</title>
+<style>
+  :root {
+    --bg: #070d17; --panel: #0d1726; --line: #1f3350; --text: #d6e2f0; --dim: #7f93ad;
+    --cyan: #5fd3e6; --amber: #f2b33d; --red: #ff6b5e; --green: #6fdc8c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 18px; align-items: center; flex-wrap: wrap;
+           padding: 10px 18px; background: #0a1424; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 15px; letter-spacing: .04em; }
+  header h1 span { color: var(--cyan); }
+  .chip { display: flex; gap: 8px; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+  .dot.ok { background: var(--green); } .dot.warn { background: var(--amber); } .dot.bad { background: var(--red); }
+  main { display: grid; grid-template-columns: minmax(560px, 1.25fr) minmax(420px, 1fr); gap: 14px; padding: 14px 18px 40px; }
+  @media (max-width: 1150px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+  h2 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--cyan); }
+  .hint { color: var(--dim); margin: 0 0 10px; }
+  button { font: inherit; color: var(--text); background: #132239; border: 1px solid #2a4566; border-radius: 5px;
+           padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--cyan); }
+  button.on { background: #0f3b47; border-color: var(--cyan); color: #fff; }
+  button.primary { background: #0f3b47; border-color: var(--cyan); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  input[type=text], input[type=number], select, textarea {
+    font: inherit; color: var(--text); background: #081120; border: 1px solid #2a4566; border-radius: 5px; padding: 5px 7px; }
+  textarea { width: 100%; min-height: 58px; font-family: Consolas, monospace; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 4px 6px; border-top: 1px solid #16263d; vertical-align: middle; }
+  td.label { width: 150px; }
+  td.now { width: 110px; font-family: Consolas, monospace; color: var(--dim); text-align: right; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 5px 5px 0; }
+  .seg button.script.on { background: #1b2a40; border-color: #2a4566; color: var(--dim); }
+  input[type=range] { width: 220px; accent-color: var(--cyan); }
+  .held { color: var(--amber); }
+  pre { margin: 0; padding: 8px; background: #050a12; border: 1px solid #16263d; border-radius: 5px; max-height: 340px;
+        overflow: auto; font: 11.5px/1.35 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .lamps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .lamp { border: 1px solid var(--line); border-radius: 5px; padding: 5px; text-align: center; }
+  .lamp b { display: block; font-family: Consolas, monospace; letter-spacing: .1em; }
+  .lamp select { width: 100%; margin-top: 4px; font-size: 11px; }
+  .lamp.lit-MAJOR_ON, .lamp.lit-MAJOR_FLASHING { border-color: var(--red); }
+  .lamp.lit-MAJOR_ON b, .lamp.lit-MAJOR_FLASHING b { color: var(--red); }
+  .lamp.lit-MINOR_ON, .lamp.lit-MINOR_FLASHING { border-color: var(--amber); }
+  .lamp.lit-MINOR_ON b, .lamp.lit-MINOR_FLASHING b { color: var(--amber); }
+  .lamp.lit-NOMINAL b { color: var(--green); }
+  .stories { display: grid; grid-template-columns: 1fr; gap: 4px; max-height: 300px; overflow: auto; }
+  .story { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #16263d; }
+  .story div { flex: 1; } .story small { color: var(--dim); display: block; }
+  .toast { position: fixed; bottom: 14px; right: 18px; padding: 8px 12px; background: #0f3b47; border: 1px solid var(--cyan);
+           border-radius: 6px; opacity: 0; transition: opacity .2s; }
+  .toast.show { opacity: 1; } .toast.err { background: #3b1414; border-color: var(--red); }
+  a { color: var(--cyan); }
+  .timeline { display: flex; gap: 10px; align-items: center; }
+  .timeline input { flex: 1; width: auto; }
+  code { font-family: Consolas, monospace; color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>QUANTUM WAKE <span>· TEST BENCH</span></h1>
+  <div class="chip"><span class="dot" id="app-dot"></span><span id="app-text">App…</span>
+    <a id="app-link" href="#" target="_blank">Open app ↗</a><button id="app-restart" title="Stops and starts the sandboxed app, e.g. after a rebuild">Restart app</button></div>
+  <div class="chip"><span class="dot" id="tm-dot"></span><span id="tm-text">Telemetry…</span></div>
+  <div class="chip"><span class="dot ok"></span><span id="here-text">At …</span></div>
+</header>
+
+<main>
+<div>
+  <section>
+    <h2>Ship and pilot: game telemetry</h2>
+    <p class="hint">A 130-second made-up sortie runs on a loop. Jump to a moment, pause it, then hold any switch or gauge over it.
+      A held value shows in <span class="held">amber</span> and stays until you set it back to <i>script</i>.</p>
+    <div class="row" id="scenes"></div>
+    <div class="timeline">
+      <button id="playpause">Pause</button>
+      <input type="range" id="clock" min="0" max="130" step="1">
+      <code id="clock-text">0 s</code>
+    </div>
+    <div class="row">
+      <input type="text" id="replay-path" size="48" placeholder="Recording (.bin from the CLI's --telemetry --out)">
+      <button id="replay-load">Play recording</button>
+      <button id="replay-off">Back to the made-up sortie</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Switches</h2>
+    <p class="hint">What the FLIGHT/POWER pages, deck lamps and voice guards read.</p>
+    <table id="switches"></table>
+  </section>
+
+  <section>
+    <h2>Gauges</h2>
+    <p class="hint">Tick <i>hold</i> to pin a gauge; untick to hand it back to the sortie.</p>
+    <table id="gauges"></table>
+    <div class="row" style="margin-top:8px">
+      <span class="label">Wallet</span>
+      <input type="number" id="balance" step="1000" style="width:140px">
+      <button id="balance-set">Hold balance</button>
+      <button id="balance-pay">+45,000 (paid)</button>
+      <button id="balance-spend">−12,500 (spent)</button>
+      <button id="balance-release">Release</button>
+    </div>
+    <div class="row">
+      <span class="label">Countermeasures</span>
+      decoys <input type="number" id="decoys" min="0" style="width:70px">
+      noise <input type="number" id="noise" min="0" style="width:70px">
+      <button id="cm-set">Hold</button><button id="cm-release">Release</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Warning lights</h2>
+    <p class="hint">The ten annunciators. MISL and HIT drive the callouts; PROX the landing follow.</p>
+    <div class="lamps" id="lamps"></div>
+  </section>
+
+  <section>
+    <h2>Events and the menu</h2>
+    <div class="row" id="events"></div>
+    <div class="row">
+      <span>Game is</span>
+      <span class="seg" id="world">
+        <button data-world="">following the sortie</button><button data-world="false">in the menu (sends nothing)</button><button data-world="true">in the world</button>
+      </span>
+    </div>
+    <div class="row">
+      <input type="text" id="any-path" size="44" placeholder="any.path, e.g. vehicle.state.name" list="paths">
+      <input type="text" id="any-value" size="16" placeholder="value">
+      <button id="any-hold">Hold</button><button id="any-release">Release</button>
+      <button id="release-all">Release everything</button>
+    </div>
+    <datalist id="paths"></datalist>
+    <details><summary>The frame being sent now</summary><pre id="frame"></pre></details>
+  </section>
+</div>
+
+<div>
+  <section>
+    <h2>Game.log</h2>
+    <p class="hint">Lines are appended to the bench's own Game.log, stamped so the last one lands now, the way the game writes them.</p>
+    <div class="row">
+      <select id="place"></select>
+      <button id="arrive">Arrive here</button>
+      <button id="jump">Quantum jump there</button>
+    </div>
+    <div class="row">
+      <input type="text" id="notify" size="40" placeholder="Notification text, e.g. Contract Complete: Delivery">
+      <button id="notify-send">Send</button>
+    </div>
+    <div class="row">
+      <button id="session">New session (game restarted)</button>
+      <button id="leave">Log out to the menu</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Stories</h2>
+    <p class="hint">Whole scenarios from LogSim, played into the log at once. Hover for what each should produce in the app.</p>
+    <div class="stories" id="stories"></div>
+  </section>
+
+  <section>
+    <h2>Raw lines</h2>
+    <p class="hint">One per line. Lines starting with <code>&lt;stamp&gt;</code> go in as they are; anything else is stamped now.</p>
+    <textarea id="raw" placeholder="[Notice] &lt;Contract Complete&gt; ..."></textarea>
+    <div class="row"><button id="raw-send">Append</button></div>
+  </section>
+
+  <section>
+    <h2>Tail of Game.log</h2>
+    <pre id="tail"></pre>
+  </section>
+
+  <section>
+    <details><summary>Sandboxed app's console and folders</summary>
+      <pre id="applog"></pre>
+      <p class="hint" id="folders"></p>
+    </details>
+  </section>
+</div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const V = 'vehicle.state.', F = 'vehicle.state.flight.', S = 'vehicle.state.flight.settings.';
+const FLOAT_MAX = 3.4028234663852886e38;
+
+let bench = { frame: {}, held: {} };
+
+function toast(text, bad) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = 'toast show' + (bad ? ' err' : '');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.className = 'toast'; }, 2200);
+}
+
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? '{}' : (typeof body === 'string' ? body : JSON.stringify(body)) });
+  const answer = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(answer.error || `${r.status} ${url}`, true); throw new Error(answer.error); }
+  return answer;
+}
+const hold = (values) => post('/tm/set', values).then(refresh);
+const logPost = (url, body) => post(url, body).then((a) => { toast(`${a.lines} line(s) written`); refresh(); });
+
+// ---- scenes on the sortie's clock (TelemetryFlight.cs) ----
+const scenes = [
+  ['Menu', 0], ['On foot', 12], ['Seated, power off', 31], ['Powered on the pad', 36], ['Lifting off', 44],
+  ['Gear coming up', 52], ['In space', 68], ['Missile lock', 76], ['Taking hits', 84], ['Decoupled', 92],
+  ['Final approach', 106], ['Gear coming down', 110], ['Landed', 120], ['Paid', 127],
+];
+for (const [name, t] of scenes) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = async () => { await post(`/tm/seek?seconds=${t}`); await post('/tm/pause'); refresh(); };
+  $('scenes').append(b);
+}
+$('playpause').onclick = () => post(bench.paused ? '/tm/resume' : '/tm/pause').then(refresh);
+$('clock').oninput = (e) => post(`/tm/seek?seconds=${e.target.value}`).then(refresh);
+$('replay-load').onclick = () => post(`/tm/script?replay=${encodeURIComponent($('replay-path').value)}`).then(() => { toast('Playing the recording'); refresh(); });
+$('replay-off').onclick = () => post('/tm/script').then(refresh);
+
+// ---- switches: script / on / off ----
+const switches = [
+  ['Landing gear', F + 'state.gear', [['Down', 'DEPLOYED'], ['Up', 'RETRACTED'], ['Coming up', 'RETRACTING'], ['Coming down', 'DEPLOYING']]],
+  ['VTOL', F + 'state.vtol', [['On', 'DEPLOYED'], ['Off', 'RETRACTED']]],
+  ['Landed', F + 'state.is_landed', [['Yes', true], ['No', false]]],
+  ['Coupled', S + 'ifcs_coupled.active', [['Coupled', true], ['Decoupled', false]]],
+  ['G-safe', S + 'ifcs_g_safe.enabled', [['On', true], ['Off', false]]],
+  ['ESP', S + 'ifcs_esp.enabled', [['On', true], ['Off', false]]],
+  ['Speed limiter', S + 'ifcs_speed_limiter.enabled', [['On', true], ['Off', false]]],
+  ['Proximity assist', S + 'ifcs_proximity_assist.enabled', [['On', true], ['Off', false]]],
+  ['Night vision', S + 'flight_light_amplification', [['On', true], ['Off', false]]],
+  ['Lights', V + 'lights_enabled', [['On', true], ['Off', false]]],
+  ['Power plant', V + 'power.powerplants', [['On', true], ['Off', false]]],
+  ['Engines', V + 'power.engines', [['On', true], ['Off', false]]],
+  ['Shields', V + 'power.shield_generators', [['On', true], ['Off', false]]],
+  ['Weapons power', V + 'power.weapons', [['On', true], ['Off', false]]],
+  ['Gimbals locked', 'weapons.settings.gimbals_locked', [['Locked', true], ['Free', false]]],
+];
+for (const [label, path, choices] of switches) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="label">${label}</td><td><span class="seg"></span></td><td class="now"></td>`;
+  const seg = tr.querySelector('.seg');
+  const make = (text, value, script) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    if (script) b.className = 'script';
+    b.onclick = () => hold({ [path]: script ? null : value });
+    b.dataset.value = script ? '' : JSON.stringify(value);
+    seg.append(b);
+  };
+  make('script', null, true);
+  for (const [text, value] of choices) make(text, value, false);
+  tr.dataset.path = path;
+  $('switches').append(tr);
+}
+
+// ---- gauges ----
+const gauges = [
+  ['Speed', F + 'instruments.speed', 0, 1300, 1, 'm/s'],
+  ['Radar altitude', F + 'instruments.radar_altitude', 0, 2000, 1, 'm'],
+  ['Vertical speed', F + 'instruments.vertical_speed_indicator', -150, 150, 1, 'm/s'],
+  ['G load', F + 'instruments.g_meter.current', -3, 12, 0.1, 'g'],
+  ['Hydrogen fuel', F + 'instruments.hydrogen_fuel', 0, 1, 0.01, '%'],
+  ['Boost reserve', F + 'instruments.boost.reserves', 0, 1, 0.01, '%'],
+  ['Oxygen', 'actor.vitals.oxygen.current', 0, 1, 0.01, '%'],
+  ['Health', 'actor.vitals.health.current', 0, 100, 1, ''],
+  ['Body temperature', 'actor.vitals.body_temperature.current', 30, 42, 0.1, '°C'],
+  ['Outside temperature', 'actor.environment.external_temperature', -200, 300, 1, '°C'],
+];
+// The game leaves a value at its default out of the frame (0, false), and so
+// does the mock: an absent value is a zero the reader fills in, not a gap.
+const show = (v, unit) => v === undefined ? 'not sent (0)' : v >= 1e30 ? 'not sent (space)'
+  : unit === '%' ? `${Math.round(v * 100)}%` : `${Math.round(v * 10) / 10} ${unit}`;
+for (const [label, path, min, max, step, unit] of gauges) {
+  const tr = document.createElement('tr');
+  tr.dataset.path = path;
+  tr.innerHTML = `<td class="label">${label}</td>
+    <td><input type="range" min="${min}" max="${max}" step="${step}"> <label><input type="checkbox"> hold</label>
+    ${path.endsWith('radar_altitude') ? '<button>In space</button>' : ''}</td><td class="now"></td>`;
+  const [range, box] = tr.querySelectorAll('input');
+  range.oninput = () => { box.checked = true; hold({ [path]: Number(range.value) }); };
+  box.onchange = () => hold({ [path]: box.checked ? Number(range.value) : null });
+  const space = tr.querySelector('button');
+  if (space) space.onclick = () => { box.checked = true; hold({ [path]: FLOAT_MAX, [F + 'instruments.altitude']: FLOAT_MAX }); };
+  tr.dataset.unit = unit;
+  $('gauges').append(tr);
+}
+
+const balanceNow = () => bench.frame['actor.state.uec_balance'] ?? 0;
+$('balance-set').onclick = () => hold({ 'actor.state.uec_balance': Number($('balance').value) });
+$('balance-pay').onclick = () => hold({ 'actor.state.uec_balance': balanceNow() + 45000 });
+$('balance-spend').onclick = () => hold({ 'actor.state.uec_balance': balanceNow() - 12500 });
+$('balance-release').onclick = () => hold({ 'actor.state.uec_balance': null });
+$('cm-set').onclick = () => hold({
+  'weapons.countermeasures[0].type': 'DECOY', 'weapons.countermeasures[0].amount': Number($('decoys').value),
+  'weapons.countermeasures[1].type': 'NOISE', 'weapons.countermeasures[1].amount': Number($('noise').value) });
+$('cm-release').onclick = () => hold({ 'weapons.countermeasures[0].type': null, 'weapons.countermeasures[0].amount': null,
+  'weapons.countermeasures[1].type': null, 'weapons.countermeasures[1].amount': null });
+
+// ---- annunciators ----
+const levels = ['OFF', 'NOMINAL', 'MINOR_ON', 'MINOR_FLASHING', 'MAJOR_ON', 'MAJOR_FLASHING'];
+for (const name of ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl']) {
+  const path = V + 'annunciators.' + name;
+  const div = document.createElement('div');
+  div.className = 'lamp';
+  div.dataset.path = path;
+  div.innerHTML = `<b>${name.toUpperCase()}</b><select><option value="">script</option>${levels.map((l) => `<option>${l}</option>`).join('')}</select>`;
+  div.querySelector('select').onchange = (e) => hold({ [path]: e.target.value || null });
+  $('lamps').append(div);
+}
+
+// ---- events, world, any value ----
+document.querySelectorAll('#world button').forEach((b) => {
+  b.onclick = () => post('/tm/world' + (b.dataset.world ? `?inWorld=${b.dataset.world}` : '')).then(() => { bench.world = b.dataset.world; refresh(); });
+});
+const parseValue = (text) => text === 'true' ? true : text === 'false' ? false : text !== '' && !isNaN(Number(text)) ? Number(text) : text;
+$('any-hold').onclick = () => hold({ [$('any-path').value.trim()]: parseValue($('any-value').value.trim()) });
+$('any-release').onclick = () => hold({ [$('any-path').value.trim()]: null });
+$('release-all').onclick = () => post('/tm/clear').then(() => { bench.world = ''; refresh(); });
+
+// ---- Game.log ----
+$('arrive').onclick = () => logPost(`/log/location?id=${encodeURIComponent($('place').value)}`);
+$('jump').onclick = () => logPost(`/log/jump?id=${encodeURIComponent($('place').value)}`);
+$('notify-send').onclick = () => logPost(`/log/notify?text=${encodeURIComponent($('notify').value)}`);
+$('session').onclick = () => logPost('/log/session');
+$('leave').onclick = () => logPost('/log/leave');
+$('raw-send').onclick = () => logPost('/log/raw', $('raw').value);
+$('app-restart').onclick = () => post('/app/restart').then(() => { toast('Restarting the app'); refresh(); });
+
+fetch('/catalogue').then((r) => r.json()).then((c) => {
+  for (const p of c.places) $('place').append(new Option(`${p.name}  (${p.id})`, p.id));
+  for (const s of c.scenarios) {
+    const row = document.createElement('div');
+    row.className = 'story';
+    row.title = 'Expected in the app:\n- ' + s.expectedFacts.join('\n- ');
+    row.innerHTML = `<div><b></b><small></small></div><button>Play</button>`;
+    row.querySelector('b').textContent = s.name;
+    row.querySelector('small').textContent = s.description;
+    row.querySelector('button').onclick = () => logPost(`/log/scenario?name=${encodeURIComponent(s.name)}`);
+    $('stories').append(row);
+  }
+  for (const e of c.events) {
+    const b = document.createElement('button');
+    b.textContent = e.toLowerCase().replace(/_/g, ' ');
+    b.onclick = () => post(`/tm/event?type=${e}`).then(() => toast(`${e} sent once`));
+    $('events').append(b);
+  }
+});
+
+// ---- status ----
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+async function refresh() {
+  let s;
+  try { s = await (await fetch('/status')).json(); }
+  catch { $('app-text').textContent = 'Bench stopped'; $('app-dot').className = 'dot bad'; return; }
+  const t = s.telemetry.frame;
+  bench.frame = t.values || {};
+  bench.held = t.held || {};
+  bench.paused = t.paused;
+
+  const app = s.app;
+  $('app-dot').className = 'dot ' + ({ running: 'ok', starting: 'warn' }[app.state] || 'bad');
+  $('app-text').textContent = app.state === 'problem' ? app.problem
+    : app.state === 'exited' ? `App exited (${app.exitCode})` : `App ${app.state}`;
+  $('app-link').href = app.url;
+  $('tm-dot').className = 'dot ' + (t.clients > 0 ? 'ok' : 'warn');
+  $('tm-text').textContent = `${t.clients ? 'App connected' : 'No reader yet'} · ${t.inWorld ? 'in the world' : 'menu'} · ${t.script}`;
+  $('here-text').textContent = `Log says: at ${s.here}`;
+
+  $('playpause').textContent = t.paused ? 'Play' : 'Pause';
+  if (document.activeElement !== $('clock')) $('clock').value = t.seconds % 130;
+  $('clock-text').textContent = `${Math.round(t.seconds % 130)} s${t.paused ? ' (paused)' : ''}`;
+
+  for (const tr of $('switches').rows) {
+    const path = tr.dataset.path;
+    const isHeld = path in bench.held;
+    tr.querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('on', isHeld ? b.dataset.value === JSON.stringify(bench.held[path]) : b.classList.contains('script'));
+    });
+    tr.querySelector('.now').textContent = bench.frame[path] !== undefined ? String(bench.frame[path])
+      : isHeld ? `${bench.held[path]} (not sent)` : 'not sent';
+    tr.querySelector('.now').classList.toggle('held', isHeld);
+  }
+  for (const tr of $('gauges').rows) {
+    const path = tr.dataset.path;
+    const isHeld = path in bench.held;
+    const [range, box] = tr.querySelectorAll('input');
+    if (document.activeElement !== range && bench.frame[path] !== undefined && bench.frame[path] < 1e30) range.value = bench.frame[path];
+    box.checked = isHeld;
+    tr.querySelector('.now').textContent = show(bench.frame[path], tr.dataset.unit);
+    tr.querySelector('.now').classList.toggle('held', isHeld);
+  }
+  for (const div of $('lamps').children) {
+    const path = div.dataset.path;
+    const value = bench.frame[path] || '—';
+    div.className = 'lamp lit-' + value;
+    const select = div.querySelector('select');
+    if (document.activeElement !== select) select.value = path in bench.held ? bench.held[path] : '';
+  }
+  if (document.activeElement !== $('balance')) $('balance').value = balanceNow();
+  if (document.activeElement !== $('decoys')) $('decoys').value = bench.frame['weapons.countermeasures[0].amount'] ?? 0;
+  if (document.activeElement !== $('noise')) $('noise').value = bench.frame['weapons.countermeasures[1].amount'] ?? 0;
+  document.querySelectorAll('#world button').forEach((b) => b.classList.toggle('on', (bench.world || '') === b.dataset.world));
+
+  if ($('paths').options.length === 0 && Object.keys(bench.frame).length > 0)
+    for (const p of Object.keys(bench.frame)) $('paths').append(new Option(p));
+  const frameText = JSON.stringify({ held: bench.held, values: bench.frame }, null, 1);
+  if ($('frame').textContent !== frameText) $('frame').textContent = frameText;
+  const tail = s.log.lines.join('\n');
+  if ($('tail').textContent !== tail) { $('tail').textContent = tail; $('tail').scrollTop = 1e9; }
+  $('applog').textContent = app.log.join('\n');
+  $('folders').textContent = `Bench folder ${s.root} · install ${s.install} · data ${s.data} · game files ${s.gameFiles || 'none (raw ids)'}`;
+}
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

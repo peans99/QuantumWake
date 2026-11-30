@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Quantumwake.LogSim;
 
 // Quantum Wake log simulator.
@@ -16,6 +16,11 @@ using Quantumwake.LogSim;
 // install options are read.
 if (args.Contains("--telemetry-mock"))
     return await TelemetryMockCommand.Run(args);
+
+// The test bench (Bench.cs): a fake install, the telemetry mock and a
+// sandboxed copy of the app, driven from one page.
+if (args.Contains("--bench"))
+    return await BenchCommand.Run(args);
 
 var options = Args.Parse(args);
 
@@ -336,6 +341,11 @@ internal sealed record Args
                                 (default: 12344265). Known builds also get their real version line.
               --handle <name>   Player handle (default: testpilot)
               --seed <n>        Deterministic output (default: 1337)
+
+              --bench           The test bench: this fake install, the telemetry stand-in and a
+                                sandboxed app, driven from a page (--bench --help for more;
+                                .ench.ps1 builds and opens it)
+              --telemetry-mock  Only the stand-in for the game's telemetry stream
 
             Examples:
               dotnet run --project src\Quantumwake.LogSim -- --backups 20

@@ -355,7 +355,9 @@ station has been seen.
 
 ## The mock
 
-For when Star Citizen is not running:
+For when Star Citizen is not running. The [test bench](test-bench.md) starts it
+together with a sandboxed app and gives it a page of switches and gauges;
+on its own:
 
 ```powershell
 dotnet run --project src\Quantumwake.LogSim -c Release -- --telemetry-mock
