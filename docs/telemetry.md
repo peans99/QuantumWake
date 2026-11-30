@@ -150,6 +150,39 @@ the pilot's seat through take-off from the hangar and out into space:
   preset. Countermeasures were 48 decoys and 5 noise. `preset_name` was never
   sent. `uec_balance` did not move.
 
+**A whole evening**, 2026-11-29 from 21:19 to 23:30 local (02:19 to 04:30
+UTC): 130 pieces of 60 s each, recorded by the CLI while he played four Hull B
+hauling contracts around Pyro (Starlight Service Station, Ruin Station,
+Orbituary). The game closed during the last piece, which got no frames.
+
+- **The balance follows the contracts.** `uec_balance` moved four times:
+  11,268,840 to 12,064,590, then 12,860,340, then 13,656,090 (three times
+  +795,750), then 13,651,829 (−4,261). Each +795,750 landed within about ten
+  seconds after a `Contract Complete` notification in `Game.log` for an
+  "Experienced Hauler Needed for Direct Large Shipment" contract, at 03:00:56,
+  03:20:43 and 03:57:55 UTC. The −4,261 at about 04:07 has no log line beside
+  it; a `Hangar Request Completed` followed at 04:08:14, so a fee paid before
+  retrieving the ship would fit, but that is a guess. A fourth contract
+  completed at 04:29:54, nine seconds into the empty last piece, so its
+  payout was not seen. The ledger had no entry for any of the four.
+- **Flight assists: `active` moves on its own, `enabled` does not.** Across
+  the evening `ifcs_g_safe.active` changed 29 times and `ifcs_esp.active` 21
+  times, while every `.enabled` changed only 8 times, which is the `vehicle`
+  section coming and going as he got in and out of seats. So `active` is the
+  assist acting at that moment, and a switch's lamp has to follow `enabled`
+  (as the MFD and the deck do since 1.2.83). Whether `enabled` follows the
+  pilot's toggle is still unseen: nothing says he pressed one.
+- **Warning lights seen**: `prox` MAJOR_ON (114 changes, around pads and
+  stations), `thr` MINOR_ON and MAJOR_ON, `wpn` MINOR_ON and MAJOR_ON, `shld`
+  MINOR_ON, `qdrv` and `radr` going OFF and NOMINAL. `hit` and `misl` never
+  left NOMINAL: nothing shot at him.
+- **Boost** sent `boost.engaged`, `boost.output` and `boost.critical` in two
+  pieces only (112 and 123), and `boost.reserves` fell as low as 0.336.
+- **Unchanged all evening**: `altitude` stayed `float.MaxValue`, the
+  countermeasures stayed 48 decoys and 5 noise, `gimbals_locked` stayed true,
+  and the outside temperature stayed 21 °C, as every seat was in a hangar or
+  a station's air. Health dipped once to 98.954.
+
 **Connections**: each probe shows up in the log as `Client connected (id=N)`.
 A client that goes away is only noticed when there is a frame to send: both
 menu-time probes were logged as disconnected at the moment the player spawned,
