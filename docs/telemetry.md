@@ -160,9 +160,13 @@ Orbituary). The game closed during the last piece, which got no frames.
   +795,750), then 13,651,829 (−4,261). Each +795,750 landed within about ten
   seconds after a `Contract Complete` notification in `Game.log` for an
   "Experienced Hauler Needed for Direct Large Shipment" contract, at 03:00:56,
-  03:20:43 and 03:57:55 UTC. The −4,261 at about 04:07 has no log line beside
-  it; a `Hangar Request Completed` followed at 04:08:14, so a fee paid before
-  retrieving the ship would fit, but that is a guess. A fourth contract
+  03:20:43 and 03:57:55 UTC. The −4,261 came at frame 820 of the piece that
+  started at 04:07:32, so about 04:08:22 UTC: some 20 s after he took the
+  pilot's seat (frame 494), 8 s after `Hangar Request Completed` and 3 s
+  after `OnRequestFetchVehicles`. No log line names a charge. Four earlier
+  departures from the same pads (03:04, 03:10, 03:40, 03:46) cost nothing, so
+  a service paid on leaving, a refuel, repair or restock, would fit; which one
+  is not in the log. A fourth contract
   completed at 04:29:54, nine seconds into the empty last piece, so its
   payout was not seen. The ledger had no entry for any of the four.
 - **Flight assists: `active` moves on its own, `enabled` does not.** Across
