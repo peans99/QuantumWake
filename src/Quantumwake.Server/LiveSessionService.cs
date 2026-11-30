@@ -763,6 +763,7 @@ public sealed partial class LiveSessionService : BackgroundService
     private TimelineEntry Named(TimelineEntry entry)
     {
         entry = ShopNamed(entry, _library.ShopLabel);
+        entry = VehicleNamed(entry, ShipName);
 
         if (entry.Subject is not { Length: > 0 } itemClass) return entry;
 
@@ -771,6 +772,44 @@ public sealed partial class LiveSessionService : BackgroundService
         return name == itemClass
             ? entry
             : entry with { Text = entry.Text.Replace(itemClass, name, StringComparison.Ordinal) };
+    }
+
+    /// <summary>A ship's name for its class, the way the Reference pages find it; null when nothing knows it.</summary>
+    private string? ShipName(string vehicleClass) => ShipName(_library, vehicleClass);
+
+    /// <inheritdoc cref="ShipName(string)"/>
+    internal static string? ShipName(LogLibrary library, string vehicleClass) =>
+        library.GameCommodities.Vehicle(vehicleClass)?.Name is { Length: > 0 } name && !name.StartsWith('@') ? name
+        : library.Community.Ships.TryGetValue(vehicleClass, out var ship) ? ship.Name
+        : null;
+
+    /// <summary>The vehicle's entity number the game appends to its class - <c>_9000000001</c>.</summary>
+    [GeneratedRegex(@"_\d{6,}$")]
+    private static partial Regex EntityNumberRegex();
+
+    /// <summary>
+    /// Puts a ship's name where a destruction line has the game's entity name
+    /// (1.2.91): "ANVL_Hornet_F7C_Mk2_9000000001 destroyed" becomes "Hornet
+    /// F7C Mk II destroyed".
+    /// </summary>
+    /// <remarks>
+    /// The log names the vehicle entity - class and instance number - and the
+    /// builder wrote it into the sentence as it came, so the Now page's recent
+    /// events read like a parser leaking. Named here, at serving, for the same
+    /// reason as items: the catalogue is the install's, not the parser's. A
+    /// class nothing names still loses its number and underscores.
+    /// </remarks>
+    internal static TimelineEntry VehicleNamed(TimelineEntry entry, Func<string, string?> shipName)
+    {
+        if (entry.Kind != "vehicle-destroyed") return entry;
+        var cut = entry.Text.LastIndexOf(' ');
+        if (cut <= 0) return entry;
+        var (entity, verb) = (entry.Text[..cut], entry.Text[cut..]);
+        if (!entity.Contains('_')) return entry;
+
+        var vehicleClass = EntityNumberRegex().Replace(entity, "");
+        var name = shipName(vehicleClass) ?? vehicleClass.Replace('_', ' ');
+        return entry with { Text = name + verb };
     }
 
     /// <summary>Puts the shop's name where a purchase or trade line has its id.</summary>

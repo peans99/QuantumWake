@@ -948,8 +948,12 @@ public static partial class ServerHost
             s.Disconnects
         }));
 
+        // Destroyed ships named as the feed names them (1.2.91), at serving,
+        // so a stored session gets the name without being read again.
         app.MapGet("/api/sessions/{id}", (string id, LogLibrary lib) =>
-            lib.Session(id) is { } session ? Results.Ok(session) : Results.NotFound());
+            lib.Session(id) is { } session
+                ? Results.Ok(session with { Timeline = [.. session.Timeline.Select(e => LiveSessionService.VehicleNamed(e, c => LiveSessionService.ShipName(lib, c)))] })
+                : Results.NotFound());
 
         // The logbook proper: the latest things the pilot did, one merged
         // timeline from every dated record the library keeps - sessions,

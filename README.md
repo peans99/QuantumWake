@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.90
+### 1.2.91
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -563,6 +563,10 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   pressed with it by voice and the MFD pages, instead of being listed as
   having no key. Where an action has both, the keyboard key is still the
   one pressed.
+- **Destroyed ships by their names.** A ship destroyed or disabled in your
+  log now reads "Hornet F7C Mk II destroyed" in the Now page's recent events
+  and the session debrief, not "ANVL_Hornet_F7C_Mk2_9000000001 destroyed".
+  Older sessions get the names too, without being read again.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

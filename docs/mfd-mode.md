@@ -812,3 +812,34 @@ mixed-DPI monitor behavior still need a cockpit run. The native checks read
 device state but did not synthesize a physical press or change the game. The
 four rockers cannot be given defaults until that run says which number each
 one reports.
+
+### FLIGHT and POWER against his own flying (1.2.91)
+
+On 2026-11-30 two of his 2026-11-29 evening recordings were replayed on the
+test bench, with a copy of his `actionmaps.xml`, and the pages were rendered
+from them. The game was not running.
+
+- **Take-off** (piece 045, MISC Hull B): the gear starts retracting at 59 s.
+  At 59.5 s FLIGHT showed 7 m/s, R-ALT 13 m, V/S +0.0 and G 1.0.
+  - The +0.0 is right. The stream's `vertical_speed_indicator` read 0.013
+    there. The radar altitude jumped from 5.5 to 12.5 m in one second because
+    the pad edge passed underneath, not because the ship climbed.
+  - Earlier in the same piece, V/S and speed carry the same figure (0.303 at
+    50 s, 1.157 at 55 s): a straight vertical lift.
+- **Landing** (piece 052): gear DEPLOYING at 57 s, PROX at MAJOR, G 0.1.
+  - Radar altitude was the "no reading" maximum (3.4 × 10^38) throughout,
+    so the tape says NO GROUND and V/S shows a dash, as designed.
+- **POWER at take-off:** hydrogen 98 %, boost 100 %, 48 decoys and 5 noise.
+  Lamps SHLD MINOR and PROX MAJOR, ENG on, weapons 2/2.
+- **What the pictures showed about his profile.** 7 of the 10 FLIGHT switches
+  sit on Cougar 1 buttons that Star Citizen reads itself, for other actions:
+  - GEAR on button 1 is Toggle Docking Camera; DCPL on 4 is Hail Target.
+  - G-SAFE, ESP, LIMIT and NIGHT VIS on 20, 19, 18 and 16 are weapons power
+    off and on and shields power off and on.
+  - PROX on 17 is Jump Drive - Request Jump.
+
+  Those buttons are drawn amber and show no state. That is right: a GEAR
+  legend lit by the gear's state, on a button that opens the docking camera,
+  would mislead. Until **MFD setup → Free your Cougar buttons** moves those
+  bindings to the keyboard, the pages are mostly instruments. The gear
+  deploying at 57 s showed nowhere on FLIGHT.
