@@ -303,20 +303,16 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .edge button.low { color: #ffb054; }
 .edge button.no-key { opacity: .45; border: 1px dashed var(--line-hot); }
 
-#instrument { margin: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 3cqh; padding-top: 2cqh; }
+#instrument { margin: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2cqh; padding-top: 1cqh; }
+/* The ship pages give the instruments the room the big title took. */
+#mfd[data-screen="fly"] #title, #mfd[data-screen="power"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
+#instrument.power svg.instruments { max-height: 30cqh; }
+#instrument.flight svg.instruments { max-height: 42cqh; }
 #instrument[hidden] { display: none; }
 #instrument .instrument-message { color: var(--muted); font-size: clamp(10px, 3cqw, 22px); line-height: 1.4; margin: 6cqh 4% 0; text-align: center; }
 #instrument .instrument-status { display: flex; gap: 3%; align-items: center; letter-spacing: .16em; font-size: clamp(9px, 2.6cqw, 20px); }
 #instrument .instrument-status .state { color: var(--hot); }
 #instrument .instrument-status .warning { color: #041018; background: #ffb054; padding: .1em .5em; font-weight: 700; }
-#instrument .tiles, #instrument .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 2cqh 4%; }
-#instrument .tile { border-left: 2px solid var(--line-hot); padding-left: 4%; }
-#instrument .tile .label, #instrument .bar .label { display: block; color: var(--dim); letter-spacing: .14em; font-size: clamp(8px, 2cqw, 15px); }
-#instrument .tile .value { display: block; color: var(--hot); font-size: clamp(16px, 7.5cqw, 56px); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.05; }
-#instrument .tile .value small { font-size: .38em; color: var(--muted); font-weight: 400; }
-#instrument .tile.warn { border-left-color: #ffb054; }
-#instrument .tile.warn .value { color: #ffb054; }
-#instrument.power .counts .tile .value { font-size: clamp(14px, 6cqw, 44px); }
 /* The caution panel: dark when the system is off, its name in dim green
    when nominal, amber for a minor caution and red for a major one. */
 #instrument .lamps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.2cqh 2%; }
@@ -325,11 +321,43 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 #instrument .lamp.nominal { color: #5fbf8a; border-color: #1f4a35; }
 #instrument .lamp.minor { color: #1a1000; background: #ffb054; border-color: #ffb054; }
 #instrument .lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
-#instrument .bars { display: flex; flex-direction: column; gap: 1.4cqh; }
-#instrument .bar { display: grid; grid-template-columns: 24% 1fr 14%; align-items: center; gap: 3%; }
-#instrument .bar .track { height: 1.6cqh; min-height: 6px; background: #0a1418; border: 1px solid var(--line); }
-#instrument .bar .fill { display: block; height: 100%; background: var(--glow); }
-#instrument .bar.warn .fill { background: #ffb054; }
-#instrument .bar .value { color: var(--hot); font-variant-numeric: tabular-nums; text-align: right; font-size: clamp(9px, 2.6cqw, 20px); }
 #instrument .instrument-owned { color: #ffb054; border-left: 2px solid #ffb054; padding-left: 2.5%; margin: 0; font-size: clamp(8px, 2.2cqw, 16px); line-height: 1.35; }
 #instrument .instrument-off { color: #ffb054; letter-spacing: .08em; font-size: clamp(8px, 2.2cqw, 16px); margin: 0; }
+
+/* The drawn instruments (1.2.84). Cyan for a reading, amber for a caution,
+   the frame's dim blue for scales and tracks. */
+#instrument svg.instruments { width: 100%; height: auto; max-height: 34cqh; display: block; overflow: visible;
+  font-family: inherit; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.instruments .track { stroke: #12303c; stroke-width: 7; }
+.instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 3px rgba(53, 200, 240, .6)); }
+.instruments .arc.warn, .instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
+.instruments .tick { stroke: #3f6b7d; stroke-width: 1.5; }
+.instruments .max { stroke: #ff5a4d; stroke-width: 2.5; }
+.instruments .needle { stroke: var(--hot); stroke-width: 2.5; }
+.instruments .needle.warn { stroke: #ffb054; }
+.instruments .hub { fill: var(--hot); }
+.instruments text { stroke: none; fill: var(--hot); letter-spacing: .06em; }
+.instruments text.big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.instruments text.mid { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.instruments text.unit, .instruments text.scale { font-size: 10px; fill: #5f8da0; }
+.instruments text.caption { font-size: 11px; fill: #6f9fb3; letter-spacing: .16em; }
+.instruments text.caption.lit { fill: var(--hot); }
+.instruments text.warn { fill: #ffb054; }
+.instruments .tape { stroke: #2a5568; stroke-width: 1; fill: rgba(8, 24, 32, .6); }
+.instruments .band { fill: rgba(53, 200, 240, .08); }
+.instruments .ground { stroke: #8a6a3c; stroke-width: 1.5; }
+.instruments .fill { fill: var(--glow); }
+.instruments .craft { fill: var(--hot); stroke: none; }
+.instruments .craft.warn { fill: #ffb054; }
+.instruments .gear { stroke: var(--hot); stroke-width: 1.8; }
+.instruments .gear.moving { animation: osb-moving 1s steps(2, start) infinite; }
+.instruments .shield { stroke: #2a5568; stroke-width: 2; stroke-dasharray: 5 6; }
+.instruments .shield.on { stroke: var(--glow); stroke-width: 3; stroke-dasharray: none; fill: rgba(53, 200, 240, .07);
+  filter: drop-shadow(0 0 6px rgba(53, 200, 240, .55)); }
+.instruments .hull { fill: #16313d; stroke: #6f9fb3; stroke-width: 1.5; }
+.instruments .nozzle { fill: #24414d; }
+.instruments .nozzle.on { fill: #ffb054; }
+.instruments .flame { fill: #ff9a3c; filter: drop-shadow(0 0 5px #ff7a1c); }
+.instruments .gun { fill: #0d1c22; stroke: #3f6b7d; stroke-width: 1.2; }
+.instruments .gun.on { fill: #ffb054; stroke: none; }
+.instruments .gun.ready { fill: #5fe08a; stroke: none; filter: drop-shadow(0 0 3px #5fe08a); }

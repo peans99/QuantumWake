@@ -175,6 +175,43 @@ public class MfdPowerTests
     }
 
     [Fact]
+    public void The_ship_picture_lights_what_is_powered_and_counts_the_guns_ready()
+    {
+        var e = Core();
+        e.Execute("""
+            var m = QwMfd.instrument('power', { enabled: true, link: 'streaming', values: {
+              'vehicle.state.class_name': 'MISC_Hull_B', 'vehicle.state.power.engines': true, 'vehicle.state.power.weapons': true,
+              'weapons.weapons[0].name': 'AMRS_LaserCannon_S3_1', 'weapons.weapons[0].ready_to_fire': true,
+              'weapons.weapons[1].name': 'AMRS_LaserCannon_S3_2' } });
+            """);
+
+        Assert.Equal("true|false|true|2|1", e.Evaluate("[m.ship.engines, m.ship.shields, m.ship.weapons, m.ship.guns, m.ship.ready].join('|')").AsString());
+    }
+
+    [Fact]
+    public void Both_pages_are_drawn_as_instruments_on_the_frame()
+    {
+        var panel = On("power").Do("""
+            extra = { ...extra, telemetry: { enabled: true, link: 'streaming', lit: {}, figures: {}, values: {
+              'vehicle.state.class_name': 'MISC_Hull_B', 'vehicle.state.power.shield_generators': true,
+              'vehicle.state.flight.instruments.hydrogen_fuel': 0.5,
+              'weapons.countermeasures[0].type': 'DECOY', 'weapons.countermeasures[0].amount': 12 } } };
+            render();
+            """);
+
+        var power = panel.Text("byId('instrument').textContent");
+        Assert.Contains("SHLD ON", power);
+        Assert.Contains("50%", power);
+        Assert.Contains("12", power);
+        Assert.Contains("ENG OFF", power);
+
+        panel.Press(5);
+        var fly = panel.Text("byId('instrument').textContent");
+        Assert.Contains("SPEED", fly);
+        Assert.Contains("NO GROUND", fly);
+    }
+
+    [Fact]
     public void A_switch_reads_the_servers_lamps_only_while_in_a_ship()
     {
         var e = Core();

@@ -793,6 +793,15 @@ window.QwMfd = (() => {
      ship the centre is one line saying why, and the buttons still press. */
   const lampState = state => /^MAJOR/.test(state || '') ? 'major' : /^MINOR/.test(state || '') ? 'minor'
     : state === 'NOMINAL' ? 'nominal' : 'off';
+  /* The speed dial's full scale: the first round figure the speed sits
+     comfortably under, so a hover reads on a 50 m/s dial and a NAV-mode
+     cruise on a 1500 one rather than both on one useless scale. */
+  const SPEED_SCALES = [50, 100, 250, 500, 1000, 1500, 2500];
+  const speedScale = speed => SPEED_SCALES.find(s => Math.abs(Number(speed) || 0) <= s * .92) || SPEED_SCALES[SPEED_SCALES.length - 1];
+  /* Radar altitude on the tape: logarithmic from 0 to 1000 m, so the last
+     30 m of a landing get as much room as the 300 m above them. */
+  const ALT_TOP = 1000;
+  const altitudeAt = metres => Math.log10(1 + Math.max(0, Math.min(ALT_TOP, metres))) / Math.log10(1 + ALT_TOP);
   const LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
   // Systems with no button of their own: an off one is news worth a line.
   const QUIET_SYSTEMS = [['powerplants', 'Power plant'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors']];
@@ -819,6 +828,13 @@ window.QwMfd = (() => {
           { label: 'G', value: (Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0).toFixed(1), unit: '' },
         ],
         warnings,
+        // The same readings as numbers, for the drawn instruments (1.2.84).
+        gauge: {
+          speed: l.speed, radar: l.radar, climb: l.climb, landed: l.landed, gear: l.gear,
+          g: Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0,
+          gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
+          speedScale: speedScale(l.speed),
+        },
       };
     }
     const bar = (label, key, low) => {
@@ -831,6 +847,13 @@ window.QwMfd = (() => {
       const amount = Number(v[`weapons.countermeasures[${i}].amount`]) || 0;
       counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= 3 });
     }
+    // Weapons: how many guns are ready of how many the frame lists.
+    let guns = 0, ready = 0;
+    for (let i = 0; has(`weapons.weapons[${i}].name`); i++) {
+      guns++;
+      if (v[`weapons.weapons[${i}].ready_to_fire`] === true) ready++;
+    }
+    const on = k => v['vehicle.state.power.' + k] === true;
     const off = QUIET_SYSTEMS.filter(([k]) => v['vehicle.state.power.' + k] !== true).map(([, name]) => say(name));
     return {
       kind: 'power',
@@ -840,6 +863,8 @@ window.QwMfd = (() => {
         bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2)].filter(Boolean),
       counts,
       off: off.length ? say('Off: {systems}', { systems: off.join(', ') }) : null,
+      // What the ship picture lights (1.2.84).
+      ship: { engines: on('engines'), shields: on('shield_generators'), weapons: on('weapons'), guns, ready },
     };
   }
 
@@ -1531,7 +1556,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

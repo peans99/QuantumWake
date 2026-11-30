@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.83
+### 1.2.84
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -508,14 +508,19 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 - **FLIGHT and POWER pages on the MFD, F/A-18 style.** Every button around
   these two pages is one switch of your ship. Its name is boxed while the game
   says it is on and blinks while the gear or VTOL is moving, and a press flips
-  it. FLIGHT has gear, VTOL, lights, decoupled, G-safe, ESP, speed limiter,
-  proximity assist and night vision around big figures for speed, radar
-  altitude, vertical speed and G. Gear still up below 100 m on the way down,
-  and the proximity warning, show in amber. POWER has engines, shields,
-  weapons, flight ready, decoys, noise and gimbal lock around the ship's ten
-  warning lights as a caution panel (green when fine, amber, red), gauges for
-  hydrogen and boost, and how many decoys and noise are left; the Decoy and
-  Noise buttons carry the count too. The fifth top button crosses between
+  it. The middle of each page is drawn like a cockpit display. FLIGHT has
+  gear, VTOL, lights, decoupled, G-safe, ESP, speed limiter, proximity assist
+  and night vision around a speed dial, a radar-altitude tape with your ship
+  drawn at its height over the ground (gear legs showing when they are out),
+  a climb and sink bar and a G dial marking your peak. Gear still up below
+  100 m on the way down, a fast sink near the ground, and the proximity
+  warning show in amber. POWER has engines, shields, weapons, flight ready,
+  decoys, noise and gimbal lock around your ship seen from above: the shield
+  bubble lit when the shields are up, the engines glowing when they are on, a
+  green light on each gun that is ready. Rings show hydrogen, boost and the
+  decoys and noise left, and the ship's ten warning lights sit underneath as
+  a caution panel (green when fine, amber, red); the Decoy and Noise buttons
+  carry the count too. The fifth top button crosses between
   the two. Only what the game reports is shown: it does not send the pip
   split or the shield faces' levels, so there are no pip or face buttons. The
   frame that follows the action turns to FLIGHT by itself below 300 m on a

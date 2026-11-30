@@ -525,19 +525,37 @@ from field names and one session; it has not been seen flipping by hand.
 
 The centre shows only what the game sends:
 
-- **FLIGHT**: FLYING or LANDED, then speed, radar altitude, vertical speed and
-  G as big figures. In space the radar altitude is the stream's "no reading"
-  value (`float.MaxValue`) and shows as a dash. GEAR UP (gear retracted below
-  100 m while descending) and PROXIMITY (the light lit) show in amber beside
-  the status.
-- **POWER**: the ten warning lights as a caution panel, in the game's order
-  (PWR WPN THR SHLD COOL / QDRV RADR PROX HIT MISL): dark when the stream
-  leaves it out, green NOMINAL, amber MINOR, red MAJOR. Gauges for hydrogen,
+Both are drawn as instruments (1.2.84), SVG built element by element; the
+first version's big figures in boxes read like a spreadsheet, and he found it
+"not very visual".
+
+- **FLIGHT**: FLYING or LANDED with GEAR UP (gear retracted below 100 m while
+  descending) and PROXIMITY (the light lit) in amber beside it. Then a speed
+  dial whose full scale is the first of 50, 100, 250, 500, 1000, 1500 or
+  2500 m/s the speed sits under (below 92 %), so a hover and a NAV cruise
+  both move the needle. A radar-altitude tape from the ground to 1 km,
+  logarithmic so the last 30 m take half of it, with the 0–300 m landing band
+  shaded and the ship drawn side-on at its height, legs out when the gear is
+  (blinking while it moves). In space the radar altitude is the stream's "no
+  reading" value (`float.MaxValue`), and the tape says NO GROUND. A climb and
+  sink bar to ±50 m/s, amber when sinking faster than 5 m/s below 300 m. A G
+  dial to 10 G with the stream's peak (`g_meter.max`) marked in red.
+- **POWER**: the ship from above inside its shield bubble (lit when
+  `shield_generators` is on, dashed when off), engines glowing when on, and a
+  light per gun the frame lists (green ready to fire, amber powered, dark
+  off), with WPN ready/total under it. Rings down the left for hydrogen,
   quantum fuel and boost, each only when the frame carries it (4.10.3 never
-  sends quantum fuel). Decoys and noise left, amber at three or fewer; the
-  DECOY and NOISE legends carry the count as well. A line names any power
-  plant, coolers, life support or sensors that are off, since they have no
-  button.
+  sends quantum fuel); rings down the right for decoys and noise left, amber
+  at three or fewer. Underneath, the ten warning lights as a caution panel,
+  in the game's order (PWR WPN THR SHLD COOL / QDRV RADR PROX HIT MISL): dark
+  when the stream leaves it out, green NOMINAL, amber MINOR, red MAJOR. A
+  line names any power plant, coolers, life support or sensors that are off,
+  since they have no button. The DECOY and NOISE legends carry the count as
+  well.
+
+Rendered against the mock (a Hornet, not a recorded ship): an approach at
+74 m sinking 47.8 m/s with the gear deploying, and a missile-and-hits moment
+with SHLD amber and HIT red. Not yet seen on the Cougars in game.
 
 The pip split and the shield faces' levels are not on either page because the
 game does not send them (docs/telemetry.md); the 1.2.80 pip and face buttons

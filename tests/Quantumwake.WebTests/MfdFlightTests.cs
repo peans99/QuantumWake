@@ -132,4 +132,34 @@ public class MfdFlightTests
         Assert.Equal("power", e.Evaluate("QwMfd.resolveCommand('shields', 'nav')").AsString());
         Assert.Equal("power", e.Evaluate("QwMfd.restoreScreen({ screen: 'systems' })").AsString());
     }
+
+    [Fact]
+    public void The_speed_dial_picks_a_scale_the_speed_sits_under_and_the_tape_gives_the_last_metres_room()
+    {
+        var e = Engine();
+
+        Assert.Equal(50, e.Evaluate("QwMfd.speedScale(36)").AsNumber());
+        Assert.Equal(100, e.Evaluate("QwMfd.speedScale(48)").AsNumber());   // past 92 % of 50: next scale
+        Assert.Equal(1000, e.Evaluate("QwMfd.speedScale(659)").AsNumber());
+        Assert.Equal(2500, e.Evaluate("QwMfd.speedScale(9000)").AsNumber());
+        Assert.Equal(0, e.Evaluate("QwMfd.altitudeAt(0)").AsNumber());
+        Assert.Equal(1, e.Evaluate("QwMfd.altitudeAt(5000)").AsNumber());
+        // Logarithmic: the bottom 30 m take half the tape.
+        Assert.InRange(e.Evaluate("QwMfd.altitudeAt(30)").AsNumber(), .45, .55);
+    }
+
+    [Fact]
+    public void The_drawn_instruments_get_the_readings_as_numbers()
+    {
+        var e = Engine();
+        e.Execute("""
+            var g = QwMfd.instrument('fly', tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 74,
+              'vehicle.state.flight.instruments.vertical_speed_indicator': -47.8, 'vehicle.state.flight.instruments.speed': 36,
+              'vehicle.state.flight.state.gear': 'DEPLOYING', 'vehicle.state.flight.instruments.g_meter.current': 1.4,
+              'vehicle.state.flight.instruments.g_meter.max': 4.6 }))).gauge;
+            """);
+
+        Assert.Equal("36|74|-47.8|DEPLOYING|1.4|4.6|50", e.Evaluate("[g.speed, g.radar, g.climb, g.gear, g.g, g.gMax, g.speedScale].join('|')").AsString());
+        Assert.True(e.Evaluate("QwMfd.instrument('fly', tel(ship())).gauge.radar === null").AsBoolean());
+    }
 }
