@@ -482,7 +482,7 @@ The category layout is stable as data arrives:
 | Operations | Flight plan, Checklist, Contract, Event progress, Shopping |
 | Resources | Cargo & trade, Ledger, Mining, Fracture charge, Earnings |
 | Pilot | Session, Server, Activity, Crew, Log |
-| Live (was Combat) | Target, Callouts, Landing, Power, Shields |
+| Live (was Combat) | Target, Callouts, Landing, Power, Shields, Ship systems (on the side column) |
 
 Server (0.12.4) names the shard the matchmaker placed you on - by its id,
 since the game writes no friendlier name to the log - with how long you have
@@ -550,10 +550,36 @@ from the live keybinding profile, by device name, not instance number. On
 those buttons the caption says IN GAME, and a press is refused with the
 game's action named. On this install that is most of the left column on both
 Cougars (MFD 1: 1, 4, 7, 9, 10, 13, 15–20; MFD 2: 1, 5, 7, 11, 14, 19–22, 24),
-so moving those game bindings off the Cougars, with the pilot's OK, is the
-next step. Rendered against the mock with this install's profile: on the
-left MFD only WPN + and ENG + were free; on the right, FRONT, TOP and BOTTOM
-were the game's.
+so moving those game bindings off the Cougars is the job of the next section.
+Rendered against the mock with this install's profile: on the left MFD only
+WPN + and ENG + were free; on the right, FRONT, TOP and BOTTOM were the game's.
+
+**Freeing the Cougars** (1.2.81). Setup has a "Buttons Star Citizen also uses"
+section that lists every game binding on the two Cougars, and what each one
+becomes: the keyboard key the action already has, or a free chord (found the
+way voice finds spare keys, all of them different). Nothing is written
+until the pilot presses "Move them to the keyboard" and then confirms. It goes
+through `/api/controls/bindings`, which backs the profile up and writes it
+while the game is closed, or hands over an import file for `pp_rebindkeys`
+while it runs. Each Cougar binding is removed by its exact input
+(`js6_button16`); the action's other bindings are left alone.
+
+Previewed on this install's profile, 2026-11-29 (not applied): 23 game actions
+on 22 buttons. Nine keep a key they already have (docking camera 0, hail 9,
+eject RAlt+Y, master mode B, mining modules LAlt+1/2/3, night vision RAlt+L,
+self destruct Backspace). Fourteen get new chords: RCtrl+Numpad 1–0 and
+RCtrl+F1–F4. None would be left without a key. A test applies the same kind of
+change list and checks the buttons come out free and the new keys stand.
+
+**Ship systems** (1.2.81) holds the actions that were on the Cougars:
+DOORS, LOCKS, DOCK CAM, HAIL and MASTER on the top row; JUMP, NIGHT VIS,
+EXPAND, RETRACT and EJECT on the side column. Eject keeps the game's own hold.
+It shows the doors (open or closed, locked or unlocked) and the configuration
+from telemetry, and night vision. Every other moved action (open and close
+all doors, self destruct, the mining modules, power on and off per system)
+is a command in setup for any button. The Live menu has six entries now,
+and Ship systems is reached from the side column: since 1.2.81 a menu's sixth
+to tenth entries sit on 20–16.
 
 **Target** and **Callouts** say something only with live reading on: the
 target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)

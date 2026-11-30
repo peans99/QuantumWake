@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'land', 'power', 'shields'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'land', 'power', 'shields', 'systems'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'LAND', 'POWER', 'SHIELDS'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'LAND', 'POWER', 'SHIELDS', 'SYSTEMS'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -128,6 +128,8 @@ window.QwMfd = (() => {
       icon: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0M12 11.2v1.6' },
     { id: 'charge', label: 'Page · Fracture charge', caption: 'CHARGE', short: 'CHRG',
       icon: 'M5 19a10 10 0 0 1 14-14M7.5 19a7.5 7.5 0 0 1 10-10M14 4h6v3h-6zM3 21h4' },
+    { id: 'systems', label: 'Page · Ship systems', caption: 'SYSTEMS', short: 'SYS',
+      icon: 'M12 2.2c3 3 4.6 7 4.6 11l-4.6 4.2-4.6-4.2c0-4 1.6-8 4.6-11zM12 9.4a1.7 1.7 0 1 0 .1 0' },
     { id: 'power', label: 'Page · Power', caption: 'POWER', short: 'PWR',
       icon: 'm13 2-8 12h6l-1 8 9-12h-7z' },
     { id: 'shields', label: 'Page · Shields', caption: 'SHIELDS', short: 'SHLD',
@@ -217,12 +219,12 @@ window.QwMfd = (() => {
        telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
        so a button saved to this menu still opens it. */
     { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing and callouts, as they happen',
-      children: ['target', 'calls', 'land', 'power', 'shields'] }
+      children: ['target', 'calls', 'land', 'power', 'shields', 'systems'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', land: 'Landing', power: 'Power', shields: 'Shields' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', land: 'Landing', power: 'Power', shields: 'Shields', systems: 'Ship systems' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -277,6 +279,28 @@ window.QwMfd = (() => {
     ['spaceship_defensive/v_shield_raise_level_right', 'Shields · raise the right face', 'RIGHT', 'RGHT', 'M4 12h16M14 6l6 6-6 6'],
     ['spaceship_defensive/v_shield_raise_level_up', 'Shields · raise the top face', 'TOP', 'TOP', 'M4 20h16M12 16V4M6 10l6-6 6 6'],
     ['spaceship_defensive/v_shield_raise_level_down', 'Shields · raise the bottom face', 'BOTTOM', 'BTM', 'M4 4h16M12 8v12M6 14l6 6 6-6'],
+    ['spaceship_general/v_toggle_all_doors', 'Ship · open or close all doors', 'DOORS', 'DOOR', 'M4 22V3h16v19M9 22V7l11-4M13 14v3'],
+    ['spaceship_general/v_toggle_all_doorlocks', 'Ship · lock or unlock all doors', 'LOCKS', 'LOCK', 'M4 10h16v12H4zM8 10V6a4 4 0 0 1 8 0v4'],
+    ['spaceship_general/v_open_all_doors', 'Ship · open all doors', 'OPEN', 'OPEN', 'M4 22V3h16v19M9 22V7l11-4'],
+    ['spaceship_general/v_close_all_doors', 'Ship · close all doors', 'CLOSE', 'CLSE', 'M4 22V3h16v19M8 12h8'],
+    ['spaceship_docking/v_dock_toggle_view', 'Ship · docking camera', 'DOCK CAM', 'DCAM', 'M3 7h5l2-3h5l2 3h4v14H3zM12 9a4 4 0 1 0 .1 0'],
+    ['spaceship_target_hailing/v_target_hail', 'Ship · hail the target', 'HAIL', 'HAIL', 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6'],
+    ['spaceship_movement/v_master_mode_cycle_long', 'Ship · cycle master mode (NAV / SCM)', 'MASTER', 'MSTR', 'M4 12a8 8 0 1 0 16 0M12 4v8'],
+    ['spaceship_movement/v_toggle_jump_request', 'Ship · request a jump', 'JUMP', 'JUMP', 'M3 12h13M12 6l6 6-6 6M20 4v16'],
+    ['seat_general/v_light_amplification_toggle', 'Ship · night vision', 'NIGHT VIS', 'NV', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 .1 0'],
+    ['spaceship_movement/v_transform_deploy', 'Ship · expand configuration', 'EXPAND', 'EXPD', 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4'],
+    ['spaceship_movement/v_transform_retract', 'Ship · retract configuration', 'RETRACT', 'RTRC', 'M4 12h16M8 8l4 4-4 4M16 8l-4 4 4 4'],
+    ['seat_general/v_eject', 'Ship · eject (the game\'s hold applies)', 'EJECT', 'EJCT', 'M12 3l7 9H5zM5 17h14v3H5z'],
+    ['spaceship_general/v_self_destruct', 'Ship · self destruct (the game\'s hold applies)', 'SELF DESTR', 'SD', 'M12 3.4 21 19.4H3zM12 9.6v4.2M12 16.4v.4'],
+    ['spaceship_mining/v_mining_use_consumable1', 'Mining · module 1', 'MOD 1', 'M1', 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3'],
+    ['spaceship_mining/v_mining_use_consumable2', 'Mining · module 2', 'MOD 2', 'M2', 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3'],
+    ['spaceship_mining/v_mining_use_consumable3', 'Mining · module 3', 'MOD 3', 'M3', 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3'],
+    ['spaceship_power/v_power_set_shields_on', 'Power · shields on', 'SHLD ON', 'SHON', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z'],
+    ['spaceship_power/v_power_set_shields_off', 'Power · shields off', 'SHLD OFF', 'SHOF', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM5 5l14 14'],
+    ['spaceship_power/v_power_set_weapons_on', 'Power · weapons on', 'WPN ON', 'WPON', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5'],
+    ['spaceship_power/v_power_set_weapons_off', 'Power · weapons off', 'WPN OFF', 'WPOF', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5 5l14 14'],
+    ['spaceship_power/v_power_set_thrusters_on', 'Power · engines on', 'ENG ON', 'ENON', 'M7 3h10v10l-3 3h-4l-3-3z'],
+    ['spaceship_power/v_power_set_thrusters_off', 'Power · engines off', 'ENG OFF', 'ENOF', 'M7 3h10v10l-3 3h-4l-3-3zM5 5l14 14'],
     ['spaceship_defensive/v_shield_reset_level', 'Shields · balance the faces', 'BALANCE', 'BAL', 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4'],
   ];
   for (const [action, label, caption, short, icon] of gameActions)
@@ -306,17 +330,24 @@ window.QwMfd = (() => {
   const pageTops = {
     power: [g(P + 'shields_increase'), g(P + 'weapons_increase'), g(P + 'engine_increase'), g(P + 'reset'), 'shields'],
     shields: [g(D + 'raise_level_forward'), g(D + 'raise_level_back'), g(D + 'raise_level_left'), g(D + 'raise_level_right'), 'power'],
+    systems: [g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks'),
+      g('spaceship_docking/v_dock_toggle_view'), g('spaceship_target_hailing/v_target_hail'), g('spaceship_movement/v_master_mode_cycle_long')],
   };
   const pageSides = {
     power: [g(P + 'shields_decrease'), g(P + 'weapons_decrease'), g(P + 'engine_decrease'), g(P + 'shields_max'), g(P + 'engine_max')],
     shields: [g(D + 'raise_level_up'), g(D + 'raise_level_down'), g(D + 'reset_level'), g('spaceship_power/v_power_toggle_shields'), g(P + 'shields_max')],
+    systems: [g('spaceship_movement/v_toggle_jump_request'), g('seat_general/v_light_amplification_toggle'),
+      g('spaceship_movement/v_transform_deploy'), g('spaceship_movement/v_transform_retract'), g('seat_general/v_eject')],
   };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
       ? ['mission-map', 'mission-done', 'mission-contract', 'mission-list', 'home']
       : pageTops[screen] || menuItems(screen);
-  const contextualSide = screen => pageSides[screen] || [];
+  /* A page with its own side actions uses them; anywhere else the side
+     column carries the menu's sixth to tenth entries (1.2.81), so a category
+     can hold ten screens with a button each, as an F/A-18 page would. */
+  const contextualSide = screen => pageSides[screen] || menuItems(screen).slice(5, 10);
   function previewPage(id) {
     if (pageIds.includes(id)) return id;
     const next = menuItems(id)[0];
@@ -449,6 +480,7 @@ window.QwMfd = (() => {
     [/MINE|ROCK|RANKED|NEARBY/, 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3-1 4-2.1 9.2-5.1 12.2M14.2 6.2l4 4'],
     [/WARNINGS/, 'M12 3.4 21 19.4H3zM12 9.6v4.2M12 16.4v.4'],
     [/SHIELD|FACES/, 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z'],
+    [/DOORS|CONFIGURATION|NIGHT VISION/, 'M12 2.2c3 3 4.6 7 4.6 11l-4.6 4.2-4.6-4.2c0-4 1.6-8 4.6-11zM12 9.4a1.7 1.7 0 1 0 .1 0'],
     [/SYSTEMS|PIPS|POWER/, 'm13 2-8 12h6l-1 8 9-12h-7z'],
     [/LAST SENT/, 'M3 12h13M12 6l6 6-6 6'],
     [/RADAR ALTITUDE|VERTICAL SPEED|LANDING/, 'M12 3v11M8 10l4 4 4-4M4 20.5h16'],
@@ -744,6 +776,26 @@ window.QwMfd = (() => {
     rows.push(['PIPS', say('The game does not send the split. Reading it off the ship’s power screen is being looked at.')]);
     return rows;
   }
+  /* Ship systems (1.2.81): the actions that used to be bound to the Cougars
+     in the game, and the state the game reports for them - doors open or
+     closed and locked, the configuration's deployment, night vision. */
+  function systemRows(t, sent) {
+    const v = inShip(t);
+    const rows = [];
+    if (v) {
+      const open = v['vehicle.state.doors.open_state'], lock = v['vehicle.state.doors.lock_state'];
+      rows.push(['DOORS', open || lock
+        ? [open && say(String(open).toLowerCase()), lock && say(String(lock).toLowerCase())].filter(Boolean).join(' · ')
+        : say('Not reported for this ship')]);
+      if (v['vehicle.state.flight.state.transformation'])
+        rows.push(['CONFIGURATION', say(String(v['vehicle.state.flight.state.transformation']).toLowerCase())]);
+      rows.push(['NIGHT VISION', v['vehicle.state.flight.settings.flight_light_amplification'] ? say('On') : say('Off')]);
+    } else {
+      rows.push(['SYSTEMS', t?.enabled ? say('Not in a ship.') : say('The buttons press the game’s own keys. Game telemetry adds the doors and configuration.')]);
+    }
+    rows.push(...sentRow(sent));
+    return rows;
+  }
   function shieldRows(t, sent) {
     const v = inShip(t);
     const rows = [];
@@ -840,7 +892,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'land', 'power', 'shields'];
+  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'land', 'power', 'shields', 'systems'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -925,6 +977,7 @@ window.QwMfd = (() => {
       case 'land': return landingRows(view.extra?.telemetry);
       case 'power': return powerRows(view.extra?.telemetry, view.extra?.lastSent);
       case 'shields': return shieldRows(view.extra?.telemetry, view.extra?.lastSent);
+      case 'systems': return systemRows(view.extra?.telemetry, view.extra?.lastSent);
       /* Where you are going, then where you are. A nav page exists for the
          first of those and it had been sitting third - below the plan, under
          the map, off the bottom of a 480 px panel that left 53 pixels of
@@ -1469,7 +1522,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { gameActions, contextualSide, sideDefaults, powerRows, shieldRows, landingWanted, landingRows, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { systemRows, gameActions, contextualSide, sideDefaults, powerRows, shieldRows, landingWanted, landingRows, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

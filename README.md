@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.80
+### 1.2.81
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -526,8 +526,16 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   An action with no key offers a free one; press again to bind it. A Cougar
   button that Star Citizen itself is bound to is never used for a page
   action: it shows IN GAME, and the press is refused, because it would do two
-  things at once. On many set-ups that is a lot of buttons, and moving those
-  game bindings off the Cougars is the next step.
+  things at once.
+- **Free your Cougar buttons for the MFD.** If Star Citizen has its own
+  actions bound to the Cougar buttons, MFD setup now lists them, each with
+  the keyboard key it would move to: the one it already has, or a free one.
+  Press "Move them to the keyboard" and confirm, and the buttons belong to
+  the MFD alone. Your keybindings are backed up first, and while the game is
+  running you get a file to load in its console instead. The actions keep
+  working: a new Ship systems page on the MFD has doors, door locks, docking
+  camera, hail, master mode, jump, night vision, expand and retract, and
+  eject, and every other moved action can be put on any button in setup.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

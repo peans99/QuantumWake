@@ -585,7 +585,7 @@ public class MfdTests
     public void EveryPageIsReachableThroughADeepMenuAndHasAWayBack()
     {
         var e = Engine();
-        Assert.Equal(25, e.Evaluate("QwMfd.pageIds.length").AsNumber());
+        Assert.Equal(26, e.Evaluate("QwMfd.pageIds.length").AsNumber());
         Assert.True(e.Evaluate(
             "QwMfd.pageIds.every(id => QwMfd.trail(id)[0] === 'home'"
             + " && QwMfd.trail(id)[QwMfd.trail(id).length - 1] === id"
@@ -601,7 +601,13 @@ public class MfdTests
         // Exactly three: home, a category, the screen. Nothing is more than two
         // presses away, which is the whole point of collapsing the middle tier.
         Assert.True(e.Evaluate("QwMfd.pageIds.every(id => QwMfd.trail(id).length === 3)").AsBoolean());
-        Assert.True(e.Evaluate("QwMfd.groups.every(g => QwMfd.menuItems(g.id).length <= 5)").AsBoolean());
+        // Every entry of a menu has a button: the first five on the top row and,
+        // since 1.2.81, the sixth to tenth on the side column.
+        Assert.True(e.Evaluate("QwMfd.groups.every(g => QwMfd.menuItems(g.id).length <= 10)").AsBoolean());
+        Assert.True(e.Evaluate("""
+            QwMfd.groups.every(g => QwMfd.menuItems(g.id).every((id, i) =>
+              QwMfd.resolveCommand(i < 5 ? 'menu-' + (i + 1) : 'side-' + (i - 4), g.id) === id))
+            """).AsBoolean());
     }
 
     [Fact]

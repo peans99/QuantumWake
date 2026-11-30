@@ -3,7 +3,8 @@ using Quantumwake.Core.Controls;
 namespace Quantumwake.Data;
 
 /// <summary>One Cougar MFD button the game itself has an action on.</summary>
-public sealed record CougarGameButton(int Button, string ActionMap, string Action);
+/// <param name="Input">The binding exactly as the profile writes it, <c>js6_button16</c>, which is what removing it names.</param>
+public sealed record CougarGameButton(int Button, string ActionMap, string Action, string Input = "");
 
 /// <summary>
 /// Which Cougar MFD buttons Star Citizen reads for itself (1.2.80).
@@ -38,7 +39,7 @@ public static class CougarBindings
                 && product.StartsWith(name, StringComparison.OrdinalIgnoreCase)
                 // "F16 MFD 1" must not take "F16 MFD 10"'s buttons.
                 && (product.Length == name.Length || !char.IsDigit(product[name.Length])))
-            .Select(b => new CougarGameButton(b.Input.Index, b.ActionMap, b.Action))
+            .Select(b => new CougarGameButton(b.Input.Index, b.ActionMap, b.Action, b.Input.Raw))
             .OrderBy(b => b.Button)];
     }
 }

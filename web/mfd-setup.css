@@ -187,3 +187,7 @@ footer:has(.save-state:not([hidden])) { border-top-color: rgba(255, 171, 61, .7)
 .assign { margin: 4px 0 10px; max-width: 620px; }
 .assign label { display: block; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .assign .select { display: block; width: 100%; margin-top: 5px; }
+
+/* Buttons Star Citizen also uses (1.2.81). */
+.cougar-game-list { margin: 6px 0 10px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.cougar-game-list li.error { color: #ffb054; }

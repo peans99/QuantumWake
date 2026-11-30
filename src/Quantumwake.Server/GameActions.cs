@@ -87,5 +87,49 @@ public static class GameActions
                 .ToArray();
             return Results.Ok(new Dictionary<string, object> { ["1"] = Of(1), ["2"] = Of(2) });
         });
+
+        // Freeing the Cougars (1.2.81): every game binding on them, and where
+        // its action goes instead - the keyboard key it already has, or a free
+        // chord. Only a preview: the changes are returned for setup to show
+        // and, on the pilot's yes, post to /api/controls/bindings, which keeps
+        // a backup and refuses to write a running game's profile.
+        app.MapGet("/api/mfd/free-cougars", (LogLibrary lib, VoiceCommandService voice) =>
+        {
+            var profile = voice.CurrentProfile();
+            var found = new[] { 1, 2 }.SelectMany(c => CougarBindings.On(profile, c).Select(b => (Cougar: c, Binding: b))).ToList();
+            var commands = found
+                .Select(f => Command($"{f.Binding.ActionMap}/{f.Binding.Action}", lib))
+                .OfType<VoiceCommand>()
+                .DistinctBy(c => c.Id)
+                .ToList();
+            var keyless = commands.Where(c => !voice.PlanFor(c).CanPress).ToList();
+            var spares = voice.SpareKeysFor(keyless).ToDictionary(k => k.Command.Id, k => k);
+
+            var moves = new List<object>();
+            var changes = new List<object>();
+            // An action bound to two Cougar buttons gets its new key once.
+            var keyed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (cougar, b) in found)
+            {
+                var command = commands.FirstOrDefault(c => c.Id == $"game:{b.ActionMap}/{b.Action}");
+                var plan = command is null ? null : voice.PlanFor(command);
+                var spare = command is not null && spares.TryGetValue(command.Id, out var k) ? k : null;
+                changes.Add(new { actionMap = b.ActionMap, action = b.Action, input = b.Input, remove = true });
+                if (spare is not null && keyed.Add(command!.Id))
+                    changes.Add(new { actionMap = b.ActionMap, action = b.Action, input = spare.Input, remove = false });
+                moves.Add(new
+                {
+                    cougar,
+                    button = b.Button,
+                    id = $"{b.ActionMap}/{b.Action}",
+                    label = command?.Phrase ?? b.Action,
+                    key = plan?.CanPress == true ? plan.Shown : spare?.Shown,
+                    newKey = spare is not null,
+                    // Neither: a stick-only action with no chord left to offer.
+                    lost = plan?.CanPress != true && spare is null,
+                });
+            }
+            return Results.Ok(new { moves, changes, name = "quantumwake-cougars" });
+        });
     }
 }
