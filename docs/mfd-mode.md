@@ -605,6 +605,33 @@ Rendered at 631 × 601 against his copied data with a stubbed live reading
 without a scroll; Target needed its picture and dial shrunk twice to get its
 headline in. Not yet seen on the Cougars in game.
 
+Then (1.2.99, "continue to improve all overall") six more, the same rule:
+the picture only shows what the rows read.
+
+- **Mission**: objectives as a ring when the journal counts them, else the
+  plan's stops done of all; the stops along a line, done dim, next lit and
+  named; reward and time on it when known.
+- **Contract**: a segment per objective step, lit as done; taken how long
+  ago; a pip per other open contract.
+- **Event**: each bar of the campaign with a tick per tier (sorted, so a
+  game file listing them out of order still ticks in order), filled to the
+  logbook's floor and captioned as a floor.
+- **Money**: cash on hand, marked an estimate when carried forward; the
+  rate; fourteen days of the 30-day ledger the page already fetches, in up
+  and out down. Not a goal bar: the goal's hours are target ÷ rate and do not
+  count cash, so a bar of cash against the target would have disagreed with
+  the figure beside it.
+- **Mining** and **Shopping**: a bar per place (aUEC a rock, here lit) and a
+  bar per list (a segment per item when 24 or fewer). The picture is the
+  whole list, so these keep no headline under it.
+
+The layout rule became one class, `pictured`, set from what was drawn rather
+than from the page's name: a page with nothing to draw (no lock, no open
+contract) keeps its rows first and says why. Rendered on his copied data
+(Mission, Event, Money, Shopping) and fixtures (Contract, Mining, since he has
+no open contract and the copy has no mining ranking); Target and FLIGHT
+re-rendered unchanged.
+
 The frame that follows the action turns to FLIGHT by itself below 300 m when
 descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
 pad or a level pass with the gear up. It goes back 20 s after that stops being

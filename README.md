@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.98
+### 1.2.99
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -527,6 +527,19 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   descent or with the gear out. Both sit in the MFD menu that was called
   Combat and is now Live, next to Target and Callouts; a button you had set
   to that menu, or to a page from an earlier test build, still works.
+- **Six more MFD pages are drawn.** Mission has a ring for the
+  contract's objectives (or the plan's stops when the journal counts none)
+  beside the plan's stops along a line, the next one lit, with the reward and
+  how long you have been on it. Contract has a segment per objective, lit as
+  each is done, how long ago you took it, and a pip for each other contract
+  open. Event progress draws each of the campaign's bars with a tick at every
+  tier, filled to the points your logbook's completed contracts reach, which
+  is a floor, and says so. Money shows cash on hand (marked as an estimate
+  when it was carried forward from a screenshot), the hourly rate, and the
+  last fourteen days of money the logs priced, in above the line and out
+  below. Mining draws a bar per place for what a rock is worth, the place
+  you are at lit. Shopping draws a bar per list with a segment per item seen.
+  A page with nothing to draw still says why in words, as before.
 - **Target, Nav, Cargo and Fracture charge are drawn, like FLIGHT and
   POWER.** Target puts the locked ship over a range dial to 10 km, with
   whether it is closing or opening and how fast, worked out from the range

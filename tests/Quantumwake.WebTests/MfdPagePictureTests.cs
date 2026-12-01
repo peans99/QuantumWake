@@ -122,20 +122,47 @@ public class MfdPagePictureTests
     [InlineData("nav", "instruments route travelling")]
     [InlineData("cargo", "instruments cargo")]
     [InlineData("charge", "instruments charge in")]
+    [InlineData("task", "instruments mission")]
+    [InlineData("contract", "instruments contract")]
+    [InlineData("event", "instruments event")]
+    [InlineData("money", "instruments money")]
+    [InlineData("mine", "instruments mine")]
+    [InlineData("list", "instruments lists")]
     public void Each_picture_draws_on_the_panel(string screen, string svgClass)
     {
-        var panel = new Panel("""{ stops: [{ place: 'Area18', actions: [{ kind: 'buy', unit: 'SCU', quantity: 32 }] }] }""");
+        var panel = new Panel("""
+            { stops: [{ place: 'Area18', done: true, actions: [] }, { place: 'Orison', actions: [{ kind: 'buy', unit: 'SCU', quantity: 32 }] }],
+              mining: [{ place: 'Daymar', here: true, perRock: 48200, best: 'Quantanium' }, { place: 'Aberdeen', system: 'Stanton', perRock: 61500 }] }
+            """);
         panel.Do("""
             extra.live = { available: true, enabled: true, status: {
               combat: { target: { stance: 'hostile', hull: 'critical', rangeKm: 0.8, speedMs: 150, em: 9000 } },
               fracture: { active: true, state: 'in', fill: .6, cracked: 4 } } };
+            extra.events = { available: true, tracked: 'e1', open: [], events: [{ id: 'e1', title: 'Discovery',
+              tracks: [{ name: 'Your total', overall: true, points: 900, nextTier: 1500, tiers: [{ minPoints: 500 }, { minPoints: 1500 }] }] }] };
+            extra.earnings = { basis: 'recent', window: { perHour: 120000, earned: 900000, days: 30 } };
+            extra.wallet = { read: { balance: 7496335, movementsSince: 0 } };
+            extra.ledger = [{ at: new Date().toISOString(), amount: 25000 }, { at: new Date().toISOString(), amount: -4000 }];
+            extra.jobs = [{ title: 'Fleet purchases', haveCount: 6, totalCount: 12 }];
             state = { ...state, travelling: true, travellingTo: 'Area18', location: 'Port Tressler', confidence: 'Medium',
-              cargo: { boughtScu: 64, soldScu: 0 } };
+              cargo: { boughtScu: 64, soldScu: 0 }, contracts: [{ name: 'Covalex delivery', steps: 4, stepsDone: 1, since: new Date().toISOString() }] };
             """);
         panel.Do($"navigate('{screen}');");
 
         Assert.Equal(false, panel.Eval("__dom.node('#instrument').hidden"));
         Assert.Equal(svgClass, panel.Eval("__dom.node('#instrument').children.find(c => c.tagName === 'svg').getAttribute('class')"));
+        Assert.Equal(true, panel.Eval("__dom.node('#mfd').classList.contains('pictured')"));
+    }
+
+    [Fact]
+    public void A_page_with_nothing_to_draw_keeps_its_rows_first()
+    {
+        var panel = new Panel();
+        panel.Do("extra.live = { available: true, enabled: true, status: { combat: {} } }; navigate('target');");
+
+        Assert.Equal(true, panel.Eval("__dom.node('#instrument').hidden"));
+        Assert.Equal(false, panel.Eval("__dom.node('#mfd').classList.contains('pictured')"));
+        Assert.Equal("NO TARGET", panel.Eval("__dom.node('#readings').children[0].children[1].textContent"));
     }
 
     [Fact]
@@ -144,10 +171,80 @@ public class MfdPagePictureTests
         var e = Engine();
 
         var rows = "[['A', '1'], ['B', '2'], ['C', '3']]";
-        Assert.Equal("A", e.Evaluate($"QwMfd.readingView('nav', {rows}, false).rows.map(r => r[0]).join(',')").AsString());
-        Assert.Equal("B,C", e.Evaluate($"QwMfd.readingView('nav', {rows}, true).rows.map(r => r[0]).join(',')").AsString());
+        Assert.Equal("A", e.Evaluate($"QwMfd.readingView('nav', {rows}, false, true).rows.map(r => r[0]).join(',')").AsString());
+        Assert.Equal("B,C", e.Evaluate($"QwMfd.readingView('nav', {rows}, true, true).rows.map(r => r[0]).join(',')").AsString());
+        // Not drawn: the old three-row overview, because the rows say why.
+        Assert.Equal("A,B,C", e.Evaluate($"QwMfd.readingView('nav', {rows}, false).rows.map(r => r[0]).join(',')").AsString());
         // Cargo's qualifier stays in both views, as before.
-        Assert.Equal("A,NOT A MANIFEST", e.Evaluate($"QwMfd.readingView('cargo', [['A', '1'], ['B', '2'], ['NOT A MANIFEST', 'x']], false).rows.map(r => r[0]).join(',')").AsString());
-        Assert.Equal("A,B,C", e.Evaluate($"QwMfd.readingView('status', {rows}, false).rows.map(r => r[0]).join(',')").AsString());
+        Assert.Equal("A,NOT A MANIFEST", e.Evaluate($"QwMfd.readingView('cargo', [['A', '1'], ['B', '2'], ['NOT A MANIFEST', 'x']], false, true).rows.map(r => r[0]).join(',')").AsString());
+        // A bar per place is the whole of the list: no headline under it.
+        Assert.Equal("", e.Evaluate($"QwMfd.readingView('mine', {rows}, false, true).rows.map(r => r[0]).join(',')").AsString());
+        Assert.True(e.Evaluate($"QwMfd.readingView('mine', {rows}, false, true).more").AsBoolean());
+    }
+
+    [Fact]
+    public void Mission_counts_objectives_when_the_journal_does_and_stops_otherwise()
+    {
+        var e = Engine();
+        var briefing = "{ stops: [{ place: 'A', done: true }, { place: 'B' }, { place: 'C' }] }";
+
+        var plan = $"pic('task', {{ briefing: {briefing}, state: {{}} }})";
+        Assert.Equal("null", Json(e, plan + ".objectives"));
+        Assert.Equal("2,3,1", e.Evaluate($"[{plan}.stopAt, {plan}.stopCount, {plan}.stopsDone].join(',')").AsString());
+        Assert.Equal("B", e.Evaluate(plan + ".stops.find(s => s.next).place").AsString());
+
+        var job = $"pic('task', {{ briefing: {briefing}, state: {{ contracts: [{{ name: 'X', steps: 5, stepsDone: 2 }}] }} }})";
+        Assert.Equal("""{"done":2,"count":5}""", Json(e, job + ".objectives"));
+        Assert.Equal("null", Json(e, "pic('task', { briefing: { stops: [] }, state: {} })"));
+    }
+
+    [Fact]
+    public void Event_bars_tick_every_tier_and_count_the_ones_reached()
+    {
+        var e = Engine();
+        var events = """
+            { available: true, tracked: 'e', open: [], events: [{ id: 'e', title: 'T', tracks: [
+              { name: 'Total', overall: true, points: 900, nextTier: 1500, tiers: [{ minPoints: 1500 }, { minPoints: 500 }, { minPoints: 3000 }] },
+              { name: 'Side', points: 10, tiers: [] }] }] }
+            """;
+        var m = $"pic('event', {{ extra: {{ events: {events} }} }})";
+        Assert.Equal("500,1500,3000", e.Evaluate(m + ".bars[0].tiers.join(',')").AsString());
+        Assert.Equal(1, e.Evaluate(m + ".bars[0].reached").AsNumber());
+        Assert.Equal(3000, e.Evaluate(m + ".bars[0].top").AsNumber());
+        Assert.Equal("TOTAL,SIDE", e.Evaluate(m + ".bars.map(b => b.name).join(',')").AsString());
+        Assert.Equal("null", Json(e, "pic('event', { extra: { events: { available: false } } })"));
+    }
+
+    [Fact]
+    public void Money_sums_fourteen_days_of_priced_moves_and_calls_a_carried_balance_an_estimate()
+    {
+        var e = Engine();
+        var now = "new Date(2026, 11, 1, 12).getTime()";
+        var ledger = "[{ at: new Date(2026, 11, 1, 9).toISOString(), amount: 25000 }, { at: new Date(2026, 11, 1, 10).toISOString(), amount: -4000 },"
+            + " { at: new Date(2026, 10, 30, 10).toISOString(), amount: 1000 }, { at: new Date(2026, 9, 1).toISOString(), amount: 99999 }]";
+        var m = $"pic('money', {{ now: {now}, extra: {{ ledger: {ledger}, wallet: {{ read: {{ balance: 100, estimate: 140, movementsSince: 2 }} }} }} }})";
+
+        Assert.Equal(14, e.Evaluate(m + ".days.length").AsNumber());
+        Assert.Equal("""{"label":"1","in":25000,"out":4000}""", Json(e, m + ".days[13]"));
+        Assert.Equal(1000, e.Evaluate(m + ".days[12].in").AsNumber());
+        // A move older than the fortnight is not drawn anywhere.
+        Assert.Equal(26000, e.Evaluate(m + ".days.reduce((t, d) => t + d.in, 0)").AsNumber());
+        Assert.Equal("""{"amount":140,"estimate":true}""", Json(e, m + ".cash"));
+        Assert.Equal("null", Json(e, "pic('money', {})"));
+    }
+
+    [Fact]
+    public void Mining_and_shopping_draw_a_bar_each_and_nothing_when_there_is_nothing()
+    {
+        var e = Engine();
+
+        Assert.Equal("Daymar:true:null,Aberdeen:false:Stanton", e.Evaluate(
+            "pic('mine', { briefing: { mining: [{ place: 'Daymar', here: true, system: 'Stanton', perRock: 1 }, { place: 'Aberdeen', system: 'Stanton', perRock: 2 }] } })"
+            + ".places.map(p => p.name + ':' + p.here + ':' + p.system).join(',')").AsString());
+        Assert.Equal("null", Json(e, "pic('mine', { briefing: { mining: [] } })"));
+
+        Assert.Equal("B:1:3", e.Evaluate("pic('list', { extra: { jobs: [{ title: 'A', done: true }, { title: 'B', haveCount: 1, totalCount: 3 }] } })"
+            + ".lists.map(l => l.title + ':' + l.have + ':' + l.count).join(',')").AsString());
+        Assert.Equal("null", Json(e, "pic('list', { extra: { jobs: [{ title: 'A', done: true }] } })"));
     }
 }

@@ -395,13 +395,22 @@ window.QwMfd = (() => {
     return validScreen(fallback) ? fallback : 'home';
   }
   const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'calls'];
-  function readingView(id, rows, details) {
+  /* Pages whose picture is the whole of what the rows list - a bar per
+     place, a bar per list - so the overview is the picture alone. */
+  const pictureOnly = ['mine', 'list'];
+  function readingView(id, rows, details, pictured = false) {
     // The cargo qualifier must travel with both views, never disappear behind More.
     const qualifier = rows.filter(r => r[0] === 'NOT A MANIFEST');
     const body = rows.filter(r => r[0] !== 'NOT A MANIFEST');
-    // A page with a picture keeps its headline under it and the rest behind
-    // More details: the picture is the overview.
-    const limit = drawnPages.includes(id) ? 1 : qualifier.length ? 2 : 3;
+    /* A page showing a picture keeps its headline under it and the rest
+       behind More details: the picture is the overview. Only when one is
+       drawn - a page with nothing to draw says why in its rows, as before. */
+    if (pictured) {
+      const head = pictureOnly.includes(id) ? 0 : 1;
+      const rest = body.slice(head);
+      return { rows: [...(details ? rest : body.slice(0, head)), ...qualifier], more: rest.length > 0 };
+    }
+    const limit = qualifier.length ? 2 : 3;
     const split = !longPages.includes(id) && body.length > limit;
     return { rows: [...(split ? (details ? body.slice(limit) : body.slice(0, limit)) : body), ...qualifier], more: split };
   }
@@ -912,7 +921,7 @@ window.QwMfd = (() => {
     return { rate: Math.round(Math.abs(rate)), dir: Math.abs(rate) < CLOSURE_STILL ? 'holding' : rate < 0 ? 'closing' : 'opening' };
   }
   const kilo = n => `${(n / 1000).toFixed(1)}K`;
-  function pageInstrument(screen, { state, briefing, live, map, now, trail } = {}) {
+  function pageInstrument(screen, { state, briefing, live, map, now, trail, extra } = {}) {
     const s = state || {};
     if (screen === 'target') {
       const target = live?.enabled ? live?.status?.combat?.target : null;
@@ -989,9 +998,109 @@ window.QwMfd = (() => {
         cracked: Number(fracture.cracked) || 0,
       };
     }
+    if (screen === 'task') {
+      /* The job in hand as two pictures: how far through the contract the
+         journal says you are, and where you are along the plan's stops. */
+      const mission = missionCard(s, briefing, { extra, now });
+      const all = briefing?.stops || [];
+      if (!mission.contract && !all.length) return null;
+      const next = all.findIndex(stop => !stop.done);
+      return {
+        kind: 'mission',
+        objectives: mission.contract?.steps > 0 ? { done: mission.contract.stepsDone || 0, count: mission.contract.steps } : null,
+        stops: all.slice(0, 8).map((stop, i) => ({ place: stop.place || say('Stop'), done: !!stop.done, next: i === next })),
+        more: Math.max(0, all.length - 8),
+        stopAt: next < 0 ? all.length : next + 1,
+        stopCount: all.length,
+        stopsDone: all.filter(stop => stop.done).length,
+        reward: mission.reward,
+        activeFor: mission.activeFor,
+      };
+    }
+    if (screen === 'contract') {
+      const open = s.contracts || [];
+      if (!open.length) return null;
+      const c = open[0];
+      return {
+        kind: 'contract',
+        done: c.steps > 0 ? c.stepsDone || 0 : null,
+        count: c.steps > 0 ? c.steps : null,
+        taken: elapsed(c.since, now),
+        open: open.length,
+      };
+    }
+    if (screen === 'event') {
+      /* Each bar of the campaign, filled to the points the logbook's
+         completed contracts reach and ticked at every tier. A floor, since
+         contracts finished before the logs on this PC are not in it. */
+      const events = extra?.events;
+      const event = events?.available ? currentEvent(events) : null;
+      const main = eventTrack(event);
+      if (!main) return null;
+      const bar = track => {
+        const tiers = (track.tiers || []).map(t => Number(t.minPoints) || 0).filter(p => p > 0).sort((a, b) => a - b);
+        const top = Math.max(1, tiers[tiers.length - 1] || 0, Number(track.points) || 0);
+        return { name: String(track.name || say('Progress')).toUpperCase(), points: Number(track.points) || 0, top, tiers,
+          next: track.nextTier != null ? Number(track.nextTier) : null,
+          reached: tiers.filter(p => p <= (Number(track.points) || 0)).length };
+      };
+      return {
+        kind: 'event',
+        title: event.title,
+        bars: [main, ...(event.tracks || []).filter(t => t !== main)].slice(0, 3).map(bar),
+      };
+    }
+    if (screen === 'money') {
+      /* Cash on hand as the screen last showed it (or carried forward and
+         called an estimate), the rate the page quotes, and the last fourteen
+         days of money the logs priced: in above the line, out below. */
+      const money = extra?.earnings, wallet = extra?.wallet, ledger = extra?.ledger;
+      if (!money && !Array.isArray(ledger)) return null;
+      const rate = money ? (money.basis === 'recent' ? money.window : money.lifetime) : null;
+      const day = at => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+      const today = new Date(now ?? Date.now());
+      const days = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        days.push({ key: day(d), label: String(d.getDate()), in: 0, out: 0 });
+      }
+      const byKey = new Map(days.map(d => [d.key, d]));
+      for (const entry of Array.isArray(ledger) ? ledger : []) {
+        const slot = entry?.at && byKey.get(day(entry.at));
+        const amount = Number(entry?.amount);
+        if (!slot || !Number.isFinite(amount)) continue;
+        if (amount > 0) slot.in += amount; else slot.out -= amount;
+      }
+      return {
+        kind: 'money',
+        cash: wallet?.read ? { amount: wallet.read.movementsSince > 0 ? wallet.read.estimate : wallet.read.balance, estimate: wallet.read.movementsSince > 0 } : null,
+        perHour: rate?.perHour > 0 ? rate.perHour : null,
+        days: days.map(({ label, in: got, out }) => ({ label, in: got, out })),
+        priced: Array.isArray(ledger),
+      };
+    }
+    if (screen === 'mine') {
+      const mining = briefing?.mining || [];
+      if (!mining.length) return null;
+      return {
+        kind: 'mine',
+        places: mining.slice(0, 5).map(place => ({ name: String(place.place), here: !!place.here,
+          system: place.here ? null : place.system || null, perRock: Number(place.perRock) || 0, best: place.best || null })),
+      };
+    }
+    if (screen === 'list') {
+      const jobs = extra?.jobs;
+      const open = Array.isArray(jobs) ? jobs.filter(job => !job.done) : [];
+      if (!open.length) return null;
+      return {
+        kind: 'lists',
+        lists: open.slice(0, 5).map(job => ({ title: String(job.title), pinned: !!job.pinned, have: Number(job.haveCount) || 0,
+          count: Number(job.totalCount) || 0, where: job.destination || null })),
+        more: Math.max(0, open.length - 5),
+      };
+    }
     return null;
   }
-  const drawnPages = ['target', 'nav', 'cargo', 'charge'];
 
   /* auto: the page the fight or the rock chose; back: where it came from;
      on: the page this memory is about; held: whether a lock was seen while
@@ -1681,7 +1790,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, drawnPages, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

@@ -398,7 +398,7 @@ function render() {
   drawInstrument(showing);
   drawMaker();
   const view = QwMfd.readingView(screen, isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
-    { selected, armed, map: plan, extra: { ...extra, nearestServices: nearestServices() }, offset, now: Date.now() }), details);
+    { selected, armed, map: plan, extra: { ...extra, nearestServices: nearestServices() }, offset, now: Date.now() }), details, pictured);
   hasDetails = view.more;
   const rows = view.rows;
   const key = JSON.stringify([screen, details, rows]);
@@ -784,15 +784,20 @@ async function pressGame(id, number) {
   } catch { note(say('The app did not answer.')); }
 }
 /* The centre of FLIGHT and POWER, and the picture on Target, Nav, Cargo
-   and Fracture charge (1.2.98), redrawn only when what they say changes. */
-let lastInstrument = '';
+   and Fracture charge (1.2.98) and on Mission, Contract, Event, Money,
+   Mining and Shopping (1.2.99), redrawn only when what they say changes. */
+let lastInstrument = '', pictured = false;
 function drawInstrument(showing) {
   const figure = byId('instrument');
   if (!figure) return;
   noteRange();
   const model = QwMfd.instrument(showing, extra.telemetry)
-    || QwMfd.pageInstrument(showing, { state, briefing, live: extra.live, map: radarPlan, now: Date.now(), trail: rangeTrail });
+    || QwMfd.pageInstrument(showing, { state, briefing, live: extra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra });
   figure.hidden = !model;
+  // FLIGHT and POWER keep their own layout; any other page with a picture
+  // leads with it and keeps only its headline under it (QwMfd.readingView).
+  pictured = !!model && model.kind !== 'flight' && model.kind !== 'power' && !model.message;
+  byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
   const key = JSON.stringify([model, owned]);
@@ -824,6 +829,12 @@ function drawInstrument(showing) {
   if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
   if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
   if (model.kind === 'charge') { drawChargeInstruments(figure, model); return; }
+  if (model.kind === 'mission') { drawMissionInstruments(figure, model); return; }
+  if (model.kind === 'contract') { drawContractInstruments(figure, model); return; }
+  if (model.kind === 'event') { drawEventInstruments(figure, model); return; }
+  if (model.kind === 'money') { drawMoneyInstruments(figure, model); return; }
+  if (model.kind === 'mine') { drawMineInstruments(figure, model); return; }
+  if (model.kind === 'lists') { drawListInstruments(figure, model); return; }
   drawPowerInstruments(figure, model);
   const lamps = add(figure, 'div', 'lamps');
   for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
@@ -1141,6 +1152,148 @@ function drawChargeInstruments(figure, m) {
   for (let i = 0; i < Math.min(20, m.cracked); i++) svgPart(svg, 'rect', { x: x0 + i * 12.4, y: 106, width: 9, height: 9, class: 'seg on pip' });
 }
 
+/* Mission, Contract, Event, Money, Mining and Shopping pictures (1.2.99). */
+function drawMissionInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 128', class: 'instruments mission', role: 'img',
+    'aria-label': [m.objectives ? say('{done} of {count} objectives done', m.objectives) : null,
+      m.stopCount ? say('Stop {at} of {count}', { at: Math.min(m.stopAt, m.stopCount), count: m.stopCount }) : null,
+      m.reward != null ? aUECText(m.reward) : null].filter(Boolean).join(', ') });
+
+  // Objectives as a ring when the journal counts them; otherwise the stops.
+  const ring = m.objectives || (m.stopCount ? { done: m.stopsDone, count: m.stopCount } : null);
+  if (ring) drawRing(svg, { cx: 52, cy: 54, r: 38, ratio: ring.count ? ring.done / ring.count : 0, value: `${ring.done}/${ring.count}`,
+    label: m.objectives ? say('OBJECTIVES') : say('STOPS') });
+
+  // The plan's stops along a line: done ones dim, the next one lit.
+  const x0 = 124, x1 = 392, y = 40;
+  if (m.stops.length) {
+    svgPart(svg, 'text', { x: x0, y: 12, class: 'caption' }, say('STOP {at} OF {count}', { at: Math.min(m.stopAt, m.stopCount), count: m.stopCount }));
+    const step = m.stops.length > 1 ? (x1 - x0) / (m.stops.length - 1) : 0;
+    if (m.stops.length > 1) svgPart(svg, 'line', { x1: x0, y1: y, x2: x1, y2: y, class: 'track thin' });
+    m.stops.forEach((st, i) => {
+      const x = x0 + step * i;
+      if (st.done && i > 0) svgPart(svg, 'line', { x1: x - step, y1: y, x2: x, y2: y, class: 'track done' });
+      svgPart(svg, 'circle', { cx: x, cy: y, r: st.next ? 7 : 5, class: st.next ? 'node next' : st.done ? 'node done' : 'node' });
+      if (st.next) svgPart(svg, 'text', { x: Math.min(Math.max(x, x0 + 40), x1 - 40), y: y + 26, class: 'mid lit', 'text-anchor': 'middle' }, fitLabel(st.place, 20));
+    });
+    if (m.more) svgPart(svg, 'text', { x: x1, y: 12, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+  }
+  // Reward and time on it, as figures along the foot.
+  if (m.reward != null) {
+    svgPart(svg, 'text', { x: x0, y: 98, class: 'caption' }, say('REWARD'));
+    svgPart(svg, 'text', { x: x0, y: 120, class: 'mid lit' }, aUECText(m.reward));
+  }
+  if (m.activeFor) {
+    svgPart(svg, 'text', { x: x1, y: 98, class: 'caption', 'text-anchor': 'end' }, say('ON IT FOR'));
+    svgPart(svg, 'text', { x: x1, y: 120, class: 'mid', 'text-anchor': 'end' }, m.activeFor);
+  }
+}
+const aUECText = n => `${Math.round(Number(n) || 0).toLocaleString()} aUEC`;
+
+function drawContractInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 84', class: 'instruments contract', role: 'img',
+    'aria-label': [m.count ? say('{done} of {count} done', { done: m.done, count: m.count }) : say('No objective steps'),
+      m.taken, m.open > 1 ? say('{count} more', { count: m.open - 1 }) : null].filter(Boolean).join(', ') });
+  // One segment per objective step the journal counted, lit as each is done.
+  svgPart(svg, 'text', { x: 0, y: 12, class: 'caption' }, say('OBJECTIVES'));
+  if (m.count) {
+    const gap = 4, w = (400 - gap * (m.count - 1)) / m.count;
+    for (let i = 0; i < m.count; i++) svgPart(svg, 'rect', { x: i * (w + gap), y: 20, width: w, height: 18, class: 'seg' + (i < m.done ? ' on pip' : '') });
+    svgPart(svg, 'text', { x: 400, y: 12, class: 'mid', 'text-anchor': 'end' }, `${m.done}/${m.count}`);
+  } else {
+    svgPart(svg, 'text', { x: 0, y: 34, class: 'scale' }, say('The journal reported no objective steps for this one'));
+  }
+  if (m.taken) {
+    svgPart(svg, 'text', { x: 0, y: 62, class: 'caption' }, say('TAKEN'));
+    svgPart(svg, 'text', { x: 0, y: 80, class: 'mid' }, say('{time} ago', { time: m.taken }));
+  }
+  if (m.open > 1) {
+    svgPart(svg, 'text', { x: 400, y: 62, class: 'caption', 'text-anchor': 'end' }, say('ALSO OPEN'));
+    for (let i = 0; i < Math.min(8, m.open - 1); i++) svgPart(svg, 'rect', { x: 390 - i * 14, y: 70, width: 10, height: 10, class: 'seg on pip' });
+  }
+}
+
+function drawEventInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${30 + m.bars.length * 44}`, class: 'instruments event', role: 'img',
+    'aria-label': m.bars.map(b => `${b.name} ${b.points.toLocaleString()} ${say('pts')}`).join(', ') });
+  svgPart(svg, 'text', { x: 0, y: 12, class: 'caption' }, say('POINTS · FLOOR FROM YOUR LOGBOOK'));
+  m.bars.forEach((b, i) => {
+    const y = 34 + i * 44, main = i === 0, h = main ? 14 : 8;
+    svgPart(svg, 'text', { x: 0, y: y - 4, class: main ? 'scale lit-scale' : 'scale' }, fitLabel(b.name, 30));
+    svgPart(svg, 'text', { x: 400, y: y - 4, class: main ? 'mid' : 'scale', 'text-anchor': 'end' },
+      b.next != null ? `${b.points.toLocaleString()} / ${b.next.toLocaleString()}` : `${b.points.toLocaleString()} · ${say('ALL TIERS')}`);
+    svgPart(svg, 'rect', { x: 0, y, width: 400, height: h, class: 'tape' });
+    const w = 400 * Math.min(1, b.points / b.top);
+    if (w > .5) svgPart(svg, 'rect', { x: 0, y, width: w, height: h, class: 'fill' });
+    // A tick at every tier, and its number under the main bar.
+    b.tiers.forEach((tier, t) => {
+      const x = 400 * tier / b.top;
+      svgPart(svg, 'line', { x1: x, y1: y - 2, x2: x, y2: y + h + 2, class: t < b.reached ? 'tick reached' : 'tick' });
+      if (main && b.tiers.length <= 12) svgPart(svg, 'text', { x: Math.min(394, x), y: y + h + 12, class: 'scale', 'text-anchor': 'middle' }, String(t + 1));
+    });
+  });
+}
+
+function drawMoneyInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 132', class: 'instruments money', role: 'img',
+    'aria-label': [m.cash ? `${say('Cash on hand')} ${aUECText(m.cash.amount)}${m.cash.estimate ? ' ' + say('estimate') : ''}` : null,
+      m.perHour ? say('{amount} per hour', { amount: aUECText(m.perHour) }) : null].filter(Boolean).join(', ') });
+
+  // Cash and rate, the two figures a pilot at a kiosk wants.
+  svgPart(svg, 'text', { x: 0, y: 12, class: 'caption' }, m.cash?.estimate ? say('CASH · ESTIMATE') : say('CASH ON HAND'));
+  svgPart(svg, 'text', { x: 0, y: 36, class: m.cash ? 'big-ish' : 'mid' }, m.cash ? Math.round(m.cash.amount).toLocaleString() : say('No reading yet'));
+  svgPart(svg, 'text', { x: 400, y: 12, class: 'caption', 'text-anchor': 'end' }, say('PER HOUR'));
+  svgPart(svg, 'text', { x: 400, y: 36, class: 'mid', 'text-anchor': 'end' }, m.perHour ? Math.round(m.perHour).toLocaleString() : '—');
+
+  // Fourteen days of priced moves: in up from the line, out down from it.
+  const base = 86, half = 30, slot = 400 / m.days.length;
+  const most = Math.max(1, ...m.days.map(d => Math.max(d.in, d.out)));
+  svgPart(svg, 'line', { x1: 0, y1: base, x2: 400, y2: base, class: 'tick' });
+  m.days.forEach((d, i) => {
+    const x = i * slot + slot * .2, w = slot * .6;
+    if (d.in) svgPart(svg, 'rect', { x, y: base - half * d.in / most, width: w, height: Math.max(1, half * d.in / most), class: 'fill sold' });
+    if (d.out) svgPart(svg, 'rect', { x, y: base, width: w, height: Math.max(1, half * d.out / most), class: 'fill warn' });
+    if (i % 2 === (m.days.length - 1) % 2) svgPart(svg, 'text', { x: x + w / 2, y: 130, class: 'scale', 'text-anchor': 'middle' }, d.label);
+  });
+  svgPart(svg, 'text', { x: 0, y: base - half - 4, class: 'scale' }, m.priced ? say('14 DAYS · PRICED IN THE LOGS · IN ↑ OUT ↓') : say('Reading the ledger…'));
+}
+
+function drawMineInstruments(figure, m) {
+  const row = 46;
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${16 + m.places.length * row}`, class: 'instruments mine', role: 'img',
+    'aria-label': m.places.map(p => `${p.name} ${aUECText(p.perRock)}`).join(', ') });
+  svgPart(svg, 'text', { x: 400, y: 10, class: 'scale', 'text-anchor': 'end' }, say('aUEC A ROCK'));
+  const most = Math.max(1, ...m.places.map(p => p.perRock));
+  m.places.forEach((p, i) => {
+    const y = 30 + i * row;
+    svgPart(svg, 'text', { x: 0, y, class: p.here ? 'mid lit' : 'mid' }, fitLabel(p.name.toUpperCase(), 24));
+    svgPart(svg, 'text', { x: 400, y, class: 'mid', 'text-anchor': 'end' }, Math.round(p.perRock).toLocaleString());
+    svgPart(svg, 'rect', { x: 0, y: y + 6, width: 400, height: 8, class: 'tape' });
+    svgPart(svg, 'rect', { x: 0, y: y + 6, width: Math.max(2, 400 * p.perRock / most), height: 8, class: p.here ? 'fill' : 'fill dim' });
+    svgPart(svg, 'text', { x: 0, y: y + 27, class: p.here ? 'scale lit-scale' : 'scale' },
+      [p.here ? say('HERE') : null, p.best, p.system ? say('in {system}', { system: p.system }) : null].filter(Boolean).join(' · '));
+  });
+}
+
+function drawListInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${10 + m.lists.length * 40}`, class: 'instruments lists', role: 'img',
+    'aria-label': m.lists.map(l => say('{title} {have} of {count} seen', { title: l.title, have: l.have, count: l.count })).join(', ') });
+  m.lists.forEach((l, i) => {
+    const y = 14 + i * 40, full = l.count > 0 && l.have >= l.count;
+    svgPart(svg, 'text', { x: 0, y, class: 'mid' }, (l.pinned ? '★ ' : '') + fitLabel(l.title.toUpperCase(), 34));
+    svgPart(svg, 'text', { x: 400, y, class: full ? 'mid lit' : 'mid', 'text-anchor': 'end' }, `${l.have}/${l.count}`);
+    // One segment per item when they fit, a plain bar when they do not.
+    if (l.count && l.count <= 24) {
+      const gap = 3, w = (400 - gap * (l.count - 1)) / l.count;
+      for (let k = 0; k < l.count; k++) svgPart(svg, 'rect', { x: k * (w + gap), y: y + 6, width: w, height: 9, class: 'seg' + (k < l.have ? ' on pip' : '') });
+    } else {
+      svgPart(svg, 'rect', { x: 0, y: y + 6, width: 400, height: 9, class: 'tape' });
+      if (l.have) svgPart(svg, 'rect', { x: 0, y: y + 6, width: 400 * Math.min(1, l.have / Math.max(1, l.count)), height: 9, class: 'fill' });
+    }
+    if (l.where) svgPart(svg, 'text', { x: 0, y: y + 27, class: 'scale' }, fitLabel(l.where, 50));
+  });
+  if (m.more) svgPart(svg, 'text', { x: 400, y: 4 + m.lists.length * 40, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+}
 function press(number) {
   // Any press is the pilot being there: it wakes the frame before anything
   // else, so the first press after a doze is not spent on turning the light

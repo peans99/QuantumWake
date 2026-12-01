@@ -251,26 +251,23 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
    than tinted. */
 #target-view.hostile #target-render { filter: drop-shadow(0 0 6px #ff5a4d); }
 #target-note { font-size: clamp(7px, 1.7cqw, 13px); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-top: 2%; }
-/* On the Target page the picture leads: it is the reason to look at the
-   page, and the rows under it scroll. Nav, Cargo and Fracture charge lead
-   with their drawn picture too (1.2.98); the rest keep readings first. */
-#mfd[data-screen="target"] #content, #mfd[data-screen="nav"] #content,
-#mfd[data-screen="cargo"] #content, #mfd[data-screen="charge"] #content { display: flex; flex-direction: column; }
+/* A page showing a picture leads with it (1.2.98, every drawn page from
+   1.2.99): the picture is the reason to look at the page, and the one row
+   kept under it is its headline. The title and headline give up height as
+   they do on FLIGHT and POWER: a picture that needs a scroll to reach the
+   headline under it has not saved a glance. The class follows what was
+   drawn, not the page's name, so a page with nothing to draw keeps its rows
+   first and says why. */
+#mfd[data-screen="target"] #content, #mfd.pictured #content { display: flex; flex-direction: column; }
 #mfd[data-screen="target"] #target-view { order: -2; margin: 0 0 2%; }
-#mfd[data-screen="target"] #instrument, #mfd[data-screen="nav"] #instrument,
-#mfd[data-screen="cargo"] #instrument, #mfd[data-screen="charge"] #instrument { order: -1; flex: 0 0 auto; margin-bottom: 2.5cqh; }
-/* The ship picture gives up height for the dial under it, and the title and
-   headline give up theirs as they do on FLIGHT and POWER: a picture that
-   needs a scroll to reach the headline under it has not saved a glance. */
-#mfd[data-screen="target"] #target-shape { max-width: 12cqh; }
-#mfd[data-screen="target"] #target-render { max-width: 15cqh; }
-#mfd[data-screen="target"] #target-note { margin-top: 0; }
-#mfd[data-screen="target"] #title, #mfd[data-screen="nav"] #title,
-#mfd[data-screen="cargo"] #title, #mfd[data-screen="charge"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
-#mfd[data-screen="target"] .reading.hero, #mfd[data-screen="nav"] .reading.hero,
-#mfd[data-screen="cargo"] .reading.hero, #mfd[data-screen="charge"] .reading.hero { padding: 2.5% 4%; margin-bottom: 1%; }
-#mfd[data-screen="target"] .reading.hero p, #mfd[data-screen="nav"] .reading.hero p,
-#mfd[data-screen="cargo"] .reading.hero p, #mfd[data-screen="charge"] .reading.hero p { font-size: calc(clamp(12px, 3.4cqw, 25px) * var(--text-scale)); }
+#mfd.pictured #instrument { order: -1; flex: 0 0 auto; margin-bottom: 2.5cqh; }
+#mfd.pictured #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
+#mfd.pictured .reading.hero { padding: 2.5% 4%; margin-bottom: 1%; }
+#mfd.pictured .reading.hero p { font-size: calc(clamp(12px, 3.4cqw, 25px) * var(--text-scale)); }
+/* The ship picture gives up height for the dial under it. */
+#mfd.pictured[data-screen="target"] #target-shape { max-width: 12cqh; }
+#mfd.pictured[data-screen="target"] #target-render { max-width: 15cqh; }
+#mfd.pictured[data-screen="target"] #target-note { margin-top: 0; }
 
 /* What the voice just said (1.2.28): a card over the readings, with the
    header, captions and buttons still showing round it so the frame never
@@ -416,3 +413,13 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 #instrument.target svg.instruments { max-height: 21cqh; }
 #instrument.charge svg.instruments { max-height: 28cqh; }
 #instrument.route svg.instruments, #instrument.cargo svg.instruments { max-height: 30cqh; }
+.instruments text.big-ish { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; fill: #e1f6ff; }
+.instruments text.lit-scale { fill: var(--hot); }
+.instruments .tick.reached { stroke: var(--hot); }
+.instruments .fill.dim { fill: #2a7d99; }
+.instruments .track.thin { stroke: #2a5568; stroke-width: 2; }
+.instruments .track.done { stroke: #3f6b7d; stroke-width: 3; }
+.instruments .node.done { fill: #3f6b7d; stroke: #3f6b7d; }
+#instrument.mission svg.instruments, #instrument.money svg.instruments { max-height: 30cqh; }
+#instrument.contract svg.instruments { max-height: 22cqh; }
+#instrument.event svg.instruments, #instrument.mine svg.instruments, #instrument.lists svg.instruments { max-height: 52cqh; }
