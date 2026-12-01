@@ -423,3 +423,17 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 #instrument.mission svg.instruments, #instrument.money svg.instruments { max-height: 30cqh; }
 #instrument.contract svg.instruments { max-height: 22cqh; }
 #instrument.event svg.instruments, #instrument.mine svg.instruments, #instrument.lists svg.instruments { max-height: 52cqh; }
+/* Ship (1.2.100): the class's silhouette beside its figures, tinted the
+   frame's cyan the way Target tints a lock that is not hostile. */
+#instrument .ship-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4%; align-items: center; }
+#instrument .ship-shape { width: 100%; aspect-ratio: 1.4; max-height: 22cqh; background: var(--glow);
+  -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
+  filter: drop-shadow(0 0 6px var(--glow)); }
+#instrument .ship-picture { display: flex; align-items: center; justify-content: center; min-height: 14cqh; }
+#instrument .ship-render { display: block; width: 100%; max-height: 22cqh; object-fit: contain; }
+#instrument .ship-mark { width: 50%; max-height: 18cqh; fill: none; stroke: var(--glow); stroke-width: 1.2;
+  stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+#instrument.ship svg.ship-figures { max-height: 22cqh; }
+#instrument.ship svg.claim { max-height: 14cqh; }
+#instrument.session svg.instruments { max-height: 30cqh; }
+.instruments text.dim-text { fill: #3f6b7d; }

@@ -785,7 +785,8 @@ async function pressGame(id, number) {
 }
 /* The centre of FLIGHT and POWER, and the picture on Target, Nav, Cargo
    and Fracture charge (1.2.98) and on Mission, Contract, Event, Money,
-   Mining and Shopping (1.2.99), redrawn only when what they say changes. */
+   Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
+   only when what they say changes. */
 let lastInstrument = '', pictured = false;
 function drawInstrument(showing) {
   const figure = byId('instrument');
@@ -835,6 +836,8 @@ function drawInstrument(showing) {
   if (model.kind === 'money') { drawMoneyInstruments(figure, model); return; }
   if (model.kind === 'mine') { drawMineInstruments(figure, model); return; }
   if (model.kind === 'lists') { drawListInstruments(figure, model); return; }
+  if (model.kind === 'ship') { drawShipInstruments(figure, model); return; }
+  if (model.kind === 'session') { drawSessionInstruments(figure, model); return; }
   drawPowerInstruments(figure, model);
   const lamps = add(figure, 'div', 'lamps');
   for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
@@ -1294,6 +1297,139 @@ function drawListInstruments(figure, m) {
   });
   if (m.more) svgPart(svg, 'text', { x: 400, y: 4 + m.lists.length * 40, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
 }
+/* Ship and Session pictures (1.2.100). */
+function drawShipInstruments(figure, m) {
+  const top = document.createElement('div'); top.className = 'ship-top';
+  const holder = document.createElement('div'); holder.className = 'ship-picture';
+  holder.setAttribute('role', 'img'); holder.setAttribute('aria-label', m.name);
+  top.append(holder);
+  paintShip(holder, m);
+  const svg = svgPart(top, 'svg', { viewBox: '0 0 190 120', class: 'instruments ship-figures', role: 'img',
+    'aria-label': [m.size ? `${m.size.length} × ${m.size.beam} × ${m.size.height} m` : null,
+      m.sorties != null ? say('{count} sorties', { count: m.sorties }) : null, m.hours != null ? `${m.hours} h` : null].filter(Boolean).join(', ') });
+  const figureRow = (y, label, value) => {
+    svgPart(svg, 'text', { x: 0, y, class: 'caption' }, label);
+    svgPart(svg, 'text', { x: 190, y, class: 'mid', 'text-anchor': 'end' }, value);
+    svgPart(svg, 'line', { x1: 0, y1: y + 7, x2: 190, y2: y + 7, class: 'tick' });
+  };
+  figureRow(16, say('SIZE · M'), m.size ? `${fmt(m.size.length)} × ${fmt(m.size.beam)} × ${fmt(m.size.height)}` : '—');
+  figureRow(50, say('SORTIES'), m.sorties != null ? m.sorties.toLocaleString() : '—');
+  figureRow(84, say('FLOWN'), m.hours != null ? `${m.hours} h` : '—');
+  if (m.role.length) svgPart(svg, 'text', { x: 0, y: 114, class: 'scale lit-scale' }, fitLabel(m.role.join(' · ').toUpperCase(), 32));
+  figure.append(top);
+
+  // Claim, per the game's tables: the expedited wait against the free one,
+  // on one scale, so how much the fee buys is the gap between the bars.
+  if (!m.claim) return;
+  const bars = svgPart(figure, 'svg', { viewBox: '0 0 400 62', class: 'instruments claim', role: 'img',
+    'aria-label': [m.claim.fast ? say('Expedited {minutes} min', { minutes: Math.round(m.claim.fast) }) : null,
+      m.claim.slow ? say('Standard {minutes} min', { minutes: Math.round(m.claim.slow) }) : null].filter(Boolean).join(', ') });
+  const most = Math.max(1, m.claim.fast || 0, m.claim.slow || 0);
+  [[say('EXPEDITED'), m.claim.fast, m.claim.cost ? aUECText(m.claim.cost) : null, 'fill warn'], [say('STANDARD · FREE'), m.claim.slow, null, 'fill']]
+    .forEach(([label, minutes, note, cls], i) => {
+      const y = 12 + i * 30;
+      svgPart(bars, 'text', { x: 0, y, class: 'caption' }, label + (note ? ` · ${note}` : ''));
+      svgPart(bars, 'text', { x: 400, y, class: 'mid', 'text-anchor': 'end' }, minutes ? `${Math.round(minutes)} min` : '—');
+      svgPart(bars, 'rect', { x: 0, y: y + 5, width: 400, height: 8, class: 'tape' });
+      if (minutes) svgPart(bars, 'rect', { x: 0, y: y + 5, width: Math.max(2, 400 * minutes / most), height: 8, class: cls });
+    });
+}
+/* The ship's picture in the Garage's order, as Target draws a lock
+   (QwMfd.targetSteps): the paint picked in the Garage, the stock paint's
+   render, the class's silhouette, a plain mark. The Hull B, for one, has a
+   render and no silhouette in the game files. Each step only once the one
+   before has failed to load, and only while this is still the ship shown. */
+let shipToken = 0;
+function paintShip(holder, m) {
+  const token = ++shipToken;
+  // Not whether the holder is in the page: it is drawn before it is added.
+  const still = () => token === shipToken;
+  const mark = () => {
+    if (!still()) return;
+    holder.replaceChildren();
+    const svg = svgPart(holder, 'svg', { viewBox: '0 0 24 24', class: 'ship-mark', 'aria-hidden': 'true' });
+    svgPart(svg, 'path', { d: QwMfd.icon('ship') });
+  };
+  const photo = src => {
+    if (!still()) return;
+    const img = document.createElement('img'); img.className = 'ship-render'; img.alt = ''; img.src = src;
+    holder.replaceChildren(img);
+  };
+  const masked = src => {
+    if (!still()) return;
+    const shape = document.createElement('div'); shape.className = 'ship-shape';
+    shape.style.setProperty('--shape', `url("${src}")`);
+    holder.replaceChildren(shape);
+  };
+  mark();
+  if (!m.cls) return;
+  const cls = encodeURIComponent(m.cls);
+  const picture = { kind: 'silhouette', cls: m.cls, src: `/api/fleet/icons/${cls}`, paints: `/api/fleet/paints/${cls}` };
+  const steps = QwMfd.targetSteps(picture, garagePictures());
+  const loads = (src, shown, next) => {
+    const probe = new Image();
+    probe.onload = () => shown(src);
+    probe.onerror = next;
+    probe.src = src;
+  };
+  const renderOf = item => `/api/fleet/paints/${encodeURIComponent(item)}/render`;
+  const attempt = index => {
+    if (!still()) return;
+    const step = steps[index] ?? 'mark', next = () => attempt(index + 1);
+    if (step === 'mark') mark();
+    else if (step === 'silhouette') m.icon ? loads(picture.src, masked, next) : next();
+    else if (step === 'stock') fetch(picture.paints)
+      .then(r => r.ok ? r.json() : [])
+      .then(paints => paints?.[0]?.item ? loads(renderOf(paints[0].item), photo, next) : next())
+      .catch(next);
+    else if (step.paint) loads(renderOf(step.paint), photo, next);
+    else next();
+  };
+  attempt(0);
+}
+const fmt = n => Number(n) >= 100 ? Math.round(n).toString() : (Math.round(Number(n) * 10) / 10).toString();
+
+function drawSessionInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 140', class: 'instruments session', role: 'img',
+    'aria-label': [m.inGame ? (m.rules || say('In game')) : say('Menus / no active game session'), hoursMinutes(m.minutes),
+      say('{deaths} deaths, {downs} incapacitations', { deaths: m.deaths, downs: m.downs }), m.wake].filter(Boolean).join(', ') });
+
+  // A twelve-hour face, the arc from the start to now; past twelve hours the
+  // ring is full and the figure says how far past.
+  const cx = 66, cy = 70, r = 54;
+  const hourAt = t => { const d = new Date(t); return ((d.getHours() % 12) + d.getMinutes() / 60) * 30; };
+  svgPart(svg, 'circle', { cx, cy, r, class: 'track' });
+  for (let h = 0; h < 12; h++) {
+    const [x1, y1] = dialPoint(cx, cy, r + 5, h * 30), [x2, y2] = dialPoint(cx, cy, r - (h % 3 ? 4 : 9), h * 30);
+    svgPart(svg, 'line', { x1, y1, x2, y2, class: 'tick' });
+  }
+  const from = hourAt(m.start), sweep = Math.min(360, m.minutes / 2);
+  if (sweep >= 359.5) svgPart(svg, 'circle', { cx, cy, r, class: 'arc' });
+  else if (sweep > .5) svgPart(svg, 'path', { d: dialArc(cx, cy, r, from, from + sweep), class: 'arc' });
+  const [sx, sy] = dialPoint(cx, cy, r, from);
+  svgPart(svg, 'circle', { cx: sx, cy: sy, r: 4, class: 'hub' });
+  svgPart(svg, 'text', { x: cx, y: cy + 6, class: 'mid', 'text-anchor': 'middle' }, hoursMinutes(m.minutes));
+  svgPart(svg, 'text', { x: cx, y: cy + 22, class: 'scale', 'text-anchor': 'middle' }, say('SINCE {time}', { time: clockTime(m.start) }));
+
+  // State, then what the session has cost, then where you would wake.
+  const x0 = 148;
+  svgPart(svg, 'text', { x: x0, y: 14, class: 'caption' }, say('STATE'));
+  svgPart(svg, 'rect', { x: x0, y: 20, width: 252, height: 22, class: 'chip ' + (m.inGame ? 'friendly' : '') });
+  svgPart(svg, 'text', { x: x0 + 126, y: 36, class: 'mid chip-text', 'text-anchor': 'middle' },
+    fitLabel((m.inGame ? (m.rules || say('In game')) : say('Menus')).toUpperCase(), 26));
+  [[say('DEATHS'), m.deaths, 'seg critical on'], [say('INCAPACITATED'), m.downs, 'seg damaged on']].forEach(([label, count, cls], i) => {
+    const y = 64 + i * 26;
+    svgPart(svg, 'text', { x: x0, y, class: 'caption' }, label);
+    svgPart(svg, 'text', { x: 400, y, class: count ? 'mid' : 'mid dim-text', 'text-anchor': 'end' }, String(count));
+    for (let k = 0; k < Math.min(12, count); k++) svgPart(svg, 'rect', { x: x0 + k * 13, y: y + 5, width: 9, height: 9, class: cls });
+  });
+  if (m.wake) {
+    svgPart(svg, 'text', { x: x0, y: 128, class: 'caption' }, say('WAKE UP'));
+    svgPart(svg, 'text', { x: 400, y: 128, class: 'mid lit', 'text-anchor': 'end' }, fitLabel(m.wake, 22));
+  }
+}
+const hoursMinutes = minutes => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+const clockTime = t => new Date(t).toLocaleTimeString(typeof QW_DATE_LOCALES === 'undefined' ? undefined : QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit' });
 function press(number) {
   // Any press is the pilot being there: it wakes the frame before anything
   // else, so the first press after a doze is not spent on turning the light
@@ -1503,7 +1639,10 @@ async function refreshExtras() {
   };
   await Promise.all([grab('/api/earnings?days=30', 'earnings'), grab('/api/jobs', 'jobs'),
     grab('/api/respawn', 'respawn'), grab('/api/ledger?days=30', 'ledger'), grab('/api/ledger/wallet', 'wallet'),
-    grab('/api/screen/readings?take=8', 'screenLog'), grab('/api/events', 'events'), grab('/api/live', 'live')]);
+    grab('/api/screen/readings?take=8', 'screenLog'), grab('/api/events', 'events'), grab('/api/live', 'live'),
+    // The Garage's list of ships flown, for the Ship page's silhouette and
+    // size: asked for only while that page is up, or once to have it.
+    ...(screen === 'ship' || !extra.hangar ? [grab('/api/fleet/hangar', 'hangar')] : [])]);
   lastRows = ''; render();
 }
 async function loadMakers() {

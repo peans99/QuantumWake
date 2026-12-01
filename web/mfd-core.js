@@ -1088,6 +1088,51 @@ window.QwMfd = (() => {
           system: place.here ? null : place.system || null, perRock: Number(place.perRock) || 0, best: place.best || null })),
       };
     }
+    if (screen === 'ship') {
+      /* The ship you are in, out of the Garage's own list of the ships the
+         logs saw you fly: its class gives the silhouette, the install gives
+         its size, the logs its sorties and hours. Matched by name, loosely,
+         since the log writes "MISC_Hull_B" where telemetry says "MISC Hull B". */
+      if (!s.ship) return null;
+      const loose = name => String(name || '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
+      const ships = extra?.hangar?.ships || [];
+      const own = ships.find(x => loose(x.name) === loose(s.ship) || loose(x.className) === loose(s.ship)) || null;
+      const claim = briefing?.claim, focus = briefing?.focus;
+      return {
+        kind: 'ship',
+        name: s.ship,
+        cls: own?.className || null,
+        icon: !!own?.icon,
+        size: own?.length ? { length: own.length, beam: own.beam, height: own.height } : null,
+        sorties: own?.sorties ?? null,
+        hours: own?.hours ?? null,
+        // The tables often give the same word as label and career.
+        role: [...new Set([focus?.label, focus?.career, focus?.role, s.shipFromGame ? s.shipRole : null]
+          .filter(Boolean).map(word => String(word).toUpperCase()))],
+        claim: claim && (claim.expeditedMinutes || claim.standardMinutes)
+          ? { fast: Number(claim.expeditedMinutes) || null, cost: Number(claim.expeditedCost) || null, slow: Number(claim.standardMinutes) || null } : null,
+      };
+    }
+    if (screen === 'status') {
+      /* The session on a clock face: where the hour hand was when the logs
+         saw it start, and where it is now, so the arc between is the
+         evening. Then what it cost - deaths and incapacitations - and where
+         the next wake-up is likely to be. */
+      if (!s.sessionStarted) return null;
+      const start = new Date(s.sessionStarted).getTime(), until = now ?? Date.now();
+      if (!Number.isFinite(start) || until < start) return null;
+      const wake = wakeUpAt(extra?.respawn);
+      return {
+        kind: 'session',
+        inGame: !!s.inGame,
+        rules: s.gameRules || null,
+        start, now: until,
+        minutes: Math.floor((until - start) / 60000),
+        deaths: Number(s.deaths) || 0,
+        downs: Number(s.incapacitations) || 0,
+        wake: wake ? wake.place : null,
+      };
+    }
     if (screen === 'list') {
       const jobs = extra?.jobs;
       const open = Array.isArray(jobs) ? jobs.filter(job => !job.done) : [];

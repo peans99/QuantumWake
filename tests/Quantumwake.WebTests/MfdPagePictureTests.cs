@@ -128,6 +128,8 @@ public class MfdPagePictureTests
     [InlineData("money", "instruments money")]
     [InlineData("mine", "instruments mine")]
     [InlineData("list", "instruments lists")]
+    [InlineData("ship", "instruments ship-figures")]
+    [InlineData("status", "instruments session")]
     public void Each_picture_draws_on_the_panel(string screen, string svgClass)
     {
         var panel = new Panel("""
@@ -144,13 +146,24 @@ public class MfdPagePictureTests
             extra.wallet = { read: { balance: 7496335, movementsSince: 0 } };
             extra.ledger = [{ at: new Date().toISOString(), amount: 25000 }, { at: new Date().toISOString(), amount: -4000 }];
             extra.jobs = [{ title: 'Fleet purchases', haveCount: 6, totalCount: 12 }];
+            extra.hangar = { ships: [{ name: 'MISC Hull B', className: 'MISC_Hull_B', sorties: 51, hours: 3.8, length: 71, beam: 16.7, height: 10.7, icon: false }] };
             state = { ...state, travelling: true, travellingTo: 'Area18', location: 'Port Tressler', confidence: 'Medium',
+              ship: 'MISC Hull B', sessionStarted: new Date(Date.now() - 3600000).toISOString(), inGame: true, deaths: 1,
               cargo: { boughtScu: 64, soldScu: 0 }, contracts: [{ name: 'Covalex delivery', steps: 4, stepsDone: 1, since: new Date().toISOString() }] };
             """);
         panel.Do($"navigate('{screen}');");
 
         Assert.Equal(false, panel.Eval("__dom.node('#instrument').hidden"));
-        Assert.Equal(svgClass, panel.Eval("__dom.node('#instrument').children.find(c => c.tagName === 'svg').getAttribute('class')"));
+        // The first drawing anywhere in the figure: Ship's sits beside its picture.
+        Assert.Equal(svgClass, panel.Eval("""
+            (function find(node) {
+              for (const child of node.children || []) {
+                if (child.tagName === 'svg' && /^instruments/.test(child.getAttribute('class'))) return child.getAttribute('class');
+                const deeper = find(child); if (deeper) return deeper;
+              }
+              return null;
+            })(__dom.node('#instrument'))
+            """));
         Assert.Equal(true, panel.Eval("__dom.node('#mfd').classList.contains('pictured')"));
     }
 
@@ -246,5 +259,37 @@ public class MfdPagePictureTests
         Assert.Equal("B:1:3", e.Evaluate("pic('list', { extra: { jobs: [{ title: 'A', done: true }, { title: 'B', haveCount: 1, totalCount: 3 }] } })"
             + ".lists.map(l => l.title + ':' + l.have + ':' + l.count).join(',')").AsString());
         Assert.Equal("null", Json(e, "pic('list', { extra: { jobs: [{ title: 'A', done: true }] } })"));
+    }
+
+    [Fact]
+    public void Ship_finds_its_class_in_the_garage_list_by_either_spelling_and_says_the_claim_only_when_the_tables_do()
+    {
+        var e = Engine();
+        var hangar = "{ ships: [{ name: 'MISC Hull B', className: 'MISC_Hull_B', sorties: 51, hours: 3.8, length: 71, beam: 16.7, height: 10.7, icon: false }] }";
+
+        var m = $"pic('ship', {{ state: {{ ship: 'MISC_Hull_B' }}, extra: {{ hangar: {hangar} }}, briefing: {{ focus: {{ label: 'Exploration', career: 'Exploration', role: 'Pathfinder' }} }} }})";
+        Assert.Equal("MISC_Hull_B", e.Evaluate(m + ".cls").AsString());
+        Assert.Equal(71, e.Evaluate(m + ".size.length").AsNumber());
+        Assert.Equal("EXPLORATION,PATHFINDER", e.Evaluate(m + ".role.join(',')").AsString());
+        Assert.Equal("null", Json(e, m + ".claim"));
+
+        var claimed = "pic('ship', { state: { ship: 'Gladius' }, briefing: { claim: { expeditedMinutes: 4, expeditedCost: 3500, standardMinutes: 12 } } })";
+        Assert.Equal("""{"fast":4,"cost":3500,"slow":12}""", Json(e, claimed + ".claim"));
+        // A ship the Garage's list does not know still gets its page, with no size.
+        Assert.Equal("null", Json(e, claimed + ".size"));
+        Assert.Equal("null", Json(e, "pic('ship', { state: {} })"));
+    }
+
+    [Fact]
+    public void Session_counts_from_its_start_and_draws_nothing_without_one()
+    {
+        var e = Engine();
+
+        var m = "pic('status', { now: Date.parse('2026-12-01T15:20:00Z'), state: { sessionStarted: '2026-12-01T12:05:00Z', inGame: true, deaths: 2, incapacitations: 3 } })";
+        Assert.Equal(195, e.Evaluate(m + ".minutes").AsNumber());
+        Assert.Equal("2,3", e.Evaluate($"[{m}.deaths, {m}.downs].join(',')").AsString());
+        Assert.Equal("null", Json(e, "pic('status', { state: { inGame: false } })"));
+        // A clock that runs backwards is a bad start time, not a negative session.
+        Assert.Equal("null", Json(e, "pic('status', { now: Date.parse('2026-12-01T10:00:00Z'), state: { sessionStarted: '2026-12-01T12:05:00Z' } })"));
     }
 }

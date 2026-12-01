@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.99
+### 1.2.100
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -527,6 +527,14 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   descent or with the gear out. Both sit in the MFD menu that was called
   Combat and is now Live, next to Target and Callouts; a button you had set
   to that menu, or to a page from an earlier test build, still works.
+- **Ship and Session are drawn too.** Ship shows the ship you are in
+  the way the Garage pictures it (your chosen paint, else the stock paint,
+  else its silhouette), beside its size, how many sorties and hours the logs
+  saw you fly it, and what it is for. When the game's tables give a claim
+  time, the expedited wait and the free one are two bars on one scale, the
+  fee beside the first. Session puts the evening on a twelve-hour clock face,
+  an arc from when the logs saw it start to now, with deaths and
+  incapacitations as red and amber pips and where you would wake up.
 - **Six more MFD pages are drawn.** Mission has a ring for the
   contract's objectives (or the plan's stops when the journal counts none)
   beside the plan's stops along a line, the next one lit, with the reward and

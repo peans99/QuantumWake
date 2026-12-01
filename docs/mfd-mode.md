@@ -632,6 +632,26 @@ contract) keeps its rows first and says why. Rendered on his copied data
 no open contract and the copy has no mining ranking); Target and FLIGHT
 re-rendered unchanged.
 
+1.2.100 added the last two worth a picture:
+
+- **Ship**: the live state names the ship and not its class, so the class
+  comes from the Garage's own list of ships flown (`/api/fleet/hangar`,
+  matched loosely, since the log writes `MISC_Hull_B` and telemetry
+  `MISC Hull B`), asked for only while Ship is up. The picture follows
+  Target's order: the Garage's paint, the stock render, the silhouette, a
+  mark. His Hull B has a render and no silhouette in the game files (the
+  icon route answers 404), so it shows the stock paint. Size, sorties and
+  hours come from the same list (71 × 16.7 × 10.7 m, 51 sorties, 3.8 h on his
+  copy). The claim bars draw only when the tables have a figure; the Hull B
+  has none.
+- **Session**: a twelve-hour face with the arc from the logged start to now
+  (full past twelve hours), deaths and incapacitations as pips, and the
+  likely wake-up place.
+
+The rest stay as words on purpose: Checklist, Activity, Crew, Log, Server,
+Here, Services and Callouts are lists of sentences, and a picture of a list
+of sentences is the list again with less room for the words.
+
 The frame that follows the action turns to FLIGHT by itself below 300 m when
 descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
 pad or a level pass with the gear up. It goes back 20 s after that stops being
