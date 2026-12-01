@@ -34,12 +34,42 @@ public sealed class TelemetryWatch
     public const string OxygenKind = "oxygen";
     public const string MissileKind = "missile";
     public const string SuitKind = "suit";
+    public const string HydrationKind = "hydration";
+    public const string NutritionKind = "nutrition";
 
     public const string MissileText = "Missile inbound";
     public const string HitText = "Taking hits";
     public const string FuelText = "Hydrogen low";
-    public const string OxygenText = "Oxygen low";
     public const string SuitText = "Outside suit range";
+
+    /// <summary>
+    /// Hydration, nutrition and oxygen low (1.2.95), said in turn so the third
+    /// call of an evening is not the first one again. Witty on request: they
+    /// are rare (hydration and nutrition come about an hour and a half apart
+    /// at the rates measured), so a joke has time to stop being old. Oxygen,
+    /// which can kill in a minute, still opens with "Oxygen low" so the
+    /// warning is in the first two words. Each line is a recorded clip.
+    /// </summary>
+    public static readonly string[] OxygenLines =
+    [
+        "Oxygen low. Did you forget your helmet again?",
+        "Oxygen low. Helmets are not just for looks, pilot.",
+        "Oxygen low. Breathing is still highly recommended.",
+    ];
+
+    public static readonly string[] HydrationLines =
+    [
+        "Hydration low. Even your sweat is thirsty.",
+        "Hydration low. Water is cheap, medical bills are not.",
+        "Thirsty work, pilot. Grab a drink.",
+    ];
+
+    public static readonly string[] NutritionLines =
+    [
+        "Glucose low. Eat something before you start chewing the controls.",
+        "Your stomach just filed a complaint. Time to eat.",
+        "Glucose low. Snack break, pilot.",
+    ];
 
     /// <summary>How long the air must be back within the suit's range before leaving it again is said again.</summary>
     public static readonly TimeSpan SuitRearm = TimeSpan.FromSeconds(20);
@@ -50,6 +80,14 @@ public sealed class TelemetryWatch
     /// <summary>Below this fraction of max, oxygen is low; it re-arms above <see cref="OxygenRearm"/>.</summary>
     public const double OxygenLow = 0.25, OxygenRearm = 0.50;
 
+    /// <summary>
+    /// Below this fraction, hydration or nutrition is low; it re-arms above
+    /// <see cref="FoodRearm"/>. The game's own threshold for its effects is not
+    /// in anything read here, so this is ours: a quarter left is about half an
+    /// hour of hydration at the 0.7 a minute measured on 2026-11-29.
+    /// </summary>
+    public const double FoodLow = 0.25, FoodRearm = 0.50;
+
     /// <summary>How long a warning light must stay dark before it may be said again.</summary>
     public static readonly TimeSpan MissileRearm = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan HitRearm = TimeSpan.FromSeconds(15);
@@ -57,6 +95,9 @@ public sealed class TelemetryWatch
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
     private bool _fuelSaid, _oxygenSaid, _suitSaid;
+    private int _oxygenNext;
+    private readonly Need _hydration = new(HydrationKind, HydrationLines, "actor.vitals.thirst");
+    private readonly Need _nutrition = new(NutritionKind, NutritionLines, "actor.vitals.hunger");
     private DateTimeOffset? _suitOkSince;
     private string? _ship;
 
@@ -103,7 +144,8 @@ public sealed class TelemetryWatch
             if (!_oxygenSaid && oxygen < OxygenLow)
             {
                 _oxygenSaid = true;
-                said.Add(new CombatCallout(at, OxygenKind, OxygenText));
+                said.Add(new CombatCallout(at, OxygenKind, OxygenLines[_oxygenNext]));
+                _oxygenNext = (_oxygenNext + 1) % OxygenLines.Length;
             }
             else if (_oxygenSaid && oxygen > OxygenRearm)
             {
@@ -111,6 +153,8 @@ public sealed class TelemetryWatch
             }
         }
 
+        _hydration.See(frame, at, said);
+        _nutrition.See(frame, at, said);
         return said;
     }
 
@@ -140,6 +184,35 @@ public sealed class TelemetryWatch
     /// <summary>Any lit level, steady or flashing, minor or major.</summary>
     public static bool Lit(string? state) => state is not null && state.StartsWith("MINOR", StringComparison.Ordinal)
         || state is not null && state.StartsWith("MAJOR", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Hydration or nutrition: the game counts each down from 100 (its
+    /// <c>thirst</c> and <c>hunger</c> are how full, not how thirsty), so low
+    /// is a small fraction of max. Eating or drinking puts it back to 100,
+    /// which re-arms it, and the next call is the next line.
+    /// </summary>
+    private sealed class Need(string kind, string[] lines, string path)
+    {
+        private bool _said;
+        private int _next;
+
+        public void See(TelemetryFrame frame, DateTimeOffset at, List<CombatCallout> said)
+        {
+            if (frame.Float(path + ".max") is not (> 0f and var max))
+                return;
+            var left = (frame.Float(path + ".current") ?? 0f) / max;
+            if (!_said && left < FoodLow)
+            {
+                _said = true;
+                said.Add(new CombatCallout(at, kind, lines[_next]));
+                _next = (_next + 1) % lines.Length;
+            }
+            else if (_said && left > FoodRearm)
+            {
+                _said = false;
+            }
+        }
+    }
 
     /// <summary>A warning light: said when it comes on, re-armed once it has been dark for a while.</summary>
     private sealed class Lamp(string kind, string text, TimeSpan rearm)

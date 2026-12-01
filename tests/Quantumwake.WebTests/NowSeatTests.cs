@@ -1,0 +1,82 @@
+namespace Quantumwake.WebTests;
+
+/// <summary>The "In the seat" reading on the Now page and its strip line (1.2.95).</summary>
+public class NowSeatTests
+{
+    private const string Ship = "{where:'ship',speed:615,hydrogen:0.42,boost:null,gear:'RETRACTED',landed:false,coupled:true,"
+        + "warnings:[{name:'PROX',level:'major',flashing:false},{name:'SHLD',level:'minor',flashing:true}],guns:2,gunsReady:1,decoys:48,noise:5,"
+        + "health:1,oxygen:1,nutrition:0.726,hydration:0.22,heartRate:null,"
+        + "attention:[{kind:'hydrogen',text:'Hydrogen 42%',tone:'warn'},{kind:'hydration',text:'Hydration 22%',tone:'warn'}]}";
+
+    [Fact]
+    public void A_ship_shows_the_cockpit_figures_and_colours_what_is_low()
+    {
+        var page = new Page();
+        page.Do($"renderNowSeat({Ship});");
+
+        var text = page.NodeText("#now-seat");
+        Assert.Contains("Speed615 m/s", text);
+        Assert.Contains("Hydrogen42%", text);
+        Assert.Contains("Flightflying · coupled · gear retracted", text);
+        Assert.Contains("Guns1 of 2 ready", text);
+        Assert.Contains("Countermeasures48 decoys, 5 noise", text);
+        Assert.Contains("Hydration22%", text);
+        Assert.Contains("Nutrition73%", text);
+        Assert.Equal("In the seat", page.NodeText("#now-seat-label"));
+        Assert.Equal("Warning lights: PROX, SHLD flashing", page.NodeText("#now-seat-lamps"));
+        Assert.True(page.Truth("__dom.node('#now-seat').querySelectorAll('.seat-warn').length === 2"));
+        Assert.False(page.Truth("__dom.node('#now-status-card [data-status-field=\"seat\"]').hidden"));
+    }
+
+    [Fact]
+    public void On_foot_it_is_the_body_only()
+    {
+        var page = new Page();
+        page.Do("renderNowSeat({where:'on-foot',health:0.98,oxygen:1,hydration:1,nutrition:0.844,heartRate:111,warnings:[],attention:[]});");
+
+        var text = page.NodeText("#now-seat");
+        Assert.Equal("On foot", page.NodeText("#now-seat-label"));
+        Assert.Contains("Heart111 bpm", text);
+        Assert.DoesNotContain("Speed", text);
+        Assert.Equal("", page.NodeText("#now-seat-lamps"));
+    }
+
+    [Fact]
+    public void Without_telemetry_the_reading_is_hidden()
+    {
+        var page = new Page();
+        page.Do($"renderNowSeat({Ship}); renderNowSeat(null);");
+
+        Assert.True(page.Truth("__dom.node('#now-status-card [data-status-field=\"seat\"]').hidden"));
+    }
+
+    [Fact]
+    public void The_strip_gets_a_line_only_while_something_is_low()
+    {
+        var page = new Page();
+        page.Serve("/api/briefing", "{}");
+        page.Serve("/api/trips", "[]");
+        const string here = "connected:true, inGame:true, location:'Port Tressler', recentEvents:[]";
+
+        Assert.True(page.Truth($"overlayStripLines({{ {here}, seat:{{where:'ship',attention:[]}} }}, null, null, null, null).seat === null"));
+        Assert.Equal("Hydrogen 42% · Hydration 22%",
+            page.Text($"overlayStripLines({{ {here}, seat:{Ship} }}, null, null, null, null).seat.text"));
+        Assert.Equal("danger",
+            page.Text($"overlayStripLines({{ {here}, seat:{{where:'ship',attention:[{{kind:'lamp',text:'HIT',tone:'danger'}},{{kind:'hydrogen',text:'Hydrogen 42%',tone:'warn'}}]}} }}, null, null, null, null).seat.tone"));
+    }
+
+    [Fact]
+    public void A_reading_turned_off_stays_off_and_a_new_one_starts_on()
+    {
+        var page = new Page();
+
+        // Saved before 1.2.95 kept a list of what it knew: the new reading is shown.
+        page.Do("localStorage.store = {}; localStorage.setItem('qw-now-status-fields', '[\"location\",\"ship\"]'); readVisibleStatusFields();");
+        Assert.True(page.Truth("visibleStatusFields.has('seat') && visibleStatusFields.has('respawn')"));
+
+        // Saved with that list: what was turned off stays off. Before, every
+        // load turned "Wake up at" back on.
+        page.Do("localStorage.setItem('qw-now-status-known', JSON.stringify(NOW_STATUS_FIELDS)); readVisibleStatusFields();");
+        Assert.False(page.Truth("visibleStatusFields.has('seat') || visibleStatusFields.has('respawn')"));
+    }
+}

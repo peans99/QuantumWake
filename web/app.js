@@ -795,7 +795,12 @@ const NOW_COLLAPSED_KEY = 'qw-now-collapsed-cards';
 const NOW_HIDDEN_KEY = 'qw-now-hidden-cards';
 const NOW_ORDER_KEY = 'qw-now-card-order';
 const NOW_STATUS_FIELDS_KEY = 'qw-now-status-fields';
-const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn'];
+const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn', 'seat'];
+// Which readings existed when the choice was saved, so a reading added since
+// is shown by default and one the pilot turned off stays off (1.2.95). Before
+// this every load turned "Wake up at" back on, whatever the pilot chose.
+const NOW_STATUS_KNOWN_KEY = 'qw-now-status-known';
+const NOW_STATUS_FIELDS_BEFORE_KNOWN = ['location', 'ship', 'session', 'handle', 'health'];
 let collapsedNowCards = new Set();
 let hiddenNowCards = new Set();
 let nowCardOrder = [];
@@ -817,18 +822,27 @@ try {
   if (Array.isArray(saved)) nowCardOrder = saved.filter((n) => typeof n === 'string');
 } catch { /* a bad preference must not scramble the dashboard */ }
 
-try {
-  const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
-  if (raw !== null) {
-    const saved = JSON.parse(raw);
-    if (Array.isArray(saved)) {
-      visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
-      // A new reading belongs in a status card by default, even for pilots who
-      // configured it before that reading existed.
-      visibleStatusFields.add('respawn');
+/** The readings the pilot chose to show, from storage; a function so a test can run it again. */
+function readVisibleStatusFields() {
+  try {
+    const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved)) {
+        visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
+        // A new reading belongs in a status card by default, even for pilots who
+        // configured it before that reading existed.
+        let known = NOW_STATUS_FIELDS_BEFORE_KNOWN;
+        try {
+          const k = JSON.parse(localStorage.getItem(NOW_STATUS_KNOWN_KEY) || 'null');
+          if (Array.isArray(k)) known = k;
+        } catch { /* treated as the oldest list */ }
+        for (const name of NOW_STATUS_FIELDS) if (!known.includes(name)) visibleStatusFields.add(name);
+      }
     }
-  }
-} catch { /* a bad preference must not empty the status card */ }
+  } catch { /* a bad preference must not empty the status card */ }
+}
+readVisibleStatusFields();
 
 function saveCollapsedNowCards() {
   try { localStorage.setItem(NOW_COLLAPSED_KEY, JSON.stringify([...collapsedNowCards])); } catch { /* optional */ }
@@ -843,7 +857,10 @@ function saveNowCardOrder() {
 }
 
 function saveVisibleStatusFields() {
-  try { localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields])); } catch { /* optional */ }
+  try {
+    localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields]));
+    localStorage.setItem(NOW_STATUS_KNOWN_KEY, JSON.stringify(NOW_STATUS_FIELDS));
+  } catch { /* optional */ }
 }
 
 function applyVisibleStatusFields() {
@@ -1319,7 +1336,13 @@ function overlayStripLines(state, briefing, live, event, cash) {
   } else if (cash) {
     alert = { tone: 'cash', text: Number(cash.movementsSince) ? tx('about {money}', { money: money(cash.estimate) }) : money(cash.balance) };
   }
-  return { where, ship, next, alert };
+  // What the game's telemetry says wants the eye (1.2.95): low fuel, hits,
+  // thirst. The server keeps it short; the strip only joins it.
+  const attention = !closed && Array.isArray(state?.seat?.attention) ? state.seat.attention : [];
+  const seat = attention.length
+    ? { tone: attention.some((a) => a.tone === 'danger') ? 'danger' : 'warn', text: attention.map((a) => seatAttentionText(a)).join(' · ') }
+    : null;
+  return { where, ship, next, alert, seat };
 }
 
 let nowCashRead = null;
@@ -1344,6 +1367,12 @@ function renderOverlayStrip(state = nowState, briefing = pilotBriefing) {
   $('#strip-alert').textContent = lines.alert?.text || '';
   $('#strip-alert-line').hidden = !lines.alert;
   $('#strip-alert-line').dataset.tone = lines.alert?.tone || '';
+  const seatLine = $('#strip-seat-line');
+  if (seatLine) {
+    $('#strip-seat').textContent = lines.seat?.text || '';
+    seatLine.hidden = !lines.seat;
+    seatLine.dataset.tone = lines.seat?.tone || '';
+  }
   postOverlayStripHeight();
 }
 
@@ -1461,6 +1490,7 @@ function renderNow(state) {
 
   renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
   renderNowEnvironment(state.environment);
+  renderNowSeat(state.seat);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
   $('#now-mode').textContent = closed ? tx('game closed')
@@ -30204,6 +30234,85 @@ function renderNowEnvironment(env) {
   }
   if (env.body != null) parts.push(tx('body {t}', { t: deg(env.body) }));
   line.textContent = parts.join(' · ');
+}
+
+/** One strip item in the page's words; the server's text is the fallback. */
+function seatAttentionText(a) {
+  const pct = (text) => (text.match(/\d+%/) || [''])[0];
+  switch (a.kind) {
+    case 'hydrogen': return tx('Hydrogen {p}', { p: pct(a.text) });
+    case 'health': return tx('Health {p}', { p: pct(a.text) });
+    case 'oxygen': return tx('Oxygen {p}', { p: pct(a.text) });
+    case 'hydration': return tx('Hydration {p}', { p: pct(a.text) });
+    case 'nutrition': return tx('Nutrition {p}', { p: pct(a.text) });
+    default: return a.text;
+  }
+}
+
+const SEAT_WHERE = { ship: 'In the seat', 'on-foot': 'On foot', eva: 'EVA', seated: 'Seated' };
+
+/**
+ * The ship and body you are in, from the game's telemetry (1.2.95): the
+ * figures the cockpit and the visor show, side by side on the Now page.
+ * Only what the game sent is drawn; a reading the strip would raise is
+ * coloured the same way here, so the two never disagree about what is low.
+ */
+function renderNowSeat(seat) {
+  const field = $('#now-status-card [data-status-field="seat"]');
+  const list = $('#now-seat');
+  if (!field || !list) return;
+  const available = seat ? 'true' : 'false';
+  if (field.dataset.statusAvailable !== available) {
+    field.dataset.statusAvailable = available;
+    applyVisibleStatusFields();
+  }
+  list.textContent = '';
+  const lamps = $('#now-seat-lamps');
+  if (lamps) lamps.textContent = '';
+  if (!seat) return;
+
+  $('#now-seat-label').textContent = tx(SEAT_WHERE[seat.where] || 'In the seat');
+  const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const rows = [];
+  const add = (label, value, kind, wide = false) => { if (value != null && value !== '') rows.push([label, value, kind ? tone[kind] : null, wide]); };
+
+  if (seat.where === 'ship') {
+    add(tx('Speed'), seat.speed != null ? `${fmtInt(seat.speed)} m/s` : null);
+    add(tx('Hydrogen'), seat.hydrogen != null ? pct(seat.hydrogen) : null, 'hydrogen');
+    add(tx('Boost'), seat.boost != null ? pct(seat.boost) : null);
+    const flight = [
+      seat.landed === true ? tx('landed') : seat.landed === false ? tx('flying') : null,
+      seat.coupled === true ? tx('coupled') : seat.coupled === false ? tx('decoupled') : null,
+      seat.gear ? tx('gear {state}', { state: tx(String(seat.gear).toLowerCase()) }) : null,
+    ].filter(Boolean).join(' · ');
+    // Three words in one value: two columns, or it is cut to "flying · coupled · …".
+    add(tx('Flight'), flight, null, true);
+    add(tx('Guns'), seat.guns ? tx('{ready} of {guns} ready', { ready: seat.gunsReady ?? 0, guns: seat.guns }) : null);
+    if (seat.decoys != null || seat.noise != null)
+      add(tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: seat.decoys ?? 0, noise: seat.noise ?? 0 }), 'countermeasures');
+  }
+  add(tx('Health'), seat.health != null ? pct(seat.health) : null, 'health');
+  add(tx('Oxygen'), seat.oxygen != null ? pct(seat.oxygen) : null, 'oxygen');
+  add(tx('Hydration'), seat.hydration != null ? pct(seat.hydration) : null, 'hydration');
+  add(tx('Nutrition'), seat.nutrition != null ? pct(seat.nutrition) : null, 'nutrition');
+  if (seat.where !== 'ship') add(tx('Heart'), seat.heartRate ? `${fmtInt(seat.heartRate)} bpm` : null);
+
+  // A pair per item: a grid of loose dt/dd cells would let a long value push
+  // its label into the next column.
+  for (const [label, value, t, wide] of rows) {
+    const item = el('div', wide ? 'now-seat-item wide' : 'now-seat-item');
+    item.append(el('dt', null, label), el('dd', t ? `seat-${t}` : null, value));
+    list.append(item);
+  }
+
+  if (lamps && seat.where === 'ship') {
+    const lit = seat.warnings || [];
+    lamps.textContent = lit.length
+      ? tx('Warning lights: {lamps}', { lamps: lit.map((l) => `${l.name}${l.flashing ? ` ${tx('flashing')}` : ''}`).join(', ') })
+      : tx('No warning lights');
+    lamps.classList.toggle('warn', lit.some((l) => l.level === 'major'));
+  }
 }
 
 function renderNowShip(shipName, role = null) {

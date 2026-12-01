@@ -52,6 +52,16 @@ const phrases = [
   'Taking hits', 'Hydrogen low', 'Oxygen low',
   // 1.2.78: the worn suit against the air the game reports (SuitCheck).
   'Outside suit range',
+  // 1.2.95: hydration, nutrition and oxygen low, said in turn (TelemetryWatch.HydrationLines, NutritionLines, OxygenLines).
+  'Hydration low. Even your sweat is thirsty.',
+  'Hydration low. Water is cheap, medical bills are not.',
+  'Thirsty work, pilot. Grab a drink.',
+  'Glucose low. Eat something before you start chewing the controls.',
+  'Your stomach just filed a complaint. Time to eat.',
+  'Glucose low. Snack break, pilot.',
+  'Oxygen low. Did you forget your helmet again?',
+  'Oxygen low. Helmets are not just for looks, pilot.',
+  'Oxygen low. Breathing is still highly recommended.',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

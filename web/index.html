@@ -199,6 +199,8 @@
     <div class="strip-line strip-where"><span class="strip-mark" aria-hidden="true">◆</span><b id="strip-where">—</b><span class="strip-ship" id="strip-ship"></span></div>
     <div class="strip-line strip-next" id="strip-next-line" hidden><span class="strip-mark" aria-hidden="true">▸</span><span id="strip-next"></span></div>
     <div class="strip-line strip-alert" id="strip-alert-line" hidden><span class="strip-mark" aria-hidden="true">●</span><span id="strip-alert"></span></div>
+    <!-- Telemetry readings that want the eye now: fuel, hits, thirst (1.2.95). -->
+    <div class="strip-line strip-seat" id="strip-seat-line" hidden><span class="strip-mark" aria-hidden="true">▲</span><span id="strip-seat"></span></div>
   </div>
 
   <!-- Shown only when no Star Citizen install could be found: without one
@@ -401,6 +403,13 @@
             <div class="sub" id="now-respawn-sub"></div>
             <div class="sub" id="now-respawn-bed"></div>
           </section>
+          <!-- What the game's telemetry says about the ship and body you are
+               in (1.2.95). Hidden while nothing streams. -->
+          <section class="now-status-field now-status-seat" data-status-field="seat" data-status-available="false" hidden>
+            <div class="now-status-label" id="now-seat-label">In the seat</div>
+            <dl class="now-seat" id="now-seat"></dl>
+            <div class="sub now-seat-lamps" id="now-seat-lamps"></div>
+          </section>
         </div>
         <div class="now-status-options" id="now-status-options" hidden>
           <span>Show</span>
@@ -410,6 +419,7 @@
           <label><input type="checkbox" data-status-field-toggle="handle" checked> <span>Pilot</span></label>
           <label><input type="checkbox" data-status-field-toggle="health" checked> <span>Session health</span></label>
           <label><input type="checkbox" data-status-field-toggle="respawn" checked> <span>Wake up at</span></label>
+          <label><input type="checkbox" data-status-field-toggle="seat" checked> <span>In the seat (game telemetry)</span></label>
         </div>
         <div class="note" id="now-status-empty" hidden>Choose at least one reading to show in this card.</div>
       </article>

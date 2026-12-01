@@ -4946,6 +4946,8 @@ body.overlay.glance .overlay-strip {
 .overlay-strip .strip-alert[data-tone="target"], .overlay-strip .strip-alert[data-tone="fracture"] { color: var(--text, #e6f4ff); }
 .overlay-strip .strip-alert[data-tone="fracture"] .strip-mark { color: #ffb347; }
 .overlay-strip .strip-alert[data-tone="event"] .strip-mark { color: #b48cff; }
+.overlay-strip .strip-seat, .overlay-strip .strip-seat .strip-mark { color: var(--amber, #ffbf3c); }
+.overlay-strip .strip-seat[data-tone="danger"], .overlay-strip .strip-seat[data-tone="danger"] .strip-mark { color: #ff5a4d; }
 body.overlay .briefing-head { margin-bottom: 6px; }
 body.overlay .briefing-title { font-size: 13px; }
 body.overlay .briefing-sub, body.overlay .briefing-detail { font-size: 9px; }
@@ -9109,6 +9111,17 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .mcp-call.wrote span:nth-child(2) { color: var(--green); }
 /* The air and the worn suit against it (1.2.78). */
 .now-env { margin-top: 4px; }
+/* In the seat (1.2.95): the game's own figures for ship and body, a row of
+   small readings across the status card. Amber and red match the strip. */
+.now-status-seat { grid-column: 1 / -1; }
+.now-seat { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px 14px; margin: 3px 0 0; }
+.now-seat-item { min-width: 0; }
+.now-seat-item.wide { grid-column: span 2; }
+.now-seat dt { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #8aa4b8); }
+.now-seat dd { margin: 0; font-size: 14px; color: var(--text, #e6f4ff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-seat dd.seat-warn, .now-seat-lamps.warn { color: var(--amber, #ffbf3c); }
+.now-seat dd.seat-danger { color: #ff5a4d; }
+.now-seat-lamps { margin-top: 4px; }
 .now-env.warn { color: var(--amber, #ffbf3c); }
 /* Money the game moved without a log line (1.2.75). */
 .wallet-unlogged { margin-top: 8px; }

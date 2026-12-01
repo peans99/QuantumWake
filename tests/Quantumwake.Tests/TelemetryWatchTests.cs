@@ -106,10 +106,12 @@ public class TelemetryWatchTests
         var watch = new TelemetryWatch();
 
         Assert.Empty(Said(watch, OnFoot(0.4f), 0));
-        Assert.Equal(["Oxygen low"], Said(watch, OnFoot(0.2f), 1));
+        Assert.Equal([TelemetryWatch.OxygenLines[0]], Said(watch, OnFoot(0.2f), 1));
         Assert.Empty(Said(watch, OnFoot(0.1f), 2));
         Said(watch, OnFoot(0.9f), 3);
-        Assert.Equal(["Oxygen low"], Said(watch, OnFoot(0.2f), 4));
+        // The next time is the next line, and every line leads with the warning.
+        Assert.Equal([TelemetryWatch.OxygenLines[1]], Said(watch, OnFoot(0.2f), 4));
+        Assert.All(TelemetryWatch.OxygenLines, line => Assert.StartsWith("Oxygen low.", line));
     }
 
     [Fact]
@@ -129,11 +131,52 @@ public class TelemetryWatchTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
         using var manifest = File.OpenRead(Path.Combine(dir!.FullName, "src", "Quantumwake.Ocr", "Voices", "af_bella", "manifest.json"));
         var pack = VoicePack.Load(manifest);
-        foreach (var kind in new[] { TelemetryWatch.MissileKind, TelemetryWatch.HitKind, TelemetryWatch.FuelKind, TelemetryWatch.OxygenKind, TelemetryWatch.SuitKind })
+        foreach (var kind in new[] { TelemetryWatch.MissileKind, TelemetryWatch.HitKind, TelemetryWatch.FuelKind, TelemetryWatch.OxygenKind, TelemetryWatch.SuitKind, TelemetryWatch.HydrationKind, TelemetryWatch.NutritionKind })
         {
             var row = Callouts.Find(kind);
             Assert.NotNull(row);
             Assert.True(pack!.Clips(row.Sample) is { Count: 1 }, $"no clip for \"{row.Sample}\"");
         }
+        // Every line said in turn, not only the one the row plays.
+        foreach (var line in TelemetryWatch.HydrationLines.Concat(TelemetryWatch.NutritionLines).Concat(TelemetryWatch.OxygenLines))
+            Assert.True(pack!.Clips(line) is { Count: 1 }, $"no clip for \"{line}\"");
+    }
+
+    private static TelemetryFrame Body(float thirst, float hunger = 100f) => TelemetryFrame.Decode(TelemetryEncoder.Encode(new Dictionary<string, object>
+    {
+        ["actor.state.locomotion"] = "ON_FOOT",
+        ["actor.vitals.oxygen.current"] = 1f, ["actor.vitals.oxygen.max"] = 1f,
+        ["actor.vitals.thirst.current"] = thirst, ["actor.vitals.thirst.max"] = 100f,
+        ["actor.vitals.hunger.current"] = hunger, ["actor.vitals.hunger.max"] = 100f,
+    }));
+
+    [Fact]
+    public void Hydration_low_is_said_once_below_a_quarter_and_the_next_time_is_the_next_line()
+    {
+        var watch = new TelemetryWatch();
+
+        // 2026-11-29: thirst sat at 100 for an hour, then fell 0.7 a minute.
+        Assert.Empty(Said(watch, Body(100f), 0));
+        Assert.Empty(Said(watch, Body(26f), 60));
+        Assert.Equal([TelemetryWatch.HydrationLines[0]], Said(watch, Body(24.9f), 120));
+        Assert.Empty(Said(watch, Body(26f), 180));   // a wobble is not a drink
+        Assert.Empty(Said(watch, Body(10f), 240));
+        Said(watch, Body(100f), 300);                // drank: back to 100, as the game does
+        Assert.Equal([TelemetryWatch.HydrationLines[1]], Said(watch, Body(20f), 6000));
+    }
+
+    [Fact]
+    public void Nutrition_low_has_its_own_lines_and_its_own_count()
+    {
+        var watch = new TelemetryWatch();
+
+        Assert.Equal([TelemetryWatch.NutritionLines[0]], Said(watch, Body(100f, hunger: 20f), 0));
+        Assert.Equal([TelemetryWatch.HydrationLines[0]], Said(watch, Body(20f, hunger: 20f), 1));
+    }
+
+    [Fact]
+    public void A_frame_without_the_gauge_says_nothing_about_food()
+    {
+        Assert.Empty(Said(new TelemetryWatch(), OnFoot(0.9f), 0));
     }
 }

@@ -43,6 +43,12 @@ public sealed record NowState
     /// copes (1.2.78); null without fresh telemetry.
     /// </summary>
     public EnvironmentNow? Environment { get; init; }
+
+    /// <summary>
+    /// The ship and body the pilot is in, from fresh telemetry (1.2.95):
+    /// fuel, warning lights, guns, health, nutrition. Null without a frame.
+    /// </summary>
+    public SeatNow? Seat { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -684,6 +690,7 @@ public sealed partial class LiveSessionService : BackgroundService
             Environment = frame is null ? null : SuitCheck.Now(frame, SuitCheck.Worn(summary.Loadout,
                 _library.GameCommodities.Armoury.Armour,
                 _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
+            Seat = SeatNow.From(frame),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,

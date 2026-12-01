@@ -269,8 +269,10 @@ row in Settings → Callouts.
 | `missile` | "Missile inbound" | `annunciators.misl` lit at any level | after 5 s dark |
 | `hit` (combat) | "Taking hits" | `annunciators.hit` lit at any level | after 15 s dark |
 | `fuel` (ship) | "Hydrogen low" | `hydrogen_fuel` below 0.20 | after it goes back above 0.30, or in another ship |
-| `oxygen` (ship) | "Oxygen low" | oxygen below 0.25 of its max | after it goes back above 0.50 |
+| `oxygen` (ship) | "Oxygen low. …" (three lines in turn since 1.2.95) | oxygen below 0.25 of its max | after it goes back above 0.50 |
 | `suit` (ship, 1.2.78) | "Outside suit range" | the outside reading beyond the worn suit's range | after 20 s back within range |
+| `hydration` (ship, 1.2.95) | one of three lines, in turn | `thirst` below 0.25 of its max | after it goes back above 0.50 |
+| `nutrition` (ship, 1.2.95) | one of three lines, in turn | `hunger` below 0.25 of its max | after it goes back above 0.50 |
 
 - **Any lit level counts.** Which level the game shows for a real lock or a
   real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
@@ -291,6 +293,65 @@ row in Settings → Callouts.
 Checked against the mock: through its missile, "Missile inbound" was said
 exactly once, and with the missile row switched off it was noticed but not
 said.
+
+**Hydration, nutrition and oxygen, with jokes (1.2.95).** Asked for witty,
+so each has three lines said in turn (`TelemetryWatch.HydrationLines`,
+`NutritionLines`, `OxygenLines`), e.g. "Hydration low. Even your sweat is
+thirsty.", "Glucose low. Eat something before you start chewing the
+controls.", "Oxygen low. Did you forget your helmet again?". Every oxygen
+line opens with "Oxygen low." so the warning is in the first two words. The
+nine clips were recorded with `make-pack.mjs`, 2.2 to 3.7 s each, and a test
+fails if any line has no clip.
+
+What the gauges do, from the 130 minutes recorded on 2026-11-29 (one
+reading per minute of recording, first and last frame of each piece):
+
+- `hunger` and `thirst` count **down** from a max of 100: they are how fed
+  and how watered, not how hungry. The page calls them nutrition and
+  hydration for that reason.
+- After eating, `hunger` went from 67.3 to 100 within one piece (21:21) and
+  then held at exactly 100 for 72 minutes, until 22:33. After that it fell
+  about 0.5 a minute, to 71.6 at 23:30.
+- `thirst` held at 100 until 21:32, then fell about 0.7 a minute to 61.3,
+  went back to 100 at 22:25 (a drink), and held there for the hour left.
+- So a quarter left is roughly an hour and three quarters after the full
+  plateau ends for hydration, longer for nutrition. 0.25 is our threshold,
+  not the game's: where its own effects start was not in anything read.
+
+## In the seat (1.2.95)
+
+`SeatNow.From(frame)` turns a fresh frame into the Now page's **In the
+seat** reading (part of the Current status card, `seat` in the live
+snapshot) and the overlay strip's fourth line. It is null without a fresh
+frame, so it hides itself when nothing streams.
+
+- **In a ship**: speed, hydrogen, boost reserve, flying or landed, coupled
+  (the same `ifcs_coupled.active` the Stream Deck lamp reads), gear, guns
+  ready of guns listed, decoys and noise left, and every lit warning light,
+  worst first. Quantum fuel is left out: 4.10.3 never sends it.
+- **Always**: health, oxygen, hydration and nutrition as fractions of their
+  max; on foot, the heart rate.
+- **Only what arrived.** A part the frame did not send is null, not zero. A
+  speed is 0 only when the instruments came without one, and a ship with no
+  hydrogen value has no hydrogen line rather than an empty tank.
+
+The strip line (`Attention`) is kept short on purpose:
+
+| Raised | When | Red when |
+| --- | --- | --- |
+| HIT, MISL | lit at any level | always |
+| any other light except PROX and THR | MAJOR | always |
+| decoys and noise left | while HIT or MISL is lit | — |
+| hydrogen | below 0.50 | below 0.25 |
+| health | below 0.75 | below 0.375 |
+| oxygen | below 0.50 | below 0.25 |
+| hydration, nutrition | below 0.30 | below 0.15 |
+
+PROX and THR are left out of the strip because they light up in ordinary
+flying: on the evening of 2026-11-29 PROX changed 114 times around pads and
+stations, and THR stayed MAJOR for about half a minute of normal flight. A
+strip that is always amber is one nobody reads. The Now page still lists
+them.
 
 ## The wallet (1.2.75)
 

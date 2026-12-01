@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.94
+### 1.2.95
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -611,6 +611,33 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 - **The start question shows only what it means to ask.** An option it
   meant to leave out, such as voice on a copy that cannot listen, could
   still appear; now it does not.
+- **In the seat, on the Now page.** With game telemetry on, the Current
+  status card has a new reading with what the game says about the ship and
+  body you are in. In a ship: speed, hydrogen, boost, flying or landed,
+  coupled, gear, guns ready, decoys and noise left, and every warning light
+  that is lit. Always: health, oxygen, hydration, nutrition, and on foot
+  your heart rate. A figure that is getting low turns amber, then red. It
+  hides itself when nothing is streaming and can be switched off under the
+  card's ⚙ like the other readings. Quantum fuel is not there because the
+  game does not send it on 4.10.3.
+- **The overlay strip speaks up only when something is low.** A fourth line
+  appears while hydrogen is under half, health under three quarters, oxygen
+  under half, hydration or nutrition under 30%, a HIT or MISL light is on
+  (with your decoys and noise left), or another warning light is at its
+  worst level. PROX and THR are left out: on a normal evening they light up
+  around every pad and during ordinary flight.
+- **Hydration, glucose and oxygen callouts, with a sense of humour.** When
+  hydration or nutrition drops below a quarter, the voice tells you, in one
+  of three lines each ("Hydration low. Even your sweat is thirsty.",
+  "Glucose low. Eat something before you start chewing the controls."). It
+  is said once and again only after you have eaten or drunk. "Oxygen low"
+  now has three lines too ("Oxygen low. Did you forget your helmet
+  again?"), and each still starts with the warning. Each has its own row in
+  Settings → Callouts. In the game both gauges sit full for about an hour
+  after eating or drinking, then fall, hydration faster.
+- **The Current status card remembers a reading you turned off.** "Wake up
+  at" came back on every time the page loaded; now what you untick stays
+  unticked, and only readings added later start on.
 - **For checking it from a terminal**, the CLI in the zip has
   `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
   whether a patch changed the format. What the stream carries, and what it

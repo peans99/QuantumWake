@@ -110,7 +110,16 @@
     "Taking hits": "p_taking_hits.m4a",
     "Hydrogen low": "p_hydrogen_low.m4a",
     "Oxygen low": "p_oxygen_low.m4a",
-    "Outside suit range": "p_outside_suit_range.m4a"
+    "Outside suit range": "p_outside_suit_range.m4a",
+    "Hydration low. Even your sweat is thirsty.": "p_hydration_low_even_your_sweat_is_thirsty.m4a",
+    "Hydration low. Water is cheap, medical bills are not.": "p_hydration_low_water_is_cheap_medical_bills_are_not.m4a",
+    "Thirsty work, pilot. Grab a drink.": "p_thirsty_work_pilot_grab_a_drink.m4a",
+    "Glucose low. Eat something before you start chewing the controls.": "p_glucose_low_eat_something_before_you_start_chewing_the_controls.m4a",
+    "Your stomach just filed a complaint. Time to eat.": "p_your_stomach_just_filed_a_complaint_time_to_eat.m4a",
+    "Glucose low. Snack break, pilot.": "p_glucose_low_snack_break_pilot.m4a",
+    "Oxygen low. Did you forget your helmet again?": "p_oxygen_low_did_you_forget_your_helmet_again.m4a",
+    "Oxygen low. Helmets are not just for looks, pilot.": "p_oxygen_low_helmets_are_not_just_for_looks_pilot.m4a",
+    "Oxygen low. Breathing is still highly recommended.": "p_oxygen_low_breathing_is_still_highly_recommended.m4a"
   },
   "names": {
     "Aegis Avenger Stalker": "n_aegis_avenger_stalker.m4a",
