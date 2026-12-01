@@ -62,6 +62,13 @@ const phrases = [
   'Oxygen low. Did you forget your helmet again?',
   'Oxygen low. Helmets are not just for looks, pilot.',
   'Oxygen low. Breathing is still highly recommended.',
+  // 1.2.96: too cold or too hot for the worn suit (TelemetryWatch.ColdLines, HotLines).
+  'Too cold for this suit. Your toes have filed for divorce.',
+  'Too cold for this suit. Popsicle mode engaged.',
+  'Too cold for this suit. Find a heater or a better outfit.',
+  'Too hot for this suit. You are slowly becoming soup.',
+  'Too hot for this suit. Medium rare and rising.',
+  'Too hot for this suit. Maybe lose a layer, pilot.',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

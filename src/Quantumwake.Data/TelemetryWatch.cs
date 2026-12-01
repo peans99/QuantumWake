@@ -40,7 +40,24 @@ public sealed class TelemetryWatch
     public const string MissileText = "Missile inbound";
     public const string HitText = "Taking hits";
     public const string FuelText = "Hydrogen low";
-    public const string SuitText = "Outside suit range";
+    /// <summary>
+    /// Too cold or too hot for the worn suit (1.2.96), said in turn like the
+    /// food lines, each opening with which way it is out so the warning comes
+    /// before the joke.
+    /// </summary>
+    public static readonly string[] ColdLines =
+    [
+        "Too cold for this suit. Your toes have filed for divorce.",
+        "Too cold for this suit. Popsicle mode engaged.",
+        "Too cold for this suit. Find a heater or a better outfit.",
+    ];
+
+    public static readonly string[] HotLines =
+    [
+        "Too hot for this suit. You are slowly becoming soup.",
+        "Too hot for this suit. Medium rare and rising.",
+        "Too hot for this suit. Maybe lose a layer, pilot.",
+    ];
 
     /// <summary>
     /// Hydration, nutrition and oxygen low (1.2.95), said in turn so the third
@@ -95,7 +112,7 @@ public sealed class TelemetryWatch
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
     private bool _fuelSaid, _oxygenSaid, _suitSaid;
-    private int _oxygenNext;
+    private int _oxygenNext, _coldNext, _hotNext;
     private readonly Need _hydration = new(HydrationKind, HydrationLines, "actor.vitals.thirst");
     private readonly Need _nutrition = new(NutritionKind, NutritionLines, "actor.vitals.hunger");
     private DateTimeOffset? _suitOkSince;
@@ -171,7 +188,8 @@ public sealed class TelemetryWatch
             _suitOkSince = null;
             if (_suitSaid) return [];
             _suitSaid = true;
-            return [new CombatCallout(at, SuitKind, SuitText)];
+            var line = verdict == "cold" ? ColdLines[_coldNext++ % ColdLines.Length] : HotLines[_hotNext++ % HotLines.Length];
+            return [new CombatCallout(at, SuitKind, line)];
         }
         if (verdict == "ok")
         {

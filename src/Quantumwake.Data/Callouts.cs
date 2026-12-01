@@ -30,7 +30,7 @@ public static class Callouts
         new("online", Ship, "Ship HUD online", "Quantum Wake system online"),
         new(TelemetryWatch.FuelKind, Ship, "Hydrogen low (game telemetry)", TelemetryWatch.FuelText),
         new(TelemetryWatch.OxygenKind, Ship, "Oxygen low (game telemetry)", TelemetryWatch.OxygenLines[0]),
-        new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.SuitText),
+        new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.ColdLines[0]),
         new(TelemetryWatch.HydrationKind, Ship, "Hydration low (game telemetry)", TelemetryWatch.HydrationLines[0]),
         new(TelemetryWatch.NutritionKind, Ship, "Nutrition low (game telemetry)", TelemetryWatch.NutritionLines[0]),
         new("identified", Combat, "Target identified", "Target identified: Vanduul Blade"),

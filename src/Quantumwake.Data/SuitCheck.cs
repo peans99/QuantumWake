@@ -46,6 +46,9 @@ public sealed record EnvironmentNow(
 /// </remarks>
 public static class SuitCheck
 {
+    /// <summary>At or below this the outside temperature is the game's placeholder, not air (absolute zero is -273.15 °C).</summary>
+    public const double NoReading = -273.0;
+
     public static readonly string[] Ports = ["Armor_Helmet", "Armor_Torso", "Armor_Arms", "Armor_Legs", "Armor_Undersuit"];
 
     public static SuitRange? Worn(IReadOnlyList<LoadoutItem> loadout, IReadOnlyList<ArmourPiece> armour, GameClimateData climate)
@@ -83,6 +86,12 @@ public static class SuitCheck
         // temperature is 0 °C, but without the message nothing is known.
         var hasEnvironment = frame.Sections.Contains("actor.environment");
         double? outside = hasEnvironment ? frame.Float("actor.environment.external_temperature") ?? 0f : null;
+        // Absolute zero is the game's "no reading": on 2026-11-29, a second
+        // after spawning, the stream sent -273.15 °C for 185 frames (about
+        // 12 s) with no breathable flag, then 21 °C. Read as air, it said
+        // "outside suit range" on every load.
+        if (outside <= NoReading)
+            outside = null;
         bool? breathable = hasEnvironment ? frame.Bool("actor.environment.breathable_atmosphere") : null;
         double? radiation = hasEnvironment ? frame.Float("actor.environment.ambient_radiation_rate") ?? 0f : null;
         double? bodyTemperature = frame.Float("actor.vitals.body_temperature.current");

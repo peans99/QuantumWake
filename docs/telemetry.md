@@ -270,7 +270,7 @@ row in Settings → Callouts.
 | `hit` (combat) | "Taking hits" | `annunciators.hit` lit at any level | after 15 s dark |
 | `fuel` (ship) | "Hydrogen low" | `hydrogen_fuel` below 0.20 | after it goes back above 0.30, or in another ship |
 | `oxygen` (ship) | "Oxygen low. …" (three lines in turn since 1.2.95) | oxygen below 0.25 of its max | after it goes back above 0.50 |
-| `suit` (ship, 1.2.78) | "Outside suit range" | the outside reading beyond the worn suit's range | after 20 s back within range |
+| `suit` (ship, 1.2.78) | "Too cold for this suit. …" or "Too hot for this suit. …" (three lines each, in turn, since 1.2.96) | the outside reading beyond the worn suit's range | after 20 s back within range |
 | `hydration` (ship, 1.2.95) | one of three lines, in turn | `thirst` below 0.25 of its max | after it goes back above 0.50 |
 | `nutrition` (ship, 1.2.95) | one of three lines, in turn | `hunger` below 0.25 of its max | after it goes back above 0.50 |
 
@@ -317,6 +317,14 @@ reading per minute of recording, first and last frame of each piece):
 - So a quarter left is roughly an hour and three quarters after the full
   plateau ends for hydration, longer for nutrition. 0.25 is our threshold,
   not the game's: where its own effects start was not in anything read.
+
+**Absolute zero is not air (1.2.96).** A second after spawning on
+2026-11-29 the stream sent `external_temperature` = -273.15 for 185 frames
+(about 12 s) with no `breathable_atmosphere`, then 21. That is the game's
+placeholder while the world loads, and read as a temperature it made the
+suit callout fire on every load. `SuitCheck` now treats anything at or below
+-273 °C as no reading: no verdict, no callout, and no "Outside" line on the
+Now page until a real value arrives.
 
 ## In the seat (1.2.95)
 

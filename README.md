@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.95
+### 1.2.96
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -635,6 +635,14 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   again?"), and each still starts with the warning. Each has its own row in
   Settings → Callouts. In the game both gauges sit full for about an hour
   after eating or drinking, then fall, hydration faster.
+- **No more "outside suit range" while the game loads.** For about twelve
+  seconds after you spawn, the game reports the outside temperature as
+  absolute zero (-273.15 °C) as a stand-in, and the app took it for real air
+  and called your suit out of range every time. That reading is now ignored
+  until a real one arrives.
+- **The suit callout says which way, with a joke.** "Too cold for this suit.
+  Your toes have filed for divorce." or "Too hot for this suit. You are
+  slowly becoming soup.", three lines each, in turn.
 - **The Current status card remembers a reading you turned off.** "Wake up
   at" came back on every time the page loaded; now what you untick stays
   unticked, and only readings added later start on.
