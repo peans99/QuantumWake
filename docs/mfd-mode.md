@@ -563,6 +563,48 @@ went with the pages that had them. They are still commands in setup for any
 button. Without telemetry, or out of a ship, the centre is one line saying
 why, and the buttons still press.
 
+### Menus and the other drawn pages (1.2.97–1.2.98)
+
+Nicolas, 2026-12-01: "the home is 5 big icon and dont fit the mfd cougar",
+and "we need to have more of visual like that". Home and the five menus under
+it were cards two to a row, so the fifth was off the bottom of a 631 × 601
+opening. A menu is now five legends, icon and name, in five columns under the
+top buttons that open them, numbered with the button, and a board of one line
+per option underneath. Rendered from a copy of his data: Home fits at
+631 × 601 and 480 × 480 with room left. Only Live carries a lamp, because it
+is the only menu whose every page needs a feed (telemetry for FLIGHT and
+POWER, screen reading for Target and Callouts). A lamp lit by any text at all
+was tried first and lit beside "No ship identified", so it went.
+
+Target, Nav, Cargo and Fracture charge lead with a picture, and their first
+row stays under it as the headline; the rest is behind More details. Each
+draws only what that page's rows already read:
+
+- **Target**: the hull picture, smaller, over a range dial to 10 km on a log
+  scale, red when the lock is hostile. Closing or opening is the one figure
+  worked out rather than read, from two panel readings at least 2.5 s apart,
+  and anything under 5 m/s is called holding, because two reads of one range
+  can differ in the last digit. Then stance as a lamp, how the hull looks on
+  a sound / damaged / critical bar, speed (none once stopped), EM, IR and CS.
+- **Nav**: the plan's bodies on a strip spaced by the System map's
+  straight-line gigametres (body centre to body centre, never the route
+  flown, and it says so), a dashed, moving line while in quantum, and a
+  three-bar lamp for the location's confidence. With no legs it draws where
+  you are and the next stop, and says it has no distance.
+- **Cargo**: the load planned at each stop still to come as a column, and a
+  stop whose load has no SCU figure as a dashed box with a question mark,
+  not a zero. Bought against sold at counters this session beside it. The
+  "not a hold" qualifier row stays under it in every view, as before.
+- **Fracture charge**: crack % as a ring, and UNDER / WINDOW / OVER with the
+  one the reader says lit. The three zones are drawn even, because the
+  reader knows which side of the window the charge is and how many bars
+  under, not where the window sits on the game's bar. A pip per rock cracked.
+
+Rendered at 631 × 601 against his copied data with a stubbed live reading
+(a hostile, damaged lock at 1.84 km; a charge 1.5 bars under). All four fit
+without a scroll; Target needed its picture and dial shrunk twice to get its
+headline in. Not yet seen on the Cougars in game.
+
 The frame that follows the action turns to FLIGHT by itself below 300 m when
 descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
 pad or a level pass with the gear up. It goes back 20 s after that stops being

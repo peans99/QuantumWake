@@ -783,13 +783,15 @@ async function pressGame(id, number) {
     note(result.why ? say('Not sent: {why}.', { why: result.why }) : say('Not sent.'));
   } catch { note(say('The app did not answer.')); }
 }
-/* The centre of FLIGHT and POWER: figures, a caution panel and gauges,
-   redrawn only when what they say changes. */
+/* The centre of FLIGHT and POWER, and the picture on Target, Nav, Cargo
+   and Fracture charge (1.2.98), redrawn only when what they say changes. */
 let lastInstrument = '';
 function drawInstrument(showing) {
   const figure = byId('instrument');
   if (!figure) return;
-  const model = QwMfd.instrument(showing, extra.telemetry);
+  noteRange();
+  const model = QwMfd.instrument(showing, extra.telemetry)
+    || QwMfd.pageInstrument(showing, { state, briefing, live: extra.live, map: radarPlan, now: Date.now(), trail: rangeTrail });
   figure.hidden = !model;
   // Buttons on this page the game also reads: said once, with the way out.
   const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
@@ -818,6 +820,10 @@ function drawInstrument(showing) {
     drawFlightInstruments(figure, model);
     return;
   }
+  if (model.kind === 'target') { drawTargetInstruments(figure, model); return; }
+  if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
+  if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
+  if (model.kind === 'charge') { drawChargeInstruments(figure, model); return; }
   drawPowerInstruments(figure, model);
   const lamps = add(figure, 'div', 'lamps');
   for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
@@ -967,6 +973,174 @@ function drawPowerInstruments(figure, model) {
   // Countermeasures as rings down the right, the count inside.
   model.counts.slice(0, 2).forEach((c, i) => drawRing(svg, { cx: 354, cy: 52 + i * 82, r: 26, ratio: c.warn ? .15 : 1, value: c.value, label: c.label, warn: c.warn }));
 }
+/* Target's range, as the panel read it over the last few seconds, for the
+   closing/opening figure (QwMfd.closure). Started again whenever the lock
+   is a different ship, so one target's range is never set against another's. */
+let rangeTrail = [], rangeOf = '';
+function noteRange() {
+  const target = extra.live?.enabled ? extra.live?.status?.combat?.target : null;
+  const who = target ? [target.name, target.stance, target.candidates?.[0]?.name].join('|') : '';
+  if (who !== rangeOf || !Number.isFinite(target?.rangeKm)) { rangeOf = who; rangeTrail = []; }
+  if (!target || !Number.isFinite(target.rangeKm)) return;
+  const now = Date.now();
+  if (rangeTrail[rangeTrail.length - 1]?.km !== target.rangeKm) rangeTrail.push({ at: now, km: target.rangeKm });
+  rangeTrail = rangeTrail.filter(p => now - p.at < 8000);
+}
+
+const stanceWord = { hostile: 'HOSTILE', friendly: 'FRIENDLY', neutral: 'NEUTRAL' };
+function drawTargetInstruments(figure, m) {
+  const tone = m.stance || 'unknown';
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 150', class: 'instruments target ' + tone, role: 'img',
+    'aria-label': [m.rangeKm != null ? say('Range {km} km', { km: m.rangeKm.toFixed(2) }) : say('Range not read'),
+      m.closure ? say(m.closure.dir.toUpperCase()) : null, m.hull ? say('Hull looks {state}', { state: say(m.hull.toUpperCase()) }) : null,
+      ...m.signature.map(x => `${x.label} ${x.value}`)].filter(Boolean).join(', ') });
+
+  // Range: a dial to 10 km on a log scale, the needle in the stance's colour.
+  const ticks = [[0, '0'], [QwMfd.rangeAt(.5)], [QwMfd.rangeAt(1), '1'], [QwMfd.rangeAt(2), '2'], [QwMfd.rangeAt(5), '5'], [1, '10']];
+  drawDial(svg, { cx: 78, cy: 84, r: 54, ratio: m.rangeKm == null ? 0 : QwMfd.rangeAt(m.rangeKm),
+    value: m.rangeKm == null ? '—' : m.rangeKm < 10 ? m.rangeKm.toFixed(2) : m.rangeKm.toFixed(0), unit: 'km', label: say('RANGE'), ticks,
+    warn: m.stance === 'hostile' && m.rangeKm != null && m.rangeKm < 1 });
+  if (m.closure) {
+    const arrow = m.closure.dir === 'closing' ? '▼' : m.closure.dir === 'opening' ? '▲' : '◆';
+    svgPart(svg, 'text', { x: 78, y: 148, class: 'caption ' + (m.closure.dir === 'closing' ? 'lit' : ''), 'text-anchor': 'middle' },
+      m.closure.dir === 'holding' ? `${arrow} ${say('HOLDING')}` : `${arrow} ${say(m.closure.dir.toUpperCase())} ${m.closure.rate} m/s`);
+  }
+
+  // Stance and hull, as lamps: which one is lit is the reading.
+  const x0 = 162;
+  svgPart(svg, 'text', { x: x0, y: 22, class: 'caption' }, say('STANCE'));
+  svgPart(svg, 'rect', { x: x0, y: 30, width: 112, height: 24, class: 'chip ' + tone });
+  svgPart(svg, 'text', { x: x0 + 56, y: 47, class: 'mid chip-text', 'text-anchor': 'middle' }, m.stance ? say(stanceWord[m.stance]) : say('NOT READ'));
+  svgPart(svg, 'text', { x: x0, y: 78, class: 'caption' }, say('HULL · LOOKS'));
+  ['sound', 'damaged', 'critical'].forEach((state, i) => {
+    svgPart(svg, 'rect', { x: x0 + i * 38, y: 86, width: 34, height: 12, class: 'seg ' + state + (m.hull === state ? ' on' : '') });
+  });
+  svgPart(svg, 'text', { x: x0, y: 116, class: 'scale' }, m.hull ? say(m.hull.toUpperCase()) : say('NOT READ'));
+  svgPart(svg, 'text', { x: x0, y: 142, class: 'mid' }, m.disabled ? say('STOPPED') : m.speedMs != null ? `${Math.round(m.speedMs)} m/s` : '—');
+
+  // Signatures: three figures stacked, the way the game's panel lists them.
+  m.signature.forEach((sig, i) => {
+    const y = 30 + i * 40;
+    svgPart(svg, 'text', { x: 300, y, class: 'caption' }, sig.label);
+    svgPart(svg, 'text', { x: 392, y: y + 18, class: 'mid', 'text-anchor': 'end' }, sig.value);
+    svgPart(svg, 'line', { x1: 300, y1: y + 25, x2: 392, y2: y + 25, class: 'tick' });
+  });
+}
+
+function drawRouteInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 104', class: 'instruments route' + (m.travelling ? ' travelling' : ''), role: 'img',
+    'aria-label': [m.travelling ? say('In quantum to {place}', { place: m.destination || say('Destination not identified') }) : null,
+      m.nodes.map(n => n.name || say('Location not yet identified')).join(' → '),
+      m.gm != null ? `${m.gm.toFixed(1)} Gm` : null].filter(Boolean).join(', ') });
+
+  // Head line: the mode and the whole distance.
+  svgPart(svg, 'text', { x: 0, y: 16, class: m.travelling ? 'caption lit' : 'caption' }, m.travelling ? say('QUANTUM') : say('ROUTE'));
+  if (m.gm != null) svgPart(svg, 'text', { x: 400, y: 16, class: 'mid', 'text-anchor': 'end' }, `${m.gm >= 100 ? m.gm.toFixed(0) : m.gm.toFixed(1)} Gm`);
+
+  // The track: nodes spaced by gigametres where the map knows them, evenly
+  // where it does not, never closer than a label needs.
+  const left = 14, right = 386, y = 44;
+  const total = m.nodes.reduce((t, n) => t + (n.gm || 0), 0);
+  const count = m.nodes.length;
+  let xs = m.nodes.map((n, i) => count < 2 ? left : total > 0 ? null : left + (right - left) * i / (count - 1));
+  if (total > 0) {
+    let run = 0;
+    const raw = m.nodes.map(n => (run += n.gm || 0) / total);
+    const gap = Math.min(.18, 1 / Math.max(1, count - 1));
+    for (let i = 1; i < raw.length; i++) raw[i] = Math.max(raw[i], raw[i - 1] + gap);
+    const top = raw[raw.length - 1] || 1;
+    xs = raw.map(r => left + (right - left) * r / top);
+  }
+  if (count > 1) svgPart(svg, 'line', { x1: xs[0], y1: y, x2: xs[count - 1], y2: y, class: m.travelling ? 'track quantum' : 'track' });
+  m.nodes.forEach((n, i) => {
+    const x = xs[i];
+    if (i === 0) svgPart(svg, 'path', { d: `M${x} ${y - 9}l7 15h-14z`, class: 'craft' });
+    else svgPart(svg, 'circle', { cx: x, cy: y, r: i === 1 ? 6 : 4.5, class: i === 1 ? 'node next' : 'node' });
+    if (i > 0 && n.gm != null) svgPart(svg, 'text', { x: (xs[i - 1] + x) / 2, y: y - 10, class: 'scale', 'text-anchor': 'middle' },
+      n.gm >= 10 ? n.gm.toFixed(0) : n.gm.toFixed(1));
+    // Names alternate under and over the line so neighbours do not collide.
+    const anchor = i === 0 ? 'start' : i === count - 1 ? 'end' : 'middle';
+    svgPart(svg, 'text', { x, y: i % 2 ? y + 24 : y + 38, class: i === 1 ? 'mid lit' : 'scale', 'text-anchor': anchor },
+      fitLabel(n.name || say('Unknown'), count > 3 ? 12 : 18));
+  });
+  if (m.more) svgPart(svg, 'text', { x: right, y: y - 22, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+
+  // Foot: what the line is, and how sure the logs are of where you are.
+  svgPart(svg, 'text', { x: 0, y: 102, class: 'scale' }, m.direct ? say('Direct line between bodies, not the route flown')
+    : say('No distance: a body on the way is not identified'));
+  svgPart(svg, 'text', { x: 340, y: 102, class: 'scale', 'text-anchor': 'end' }, say('FIX'));
+  for (let i = 0; i < 3; i++) svgPart(svg, 'rect', { x: 348 + i * 18, y: 92, width: 14, height: 10, class: 'seg' + (i < m.confidence ? ' on fix' : '') });
+}
+const fitLabel = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+
+function drawCargoInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 124', class: 'instruments cargo', role: 'img',
+    'aria-label': [...m.stops.map(st => `${st.place} ${st.scu} SCU${st.unmeasured ? ' + ' + st.unmeasured : ''}`),
+      m.bought != null ? say('{bought} SCU bought · {sold} SCU sold', { bought: m.bought, sold: m.sold }) : null].filter(Boolean).join(', ') });
+
+  // Planned per stop: one column each, height by SCU; a stop whose load has
+  // no SCU figure is drawn hatched with a question mark, not as zero.
+  svgPart(svg, 'text', { x: 0, y: 14, class: 'caption' }, say('PLANNED LOAD · PER STOP'));
+  const base = 104, tall = 76, width = 236;
+  const most = Math.max(1, ...m.stops.map(st => st.scu));
+  const slot = width / Math.max(1, m.stops.length);
+  if (!m.stops.length) svgPart(svg, 'text', { x: width / 2, y: 66, class: 'scale', 'text-anchor': 'middle' }, say('No load or purchase planned'));
+  m.stops.forEach((st, i) => {
+    const x = i * slot + slot * .18, w = slot * .64;
+    const h = st.scu ? Math.max(4, tall * st.scu / most) : 0;
+    svgPart(svg, 'rect', { x, y: base - tall, width: w, height: tall, class: 'tape' });
+    if (h) svgPart(svg, 'rect', { x, y: base - h, width: w, height: h, class: 'fill' });
+    else svgPart(svg, 'rect', { x, y: base - tall, width: w, height: tall, class: 'hatch' });
+    svgPart(svg, 'text', { x: x + w / 2, y: base - Math.max(h, st.scu ? 0 : tall / 2) - 5, class: 'mid', 'text-anchor': 'middle' },
+      st.scu ? String(st.scu) + (st.unmeasured ? '+?' : '') : '?');
+    svgPart(svg, 'text', { x: x + w / 2, y: base + 16, class: 'scale', 'text-anchor': 'middle' }, fitLabel(st.place, Math.max(5, Math.floor(slot / 7))));
+  });
+  if (m.more) svgPart(svg, 'text', { x: width, y: 14, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+
+  // This session at the counters: bought against sold, one scale.
+  const x0 = 262, bw = 138;
+  svgPart(svg, 'text', { x: x0, y: 14, class: 'caption' }, say('COUNTERS · SESSION'));
+  if (m.bought == null) {
+    svgPart(svg, 'text', { x: x0, y: 60, class: 'scale' }, say('No counter used yet'));
+  } else {
+    const top = Math.max(1, m.bought, m.sold);
+    [[say('BOUGHT'), m.bought, 'fill'], [say('SOLD'), m.sold, 'fill sold']].forEach(([label, value, cls], i) => {
+      const y = 34 + i * 40;
+      svgPart(svg, 'text', { x: x0, y, class: 'scale' }, label);
+      svgPart(svg, 'text', { x: x0 + bw, y, class: 'mid', 'text-anchor': 'end' }, `${value} SCU`);
+      svgPart(svg, 'rect', { x: x0, y: y + 6, width: bw, height: 10, class: 'tape' });
+      if (value) svgPart(svg, 'rect', { x: x0, y: y + 6, width: Math.max(2, bw * value / top), height: 10, class: cls });
+    });
+  }
+  // "Never the hold" is the page's own qualifier row, kept under the
+  // headline in every view, so the picture does not say it a second time.
+}
+
+function drawChargeInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 140', class: 'instruments charge ' + m.zone, role: 'img',
+    'aria-label': [say({ below: 'CHARGING', in: 'IN THE WINDOW', above: 'OVERCHARGE' }[m.zone]), `${Math.round(m.fill * 100)}%`,
+      say('{count} cracked', { count: m.cracked })].join(', ') });
+
+  // The crack, as a ring that fills.
+  drawRing(svg, { cx: 70, cy: 70, r: 50, ratio: m.fill, value: `${Math.round(m.fill * 100)}%`, label: say('CRACK'), warn: m.zone === 'above' });
+
+  /* Where the charge stands against the laser's window: the reader knows
+     under, in or over, and how many bars under - not where the window sits
+     on the game's bar - so the three zones are drawn even and the lit one
+     is the reading. */
+  const x0 = 150, w = 250, zone = w / 3;
+  [['below', say('UNDER')], ['in', say('WINDOW')], ['above', say('OVER')]].forEach(([id, label], i) => {
+    svgPart(svg, 'rect', { x: x0 + i * zone + 2, y: 34, width: zone - 4, height: 34, class: 'zone ' + id + (m.zone === id ? ' on' : '') });
+    svgPart(svg, 'text', { x: x0 + i * zone + zone / 2, y: 56, class: 'mid zone-text' + (m.zone === id ? ' on' : ''), 'text-anchor': 'middle' }, label);
+  });
+  svgPart(svg, 'text', { x: x0, y: 22, class: 'caption' }, say('CHARGE'));
+  // What to do about it is the headline under the picture, not said twice.
+
+  // Rocks cracked this session, one pip each up to twenty.
+  svgPart(svg, 'text', { x: x0, y: 98, class: 'caption' }, say('CRACKED · {count}', { count: m.cracked }));
+  for (let i = 0; i < Math.min(20, m.cracked); i++) svgPart(svg, 'rect', { x: x0 + i * 12.4, y: 106, width: 9, height: 9, class: 'seg on pip' });
+}
+
 function press(number) {
   // Any press is the pilot being there: it wakes the frame before anything
   // else, so the first press after a doze is not spent on turning the light

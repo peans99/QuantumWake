@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.97
+### 1.2.98
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -527,6 +527,22 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   descent or with the gear out. Both sit in the MFD menu that was called
   Combat and is now Live, next to Target and Callouts; a button you had set
   to that menu, or to a page from an earlier test build, still works.
+- **Target, Nav, Cargo and Fracture charge are drawn, like FLIGHT and
+  POWER.** Target puts the locked ship over a range dial to 10 km, with
+  whether it is closing or opening and how fast, worked out from the range
+  read a few seconds apart. Beside it are its stance as a lamp (red hostile),
+  how its hull looks on a three-step bar (sound, damaged, critical), its
+  speed, and its EM, IR and cross-section. Nav draws your route as a strip
+  from where you are to each stop, spaced by the straight-line distance
+  between bodies, glowing while you are in quantum, with a three-bar lamp for
+  how sure the logs are of where you are. Cargo draws the load planned at
+  each stop still to come (a stop with no SCU figure is a dashed box with a
+  question mark, not a zero) beside what you bought and sold at counters this
+  session. It is still your plan and your receipts, never the hold. Fracture
+  charge has the crack as a ring and the charge as UNDER, WINDOW or OVER with
+  the one you are in lit, plus a pip for each rock cracked. Each picture
+  only shows what the page already read, and its headline sits under it.
+  The rest of each page's lines are behind More details.
 - **MFD menus fit the Cougar without scrolling.** Home and the five menus
   under it were big cards two to a row, and on a Cougar's opening the fifth
   was below the edge. Each menu is now a row of legends, icon and name,

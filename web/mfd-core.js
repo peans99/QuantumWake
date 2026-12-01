@@ -399,7 +399,9 @@ window.QwMfd = (() => {
     // The cargo qualifier must travel with both views, never disappear behind More.
     const qualifier = rows.filter(r => r[0] === 'NOT A MANIFEST');
     const body = rows.filter(r => r[0] !== 'NOT A MANIFEST');
-    const limit = qualifier.length ? 2 : 3;
+    // A page with a picture keeps its headline under it and the rest behind
+    // More details: the picture is the overview.
+    const limit = drawnPages.includes(id) ? 1 : qualifier.length ? 2 : 3;
     const split = !longPages.includes(id) && body.length > limit;
     return { rows: [...(split ? (details ? body.slice(limit) : body.slice(0, limit)) : body), ...qualifier], more: split };
   }
@@ -882,6 +884,114 @@ window.QwMfd = (() => {
       ship: { engines: on('engines'), shields: on('shield_generators'), weapons: on('weapons'), guns, ready },
     };
   }
+
+  /* Pictures for the pages read from the logs and the screen (1.2.98): the
+     same idea as FLIGHT and POWER - read at a glance rather than line by
+     line - for Target, Nav, Cargo and Fracture charge. Each draws only what
+     the page's own rows already know; the rows stay, behind More details,
+     and the first of them stays under the picture as the headline. Null
+     when there is nothing to draw, and the rows then say why. */
+  /* Range on Target's dial: logarithmic to 10 km, so the last kilometre of
+     a merge gets as much of the dial as the nine before it. */
+  const RANGE_TOP = 10;
+  const rangeAt = km => Math.log10(1 + Math.max(0, Math.min(RANGE_TOP, km)) * 9) / Math.log10(1 + RANGE_TOP * 9);
+  /* Closing or opening, from the range the panel read a few seconds apart.
+     The screen gives range and nothing about direction, so this is the one
+     thing about the merge that can be worked out rather than read: a
+     difference of two readings at least CLOSURE_SPAN apart. A drift under
+     CLOSURE_STILL is called holding, because two OCR reads of one range
+     can differ in the last digit. */
+  const CLOSURE_SPAN = 2500, CLOSURE_STILL = 5;
+  function closure(trail) {
+    const list = (trail || []).filter(p => Number.isFinite(p?.km) && Number.isFinite(p?.at));
+    if (list.length < 2) return null;
+    const newest = list[list.length - 1];
+    const older = [...list].reverse().find(p => newest.at - p.at >= CLOSURE_SPAN);
+    if (!older) return null;
+    const rate = (newest.km - older.km) * 1000 / ((newest.at - older.at) / 1000);
+    return { rate: Math.round(Math.abs(rate)), dir: Math.abs(rate) < CLOSURE_STILL ? 'holding' : rate < 0 ? 'closing' : 'opening' };
+  }
+  const kilo = n => `${(n / 1000).toFixed(1)}K`;
+  function pageInstrument(screen, { state, briefing, live, map, now, trail } = {}) {
+    const s = state || {};
+    if (screen === 'target') {
+      const target = live?.enabled ? live?.status?.combat?.target : null;
+      if (!target) return null;
+      return {
+        kind: 'target',
+        stance: ['hostile', 'friendly', 'neutral'].includes(target.stance) ? target.stance : null,
+        hull: ['sound', 'damaged', 'critical'].includes(target.hull) ? target.hull : null,
+        rangeKm: Number.isFinite(target.rangeKm) ? target.rangeKm : null,
+        speedMs: target.disabled ? null : Number.isFinite(target.speedMs) ? target.speedMs : null,
+        disabled: !!target.disabled,
+        closure: Number.isFinite(target.rangeKm) ? closure(trail) : null,
+        signature: [['EM', target.em], ['IR', target.ir], ['CS', target.crossSection]]
+          .map(([label, value]) => ({ label, value: Number.isFinite(value) ? kilo(value) : '—' })),
+      };
+    }
+    if (screen === 'nav') {
+      /* Bodies along the plan, spaced by the straight-line gigametres
+         between them that the System map already draws. The legs are body
+         centre to body centre, never the route flown, and the strip's
+         caption says so as the map's does. */
+      const legs = map?.legs || [];
+      const stop = (briefing?.stops || []).find(item => !item.done) || null;
+      const nodes = legs.length
+        ? [{ name: map.here, gm: 0 }, ...legs.map(leg => ({ name: leg.to, gm: leg.gm }))]
+        : [{ name: s.location || null, gm: null }, ...(stop?.place ? [{ name: stop.place, gm: null }] : [])];
+      if (!nodes[0].name && nodes.length < 2 && !s.travelling) return null;
+      const confidence = { High: 3, Medium: 2, Low: 1 }[s.confidence] || 0;
+      return {
+        kind: 'route',
+        travelling: !!s.travelling,
+        destination: s.travelling ? s.travellingTo || null : stop?.place || null,
+        here: s.location || null,
+        nodes: nodes.slice(0, 5),
+        more: Math.max(0, nodes.length - 5),
+        gm: legs.length ? map.gm : null,
+        direct: legs.length > 0,
+        confidence,
+        elsewhere: map?.elsewhere || 0,
+      };
+    }
+    if (screen === 'cargo') {
+      // What is planned to go aboard at each stop still to come, and what
+      // the counters took and paid out this session - never the hold.
+      const stops = [];
+      for (const stop of briefing?.stops || []) {
+        const open = (stop.actions || []).filter(a => !a.done && (a.kind === 'load' || a.kind === 'buy'));
+        if (!open.length) continue;
+        let scu = 0, unmeasured = 0;
+        for (const a of open) {
+          if (a.unit === 'SCU' && Number.isFinite(Number(a.quantity))) scu += Number(a.quantity);
+          else unmeasured++;
+        }
+        stops.push({ place: stop.place || say('Stop'), scu, unmeasured });
+      }
+      const cargo = s.cargo;
+      if (!stops.length && !cargo) return null;
+      return {
+        kind: 'cargo',
+        stops: stops.slice(0, 5),
+        more: Math.max(0, stops.length - 5),
+        bought: cargo?.boughtScu ?? null,
+        sold: cargo?.soldScu ?? null,
+      };
+    }
+    if (screen === 'charge') {
+      const fracture = live?.enabled ? live?.status?.fracture : null;
+      if (!fracture?.active) return null;
+      return {
+        kind: 'charge',
+        zone: fracture.state === 'in' ? 'in' : fracture.state === 'above' ? 'above' : 'below',
+        fill: Math.max(0, Math.min(1, Number(fracture.fill) || 0)),
+        belowBy: Number.isFinite(fracture.belowBy) ? fracture.belowBy : null,
+        cracked: Number(fracture.cracked) || 0,
+      };
+    }
+    return null;
+  }
+  const drawnPages = ['target', 'nav', 'cargo', 'charge'];
 
   /* auto: the page the fight or the rock chose; back: where it came from;
      on: the page this memory is about; held: whether a lock was seen while
@@ -1571,7 +1681,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { liveFeed, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, drawnPages, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
