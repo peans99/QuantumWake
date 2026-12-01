@@ -312,26 +312,60 @@ function drawMenu(plan) {
     const preview = QwMfd.previewPage(id);
     const row = !preview ? null : QwMfd.rows(QwMfd.pageIds.indexOf(preview), state, briefing, briefingUnavailable,
       { selected: 0, extra, map: plan, now: Date.now() })[0];
-    return { id, title: say(QwMfd.title(id)), hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''), summary: row?.[1] || say('Not recorded'), branch: !!node };
+    // A menu's own name when it is short enough to read under a button
+    // (FLIGHT, PILOT, LIVE), its three-letter code when it is not.
+    const short = node ? (node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
+    const feed = QwMfd.liveFeed(id, extra);
+    // FLIGHT and POWER are pictures with no rows to quote, so their line says
+    // whether the picture has anything to draw.
+    const summary = row?.[1] || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
+    return { id, title: say(QwMfd.title(id)), short, hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''),
+      summary, feed, branch: !!node };
   });
-  const key = JSON.stringify([screen, items, bindings]);
+  const key = JSON.stringify([screen, items, bindings, compact]);
   if (key === lastMenu) return;
   // A summary that changed is no reason to throw the pilot back to the top.
   const scrolled = menu.scrollTop;
   lastMenu = key; menu.replaceChildren();
+  /* Legends under the buttons, the readings underneath: the way a fighter's
+     MFD does it. Home used to be five cards of icon, title, sentence and
+     summary in a 2 x 3 grid, and on a Cougar's opening the fifth was always
+     below the fold (Nicolas, 2026-12-01: "5 big icon and dont fit"). A legend
+     needs a picture and a word, and it belongs under the button that opens
+     it - the top row is the menu's options in order - so the five sit in
+     five columns and the press is the one directly above. What each holds
+     right now is one line apiece below, which fits five without a scroll. */
+  const keys = document.createElement('div'); keys.className = 'menu-keys';
+  const board = document.createElement('div'); board.className = 'menu-board';
   for (const item of items) {
-    const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'menu-tile';
-    tile.dataset.screen = item.id; tile.onclick = () => navigate(item.id);
-    const icon = document.createElementNS(svgns, 'svg'); icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(svgns, 'path'); path.setAttribute('d', QwMfd.icon(item.id)); icon.append(path);
-    const name = document.createElement('strong'); name.textContent = item.title;
-    const hint = document.createElement('span'); hint.className = 'tile-hint'; hint.textContent = item.hint;
-    const summary = document.createElement('span'); summary.className = 'tile-summary'; summary.textContent = item.summary;
     const number = osbs.find(n => QwMfd.resolveCommand(bindings[n], screen) === item.id);
-    const keycap = document.createElement('small'); keycap.textContent = number ? String(number).padStart(2, '0') : item.branch ? '›' : '•';
-    tile.title = item.title + ' · ' + item.summary; tile.setAttribute('aria-label', tile.title);
-    tile.append(icon, keycap, name, hint, summary); menu.append(tile);
+    const label = item.title + ' · ' + (item.summary || say('Not recorded'));
+    const legend = document.createElement('button'); legend.type = 'button'; legend.className = 'menu-key';
+    legend.dataset.screen = item.id; legend.onclick = () => navigate(item.id);
+    legend.title = label + (item.hint && item.hint !== item.title ? ' · ' + item.hint : ''); legend.setAttribute('aria-label', label);
+    const glyph = document.createElementNS(svgns, 'svg'); glyph.setAttribute('viewBox', '0 0 24 24'); glyph.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svgns, 'path'); path.setAttribute('d', QwMfd.icon(item.id)); glyph.append(path);
+    const name = document.createElement('b'); name.textContent = item.short;
+    const keycap = document.createElement('small'); keycap.textContent = number ? String(number).padStart(2, '0') : item.branch ? '›' : '';
+    legend.append(keycap, glyph, name);
+    // Only where a live feed stands behind the legend (QwMfd.liveFeed): lit
+    // when it is coming in, dark when the page would have nothing to show.
+    if (item.feed) {
+      const lamp = document.createElement('i'); lamp.className = 'lamp' + (item.feed === 'on' ? ' on' : '');
+      lamp.title = item.feed === 'on' ? say('Live feed coming in') : say('Live feed off'); legend.append(lamp);
+    }
+    keys.append(legend);
+
+    // A mouse can click the line too, but a screen reader already has the
+    // legend saying the same thing, so the line stays out of its way.
+    const line = document.createElement('button'); line.type = 'button'; line.className = 'menu-line' + (item.summary ? '' : ' empty');
+    line.dataset.screen = item.id; line.onclick = () => navigate(item.id); line.tabIndex = -1;
+    line.setAttribute('aria-hidden', 'true');
+    const tag = document.createElement('span'); tag.className = 'line-tag'; tag.textContent = item.short;
+    const value = document.createElement('span'); value.className = 'line-value'; value.textContent = item.summary || say('Not recorded');
+    line.append(tag, value); board.append(line);
   }
+  menu.append(keys, board);
   menu.scrollTop = scrolled;
 }
 function render() {

@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.96
+### 1.2.97
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship
@@ -527,6 +527,15 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   descent or with the gear out. Both sit in the MFD menu that was called
   Combat and is now Live, next to Target and Callouts; a button you had set
   to that menu, or to a page from an earlier test build, still works.
+- **MFD menus fit the Cougar without scrolling.** Home and the five menus
+  under it were big cards two to a row, and on a Cougar's opening the fifth
+  was below the edge. Each menu is now a row of legends, icon and name,
+  sitting under the top button that opens it, numbered with that button, and
+  underneath one line per option with what it holds right now. The Live menu
+  carries a green lamp when its feeds are coming in and a dark one when they
+  are off, and its FLIGHT and POWER lines say whether game telemetry is
+  arriving, so you can tell before pressing whether the page will have
+  anything on it.
 - **Your suit against the air outside.** With game telemetry on, the Now
   page shows the outside temperature the game reports, whether the air is
   breathable, your body temperature, and the temperature range of the armour

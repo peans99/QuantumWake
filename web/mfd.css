@@ -64,27 +64,40 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 #breadcrumb button { padding: 0; border: 0; background: transparent; color: var(--muted); }
 #breadcrumb button:disabled { color: var(--dim); cursor: default; }
 #breadcrumb button:hover:not(:disabled) { color: var(--hot); }
-/* Rows are at least as tall as what stands in them, and share what is left
-   over only once that is paid for. A flat 1fr split the frame evenly whatever
-   the cost, so on the smallest frame - and again at the largest text - a tile
-   got thirty pixels for a title that stood twenty-three, and overflow:hidden
-   clipped the rest into a word that merely looked cut short. Now the tile that
-   does not fit is off the bottom, where it can be scrolled to, rather than
-   inside the box where it cannot be reached at all. */
-#menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(min-content, 1fr); gap: 3%; flex: 1; min-height: 0;
+/* A menu is a row of legends under the top buttons and a board of one line
+   per option below them. Sized in cqmin so the whole of it costs about half
+   the opening's height at any frame size; still allowed to scroll, so the
+   largest text setting on the smallest frame loses the bottom of the board
+   rather than clipping it out of reach. */
+#menu { display: flex; flex-direction: column; gap: 2.4cqmin; flex: 1; min-height: 0;
   overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-hot) transparent; }
-.menu-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; text-align: left;
-  min-width: 0; min-height: 0; padding: clamp(5px, 2cqmin, 14px); border: 1px solid var(--line-hot); border-radius: 3px;
-  background: linear-gradient(145deg, #102637, #08111b); overflow: hidden; }
-.menu-tile:hover, .menu-tile:focus-visible { outline: 1px solid var(--hot); background: #123347; }
-.menu-tile svg { flex: 0 0 auto; width: clamp(18px, 6cqmin, 44px); height: clamp(18px, 6cqmin, 44px);
-  fill: none; stroke: var(--glow); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; margin-bottom: auto; }
-.menu-tile strong { flex: 0 0 auto; font-weight: 500; font-size: calc(clamp(10px, 3cqmin, 23px) * var(--text-scale)); margin-top: 1.2cqmin; line-height: 1.12; }
-.menu-tile small { position: absolute; right: 8%; top: 8%; color: var(--muted); font: clamp(8px, 2cqw, 14px) var(--mono); }
-.tile-hint { flex: 0 0 auto; color: var(--muted); font-size: clamp(8px, 1.8cqmin, 14px); margin-top: 1cqmin; line-height: 1.25; }
-.tile-summary { flex: 0 0 auto; display: block; color: var(--hot); font-size: clamp(8px, 2cqmin, 15px); padding-top: 1.2cqmin; margin-top: 1.2cqmin;
-  border-top: 1px solid var(--line-hot); width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu-keys { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4cqmin; }
+/* Bracketed like an OSB legend: a tick up towards the button that opens it. */
+.menu-key { position: relative; display: flex; flex-direction: column; align-items: center; gap: .9cqmin; min-width: 0;
+  padding: 2cqmin .5cqmin 1.6cqmin; border: 1px solid var(--line-hot); border-top-color: var(--glow);
+  background: linear-gradient(180deg, rgba(53, 200, 240, .1), rgba(8, 17, 27, .2) 70%); color: var(--hot);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px)); }
+.menu-key::before { content: ''; position: absolute; top: 0; left: 50%; width: 1px; height: 1.6cqmin; background: var(--glow); box-shadow: 0 0 4px var(--glow); }
+.menu-key:hover, .menu-key:focus-visible { outline: none; background: rgba(53, 200, 240, .22); }
+.menu-key svg { width: clamp(16px, 8.5cqmin, 52px); height: clamp(16px, 8.5cqmin, 52px);
+  fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px rgba(53, 200, 240, .45)); }
+.menu-key b { font-weight: 500; letter-spacing: .08em; font-size: calc(clamp(8px, 2.6cqmin, 19px) * var(--text-scale));
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-key small { position: absolute; top: .6cqmin; right: 1cqmin; color: var(--dim); font: clamp(7px, 1.6cqmin, 12px) var(--mono); }
+/* Green-lit, as a cockpit lamp: amber is kept for what needs the pilot. The
+   legend keeps the lamp's height when it has none, so the row stays level. */
+.menu-key:not(:has(.lamp))::after { content: ''; height: .9cqmin; min-height: 3px; }
+.lamp { width: 2.4cqmin; height: .9cqmin; min-width: 8px; min-height: 3px; border-radius: 1px; background: var(--line-hot); }
+.lamp.on { background: #6dffb0; box-shadow: 0 0 6px #6dffb0; }
+.menu-board { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid var(--line-hot); }
+.menu-line { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: baseline; gap: 1.6cqmin;
+  padding: 1.3cqmin .6cqmin; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left;
+  font-size: calc(clamp(8px, 2.5cqmin, 18px) * var(--text-scale)); }
+.menu-line:hover { background: rgba(53, 200, 240, .08); }
+.line-tag { color: var(--glow); letter-spacing: .1em; font-size: .82em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.line-value { color: #e1f6ff; font-family: var(--mono); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu-line.empty .line-value { color: var(--dim); }
 #content { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-hot) transparent; flex: 1; }
 /* Give the answer the full width; a separate label column was squeezing the
    destination into fragments even when most of the panel was empty. */
@@ -214,16 +227,9 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .compact .edge button { letter-spacing: .02em; padding: 1%; }
 .compact .edge button svg { width: 1.35em; height: 1.35em; margin-bottom: .1em; }
 .compact #action span { display: none; }
-.compact .menu-tile { padding: 8%; }
-.compact .menu-tile strong { font-size: clamp(10px, 3.2cqw, 14px); }
-.compact .menu-tile svg { width: 5.5cqw; height: 5.5cqw; min-width: 12px; min-height: 12px; }
-.compact .tile-hint { display: none; }
-.menu-dense .tile-hint { display: none; }
-
-.compact .tile-summary { font-size: 8px; padding-top: 4%; margin-top: 5%; }
+.compact .menu-line { grid-template-columns: 4.5em minmax(0, 1fr); }
 .compact .reading.hero { padding: 4%; }
 .compact #breadcrumb { padding: 2% 0 1%; }
-@media (max-height: 300px) { .tile-summary { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; animation: none !important; } }
 
 /* The Target page's picture. A silhouette is the game's vehicle icon used as

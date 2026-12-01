@@ -747,6 +747,21 @@ window.QwMfd = (() => {
      says the ground is close. */
   const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38;
   const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
+  /* Which live feed a menu legend depends on, and whether it is coming in:
+     'on', 'off', or null for a page that reads the logs and has no feed to
+     be on or off. A lamp on every legend that lit for any text at all was lit
+     beside "No ship identified"; a lamp is only worth having where dark means
+     something the pilot can fix in Settings. A menu has one only when every
+     page in it is live (Live, not Resources for its one Fracture charge
+     page), and is lit when any of them is. */
+  const feedPages = { fly: 'telemetry', power: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  function liveFeed(id, { telemetry, live } = {}) {
+    if (feedPages[id] === 'telemetry') return telemetryValues(telemetry) ? 'on' : 'off';
+    if (feedPages[id] === 'screen') return live?.available && live.enabled ? 'on' : 'off';
+    const states = (menuNodes[id]?.children || []).map(child => liveFeed(child, { telemetry, live })).filter(Boolean);
+    const children = menuNodes[id]?.children || [];
+    return !states.length || states.length < children.length ? null : states.includes('on') ? 'on' : 'off';
+  }
   const landing = t => {
     const v = telemetryValues(t);
     if (!v || !v['vehicle.state.class_name']) return null;
@@ -1556,7 +1571,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { liveFeed, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
