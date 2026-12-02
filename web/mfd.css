@@ -1,19 +1,16 @@
-/* The instrument, in the dashboard's own palette rather than a phosphor green
- * of its own. The values are app.css's tokens copied rather than linked: this
- * page is 480 px square, two of them are up the whole time, and pulling 130 KB
- * of nav, tables and map styling into each one to read six colours out of it
- * would be the wrong trade. Keep them in step with app.css :root by hand. */
+/* The cockpit uses its own contrast levels for small displays. Cyan marks
+ * a reading or an active control; amber and red stay available for cautions. */
 :root {
   color-scheme: dark;
   --void: #04070c;
-  --panel: #0a121c;
-  --line: #17293c;
-  --line-hot: #1e4763;
-  --ink: #cfe4f5;
-  --muted: #7796b0;
-  --dim: #46617a;
-  --glow: #35c8f0;
-  --hot: #7fe4ff;
+  --panel: #0c1920;
+  --line: #21343d;
+  --line-hot: #36515e;
+  --ink: #e0ecee;
+  --muted: #9ab5bf;
+  --dim: #78949f;
+  --glow: #59cee0;
+  --hot: #b6f0f5;
   --amber: #ffab3d;
   --display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", Consolas, "Segoe UI Mono", ui-monospace, monospace;
@@ -38,65 +35,69 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .left, .right { grid-template-rows: repeat(5, minmax(0, 1fr)); grid-row: 1 / -1;
   margin-top: var(--inset-top, 12cqh); margin-bottom: var(--inset-bottom, 12cqh); }
 .left { grid-column: 1; } .right { grid-column: 3; }
-/* Chamfered like every other button in the app, at a size that survives 220 px. */
+/* The highlight sits on the edge facing the glass, alongside the physical key. */
+.top { --key-light: inset 0 -2px var(--glow); }
+.right { --key-light: inset 2px 0 var(--glow); }
+.bottom { --key-light: inset 0 2px var(--glow); }
+.left { --key-light: inset -2px 0 var(--glow); }
 .edge button { min-width: 0; min-height: 0; padding: 2%; border: 1px solid transparent; background: transparent;
-  color: var(--muted); letter-spacing: .1em; font-size: clamp(8px, 2.3cqw, 19px);
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
-.edge button svg { display: block; width: 1.7em; height: 1.7em; margin: 0 auto .18em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.edge button b { display: block; font-weight: 500; }
-.edge button.selected { border-color: var(--glow); background: rgba(53, 200, 240, .14); color: var(--hot); }
-.edge button.pressed, .edge button:focus-visible { background: var(--glow); color: #041018; outline: none; }
+  color: var(--muted); letter-spacing: .05em; font-size: clamp(8px, 2.3cqw, 19px);
+  border-radius: 1.4cqmin; transition: background-color 120ms ease, color 120ms ease; }
+.edge button svg { display: block; width: 1.6em; height: 1.6em; margin: 0 auto .18em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.edge button b { display: block; font-weight: 600; }
+.edge button.selected { box-shadow: var(--key-light); background: rgb(89 206 224 / .09); color: var(--hot); }
+.edge button:hover:not(:disabled, .dormant) { color: var(--hot); background-color: rgb(89 206 224 / .13); }
+.edge button.pressed { background: var(--hot); color: #07191e; }
+.edge button:focus-visible { outline: 1px solid var(--hot); outline-offset: -2px; }
 
 /* Unassigned draws nothing at all - no icon, no caption, no placeholder. */
 .edge button:disabled { cursor: default; }
 .display { min-height: 0; min-width: 0; grid-area: 2 / 2; display: flex; flex-direction: column; padding: 3%;
-  border: 1px solid var(--line-hot); background: linear-gradient(158deg, var(--panel), var(--void)); position: relative; }
-/* The mobiGlas panel tell, same bracket the dashboard's cards carry. */
-.display::before { content: ''; position: absolute; top: -1px; left: 8%; width: 22%; height: 2px;
-  background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+  border: 1px solid var(--line-hot); border-color: var(--line-hot) var(--line) var(--line); border-radius: 2.5cqmin;
+  background: radial-gradient(ellipse at 30% 0%, var(--panel), transparent 75%), #080e13; position: relative; }
 /* One strip of chrome, not two. The footer went to buy back a reading. */
-header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: clamp(8px, 1.8cqw, 14px);
-  color: var(--dim); letter-spacing: .14em; text-transform: uppercase;
-  padding-bottom: 2%; border-bottom: 1px solid var(--line); }
+header { display: flex; gap: .8cqmin; align-items: center; flex-wrap: wrap; font-size: clamp(8px, 1.95cqmin, 14px);
+  color: var(--dim); letter-spacing: .09em; text-transform: uppercase; padding-bottom: 2%; }
 #identity { margin-right: auto; }
-h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; font-weight: 500; color: var(--hot); }
-#breadcrumb { display: flex; gap: .5em; align-items: center; padding: 3% 0 2%; color: var(--muted); font-size: clamp(8px, 1.9cqw, 14px); }
+h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2.2cqmin; font-weight: 600; color: var(--ink); line-height: 1.05; }
+#breadcrumb { display: flex; gap: .55em; align-items: center; padding: .7cqmin 0; color: var(--dim); font-size: clamp(8px, 2cqmin, 14px); }
+#breadcrumb:empty { display: none; }
 #breadcrumb button { padding: 0; border: 0; background: transparent; color: var(--muted); }
-#breadcrumb button:disabled { color: var(--dim); cursor: default; }
-#breadcrumb button:hover:not(:disabled) { color: var(--hot); }
+#breadcrumb button:hover { color: var(--hot); }
 /* A menu is a row of legends under the top buttons and a board of one line
    per option below them. Sized in cqmin so the whole of it costs about half
    the opening's height at any frame size; still allowed to scroll, so the
    largest text setting on the smallest frame loses the bottom of the board
    rather than clipping it out of reach. */
-#menu { display: flex; flex-direction: column; gap: 2.4cqmin; flex: 1; min-height: 0;
+#menu { display: flex; flex-direction: column; gap: 2.1cqmin; flex: 1; min-height: 0;
   overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-hot) transparent; }
-.menu-keys { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4cqmin; }
-/* Bracketed like an OSB legend: a tick up towards the button that opens it. */
+.menu-keys { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .7cqmin;
+  border-top: 1px solid var(--line-hot);
+  background: linear-gradient(rgb(89 206 224 / .055), transparent); }
+/* One shared rail keeps the five labels tied to the bezel without five frames. */
 .menu-key { position: relative; display: flex; flex-direction: column; align-items: center; gap: .9cqmin; min-width: 0;
-  padding: 2cqmin .5cqmin 1.6cqmin; border: 1px solid var(--line-hot); border-top-color: var(--glow);
-  background: linear-gradient(180deg, rgba(53, 200, 240, .1), rgba(8, 17, 27, .2) 70%); color: var(--hot);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px)); }
-.menu-key::before { content: ''; position: absolute; top: 0; left: 50%; width: 1px; height: 1.6cqmin; background: var(--glow); box-shadow: 0 0 4px var(--glow); }
-.menu-key:hover, .menu-key:focus-visible { outline: none; background: rgba(53, 200, 240, .22); }
-.menu-key svg { width: clamp(16px, 8.5cqmin, 52px); height: clamp(16px, 8.5cqmin, 52px);
-  fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
-  filter: drop-shadow(0 0 3px rgba(53, 200, 240, .45)); }
-.menu-key b { font-weight: 500; letter-spacing: .08em; font-size: calc(clamp(8px, 2.6cqmin, 19px) * var(--text-scale));
+  padding: 3cqmin .25cqmin 1cqmin; border: 0; border-radius: 0 0 1.5cqmin 1.5cqmin;
+  background: transparent; color: var(--ink); transition: background-color 120ms ease; }
+.menu-key.bound::before { content: ''; position: absolute; top: 0; left: 50%; width: 1px; height: 1.25cqmin; background: var(--glow); }
+.menu-key:hover, .menu-key:focus-visible { background: rgb(89 206 224 / .12); }
+.menu-key:focus-visible { outline: 1px solid var(--hot); outline-offset: -1px; }
+.menu-key svg { width: clamp(15px, 7.2cqmin, 46px); height: clamp(15px, 7.2cqmin, 46px);
+  fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.menu-key b { font-weight: 600; letter-spacing: .035em; font-size: calc(clamp(8px, 2.55cqmin, 19px) * var(--text-scale));
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-key small { position: absolute; top: .6cqmin; right: 1cqmin; color: var(--dim); font: clamp(7px, 1.6cqmin, 12px) var(--mono); }
+.menu-key small { position: absolute; top: .6cqmin; right: .6cqmin; color: var(--dim); font: clamp(6px, 1.7cqmin, 12px) var(--mono); }
 /* Green-lit, as a cockpit lamp: amber is kept for what needs the pilot. The
    legend keeps the lamp's height when it has none, so the row stays level. */
 .menu-key:not(:has(.lamp))::after { content: ''; height: .9cqmin; min-height: 3px; }
 .lamp { width: 2.4cqmin; height: .9cqmin; min-width: 8px; min-height: 3px; border-radius: 1px; background: var(--line-hot); }
 .lamp.on { background: #6dffb0; box-shadow: 0 0 6px #6dffb0; }
-.menu-board { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid var(--line-hot); }
-.menu-line { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: baseline; gap: 1.6cqmin;
-  padding: 1.3cqmin .6cqmin; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left;
-  font-size: calc(clamp(8px, 2.5cqmin, 18px) * var(--text-scale)); }
-.menu-line:hover { background: rgba(53, 200, 240, .08); }
-.line-tag { color: var(--glow); letter-spacing: .1em; font-size: .82em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.line-value { color: #e1f6ff; font-family: var(--mono); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu-board { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: .6cqmin; }
+.menu-line { display: grid; grid-template-columns: 29% minmax(0, 1fr); align-items: baseline; gap: 1.6cqmin;
+  padding: 1.35cqmin 1cqmin; border: 0; border-radius: 1cqmin; background: transparent; text-align: left;
+  font-size: calc(clamp(9px, 2.85cqmin, 20px) * var(--text-scale)); }
+.menu-line:hover { background: rgb(89 206 224 / .09); }
+.line-tag { color: var(--muted); letter-spacing: .07em; font-size: .78em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.line-value { color: var(--ink); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .menu-line.empty .line-value { color: var(--dim); }
 #content { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-hot) transparent; flex: 1; }
 /* Give the answer the full width; a separate label column was squeezing the
@@ -109,10 +110,11 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .reading h2 { margin: 0; font-size: calc(clamp(8px, 1.9cqw, 13px) * var(--text-scale));
   letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
 .reading .value { grid-column: 1 / -1; min-width: 0; }
-.reading p { margin: 0; font-family: var(--mono);
-  font-size: calc(clamp(10px, 2.4cqw, 18px) * var(--text-scale)); line-height: 1.3; }
-.reading.hero { background: linear-gradient(110deg, #103044, #091722); border: 1px solid var(--line-hot); border-left: 2px solid var(--glow); padding: 5%; margin-bottom: 2%; }
-.reading.hero p { font-family: var(--display); font-size: calc(clamp(14px, 4.5cqw, 32px) * var(--text-scale)); line-height: 1.16; color: #e1f6ff; }
+.reading p { margin: 0; font-variant-numeric: tabular-nums;
+  font-size: calc(clamp(11px, 2.75cqw, 20px) * var(--text-scale)); line-height: 1.3; }
+.reading.hero { background: linear-gradient(90deg, rgb(89 206 224 / .105), transparent 96%);
+  border: 0; border-radius: 0 1.6cqmin 1.6cqmin 0; padding: 4%; margin-bottom: 2%; }
+.reading.hero p { font-size: calc(clamp(14px, 4.5cqw, 32px) * var(--text-scale)); line-height: 1.16; color: var(--ink); font-weight: 600; }
 .reading.hero svg { stroke: var(--glow); }
 /* Source and caveat rows need a reminder, not a second miniature paragraph.
    Their icon has the accessible label while their value carries the short fact. */
@@ -125,8 +127,9 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .reading time { display: block; color: var(--muted); font-size: clamp(7px, 1.6cqw, 12px); margin-top: 1%; }
 .reading.cursor svg, .reading.armed svg { stroke: var(--glow); }
 /* The line a press would act on, and the line a press has armed. */
-.reading.cursor, .reading.armed { border-left: 2px solid var(--glow); padding-left: 2.5%; }
-.reading.armed { background: rgba(53, 200, 240, .12); }
+.reading.cursor, .reading.armed { border-left: 2px solid var(--glow); padding-left: 2.5%;
+  background: linear-gradient(90deg, rgb(89 206 224 / .10), transparent); border-radius: 0 1.4cqmin 1.4cqmin 0; }
+.reading.armed { background: rgb(89 206 224 / .15); }
 /* A reading that needs the pilot now: gear still up low on an approach,
    the proximity warning (1.2.77). Amber, the panel's caution colour. */
 .reading.warn { border-left: 2px solid #ffb054; padding-left: 2.5%; background: rgba(255, 160, 60, .1); }
@@ -199,7 +202,7 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 /* What a press will do, what it is asking, or what it just did. Pinned so it
    cannot scroll away behind the list it is asking about. */
 #action { flex: 0 0 auto; margin-top: auto; padding: 2.5% 3%; border: 1px solid var(--line-hot);
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
+  border-radius: 1.4cqmin; }
 #action[hidden] { display: none; }
 #action b { display: block; font-weight: 500; font-size: calc(clamp(10px, 2.6cqw, 20px) * var(--text-scale));
   color: var(--ink); overflow-wrap: anywhere; }
@@ -227,10 +230,15 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .compact .edge button { letter-spacing: .02em; padding: 1%; }
 .compact .edge button svg { width: 1.35em; height: 1.35em; margin-bottom: .1em; }
 .compact #action span { display: none; }
-.compact .menu-line { grid-template-columns: 4.5em minmax(0, 1fr); }
+.compact #menu { gap: 1cqmin; }
+.compact .menu-key { padding-top: 2.3cqmin; }
+.compact .menu-key small { right: .3cqmin; }
+.compact .menu-line { padding-block: .9cqmin; line-height: 1.15; }
+.menu-dense .menu-key b { font-size: calc(clamp(8px, 2.2cqmin, 16px) * var(--text-scale)); }
 .compact .reading.hero { padding: 4%; }
+.compact #more { padding: 1.65% 0; }
 .compact #breadcrumb { padding: 2% 0 1%; }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
 
 /* The Target page's picture. A silhouette is the game's vehicle icon used as
    a mask, so one shape takes any colour: red hostile, the display's cyan
@@ -261,7 +269,8 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 #mfd[data-screen="target"] #content, #mfd.pictured #content { display: flex; flex-direction: column; }
 #mfd[data-screen="target"] #target-view { order: -2; margin: 0 0 2%; }
 #mfd.pictured #instrument { order: -1; flex: 0 0 auto; margin-bottom: 2.5cqh; }
-#mfd.pictured #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
+#mfd.pictured #title { font-size: clamp(13px, 3.7cqw, 26px); margin: 0 0 2%; }
+#mfd.compact.pictured #instrument { margin-bottom: 1cqh; }
 #mfd.pictured .reading.hero { padding: 2.5% 4%; margin-bottom: 1%; }
 #mfd.pictured .reading.hero p { font-size: calc(clamp(12px, 3.4cqw, 25px) * var(--text-scale)); }
 /* The ship picture gives up height for the dial under it. */
@@ -348,7 +357,7 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 #instrument svg.instruments { width: 100%; height: auto; max-height: 34cqh; display: block; overflow: visible;
   font-family: inherit; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .instruments .track { stroke: #12303c; stroke-width: 7; }
-.instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 3px rgba(53, 200, 240, .6)); }
+.instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 2px rgb(89 206 224 / .4)); }
 .instruments .arc.warn, .instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
 .instruments .tick { stroke: #3f6b7d; stroke-width: 1.5; }
 .instruments .max { stroke: #ff5a4d; stroke-width: 2.5; }
@@ -358,8 +367,8 @@ h1 { font-size: clamp(15px, 4cqw, 34px); letter-spacing: .06em; margin: 0 0 4%; 
 .instruments text { stroke: none; fill: var(--hot); letter-spacing: .06em; }
 .instruments text.big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .instruments text.mid { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.instruments text.unit, .instruments text.scale { font-size: 10px; fill: #5f8da0; }
-.instruments text.caption { font-size: 11px; fill: #6f9fb3; letter-spacing: .16em; }
+.instruments text.unit, .instruments text.scale { font-size: 10px; fill: var(--muted); }
+.instruments text.caption { font-size: 11px; fill: var(--muted); letter-spacing: .10em; }
 .instruments text.caption.lit { fill: var(--hot); }
 .instruments text.warn { fill: #ffb054; }
 .instruments .tape { stroke: #2a5568; stroke-width: 1; fill: rgba(8, 24, 32, .6); }

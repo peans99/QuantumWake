@@ -450,7 +450,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.100
+### 1.2.101
+
+- **A calmer MFD display.** The menu legends share one rail, the active key
+  is marked on the edge facing the screen, and larger readings stand out
+  without heavy boxes. Page changes have a short fade when you switch by
+  hand, with instant changes for automatic alerts and reduced motion.
+  Event, shopping, and other readings now stay available when their feeds
+  finish loading together.
 
 - **Game telemetry, read by the app.** Star Citizen can tell programs on
   your PC the state of your ship and suit about 16 times a second: the ship

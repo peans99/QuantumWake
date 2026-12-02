@@ -22,6 +22,9 @@ const events = { available: true, tracked: 'discovery', events: [{ id: 'discover
 const server = http.createServer((req, res) => {
   const p = new URL(req.url, 'http://localhost').pathname;
   if (req.method !== 'GET') { res.writeHead(405); res.end(); return; }
+  if (p === '/api/i18n.js') {
+    res.setHeader('Content-Type', 'text/javascript'); res.end('window.QW_LANG = "en";'); return;
+  }
   if (p.startsWith('/api/')) {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(p === '/api/now' ? state : p === '/api/briefing' ? briefing : p === '/api/map' ? atlas : p === '/api/events' ? events
@@ -74,18 +77,18 @@ let chrome, ws;
     await pause(220); const r = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     fs.writeFileSync(path.join(output, name + '.png'), Buffer.from(r.data, 'base64'));
   };
-  const checkTiles = async () => {
-    const spilling = await run(`Array.from(document.querySelectorAll('.menu-tile')).flatMap(tile=>
-      Array.from(tile.children).filter(c=>getComputedStyle(c).display!=='none' && c.getBoundingClientRect().bottom>tile.getBoundingClientRect().bottom-2)
-        .map(c=>tile.dataset.screen+': '+c.textContent))`);
-    // Named, not counted: "[Array]" tells you a tile overflowed and nothing
-    // about which one, which is a whole run of guessing away from the answer.
-    const room = await run(`(()=>{const t=document.querySelector('.menu-tile');const a=document.getElementById('action');
-      return t ? {tile:+t.getBoundingClientRect().height.toFixed(1), strip: a && !a.hidden,
-        cls: document.getElementById('mfd').className, scale: getComputedStyle(document.getElementById('mfd')).getPropertyValue('--text-scale').trim(),
-        menuH: +document.getElementById('menu').getBoundingClientRect().height.toFixed(1)} : null;})()`);
-    assert.deepEqual(spilling, [], 'Menu contents fit vertically; spilling: ' + JSON.stringify(spilling)
-      + ' with ' + JSON.stringify(room));
+  const checkMenu = async ({ fits = false } = {}) => {
+    const layout = await run(`(() => {
+      const menu = byId('menu');
+      const keys = [...menu.querySelectorAll('.menu-key')];
+      return { screen, width: innerWidth, height: innerHeight, keys: keys.length,
+        clipped: keys.filter(key => key.scrollWidth > key.clientWidth + 1
+          || key.scrollHeight > key.clientHeight + 1).map(key => key.textContent),
+        heightUsed: menu.scrollHeight, heightAvailable: menu.clientHeight };
+    })()`);
+    assert.ok(layout.keys > 0, JSON.stringify(layout));
+    assert.deepEqual(layout.clipped, [], JSON.stringify(layout));
+    if (fits) assert.ok(layout.heightUsed <= layout.heightAvailable + 1, JSON.stringify(layout));
   };
   await size(480);
   await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/mfd.html?snapshot=1` });
@@ -123,9 +126,15 @@ let chrome, ws;
   assert.match(await run("byId('readings').textContent"), /Plan \+ counters · not a hold/);
   await run('press(15)'); assert.equal(await run('details'), false); assert.equal(await run('screen'), 'cargo');
   await run('press(15)'); assert.equal(await run('screen'), 'resources');
+  await run('refreshExtras()');
+  assert.equal(await run('extra.events?.available && Array.isArray(extra.jobs) && !!extra.live'), true,
+    'Parallel responses all reach the display');
   await run("navigate('event')");
-  assert.match(await run("byId('readings').textContent"), /2,085 pts from completed contracts in this logbook/);
+  assert.match(await run("byId('readings').textContent"), /RSI Discovery Event/);
+  assert.equal(await run("!!byId('instrument').querySelector('svg.event')"), true);
   await shot('event-progress-480');
+  await run('press(10)');
+  assert.match(await run("byId('readings').textContent"), /2,085 pts from completed contracts in this logbook/);
   // A custom profile remains the whole answer, including cleared keys and rocker shortcuts.
   await run("__native({data:{type:'display',buttons:{1:'crew',21:'home',22:'menu-2'}}});press(1)");
   assert.equal(await run('screen'), 'crew');
@@ -136,6 +145,17 @@ let chrome, ws;
   assert.equal(await run('screen'), 'flight');
   await run("document.querySelector('[data-screen=nav]').click()");
   assert.equal(await run('screen'), 'nav');
+  assert.equal(await run("navigate('home');byId('menu').getAnimations().length"), 1);
+  assert.equal(await run("navigate('nav');navigate('target', true);byId('content').getAnimations().length"), 0);
+  await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await run("navigate('home');byId('menu').getAnimations().length"), 0);
+  await call('Emulation.setEmulatedMedia', { features: [] });
+  await run(`extra.live = { enabled: true, available: true, status: {
+    combat: { target: { name: 'Aegis Gladius', stance: 'hostile', hull: 'damaged', rangeKm: 1.84, speedMs: 212, em: 14200 } },
+    fracture: { active: true, state: 'in', fill: .64, cracked: 2 }
+  } };`);
+  await run("navigate('target')"); await shot('target-480');
+  await run("navigate('charge')"); await shot('charge-480');
   const pages = await run('QwMfd.pageIds');
   const menus = await run('Object.keys(QwMfd.menuNodes)');
   const layout = [];
@@ -146,14 +166,14 @@ let chrome, ws;
       const clipped = await run(`Array.from(document.querySelectorAll('.edge button:not(:disabled)')).filter(b=>b.scrollWidth>b.clientWidth+1).map(b=>b.textContent)`);
       assert.deepEqual(clipped, [], `${width} ${id}: captions fit`);
       assert.equal(await run("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight"), true);
-      if (await run('isMenu()')) await checkTiles();
+      if (await run('isMenu()')) await checkMenu({ fits: id === 'home' });
       layout.push({ width, id, title: await run("byId('title').textContent") });
       if (width === 220 && ['home', 'flight', 'flight-route', 'nav', 'map', 'act'].includes(id)) await shot(id + '-220');
     }
   }
-  await size(480); await run("__native({data:{type:'display',buttons:null,textScale:1.5}});navigate('home')"); await checkTiles(); await shot('home-large-text');
+  await size(480); await run("__native({data:{type:'display',buttons:null,textScale:1.5}});navigate('home')"); await checkMenu(); await shot('home-large-text');
   await run("navigate('nav')"); await shot('nav-large-text');
-  await size(720, 480); await run("__native({data:{type:'display',buttons:null,textScale:1}});navigate('flight')"); await checkTiles(); await shot('flight-wide');
+  await size(720, 480); await run("__native({data:{type:'display',buttons:null,textScale:1}});navigate('flight')"); await checkMenu(); await shot('flight-wide');
   await run("navigate('resources')");
   await call('Page.reload'); await pause(450); assert.equal(await run('screen'), 'resources');
   await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/mfd.html?snapshot=1&panel=right` });

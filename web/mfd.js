@@ -43,6 +43,8 @@ let makerNames = null;
    slowly, so they ride a 30-second timer rather than the five-second briefing
    poll. A panel left running all evening should not be asking the ledger for a
    rate twelve times a minute. */
+// Feeds resolve independently. Update each field so a response cannot put
+// back an older copy of another feed's data.
 let extra = {};
 let state = null;
 let briefing = null, briefingUnavailable = false, briefingBusy = false;
@@ -223,13 +225,22 @@ const overflows = element => element.scrollHeight > element.clientHeight + 1;
 let previousScreen = null;
 function navigate(target, auto = false) {
   if (!QwMfd.validScreen(target)) return;
+  const changed = target !== screen;
+  if (changed) {
+    for (const animation of scroller().getAnimations?.() || []) animation.cancel();
+  }
   standDown(); notice = ''; saved = ''; details = false; selected = 0; radarFocus = 0; offset = 0;
-  if (target !== screen) previousScreen = screen;
+  if (changed) previousScreen = screen;
   screen = target; page = Math.max(0, QwMfd.pageIds.indexOf(screen));
   byId('content').scrollTop = 0; byId('menu').scrollTop = 0;
   // A page the fight chose is not the pilot's choice to come back to.
   if (!auto) savePreferences();
   render();
+  // Keep the bezel and live readings steady. Only a deliberate page change
+  // gets a transition, and an automatic switch to a warning is immediate.
+  if (changed && !auto && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+    scroller().animate?.([{ opacity: .72 }, { opacity: 1 }], { duration: 145, easing: 'ease-out' });
+  }
 }
 /* One step of Follow the action, after each live reading. Every frame takes
    it, because an empty Target goes back wherever it is showing; only the
@@ -293,14 +304,15 @@ let lastMenu = '';
 function drawBreadcrumb() {
   const breadcrumb = byId('breadcrumb');
   breadcrumb.replaceChildren();
-  const path = QwMfd.trail(screen);
+  // The title already names this screen. The trail only needs its ancestors.
+  const path = QwMfd.trail(screen).slice(0, -1);
   path.forEach((id, index) => {
     if (index) {
       const divider = document.createElement('span'); divider.textContent = '/';
       divider.setAttribute('aria-hidden', 'true'); breadcrumb.append(divider);
     }
     const crumb = document.createElement('button'); crumb.type = 'button'; crumb.textContent = say(QwMfd.title(id));
-    crumb.disabled = id === screen; crumb.onclick = () => navigate(id);
+    crumb.onclick = () => navigate(id);
     breadcrumb.append(crumb);
   });
 }
@@ -314,7 +326,7 @@ function drawMenu(plan) {
       { selected: 0, extra, map: plan, now: Date.now() })[0];
     // A menu's own name when it is short enough to read under a button
     // (FLIGHT, PILOT, LIVE), its three-letter code when it is not.
-    const short = node ? (node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
+    const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
     const feed = QwMfd.liveFeed(id, extra);
     // FLIGHT and POWER are pictures with no rows to quote, so their line says
     // whether the picture has anything to draw.
@@ -341,6 +353,7 @@ function drawMenu(plan) {
     const number = osbs.find(n => QwMfd.resolveCommand(bindings[n], screen) === item.id);
     const label = item.title + ' · ' + (item.summary || say('Not recorded'));
     const legend = document.createElement('button'); legend.type = 'button'; legend.className = 'menu-key';
+    if (number) legend.classList.add('bound');
     legend.dataset.screen = item.id; legend.onclick = () => navigate(item.id);
     legend.title = label + (item.hint && item.hint !== item.title ? ' · ' + item.hint : ''); legend.setAttribute('aria-label', label);
     const glyph = document.createElementNS(svgns, 'svg'); glyph.setAttribute('viewBox', '0 0 24 24'); glyph.setAttribute('aria-hidden', 'true');
@@ -1634,7 +1647,7 @@ async function refreshExtras() {
   const grab = async (url, key) => {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      if (response.ok) extra = { ...extra, [key]: await response.json() };
+      if (response.ok) extra[key] = await response.json();
     } catch { /* the page it feeds says what it is missing */ }
   };
   await Promise.all([grab('/api/earnings?days=30', 'earnings'), grab('/api/jobs', 'jobs'),
@@ -1687,7 +1700,12 @@ async function bootMfd() {
     if (!onCombat && extra.live && !extra.live.enabled && liveTicks % 8) return;
     try {
       const response = await fetch('/api/live', { signal: AbortSignal.timeout(4000) });
-      if (response.ok) { extra = { ...extra, live: await response.json() }; lastRows = ''; followTheAction(); render(); }
+      if (response.ok) {
+        extra.live = await response.json();
+        lastRows = '';
+        followTheAction();
+        render();
+      }
     } catch { /* the page says what it is missing */ }
   }, 1500);
   /* The game's telemetry (1.2.77), for FLIGHT and POWER and for the frame
@@ -1703,7 +1721,7 @@ async function bootMfd() {
     try {
       const response = await fetch('/api/telemetry', { signal: AbortSignal.timeout(3000) });
       if (!response.ok) return;
-      extra = { ...extra, telemetry: await response.json() };
+      extra.telemetry = await response.json();
       followTheAction();
       if (onShipPage) render();
     } catch { /* the page says what it is missing */ }
