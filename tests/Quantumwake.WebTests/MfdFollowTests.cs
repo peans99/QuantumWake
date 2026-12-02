@@ -68,6 +68,29 @@ public class MfdFollowTests
     }
 
     [Fact]
+    public void A_menu_previewing_a_live_page_keeps_its_feed_coming()
+    {
+        // Resources holds Fracture charge; left unpolled there, its legend
+        // expired to stale while screen reading was working. The other frame
+        // follows the action, so only what this one draws decides.
+        var panel = new Panel();
+        panel.Do("follow = 'right'; navigate('resources');");
+        Assert.Equal(true, panel.Eval("wantsFeed('live')"));
+        Assert.Equal(false, panel.Eval("wantsFeed('telemetry')"));
+
+        panel.Do("navigate('flight');");
+        Assert.Equal(false, panel.Eval("wantsFeed('live')"));
+        Assert.Equal(false, panel.Eval("wantsFeed('telemetry')"));
+
+        panel.Do("navigate('home');");
+        Assert.Equal(true, panel.Eval("wantsFeed('live')"));
+        Assert.Equal(true, panel.Eval("wantsFeed('telemetry')"));
+
+        panel.Do("follow = 'left'; navigate('flight');");
+        Assert.Equal(true, panel.Eval("wantsFeed('live')"));
+    }
+
+    [Fact]
     public void A_fresh_http_answer_does_not_make_an_old_game_frame_current()
     {
         var e = Engine();

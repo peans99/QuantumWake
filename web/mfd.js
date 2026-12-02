@@ -47,13 +47,28 @@ let makerNames = null;
 // back an older copy of another feed's data.
 let extra = {};
 const feedPolls = {
-  live: { url: '/api/live', timeout: 4000, receivedAt: null, busy: false },
-  telemetry: { url: '/api/telemetry', timeout: 3000, receivedAt: null, busy: false },
+  // every: how often to ask, and how often while the source is switched off,
+  // only to notice it being turned on.
+  live: { url: '/api/live', timeout: 4000, every: 1500, everyOff: 12000, askedAt: 0, receivedAt: null, busy: false },
+  telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
 const screenPages = ['target', 'calls', 'charge'];
 const telemetryPages = ['fly', 'power'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 const showsTelemetryFeed = () => screen === 'combat' || telemetryPages.includes(screen);
+/* A menu's legends preview the pages under them, so a menu holding a live page
+   needs that feed as much as the page does. Resources carries Fracture charge:
+   polled only on Live, its legend expired to "stale" there while screen
+   reading was working. */
+const pagesUnder = id => QwMfd.menuNode(id) ? QwMfd.menuNode(id).children.flatMap(pagesUnder) : [id];
+const menuShows = pages => isMenu() && QwMfd.menuItems(screen).flatMap(pagesUnder).some(id => pages.includes(id));
+const drawsFeed = key => key === 'live'
+  ? showsScreenFeed() || menuShows(screenPages)
+  : showsTelemetryFeed() || menuShows(telemetryPages);
+const wantsFeed = key => drawsFeed(key) || followsHere();
+// Set once the feeds start, so a page change can ask straight away rather
+// than show "stale" until the next tick comes round.
+let pollFeeds = () => {};
 function currentFeeds(now = Date.now()) {
   const screenHealth = QwMfd.feedHealth('screen', extra.live, feedPolls.live.receivedAt, now);
   const telemetryHealth = QwMfd.feedHealth('telemetry', extra.telemetry, feedPolls.telemetry.receivedAt, now);
@@ -274,6 +289,7 @@ function navigate(target, auto = false) {
   if (changed && !auto && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
     scroller().animate?.([{ opacity: .72 }, { opacity: 1 }], { duration: 145, easing: 'ease-out' });
   }
+  if (changed) pollFeeds(true);
 }
 /* One step of Follow the action, after each live reading. Every frame takes
    it, because an empty Target goes back wherever it is showing; only the
@@ -1731,7 +1747,7 @@ async function loadMakers() {
 async function refreshFeed(key) {
   const poll = feedPolls[key];
   if (poll.busy) return false;
-  poll.busy = true;
+  poll.busy = true; poll.askedAt = Date.now();
   try {
     const response = await fetch(poll.url, { signal: AbortSignal.timeout(poll.timeout) });
     if (!response.ok) return false;
@@ -1781,17 +1797,20 @@ async function bootMfd() {
   const extraTimer = setInterval(() => { refreshExtras(); refreshGameButtons(); refreshGameKeys(); }, 30000);
   // Expiry and returning from a page must keep working during an outage.
   // Poll the relevant sources independently so a slow screen read cannot hold up telemetry.
-  let ticks = 0;
-  const feedTimer = setInterval(() => {
-    ticks++;
-    updateFeeds();
-    const wantsScreen = showsScreenFeed() || screen === 'home' || followsHere();
-    const wantsTelemetry = showsTelemetryFeed() || screen === 'home' || followsHere();
-    if (wantsScreen && ticks % (extra.live?.enabled === false ? 24 : 3) === 0)
-      refreshFeed('live').then(changed => updateFeeds(changed && (showsScreenFeed() || screen === 'home')));
-    if (wantsTelemetry && ticks % (extra.telemetry?.enabled === false ? 10 : 1) === 0)
-      refreshFeed('telemetry').then(changed => updateFeeds(changed && (showsTelemetryFeed() || screen === 'home')));
-  }, 500);
+  // Timed from the last ask rather than counted in ticks, so a page change
+  // (urgent) asks at once for a reading that has gone old, and a failing
+  // source is still asked no more often than a working one.
+  pollFeeds = (urgent = false) => {
+    const now = Date.now();
+    for (const key of Object.keys(feedPolls)) {
+      const poll = feedPolls[key];
+      const every = extra[key]?.enabled === false ? poll.everyOff : poll.every;
+      if (!wantsFeed(key)) continue;
+      if (urgent ? now - (poll.receivedAt ?? 0) < every : now - poll.askedAt < every - 250) continue;
+      refreshFeed(key).then(changed => updateFeeds(changed && drawsFeed(key)));
+    }
+  };
+  const feedTimer = setInterval(() => { updateFeeds(); pollFeeds(); }, 500);
   /* What the voice said, every tick on the frame that follows the action and
      whatever reading is doing: copilot replies are spoken with reading off.
      Its own small answer rather than part of /api/live, which carries the

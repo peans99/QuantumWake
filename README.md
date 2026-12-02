@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.102
+### 1.2.103
 
 - **Live MFD readings show when their feeds go stale.** Screen reading and
   ship telemetry have separate status indicators. Old locks, flight figures

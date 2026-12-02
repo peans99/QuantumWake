@@ -861,7 +861,7 @@ window.QwMfd = (() => {
     const has = k => v[k] !== undefined;
     if (screen === 'fly') {
       const l = landing(t);
-        const gearUpLow = !l.landed && l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
+      const gearUpLow = !l.landed && l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
       const warnings = [];
       if (gearUpLow) warnings.push(say('GEAR UP'));
       if (lit(l.prox)) warnings.push(say('PROXIMITY'));
@@ -879,8 +879,8 @@ window.QwMfd = (() => {
         gauge: {
           speed: l.speed, radar: l.radar, climb: l.climb, landed: l.landed, gear: l.gear,
           g: Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0,
-            gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
-            gearUpLow,
+          gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
+          gearUpLow,
           speedScale: speedScale(l.speed),
         },
       };
