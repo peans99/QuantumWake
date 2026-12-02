@@ -766,9 +766,29 @@ window.QwMfd = (() => {
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
   const feedPages = { fly: 'telemetry', power: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  function feedHealth(kind, reading, receivedAt, now) {
+    if (!reading) return 'waiting';
+    const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
+    if (kind === 'screen') {
+      if (!reading.available) return 'unavailable';
+      if (!reading.enabled) return 'off';
+      const frame = Date.parse(reading.status?.lastFrameAt);
+      // Allow several whole-screen capture attempts before expiring a reading.
+      if (elapsed >= 6000) return 'stale';
+      if (reading.status?.state === 'waiting' || reading.status?.state === 'unavailable') return reading.status.state;
+      if (Number.isFinite(frame) && now - frame >= 8000) return 'stale';
+      return 'live';
+    }
+    if (!reading.enabled) return 'off';
+    // The server only offers values from frames up to two seconds old.
+    if (reading.link === 'stalled' || elapsed + (reading.ageMs ?? 0) >= 2000) return 'stale';
+    if (reading.link !== 'streaming' || reading.ageMs === null) return 'waiting';
+    return 'live';
+  }
+
   function liveFeed(id, { telemetry, live } = {}) {
     if (feedPages[id] === 'telemetry') return telemetryValues(telemetry) ? 'on' : 'off';
-    if (feedPages[id] === 'screen') return live?.available && live.enabled ? 'on' : 'off';
+    if (feedPages[id] === 'screen') return live?.available && live.enabled && (!live.health || live.health === 'live') ? 'on' : 'off';
     const states = (menuNodes[id]?.children || []).map(child => liveFeed(child, { telemetry, live })).filter(Boolean);
     const children = menuNodes[id]?.children || [];
     return !states.length || states.length < children.length ? null : states.includes('on') ? 'on' : 'off';
@@ -834,13 +854,14 @@ window.QwMfd = (() => {
   function instrument(screen, t) {
     if (screen !== 'fly' && screen !== 'power') return null;
     if (!t?.enabled) return { message: say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
+    if (t.link === 'stale') return { message: say('Ship telemetry is stale. Waiting for a fresh frame.') };
     if (t.link !== 'streaming') return { message: say('Waiting for the game’s telemetry.') };
     const v = inShip(t);
     if (!v) return { message: say('Not in a ship.') };
     const has = k => v[k] !== undefined;
     if (screen === 'fly') {
       const l = landing(t);
-      const gearUpLow = l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
+        const gearUpLow = !l.landed && l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
       const warnings = [];
       if (gearUpLow) warnings.push(say('GEAR UP'));
       if (lit(l.prox)) warnings.push(say('PROXIMITY'));
@@ -858,7 +879,8 @@ window.QwMfd = (() => {
         gauge: {
           speed: l.speed, radar: l.radar, climb: l.climb, landed: l.landed, gear: l.gear,
           g: Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0,
-          gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
+            gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
+            gearUpLow,
           speedScale: speedScale(l.speed),
         },
       };
@@ -1643,6 +1665,8 @@ window.QwMfd = (() => {
         if (!live) return [['TARGET', say('Asking the app what the screen shows…')]];
         if (!live.available) return [['TARGET', say('Only the Windows app can read the target panel.')]];
         if (!live.enabled) return [['TARGET', say('Live reading is off. Turn it on under Settings → Voice & callouts.')]];
+        if (live.health === 'stale') return [['TARGET', say('Screen reading is stale. Waiting for a fresh frame.')]];
+        if (live.health === 'waiting') return [['TARGET', live.status?.why || say('Waiting for a live frame.')]];
         const combat = live.status?.combat;
         const target = combat?.target;
         if (!target) return [['NO TARGET', combat?.locks
@@ -1678,6 +1702,8 @@ window.QwMfd = (() => {
         if (!live) return [['CHARGE', say('Asking the app what the screen shows…')]];
         if (!live.available) return [['CHARGE', say('Only the Windows app can read the fracture HUD.')]];
         if (!live.enabled) return [['CHARGE', say('Live reading is off. Turn it on under Settings → Voice & callouts.')]];
+        if (live.health === 'stale') return [['CHARGE', say('Screen reading is stale. Waiting for a fresh frame.')]];
+        if (live.health === 'waiting') return [['CHARGE', live.status?.why || say('Waiting for a live frame.')]];
         const fracture = live.status?.fracture;
         // A ping read in the last two minutes leads while no rock is being cracked.
         const ping = fracture?.ping && fracture.pingAt && (view.now ?? Date.now()) - new Date(fracture.pingAt).getTime() < 120000 ? fracture.ping : null;
@@ -1835,7 +1861,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

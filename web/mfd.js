@@ -46,6 +46,26 @@ let makerNames = null;
 // Feeds resolve independently. Update each field so a response cannot put
 // back an older copy of another feed's data.
 let extra = {};
+const feedPolls = {
+  live: { url: '/api/live', timeout: 4000, receivedAt: null, busy: false },
+  telemetry: { url: '/api/telemetry', timeout: 3000, receivedAt: null, busy: false },
+};
+const screenPages = ['target', 'calls', 'charge'];
+const telemetryPages = ['fly', 'power'];
+const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
+const showsTelemetryFeed = () => screen === 'combat' || telemetryPages.includes(screen);
+function currentFeeds(now = Date.now()) {
+  const screenHealth = QwMfd.feedHealth('screen', extra.live, feedPolls.live.receivedAt, now);
+  const telemetryHealth = QwMfd.feedHealth('telemetry', extra.telemetry, feedPolls.telemetry.receivedAt, now);
+  const live = !extra.live || screenHealth === 'live' ? extra.live : {
+    ...extra.live, health: screenHealth,
+    status: { why: extra.live.status?.why, combat: { callouts: extra.live.status?.combat?.callouts } },
+  };
+  const telemetry = !extra.telemetry || telemetryHealth === 'live' ? extra.telemetry : {
+    ...extra.telemetry, link: telemetryHealth, values: {}, lit: {}, figures: {},
+  };
+  return { live, telemetry, screenHealth, telemetryHealth };
+}
 let state = null;
 let briefing = null, briefingUnavailable = false, briefingBusy = false;
 let selected = 0, armed = false;
@@ -142,6 +162,19 @@ function drawIdentity() {
     : `${say(PANEL_WORDS[panelId])} · ${say(panelRole.label)} MFD`;
   byId('connection').textContent = say(connection) + (cougar && !usb ? ` · ${say('NO USB')}` : '');
 }
+function drawFeedStatus({ screenHealth, telemetryHealth }) {
+  const showScreen = showsScreenFeed(), showTelemetry = showsTelemetryFeed();
+  const draw = (id, label, health, show) => {
+    const badge = byId(id);
+    badge.hidden = !show;
+    if (!show) return;
+    badge.dataset.health = health;
+    badge.textContent = say(label) + ' · ' + say(health.toUpperCase());
+  };
+  byId('connection').hidden = showScreen || showTelemetry;
+  draw('screen-feed', 'SCREEN', screenHealth, showScreen);
+  draw('telemetry-feed', 'TELEM', telemetryHealth, showTelemetry);
+}
 drawIdentity();
 // The frame's own numbering. The four rockers carry no printed button, so they
 // are input only: setup names them, and this face has nothing to draw for them.
@@ -168,7 +201,7 @@ for (const [edge, numbers] of Object.entries(edges)) {
    looking straight at - the button is under their thumb, printed on the frame.
    A blank position reads as blank, the way a real MFD's does; the number is
    still on the hover title, and the setup tester is where numbers matter. */
-function drawLabels() {
+function drawLabels(telemetry = currentFeeds().telemetry) {
   for (const number of osbs) {
     // The pieces were made here, so they are held rather than looked up again
     // on every draw - twenty buttons times three queries, several times a press.
@@ -189,8 +222,8 @@ function drawLabels() {
     /* FLIGHT and POWER (1.2.83): a switch's legend is boxed while the game
        says it is on, and blinks while gear or VTOL is on its way - an F/A-18
        page's boxed option. A count rides on the legend: DECOY 48. */
-    const lamp = owned ? null : QwMfd.switchState(command, extra.telemetry);
-    const figure = owned ? null : QwMfd.switchFigure(command, extra.telemetry);
+    const lamp = owned ? null : QwMfd.switchState(command, telemetry);
+    const figure = owned ? null : QwMfd.switchFigure(command, telemetry);
     button.classList.toggle('on', lamp === 'on');
     button.classList.toggle('moving', lamp === 'moving');
     button.classList.toggle('low', !!figure?.warn);
@@ -245,10 +278,10 @@ function navigate(target, auto = false) {
 /* One step of Follow the action, after each live reading. Every frame takes
    it, because an empty Target goes back wherever it is showing; only the
    frame that follows the action is ever sent to a page by the fight. */
-function followTheAction() {
-  const now = Date.now();
-  const want = followsHere() ? QwMfd.followWant(extra.live, now, extra.telemetry) : null;
-  const locked = !!(extra.live?.enabled && extra.live?.status?.combat?.target);
+function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
+  const live = feeds.screenHealth === 'live' ? feeds.live : null;
+  const want = followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null;
+  const locked = !!(feeds.live?.enabled && feeds.live?.status?.combat?.target);
   const { memory, go } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen });
   followMemory = memory;
@@ -269,17 +302,18 @@ function showHeard(heard) {
   clearTimeout(calloutTimer);
   calloutTimer = setTimeout(render, QwMfd.CALLOUT_SHOW + 50);
 }
-function drawCallout() {
+const shownCallout = now => followsHere() && QwMfd.calloutShowing(callout, now) ? callout.lines[0] : null;
+function drawCallout(newest = shownCallout(Date.now())) {
   const card = byId('callout');
   if (!card) return;
-  const showing = followsHere() && QwMfd.calloutShowing(callout, Date.now());
+  const showing = !!newest;
   const strip = QwMfd.calloutStrip(screen);
   card.hidden = !showing;
   card.classList.toggle('strip', strip);
   byId('mfd').classList.toggle('calling', showing);
   byId('mfd').classList.toggle('calling-strip', showing && strip);
   if (!showing) return;
-  const [newest, ...earlier] = callout.lines;
+  const earlier = callout.lines.slice(1);
   byId('callout-label').textContent = say('CALLOUT');
   byId('callout-when').textContent = new Date(newest.at).toLocaleTimeString(typeof QW_DATE_LOCALES === 'undefined' ? undefined : QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   byId('callout-text').textContent = newest.text;
@@ -316,18 +350,18 @@ function drawBreadcrumb() {
     breadcrumb.append(crumb);
   });
 }
-function drawMenu(plan) {
+function drawMenu(plan, visibleExtra) {
   const menu = byId('menu'); menu.hidden = !isMenu();
   if (menu.hidden) return;
   const items = QwMfd.menuItems(screen).map(id => {
     const node = QwMfd.menuNode(id);
     const preview = QwMfd.previewPage(id);
     const row = !preview ? null : QwMfd.rows(QwMfd.pageIds.indexOf(preview), state, briefing, briefingUnavailable,
-      { selected: 0, extra, map: plan, now: Date.now() })[0];
+      { selected: 0, extra: visibleExtra, map: plan, now: Date.now() })[0];
     // A menu's own name when it is short enough to read under a button
     // (FLIGHT, PILOT, LIVE), its three-letter code when it is not.
     const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
-    const feed = QwMfd.liveFeed(id, extra);
+    const feed = QwMfd.liveFeed(id, visibleExtra);
     // FLIGHT and POWER are pictures with no rows to quote, so their line says
     // whether the picture has anything to draw.
     const summary = row?.[1] || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
@@ -382,6 +416,10 @@ function drawMenu(plan) {
   menu.scrollTop = scrolled;
 }
 function render() {
+  const now = Date.now();
+  const feeds = currentFeeds(now);
+  const visibleExtra = { ...extra, ...feeds };
+  const spoken = shownCallout(now);
   // Recomputed here so the frame can never be left showing a dimming that
   // has since expired; the timer below only decides when to ask again.
   // A callout on the glass lights a dozing frame for as long as it is up.
@@ -390,7 +428,8 @@ function render() {
   byId('mfd').style.setProperty('--text-scale', textScale);
   // Card or strip follows the page, so a frame the fight turns to Target
   // mid-callout swaps one for the other.
-  drawCallout();
+  drawCallout(spoken);
+  drawFeedStatus(feeds);
   const where = QwMfd.pageLabel(screen, { extra, offset });
   byId('title').textContent = say(QwMfd.title(screen))
     + (details ? ` · ${say('details')}` : '') + (where ? ' · ' + where : '');
@@ -405,23 +444,36 @@ function render() {
   // six of these a second on a panel meant to be left running all evening.
   const plan = QwMfd.mapView(atlas, state, briefing, radarFocus);
   radarPlan = plan;
-  drawMenu(plan);
+  drawMenu(plan, visibleExtra);
   drawMap(showing === 'map', plan, true);
-  drawTarget(showing === 'target');
-  drawInstrument(showing);
+  drawTarget(showing === 'target', feeds.live);
+  drawInstrument(showing, visibleExtra);
   drawMaker();
-  const view = QwMfd.readingView(screen, isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
-    { selected, armed, map: plan, extra: { ...extra, nearestServices: nearestServices() }, offset, now: Date.now() }), details, pictured);
+  const allRows = isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
+    { selected, armed, map: plan, extra: { ...visibleExtra, nearestServices: nearestServices() }, offset, now });
+  if (showing === 'calls' && spoken) {
+    // Speech and the history record the same event at slightly different times.
+    const duplicate = allRows.findIndex(([, value, at]) => value === spoken.text
+      && Math.abs(Date.parse(at) - Date.parse(spoken.at)) < QwMfd.CALLOUT_SHOW);
+    if (duplicate !== -1) allRows.splice(duplicate, 1);
+  }
+  const view = QwMfd.readingView(screen, allRows, details, pictured);
   hasDetails = view.more;
   const rows = view.rows;
-  const key = JSON.stringify([screen, details, rows]);
+  const target = showing === 'target' && !details ? feeds.live?.status?.combat?.target : null;
+  const targetSummary = target ? [
+    say(stanceWord[target.stance] || 'STANCE NOT READ'),
+    Number.isFinite(target.rangeKm) ? `${target.rangeKm.toFixed(2)} km` : say('RANGE NOT READ'),
+  ] : null;
+  byId('mfd').classList.toggle('target-overview', !!target);
+  const key = JSON.stringify([screen, details, rows, targetSummary]);
   const readings = byId('readings');
   const content = byId('content');
   content.hidden = isMenu();
   readings.hidden = isMenu();
   byId('more').hidden = !hasDetails;
   byId('more').textContent = details ? say('← Overview') : say('More details →');
-  drawLabels();
+  drawLabels(feeds.telemetry);
   if (key !== lastRows) {
     lastRows = key;
     const scroll = content.scrollTop;
@@ -441,6 +493,13 @@ function render() {
       const body = document.createElement('div'); body.className = 'value';
       const text = document.createElement('p'); text.textContent = hudText(value || say('Not recorded'));
       body.append(text);
+      if (index === 0 && targetSummary) {
+        const line = document.createElement('div'); line.className = 'target-summary';
+        const disposition = document.createElement('span'); disposition.dataset.stance = target.stance || '';
+        disposition.textContent = targetSummary[0];
+        const range = document.createElement('strong'); range.textContent = targetSummary[1];
+        line.append(disposition, range); body.append(line);
+      }
       if (at) { const time = document.createElement('time'); time.textContent = new Date(at).toLocaleString(typeof QW_DATE_LOCALES === 'undefined' ? undefined : QW_DATE_LOCALES); body.append(time); }
       row.append(glyph, heading, body);
       readings.append(row);
@@ -621,9 +680,9 @@ function drawModel(cls) {
   });
 }
 const failedModels = new Set();
-function drawTarget(visible) {
+function drawTarget(visible, live) {
   const figure = byId('target-view');
-  const picture = visible ? QwMfd.targetPicture(extra.live) : null;
+  const picture = visible ? QwMfd.targetPicture(live) : null;
   figure.hidden = !picture;
   drawModel(picture ? QwMfd.targetModel(picture, garagePictures()) : null);
   if (!picture) { targetShape = null; return; }
@@ -801,12 +860,12 @@ async function pressGame(id, number) {
    Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
    only when what they say changes. */
 let lastInstrument = '', pictured = false;
-function drawInstrument(showing) {
+function drawInstrument(showing, visibleExtra) {
   const figure = byId('instrument');
   if (!figure) return;
-  noteRange();
-  const model = QwMfd.instrument(showing, extra.telemetry)
-    || QwMfd.pageInstrument(showing, { state, briefing, live: extra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra });
+  noteRange(visibleExtra.live);
+  const model = QwMfd.instrument(showing, visibleExtra.telemetry)
+    || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
@@ -933,7 +992,7 @@ function drawFlightInstruments(figure, model) {
     const sy = g.landed ? bottom - 9 : Math.max(top + 4, y(g.radar));
     const sx = x + w / 2;
     const down = g.gear === 'DEPLOYED' || g.gear === 'DEPLOYING';
-    const lowGearUp = !down && !g.landed && g.radar < 100 && g.climb < -0.5;
+    const lowGearUp = g.gearUpLow;
     // The ship side-on: a fuselage, and legs when the gear is out.
     svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: lowGearUp ? 'craft warn' : 'craft' });
     if (down) svgPart(svg, 'path', { d: `M${sx - 10} ${sy}v6M${sx + 7} ${sy}v6M${sx - 13} ${sy + 6}h6M${sx + 4} ${sy + 6}h6`, class: g.gear === 'DEPLOYING' ? 'gear moving' : 'gear' });
@@ -1004,8 +1063,8 @@ function drawPowerInstruments(figure, model) {
    closing/opening figure (QwMfd.closure). Started again whenever the lock
    is a different ship, so one target's range is never set against another's. */
 let rangeTrail = [], rangeOf = '';
-function noteRange() {
-  const target = extra.live?.enabled ? extra.live?.status?.combat?.target : null;
+function noteRange(live) {
+  const target = live?.enabled ? live.status?.combat?.target : null;
   const who = target ? [target.name, target.stance, target.candidates?.[0]?.name].join('|') : '';
   if (who !== rangeOf || !Number.isFinite(target?.rangeKm)) { rangeOf = who; rangeTrail = []; }
   if (!target || !Number.isFinite(target.rangeKm)) return;
@@ -1450,7 +1509,11 @@ function press(number) {
   lastPress = Date.now();
   if (dozing) { dozing = false; render(); }
   // The press goes to the page as well: a callout is news, not a dialog.
-  if (QwMfd.calloutShowing(callout, lastPress)) { callout = { ...callout, until: 0 }; drawCallout(); }
+  if (QwMfd.calloutShowing(callout, lastPress)) {
+    callout = { ...callout, until: 0 };
+    if (screen === 'calls') render();
+    else drawCallout();
+  }
   // Each press starts clean, so a message only ever describes this one.
   notice = '';
   const button = face[number]?.button;
@@ -1652,7 +1715,7 @@ async function refreshExtras() {
   };
   await Promise.all([grab('/api/earnings?days=30', 'earnings'), grab('/api/jobs', 'jobs'),
     grab('/api/respawn', 'respawn'), grab('/api/ledger?days=30', 'ledger'), grab('/api/ledger/wallet', 'wallet'),
-    grab('/api/screen/readings?take=8', 'screenLog'), grab('/api/events', 'events'), grab('/api/live', 'live'),
+    grab('/api/screen/readings?take=8', 'screenLog'), grab('/api/events', 'events'),
     // The Garage's list of ships flown, for the Ship page's silhouette and
     // size: asked for only while that page is up, or once to have it.
     ...(screen === 'ship' || !extra.hangar ? [grab('/api/fleet/hangar', 'hangar')] : [])]);
@@ -1665,6 +1728,24 @@ async function loadMakers() {
   } catch { /* the built-in sixteen stand on their own */ }
   finally { lastMaker = ''; render(); }
 }
+async function refreshFeed(key) {
+  const poll = feedPolls[key];
+  if (poll.busy) return false;
+  poll.busy = true;
+  try {
+    const response = await fetch(poll.url, { signal: AbortSignal.timeout(poll.timeout) });
+    if (!response.ok) return false;
+    const reading = await response.json();
+    extra[key] = reading;
+    poll.receivedAt = Date.now();
+    return true;
+  } catch {
+    // The display clock will expire the last successful reading.
+    return false;
+  } finally {
+    poll.busy = false;
+  }
+}
 async function bootMfd() {
   measure();
   drawLabels();
@@ -1675,7 +1756,18 @@ async function bootMfd() {
   refreshExtras();
   refreshGameButtons();
   refreshGameKeys();
-  if (mfdParams.has('snapshot')) {
+  const snapshot = mfdParams.has('snapshot');
+  let lastHealth = '';
+  const updateFeeds = (changed = false) => {
+    const now = Date.now(), feeds = currentFeeds(now);
+    if (!snapshot) followTheAction(now, feeds);
+    const health = feeds.screenHealth + ' ' + feeds.telemetryHealth;
+    if (changed || lastHealth !== health) render();
+    lastHealth = health;
+  };
+  refreshFeed('live').then(updateFeeds);
+  refreshFeed('telemetry').then(updateFeeds);
+  if (snapshot) {
     try {
       const response = await fetch('/api/now');
       if (!response.ok) throw new Error('No snapshot');
@@ -1687,44 +1779,18 @@ async function bootMfd() {
   stream = new EventSource('/api/stream');
   const briefingTimer = setInterval(refreshBriefing, 5000);
   const extraTimer = setInterval(() => { refreshExtras(); refreshGameButtons(); refreshGameKeys(); }, 30000);
-  /* A fight moves by the second, and the other extras by the half minute:
-     the combat pages ask for the live reading on their own, and only while
-     one of them is on the glass. */
-  /* The frame that follows the action asks too, wherever it is - slowly
-     while reading is off, since then there is nothing to follow. */
-  let liveTicks = 0;
-  const liveTimer = setInterval(async () => {
-    liveTicks++;
-    const onCombat = ['target', 'calls', 'charge'].includes(screen);
-    if (!onCombat && !followsHere()) return;
-    if (!onCombat && extra.live && !extra.live.enabled && liveTicks % 8) return;
-    try {
-      const response = await fetch('/api/live', { signal: AbortSignal.timeout(4000) });
-      if (response.ok) {
-        extra.live = await response.json();
-        lastRows = '';
-        followTheAction();
-        render();
-      }
-    } catch { /* the page says what it is missing */ }
-  }, 1500);
-  /* The game's telemetry (1.2.77), for FLIGHT and POWER and for the frame
-     that follows the action to turn to FLIGHT near the ground. Twice a
-     second while either could use it; every few seconds while telemetry is
-     off, only to notice it being turned on. */
-  let telemetryTicks = 0;
-  const telemetryTimer = setInterval(async () => {
-    telemetryTicks++;
-    const onShipPage = ['fly', 'power'].includes(screen);
-    if (!onShipPage && !followsHere()) return;
-    if (extra.telemetry && !extra.telemetry.enabled && telemetryTicks % 10) return;
-    try {
-      const response = await fetch('/api/telemetry', { signal: AbortSignal.timeout(3000) });
-      if (!response.ok) return;
-      extra.telemetry = await response.json();
-      followTheAction();
-      if (onShipPage) render();
-    } catch { /* the page says what it is missing */ }
+  // Expiry and returning from a page must keep working during an outage.
+  // Poll the relevant sources independently so a slow screen read cannot hold up telemetry.
+  let ticks = 0;
+  const feedTimer = setInterval(() => {
+    ticks++;
+    updateFeeds();
+    const wantsScreen = showsScreenFeed() || screen === 'home' || followsHere();
+    const wantsTelemetry = showsTelemetryFeed() || screen === 'home' || followsHere();
+    if (wantsScreen && ticks % (extra.live?.enabled === false ? 24 : 3) === 0)
+      refreshFeed('live').then(changed => updateFeeds(changed && (showsScreenFeed() || screen === 'home')));
+    if (wantsTelemetry && ticks % (extra.telemetry?.enabled === false ? 10 : 1) === 0)
+      refreshFeed('telemetry').then(changed => updateFeeds(changed && (showsTelemetryFeed() || screen === 'home')));
   }, 500);
   /* What the voice said, every tick on the frame that follows the action and
      whatever reading is doing: copilot replies are spoken with reading off.
@@ -1753,7 +1819,7 @@ async function bootMfd() {
   };
   stream.onerror = () => { connection = state ? 'DISCONNECTED · LAST DATA' : 'SERVER UNAVAILABLE'; drawIdentity(); };
   window.addEventListener('beforeunload', () => {
-    stream.close(); clearInterval(briefingTimer); clearInterval(extraTimer); clearInterval(liveTimer); clearInterval(heardTimer); clearInterval(dozeTimer); clearInterval(telemetryTimer);
+    stream.close(); clearInterval(briefingTimer); clearInterval(extraTimer); clearInterval(feedTimer); clearInterval(heardTimer); clearInterval(dozeTimer);
   });
 }
 bootMfd();

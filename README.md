@@ -450,7 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.101
+### 1.2.102
+
+- **Live MFD readings show when their feeds go stale.** Screen reading and
+  ship telemetry have separate status indicators. Old locks, flight figures
+  and fracture readings drop out and stop driving automatic page changes.
+- **Live pages are easier to scan.** Target leads with the ship name, stance
+  and range. Flight keeps both approach warnings in view and only flags gear
+  up when telemetry confirms it. Callouts keep the spoken line in one place,
+  and Power gives each caution lamp room for its label.
 
 - **A calmer MFD display.** The menu legends share one rail, the active key
   is marked on the edge facing the screen, and larger readings stand out

@@ -151,11 +151,26 @@ let chrome, ws;
   assert.equal(await run("navigate('home');byId('menu').getAnimations().length"), 0);
   await call('Emulation.setEmulatedMedia', { features: [] });
   await run(`extra.live = { enabled: true, available: true, status: {
-    combat: { target: { name: 'Aegis Gladius', stance: 'hostile', hull: 'damaged', rangeKm: 1.84, speedMs: 212, em: 14200 } },
+    combat: { target: { name: 'Aegis Gladius', stance: 'hostile', hull: 'damaged', rangeKm: 1.84, speedMs: 212, em: 14200 },
+      callouts: [{ kind: 'missile', text: 'Missile inbound', at: new Date().toISOString() }] },
     fracture: { active: true, state: 'in', fill: .64, cracked: 2 }
-  } };`);
+  } }; feedPolls.live.receivedAt = null;
+  extra.telemetry = { enabled: true, link: 'streaming', values: {
+    'vehicle.state.class_name': 'AEGS_Gladius',
+    'vehicle.state.flight.instruments.radar_altitude': 62,
+    'vehicle.state.flight.instruments.vertical_speed_indicator': -7.8,
+    'vehicle.state.flight.state.gear': 'RETRACTED',
+    'vehicle.state.annunciators.prox': 'MAJOR',
+  } }; feedPolls.telemetry.receivedAt = null;`);
   await run("navigate('target')"); await shot('target-480');
   await run("navigate('charge')"); await shot('charge-480');
+  await run(`follow = 'left'; navigate('calls');
+    callout = { seen: Date.now(), until: Date.now()+6000, lines: extra.live.status.combat.callouts };
+    render();`);
+  assert.equal(await run("byId('callout-text').textContent"), 'Missile inbound');
+  assert.doesNotMatch(await run("byId('readings').textContent"), /Missile inbound/);
+  await run("callout = QwMfd.calloutIdle(); render()");
+  assert.match(await run("byId('readings').textContent"), /Missile inbound/);
   const pages = await run('QwMfd.pageIds');
   const menus = await run('Object.keys(QwMfd.menuNodes)');
   const layout = [];
@@ -167,6 +182,18 @@ let chrome, ws;
       assert.deepEqual(clipped, [], `${width} ${id}: captions fit`);
       assert.equal(await run("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight"), true);
       if (await run('isMenu()')) await checkMenu({ fits: id === 'home' });
+      if (id === 'target') {
+        assert.match(await run("byId('readings').textContent"), /Aegis GladiusHOSTILE1\.84 km/);
+        assert.equal(await run("document.querySelector('.target-summary').getBoundingClientRect().bottom <= byId('content').getBoundingClientRect().bottom"), true, 'Target summary fits without scrolling');
+        if (width === 220) await shot('target-220');
+      }
+      if (id === 'fly' || id === 'power') {
+        const horizontalOverflow = await run("byId('content').scrollWidth - byId('content').clientWidth");
+        assert.ok(horizontalOverflow <= 1, `${width} ${id}: no horizontal scrolling`);
+        const expected = id === 'fly' ? '.instrument-status' : '.lamps';
+        assert.equal(await run(`document.querySelector('${expected}').getBoundingClientRect().bottom <= byId('content').getBoundingClientRect().bottom`), true, 'Warnings fit without scrolling');
+        if (width === 220) await shot(id + '-220');
+      }
       layout.push({ width, id, title: await run("byId('title').textContent") });
       if (width === 220 && ['home', 'flight', 'flight-route', 'nav', 'map', 'act'].includes(id)) await shot(id + '-220');
     }

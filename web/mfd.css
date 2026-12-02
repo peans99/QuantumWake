@@ -59,6 +59,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 header { display: flex; gap: .8cqmin; align-items: center; flex-wrap: wrap; font-size: clamp(8px, 1.95cqmin, 14px);
   color: var(--dim); letter-spacing: .09em; text-transform: uppercase; padding-bottom: 2%; }
 #identity { margin-right: auto; }
+.feed-health { white-space: nowrap; color: var(--muted); }
+.feed-health[data-health="live"] { color: var(--hot); }
+.feed-health[data-health="stale"] { color: var(--amber); }
 h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2.2cqmin; font-weight: 600; color: var(--ink); line-height: 1.05; }
 #breadcrumb { display: flex; gap: .55em; align-items: center; padding: .7cqmin 0; color: var(--dim); font-size: clamp(8px, 2cqmin, 14px); }
 #breadcrumb:empty { display: none; }
@@ -89,8 +92,8 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 /* Green-lit, as a cockpit lamp: amber is kept for what needs the pilot. The
    legend keeps the lamp's height when it has none, so the row stays level. */
 .menu-key:not(:has(.lamp))::after { content: ''; height: .9cqmin; min-height: 3px; }
-.lamp { width: 2.4cqmin; height: .9cqmin; min-width: 8px; min-height: 3px; border-radius: 1px; background: var(--line-hot); }
-.lamp.on { background: #6dffb0; box-shadow: 0 0 6px #6dffb0; }
+.menu-key .lamp { width: 2.4cqmin; height: .9cqmin; min-width: 8px; min-height: 3px; border-radius: 1px; background: var(--line-hot); }
+.menu-key .lamp.on { background: #6dffb0; box-shadow: 0 0 6px #6dffb0; }
 .menu-board { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: .6cqmin; }
 .menu-line { display: grid; grid-template-columns: 29% minmax(0, 1fr); align-items: baseline; gap: 1.6cqmin;
   padding: 1.35cqmin 1cqmin; border: 0; border-radius: 1cqmin; background: transparent; text-align: left;
@@ -277,6 +280,15 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #mfd.pictured[data-screen="target"] #target-shape { max-width: 12cqh; }
 #mfd.pictured[data-screen="target"] #target-render { max-width: 15cqh; }
 #mfd.pictured[data-screen="target"] #target-note { margin-top: 0; }
+/* The look-up data must fit before anything the pilot can scroll. */
+#mfd.target-overview #readings { order: -2; flex: 0 0 auto; }
+#mfd.target-overview #target-view { order: 0; }
+#mfd.target-overview #target-model { max-width: 24cqh; }
+#mfd.target-overview #instrument.target svg { max-height: 18cqh; }
+.target-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15em .7em;
+  margin-top: .35em; color: var(--muted); font-size: calc(clamp(9px, 2.45cqmin, 17px) * var(--text-scale)); }
+.target-summary strong { color: var(--hot); font-size: 1.16em; font-variant-numeric: tabular-nums; }
+.target-summary [data-stance="hostile"] { color: #ffc0b7; }
 
 /* What the voice just said (1.2.28): a card over the readings, with the
    header, captions and buttons still showing round it so the frame never
@@ -338,17 +350,24 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #instrument.flight svg.instruments { max-height: 42cqh; }
 #instrument[hidden] { display: none; }
 #instrument .instrument-message { color: var(--muted); font-size: clamp(10px, 3cqw, 22px); line-height: 1.4; margin: 6cqh 4% 0; text-align: center; }
-#instrument .instrument-status { display: flex; gap: 3%; align-items: center; letter-spacing: .16em; font-size: clamp(9px, 2.6cqw, 20px); }
+#instrument .instrument-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center;
+  letter-spacing: .075em; font-size: clamp(8px, 2.6cqmin, 20px); }
 #instrument .instrument-status .state { color: var(--hot); }
-#instrument .instrument-status .warning { color: #041018; background: #ffb054; padding: .1em .5em; font-weight: 700; }
+#instrument .instrument-status .warning { color: #041018; background: #ffb054; padding: .16em .38em; border-radius: .2em; font-weight: 700; }
+#instrument .instrument-status:has(.warning) { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.compact #instrument .instrument-status:has(.warning) .state { flex-basis: 100%; }
+.compact #instrument.flight { gap: .7cqh; }
 /* The caution panel: dark when the system is off, its name in dim green
    when nominal, amber for a minor caution and red for a major one. */
-#instrument .lamps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.2cqh 2%; }
-#instrument .lamp { text-align: center; padding: .45em 0; letter-spacing: .12em; font-size: clamp(8px, 2.3cqw, 17px); font-weight: 700;
-  border: 1px solid var(--line); color: #2c4a3a; background: #050a0c; }
+#instrument .lamps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45em; }
+#instrument .lamp { text-align: center; padding: .3em 0; border-radius: .25em; letter-spacing: .04em;
+  font-size: clamp(8px, 2.3cqmin, 17px); font-weight: 700; border: 1px solid var(--line); color: var(--dim); background: #050a0c; }
 #instrument .lamp.nominal { color: #5fbf8a; border-color: #1f4a35; }
 #instrument .lamp.minor { color: #1a1000; background: #ffb054; border-color: #ffb054; }
 #instrument .lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
+.compact #instrument.power .lamps { order: -1; }
+.compact #instrument.power svg.instruments { overflow: hidden; }
+.compact[data-screen="power"] #content { overflow-x: hidden; }
 #instrument .instrument-owned { color: #ffb054; border-left: 2px solid #ffb054; padding-left: 2.5%; margin: 0; font-size: clamp(8px, 2.2cqw, 16px); line-height: 1.35; }
 #instrument .instrument-off { color: #ffb054; letter-spacing: .08em; font-size: clamp(8px, 2.2cqw, 16px); margin: 0; }
 
