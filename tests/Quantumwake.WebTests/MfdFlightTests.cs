@@ -131,6 +131,26 @@ public class MfdFlightTests
         Assert.DoesNotContain("e+38", space);
     }
 
+    /// <summary>
+    /// A build without telemetry (1.2.112) keeps FLIGHT and POWER as pages of
+    /// switches: no instrument to wait for, no Settings switch to send anyone to,
+    /// and no lamp on their legends that could only ever be dark.
+    /// </summary>
+    [Fact]
+    public void A_build_without_telemetry_keeps_the_switches_and_drops_the_wait()
+    {
+        var e = Engine();
+
+        foreach (var page in new[] { "fly", "power", "weapons" })
+        {
+            var message = e.Evaluate($"QwMfd.instrument('{page}', {{ available: false, enabled: false }}).message").AsString();
+            Assert.Contains("press these switches", message);
+            Assert.DoesNotContain("telemetry", message);
+        }
+        Assert.True(e.Evaluate("QwMfd.liveFeed('fly', { telemetry: { available: false } }) === null").AsBoolean());
+        Assert.Equal("off", e.Evaluate("QwMfd.liveFeed('fly', { telemetry: { enabled: false } })").AsString());
+    }
+
     [Fact]
     public void Without_a_ship_the_centre_is_one_line_saying_why()
     {

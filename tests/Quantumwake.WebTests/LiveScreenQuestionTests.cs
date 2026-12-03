@@ -142,6 +142,24 @@ public class LiveScreenQuestionTests
         Assert.Contains("\"enabled\":false", page.BodyOf("/api/live"));
     }
 
+    /// <summary>
+    /// A build without telemetry (1.2.112) asks about the screen without a
+    /// word of it: no row, no user.cfg line, no "and Game telemetry".
+    /// </summary>
+    [Fact]
+    public void A_build_without_telemetry_asks_nothing_about_it()
+    {
+        var page = new Page();
+        page.Serve("/api/live", Unasked);
+        page.Serve("/api/telemetry", """{"available":false,"enabled":false,"ask":false,"userCfg":{"found":true,"on":false}}""");
+        page.Do("await maybeAskLive();");
+
+        Assert.False(page.Truth("__dom.node('#live-ask').hidden"));
+        Assert.True(page.Truth("__dom.node('#live-ask-telemetry-row').hidden"));
+        Assert.True(page.Truth("__dom.node('#live-ask-cfg-row').hidden"));
+        Assert.True(page.Truth("__dom.node('#live-ask-telemetry-where').hidden"));
+    }
+
     [Fact]
     public void An_answered_install_is_not_asked_again()
     {

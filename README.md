@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.14
+### 1.3.15
 
 - **A WEAPONS page on the MFD.** Under Live (and on POWER's left side),
   it lists every gun on your ship by its in-game name and size, each with a
@@ -458,10 +458,11 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   current weapon group fires, and the group's name shows when the game sends
   it. Gimbals, staggered fire and your decoys and noise sit underneath. The
   buttons switch weapons power, step through weapon groups, and toggle
-  staggered fire, gimbals, decoys and noise. Everything comes from the game's
-  telemetry, so turn that on in Settings. Nothing is estimated: the game does
-  not send heat, ammunition or damage for a gun, so the page does not show
-  them.
+  staggered fire, gimbals, decoys and noise. Everything on it comes from the
+  game's telemetry, which this version leaves out until Star Citizen 5.0 is
+  confirmed to serve it again (see below); until then the page is its
+  buttons. Nothing is estimated: the game does not send heat, ammunition or
+  damage for a gun, so the page does not show them.
 - **Who you meet on Nyx I, beside where the loot is (Star Citizen 5.0).** In
   an item's Places list, a place in a faction's land now says how the game
   sets up meeting its people: combat encounters in Moraine, Shattered Blade,
@@ -549,6 +550,21 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   War Specials. They now read as the game names them. No other ship's name
   changed: all 1,097 on the live game and 1,105 on the 5.0 PTU were checked.
 
+- **Game telemetry can be left out of a build, and is left out for now.**
+  Star Citizen 5.0 on the test server no longer serves the telemetry stream,
+  and there is no word yet of it coming back. A version that offered it
+  would bring a switch, a start question and MFD instruments that go blank
+  the day 5.0 reaches the live servers. Without it, nothing about telemetry
+  is shown or connected, and the MFD's Flight and Power pages stay pages of
+  switches that still press them in the game. Your telemetry setting is
+  kept, ready for a version that offers it again.
+- **Three MFD drawings no longer run into themselves.** On Target, a
+  hostile ship close in filled its range dial with a solid amber wedge that
+  sat under the distance figure; now only the arc is drawn. On Shields, the
+  side view's hull touched the *RIGHT* label of the top view. On Power, the
+  *SHLD ON* caption sat on the shield bubble. Every page was checked from 300
+  to 900 pixels and at larger text, with details open, in a fight and with a
+  callout up; nothing else overlapped.
 - **Handing the Cougar buttons to Quantum Wake now works while the game is
   running.** The game adds an import file to your keybindings instead of
   replacing them, and the file only left the Cougar bindings out, so loading

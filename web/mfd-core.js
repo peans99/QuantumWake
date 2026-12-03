@@ -832,7 +832,8 @@ window.QwMfd = (() => {
   }
 
   function liveFeed(id, { telemetry, live } = {}) {
-    if (feedPages[id] === 'telemetry') return telemetryValues(telemetry) ? 'on' : 'off';
+    // A build without telemetry (1.2.112) has no switch to fix a dark lamp with.
+    if (feedPages[id] === 'telemetry') return telemetry?.available === false ? null : telemetryValues(telemetry) ? 'on' : 'off';
     if (feedPages[id] === 'screen') return live?.available && live.enabled && (!live.health || live.health === 'live') ? 'on' : 'off';
     const states = (menuNodes[id]?.children || []).map(child => liveFeed(child, { telemetry, live })).filter(Boolean);
     const children = menuNodes[id]?.children || [];
@@ -1001,6 +1002,9 @@ window.QwMfd = (() => {
       return { kind: 'shields', powered: power === true ? true : power === false ? false : null };
     }
     if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons') return null;
+    // A build without telemetry (1.2.112) is a page of switches: no
+    // instrument to wait for, and no Settings switch to send the pilot to.
+    if (t?.available === false) return { message: say('The buttons around this page press these switches in the game.') };
     if (!t?.enabled) return { message: say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
     if (t.link === 'stale') return { message: say('Ship telemetry is stale. Waiting for a fresh frame.') };
     if (t.link !== 'streaming') return { message: say('Waiting for the game’s telemetry.') };

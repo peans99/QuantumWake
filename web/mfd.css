@@ -377,7 +377,11 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
   font-family: inherit; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .instruments .track { stroke: #12303c; stroke-width: 7; }
 .instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 2px rgb(89 206 224 / .4)); }
-.instruments .arc.warn, .instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
+/* An arc is an open path, so a fill paints its chord: on a dial in caution
+   that was a solid amber wedge under the figure (1.2.111). Only the bars and
+   columns are filled. */
+.instruments .arc.warn { stroke: #ffb054; fill: none; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
+.instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
 .instruments .tick { stroke: #3f6b7d; stroke-width: 1.5; }
 .instruments .max { stroke: #ff5a4d; stroke-width: 2.5; }
 .instruments .needle { stroke: var(--hot); stroke-width: 2.5; }

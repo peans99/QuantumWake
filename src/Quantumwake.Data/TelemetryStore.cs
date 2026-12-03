@@ -33,18 +33,27 @@ public sealed class TelemetryStore
     private readonly Lock _gate = new();
     private TelemetrySettings _current = new();
 
-    public TelemetryStore(string? directory = null)
+    public TelemetryStore(string? directory = null, bool? available = null)
     {
         _path = Path.Combine(directory ?? Quantumwake.Core.AppPaths.Root, "telemetry.json");
+        Available = available ?? TelemetryFeature.Available;
         Load();
     }
+
+    /// <summary>
+    /// Whether this build offers telemetry (1.2.112). When it does not, the
+    /// switch reads off to everything in the app, so nothing connects and
+    /// nothing waits on a frame, while the file keeps what the pilot chose
+    /// for a build that offers it again.
+    /// </summary>
+    public bool Available { get; }
 
     /// <summary>Raised after every change, so the reader can drop a connection it should no longer hold.</summary>
     public event Action<TelemetrySettings>? Changed;
 
     public TelemetrySettings Current
     {
-        get { lock (_gate) return _current; }
+        get { lock (_gate) return Available ? _current : _current with { Enabled = false }; }
     }
 
     public TelemetrySettings Change(Func<TelemetrySettings, TelemetrySettings> change)
