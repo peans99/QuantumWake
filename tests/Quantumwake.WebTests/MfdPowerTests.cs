@@ -40,10 +40,10 @@ public class MfdPowerTests
     {
         var panel = On("fly").Do(Streaming);
 
-        Assert.True((bool)panel.Eval("face[1].button.classList.contains('on')")!);       // gear down
-        Assert.True((bool)panel.Eval("face[2].button.classList.contains('moving')")!);   // VTOL on its way
-        Assert.False((bool)panel.Eval("face[3].button.classList.contains('on')")!);      // lights: not said
-        Assert.Equal("GEAR", panel.Text("face[1].text.textContent"));
+        Assert.True((bool)panel.Eval("face[6].button.classList.contains('on')")!);       // gear down
+        Assert.True((bool)panel.Eval("face[7].button.classList.contains('moving')")!);   // VTOL on its way
+        Assert.False((bool)panel.Eval("face[8].button.classList.contains('on')")!);      // lights: not said
+        Assert.Equal("GEAR", panel.Text("face[6].text.textContent"));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class MfdPowerTests
     {
         var panel = On("power").Do(Streaming);
 
-        Assert.False((bool)panel.Eval("face[1].button.classList.contains('on')")!);
+        Assert.False((bool)panel.Eval("face[6].button.classList.contains('on')")!);
         Assert.Equal("DECOY 2", panel.Text("face[20].text.textContent"));
         Assert.True((bool)panel.Eval("face[20].button.classList.contains('low')")!);
     }
@@ -70,7 +70,7 @@ public class MfdPowerTests
         var panel = On("fly");
         panel.Do("__fetch.routes['/api/game/press'] = { sent: true, key: 'N' };");
 
-        panel.Press(1);
+        panel.Press(6);
         Assert.Equal($"{{\"id\":\"{Gear}\"}}", Body(panel, "/api/game/press"));
         Assert.Contains("GEAR: sent N", panel.Strip);
 
@@ -79,12 +79,18 @@ public class MfdPowerTests
     }
 
     [Fact]
-    public void The_fifth_top_button_crosses_to_the_other_page()
+    public void The_top_row_is_the_Live_menu_on_every_Live_page()
     {
-        var panel = On("fly").Press(5);
+        // 1.2.106: the switches went to the sides, so the top row moves
+        // between the Live pages the way it moves between any menu's pages.
+        var panel = On("fly");
+        Assert.Equal("TARGET,CALLS,FLIGHT,POWER,SHIELDS", panel.Text("[1,2,3,4,5].map(n => face[n].text.textContent).join(',')"));
 
+        panel.Press(4);
         Assert.Equal("power", panel.Text("screen"));
         panel.Press(5);
+        Assert.Equal("shields", panel.Text("screen"));
+        panel.Press(3);
         Assert.Equal("fly", panel.Text("screen"));
     }
 
@@ -130,11 +136,17 @@ public class MfdPowerTests
     {
         var e = Core();
 
-        Assert.Equal("game:" + Gear, e.Evaluate("QwMfd.resolveCommand('menu-1', 'fly')").AsString());
-        Assert.Equal("game:" + Engines, e.Evaluate("QwMfd.resolveCommand('menu-1', 'power')").AsString());
+        Assert.Equal("target", e.Evaluate("QwMfd.resolveCommand('menu-1', 'fly')").AsString());
+        Assert.Equal("game:" + Gear, e.Evaluate("QwMfd.resolveCommand('right-1', 'fly')").AsString());
+        Assert.Equal("game:" + Engines, e.Evaluate("QwMfd.resolveCommand('right-1', 'power')").AsString());
         Assert.Equal("game:" + Decoy, e.Evaluate("QwMfd.resolveCommand('side-1', 'power')").AsString());
         Assert.True(e.Evaluate("QwMfd.resolveCommand('side-1', 'nav') === null").AsBoolean());
         Assert.True(e.Evaluate("QwMfd.resolveCommand('side-5', 'power') === null").AsBoolean());
+        // Where a page has no switch, the right column's third and fifth are
+        // Done and More, which is what 8 and 10 always were.
+        Assert.Equal("confirm", e.Evaluate("QwMfd.resolveCommand('right-3', 'act')").AsString());
+        Assert.Equal("details", e.Evaluate("QwMfd.resolveCommand('right-5', 'fly')").AsString());
+        Assert.True(e.Evaluate("QwMfd.resolveCommand('right-1', 'nav') === null").AsBoolean());
     }
 
     [Fact]
@@ -147,7 +159,7 @@ public class MfdPowerTests
         Assert.True(e.Evaluate("QwMfd.gameActions.every(([a]) => ('game:' + a).length <= 96)").AsBoolean());
         // Every action the two pages press is a known command.
         Assert.True(e.Evaluate("QwMfd.pageGameActions().every(a => QwMfd.gameActions.some(([g]) => g === a))").AsBoolean());
-        Assert.Equal(16, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
+        Assert.Equal(23, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
     }
 
     [Fact]
@@ -205,7 +217,7 @@ public class MfdPowerTests
         Assert.Contains("12", power);
         Assert.Contains("ENG OFF", power);
 
-        panel.Press(5);
+        panel.Press(3);
         var fly = panel.Text("byId('instrument').textContent");
         Assert.Contains("SPEED", fly);
         Assert.Contains("NO GROUND", fly);
@@ -224,5 +236,51 @@ public class MfdPowerTests
         Assert.Equal("on", e.Evaluate($"QwMfd.switchState('game:{Gear}', ship)").AsString());
         Assert.True(e.Evaluate($"QwMfd.switchState('game:{Gear}', foot) === null").AsBoolean());
         Assert.True(e.Evaluate("QwMfd.switchState('nav', ship) === null").AsBoolean());
+    }
+
+    [Fact]
+    public void A_profile_saved_before_the_right_column_gets_it_and_keeps_Done_and_More()
+    {
+        var e = Core();
+        e.Execute("var old = QwMfd.buttons({ 1: 'menu-1', 8: 'confirm', 10: 'details', 13: 'home', 20: 'side-1' });");
+
+        Assert.Equal("right-1,right-2,right-3,right-4,right-5", e.Evaluate("[6,7,8,9,10].map(n => old[n]).join(',')").AsString());
+        // One that had the column keeps what the pilot put there.
+        Assert.Equal("confirm", e.Evaluate("QwMfd.buttons({ 6: null, 8: 'confirm' })[8]").AsString());
+        Assert.True(e.Evaluate("QwMfd.buttons({ 6: null, 8: 'confirm' })[6] === null").AsBoolean());
+    }
+
+    [Fact]
+    public void Shields_puts_each_face_on_its_own_side_and_draws_what_was_pressed()
+    {
+        var panel = On("shields");
+        panel.Do("__fetch.routes['/api/game/press'] = { sent: true, key: 'RCtrl + F2' };");
+
+        Assert.Equal("FRONT,LEFT,REAR", panel.Text("[20,19,18].map(n => face[n].text.textContent).join(',')"));
+        Assert.Equal("TOP,RIGHT,BOTTOM,BALANCE", panel.Text("[6,7,8,9].map(n => face[n].text.textContent).join(',')"));
+
+        panel.Press(20).Press(20).Press(7);
+        Assert.Equal("2,1,right", panel.Text("[shieldFaces.front, shieldFaces.right, shieldFaces.last].join(',')"));
+        Assert.Contains("AS PRESSED", panel.Text("byId('instrument').textContent"));
+
+        panel.Press(9);
+        Assert.Equal("0,0,", panel.Text("[shieldFaces.front, shieldFaces.right, shieldFaces.last ?? ''].join(',')"));
+    }
+
+    [Fact]
+    public void A_face_counts_three_steps_at_most_and_a_press_not_sent_counts_nothing()
+    {
+        var e = Core();
+        e.Execute("""
+            var f = QwMfd.shieldFaces();
+            for (let i = 0; i < 5; i++) f = QwMfd.shieldStep(f, 'spaceship_defensive/v_shield_raise_level_up');
+            var same = QwMfd.shieldStep(f, 'spaceship_movement/v_toggle_landing_system') === f;
+            """);
+        Assert.Equal(3, e.Evaluate("f.top").AsNumber());
+        Assert.True(e.Evaluate("same").AsBoolean());
+
+        var panel = On("shields");
+        panel.Do("__fetch.routes['/api/game/press'] = { sent: false, why: 'Star Citizen is not in front' };").Press(20);
+        Assert.Equal("0", panel.Text("String(shieldFaces.front)"));
     }
 }

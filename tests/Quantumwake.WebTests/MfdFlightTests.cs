@@ -126,10 +126,12 @@ public class MfdFlightTests
         Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('fly')").AsNumber());
         Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
-        Assert.Equal("target,calls,fly,power", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal("target,calls,fly,power,shields", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
         // A button or a frame saved on a retired page opens its successor.
         Assert.Equal("fly", e.Evaluate("QwMfd.resolveCommand('land', 'nav')").AsString());
-        Assert.Equal("power", e.Evaluate("QwMfd.resolveCommand('shields', 'nav')").AsString());
+        // Shields is a page of its own again since 1.2.106, not POWER.
+        Assert.Equal("shields", e.Evaluate("QwMfd.resolveCommand('shields', 'nav')").AsString());
         Assert.Equal("power", e.Evaluate("QwMfd.restoreScreen({ screen: 'systems' })").AsString());
     }
 
@@ -161,5 +163,28 @@ public class MfdFlightTests
 
         Assert.Equal("36|74|-47.8|DEPLOYING|1.4|4.6|50", e.Evaluate("[g.speed, g.radar, g.climb, g.gear, g.g, g.gMax, g.speedScale].join('|')").AsString());
         Assert.True(e.Evaluate("QwMfd.instrument('fly', tel(ship())).gauge.radar === null").AsBoolean());
+    }
+
+    [Fact]
+    public void High_above_the_tape_the_height_reads_in_kilometres()
+    {
+        // 1.2.106: at 18 km the landing tape said ">1k" and nothing more.
+        var e = Engine();
+        e.Execute("""
+            var at = metres => QwMfd.instrument('fly', tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': metres })));
+            var high = at(18250).gauge.high;
+            """);
+
+        Assert.Equal("18250|true|25", e.Evaluate("[high.metres, high.radar, high.scale].join('|')").AsString());
+        Assert.Contains("RADAR ALT 18.3 km", e.Evaluate("show(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 18250 })))").AsString());
+        Assert.True(e.Evaluate("at(640).gauge.high === null").AsBoolean());
+        Assert.Equal(5, e.Evaluate("QwMfd.highScale(1200)").AsNumber());
+        Assert.Equal(250, e.Evaluate("QwMfd.highScale(400000)").AsNumber());
+        // No radar but a height above sea level: that, called ALT rather than R-ALT.
+        Assert.Equal("42000|false", e.Evaluate("""
+            (h => [h.metres, h.radar].join('|'))(QwMfd.instrument('fly', tel(ship({ 'vehicle.state.flight.instruments.altitude': 42000 }))).gauge.high)
+            """).AsString());
+        // Both "no reading": the tape says NO GROUND as before.
+        Assert.True(e.Evaluate("QwMfd.instrument('fly', tel(ship({ 'vehicle.state.flight.instruments.altitude': MAX }))).gauge.high === null").AsBoolean());
     }
 }

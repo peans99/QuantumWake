@@ -148,7 +148,7 @@ public class AppKeysTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
         var core = File.ReadAllText(Path.Combine(dir!.FullName, "web", "mfd-core.js"));
-        var start = core.IndexOf("const pageTops", StringComparison.Ordinal);
+        var start = core.IndexOf("const pageSides", StringComparison.Ordinal);
         var end = core.IndexOf("const pageGameActions", start, StringComparison.Ordinal);
         var inJs = Regex.Matches(core[start..end], @"g\('([a-z0-9_]+/[a-z0-9_]+)'\)").Select(m => m.Groups[1].Value).ToHashSet();
 

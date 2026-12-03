@@ -408,6 +408,17 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 .instruments .gun { fill: #0d1c22; stroke: #3f6b7d; stroke-width: 1.2; }
 .instruments .gun.on { fill: #ffb054; stroke: none; }
 .instruments .gun.ready { fill: #5fe08a; stroke: none; filter: drop-shadow(0 0 3px #5fe08a); }
+/* High altitude (1.2.106): the column from the ground to the ship. */
+.instruments .tape.high { stroke: #3f6b7d; }
+.instruments .column { fill: rgba(53, 200, 240, .18); }
+/* SHIELDS (1.2.106): a face steps heavier with each raise, the last one lit. */
+#instrument.shields svg.instruments { max-height: 42cqh; }
+.instruments .face { stroke: var(--glow); stroke-width: 3; opacity: .45; }
+.instruments .face.step-1 { stroke-width: 5; opacity: .7; }
+.instruments .face.step-2 { stroke-width: 7; opacity: .85; }
+.instruments .face.step-3 { stroke-width: 9; opacity: 1; }
+.instruments .face.last { stroke: var(--hot); filter: drop-shadow(0 0 5px rgba(53, 200, 240, .7)); }
+.instruments.shields.off .face { stroke: #2a5568; stroke-dasharray: 5 6; filter: none; }
 
 /* Target, Nav, Cargo and Fracture charge pictures (1.2.98). Same palette as
    FLIGHT and POWER: cyan a reading, amber a caution, red hostile, green a

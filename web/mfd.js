@@ -53,7 +53,7 @@ const feedPolls = {
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
 const screenPages = ['target', 'calls', 'charge'];
-const telemetryPages = ['fly', 'power'];
+const telemetryPages = ['fly', 'power', 'shields'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 const showsTelemetryFeed = () => screen === 'combat' || telemetryPages.includes(screen);
 /* A menu's legends preview the pages under them, so a menu holding a live page
@@ -862,7 +862,13 @@ async function pressGame(id, number) {
       body: JSON.stringify({ id }), signal: AbortSignal.timeout(8000) });
     const result = await response.json();
     if (!response.ok) { note(result.message || say('The game has no such action.')); return; }
-    if (result.sent) { note(say('{caption}: sent {key}', { caption, key: result.key })); return; }
+    if (result.sent) {
+      note(say('{caption}: sent {key}', { caption, key: result.key }));
+      // The faces as pressed (QwMfd.shieldStep): what SHIELDS draws.
+      const faces = QwMfd.shieldStep(shieldFaces, id);
+      if (faces !== shieldFaces) { shieldFaces = faces; render(); }
+      return;
+    }
     if (result.needsKey) {
       noKey.add(id); drawLabels();
       note(say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
@@ -876,20 +882,25 @@ async function pressGame(id, number) {
    Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
    only when what they say changes. */
 let lastInstrument = '', pictured = false;
+/* The shield faces this frame raised, until Balance or another ship. Per
+   frame, like the page it draws on: the other frame did not press them. */
+let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
 function drawInstrument(showing, visibleExtra) {
   const figure = byId('instrument');
   if (!figure) return;
   noteRange(visibleExtra.live);
+  const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
+  if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
   const model = QwMfd.instrument(showing, visibleExtra.telemetry)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
-  pictured = !!model && model.kind !== 'flight' && model.kind !== 'power' && !model.message;
+  pictured = !!model && !['flight', 'power', 'shields'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
-  const key = JSON.stringify([model, owned]);
+  const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null]);
   if (key === lastInstrument) return;
   lastInstrument = key;
   figure.replaceChildren();
@@ -914,6 +925,7 @@ function drawInstrument(showing, visibleExtra) {
     drawFlightInstruments(figure, model);
     return;
   }
+  if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); return; }
   if (model.kind === 'target') { drawTargetInstruments(figure, model); return; }
   if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
   if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
@@ -992,16 +1004,18 @@ function drawFlightInstruments(figure, model) {
   // height with its gear, and the landing band shaded.
   const top = 26, bottom = 206, x = 214, w = 34;
   const y = metres => bottom - (bottom - top) * QwMfd.altitudeAt(metres);
-  svgPart(svg, 'text', { x: x + w / 2, y: top - 10, class: 'caption', 'text-anchor': 'middle' }, say('R-ALT'));
-  svgPart(svg, 'rect', { x, y: y(300), width: w, height: bottom - y(300), class: 'band' });
-  svgPart(svg, 'rect', { x, y: top, width: w, height: bottom - top, class: 'tape' });
-  for (const m of [10, 30, 100, 300, 1000]) {
+  svgPart(svg, 'text', { x: x + w / 2, y: top - 10, class: 'caption', 'text-anchor': 'middle' },
+    g.high ? (g.high.radar ? say('R-ALT km') : say('ALT km')) : say('R-ALT'));
+  if (!g.high) svgPart(svg, 'rect', { x, y: y(300), width: w, height: bottom - y(300), class: 'band' });
+  svgPart(svg, 'rect', { x, y: top, width: w, height: bottom - top, class: g.high ? 'tape high' : 'tape' });
+  if (!g.high) for (const m of [10, 30, 100, 300, 1000]) {
     svgPart(svg, 'line', { x1: x - 5, y1: y(m), x2: x, y2: y(m), class: 'tick' });
     svgPart(svg, 'text', { x: x - 8, y: y(m) + 4, class: 'scale', 'text-anchor': 'end' }, m >= 1000 ? '1k' : String(m));
   }
   for (let i = 0; i < 6; i++) svgPart(svg, 'line', { x1: x - 6 + i * 8, y1: bottom + 8, x2: x + 2 + i * 8, y2: bottom, class: 'ground' });
   svgPart(svg, 'line', { x1: x - 8, y1: bottom, x2: x + w + 8, y2: bottom, class: 'ground' });
-  if (g.radar === null) {
+  if (g.high) drawHighTape(svg, { top, bottom, x, w }, g.high);
+  else if (g.radar === null) {
     svgPart(svg, 'text', { x: x + w / 2, y: (top + bottom) / 2, class: 'scale', 'text-anchor': 'middle',
       transform: `rotate(-90 ${x + w / 2} ${(top + bottom) / 2})` }, say('NO GROUND'));
   } else {
@@ -1033,6 +1047,65 @@ function drawFlightInstruments(figure, model) {
   // G: a small dial to 10 G, with the session's peak marked.
   drawDial(svg, { cx: 370, cy: 116, r: 22, ratio: Math.abs(g.g) / 10, value: g.g.toFixed(1), unit: '', label: 'G', small: true,
     ticks: [[0], [.5], [1]], warn: Math.abs(g.g) >= 7, max: g.gMax ? Math.abs(g.gMax) / 10 : null });
+}
+
+/* High above the landing tape (1.2.106): a linear kilometre scale, the ship
+   at its height, no gear and no landing band - up there the tape answers how
+   high, not how close. */
+function drawHighTape(svg, { top, bottom, x, w }, high) {
+  const km = high.metres / 1000;
+  const y = k => bottom - (bottom - top) * Math.min(1, k / high.scale);
+  for (const part of [0, .25, .5, .75, 1]) {
+    const k = high.scale * part;
+    svgPart(svg, 'line', { x1: x - 5, y1: y(k), x2: x, y2: y(k), class: 'tick' });
+    if (part === 0 || part === .5 || part === 1) svgPart(svg, 'text', { x: x - 8, y: y(k) + 4, class: 'scale', 'text-anchor': 'end' }, String(k));
+  }
+  // The climb from the ground to here, filled, so the height reads as a column.
+  svgPart(svg, 'rect', { x: x + 3, y: y(km), width: w - 6, height: bottom - y(km), class: 'column' });
+  const sy = Math.max(top + 4, y(km)), sx = x + w / 2;
+  svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: 'craft' });
+  svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: 'mid' }, `${QwMfd.heightText(high.metres)} km`);
+}
+
+/* SHIELDS (1.2.106): the ship from above with its four side faces, and from
+   the side with top and bottom. A face this frame raised is drawn heavier,
+   one step per press up to three, and the last one pressed is lit. The game
+   reports none of it, so the caption says these are presses, not readings. */
+function drawShieldInstruments(figure, model, faces) {
+  const off = model.powered === false;
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 222', class: 'instruments shields' + (off ? ' off' : ''), role: 'img',
+    'aria-label': ['front', 'back', 'left', 'right', 'top', 'bottom'].map(f => `${say(f.toUpperCase())} ${faces[f]}`).join(', ') });
+  const face = (name, d) => svgPart(svg, 'path', { d, class: `face step-${faces[name]}${faces.last === name ? ' last' : ''}` });
+  const arc = (cx, cy, rx, ry, from, to) => {
+    const at = deg => [cx + rx * Math.sin(deg * Math.PI / 180), cy - ry * Math.cos(deg * Math.PI / 180)];
+    const [x1, y1] = at(from), [x2, y2] = at(to);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${rx} ${ry} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  };
+
+  // From above: front, right, back, left around the hull.
+  const cx = 150, cy = 104, rx = 92, ry = 80;
+  svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
+  face('front', arc(cx, cy, rx, ry, -38, 38));
+  face('right', arc(cx, cy, rx, ry, 52, 128));
+  face('back', arc(cx, cy, rx, ry, 142, 218));
+  face('left', arc(cx, cy, rx, ry, 232, 308));
+  // REAR, as on its button: BACK is the frame's way out.
+  for (const [name, word, x, y, anchor] of [['front', 'FRONT', cx, cy - ry - 8, 'middle'], ['back', 'REAR', cx, cy + ry + 16, 'middle'],
+    ['left', 'LEFT', cx - rx - 8, cy + 4, 'end'], ['right', 'RIGHT', cx + rx + 8, cy + 4, 'start']])
+    svgPart(svg, 'text', { x, y, class: faces.last === name ? 'caption lit' : 'caption', 'text-anchor': anchor }, say(word));
+
+  // From the side: top over the hull, bottom under it.
+  const sx = 330, sy = 104;
+  svgPart(svg, 'path', { class: 'hull', d: `M${sx - 40} ${sy + 4}h70l10 -6h-22l-10 -8h-30z` });
+  face('top', arc(sx, sy, 52, 40, -62, 62));
+  face('bottom', arc(sx, sy, 52, 40, 118, 242));
+  svgPart(svg, 'text', { x: sx, y: sy - 50, class: faces.last === 'top' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('TOP'));
+  svgPart(svg, 'text', { x: sx, y: sy + 62, class: faces.last === 'bottom' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('BOTTOM'));
+
+  svgPart(svg, 'text', { x: sx, y: 20, class: model.powered ? 'caption lit' : 'caption', 'text-anchor': 'middle' },
+    model.powered === true ? say('SHLD ON') : model.powered === false ? say('SHLD OFF') : say('SHLD'));
+  svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
+  svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
 }
 
 function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false }) {

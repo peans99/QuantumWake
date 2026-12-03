@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -132,6 +132,8 @@ window.QwMfd = (() => {
       icon: 'M12 2.5c1 0 1.6 1.4 1.6 3v4.2l7.4 4.4v2l-7.4-2.2v4l2.4 1.8v1.8L12 20.4l-4 1.1v-1.8l2.4-1.8v-4L3 16.1v-2l7.4-4.4V5.5c0-1.6.6-3 1.6-3z' },
     { id: 'power', label: 'Page · Power', caption: 'POWER', short: 'PWR',
       icon: 'm13 2-8 12h6l-1 8 9-12h-7z' },
+    { id: 'shields', label: 'Page · Shields', caption: 'SHIELDS', short: 'SHLD',
+      icon: 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z' },
     { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
       icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
@@ -215,12 +217,12 @@ window.QwMfd = (() => {
        telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
        so a button saved to this menu still opens it. */
     { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing and callouts, as they happen',
-      children: ['target', 'calls', 'fly', 'power'] }
+      children: ['target', 'calls', 'fly', 'power', 'shields'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -251,6 +253,14 @@ window.QwMfd = (() => {
   for (let slot = 1; slot <= 5; slot++) commands.push({ id: 'side-' + slot,
     label: 'Side position ' + slot + ' · follows the screen',
     caption: 'SIDE ' + slot, short: 'S' + slot,
+    icon: 'M4 6h16M4 12h16M4 18h16' });
+  /* The right column the same way (1.2.106), top to bottom 6 to 10, so the
+     Live pages have both sides for their switches and the top row for the
+     Live menu. Where a page has no action in that slot, the third is Done
+     and the fifth More, which is what 8 and 10 were before. */
+  for (let slot = 1; slot <= 5; slot++) commands.push({ id: 'right-' + slot,
+    label: 'Right position ' + slot + ' · follows the screen' + (slot === 3 ? ' (Done elsewhere)' : slot === 5 ? ' (More elsewhere)' : ''),
+    caption: 'RIGHT ' + slot, short: 'R' + slot,
     icon: 'M4 6h16M4 12h16M4 18h16' });
 
   /* Game actions a page can press (1.2.80), by the same actionmap/action id
@@ -317,8 +327,9 @@ window.QwMfd = (() => {
     commands.push({ id: 'game:' + action, label, caption, short, icon, game: action });
 
   const sideDefaults = { 20: 'side-1', 19: 'side-2', 18: 'side-3', 17: 'side-4', 16: 'side-5' };
+  const rightDefaults = { 6: 'right-1', 7: 'right-2', 8: 'right-3', 9: 'right-4', 10: 'right-5' };
   const defaults = { 1: 'menu-1', 2: 'menu-2', 3: 'menu-3', 4: 'menu-4', 5: 'menu-5',
-    8: 'confirm', 10: 'details', 12: 'down', 13: 'home', 14: 'up', 15: 'back', ...sideDefaults };
+    12: 'down', 13: 'home', 14: 'up', 15: 'back', ...rightDefaults, ...sideDefaults };
   const menuNode = id => menuNodes[id] || null;
   const parent = id => menuNodes[id]?.parent || leafParents[id] || 'home';
   const title = id => menuNodes[id]?.title || titles[id] || titles.home;
@@ -334,40 +345,47 @@ window.QwMfd = (() => {
      buttons name the things the pilot can do to the radar now; Home still
      reaches every flight page through the normal Flight menu. */
   const g = action => 'game:' + action;
-  /* FLIGHT and POWER (1.2.83), the F/A-18 way: every edge button is one
-     switch of the ship, its legend boxed while the game says it is on, and a
-     press flips it. Only switches the game reports are here - the 1.2.80
-     pip and shield-face buttons changed things no page could show, since
-     4.10.3 sends neither the split nor the faces. The fifth top button
-     crosses to the other page. */
-  const pageTops = {
-    fly: [g('spaceship_movement/v_toggle_landing_system'), g('spaceship_movement/v_vtol_toggle'), g('lights_controller/v_lights'),
-      g('spaceship_movement/v_ifcs_vector_decoupling_toggle'), 'power'],
-    power: [g('spaceship_power/v_power_toggle_thrusters'), g('spaceship_power/v_power_toggle_shields'), g('spaceship_power/v_power_toggle_weapons'),
-      g('spaceship_general/v_flightready'), 'fly'],
-  };
+  /* The Live pages (1.2.83, laid out the standard way since 1.2.106): the
+     top row is the Live menu, as on every other page, and the switches go
+     down both sides. Every edge button is one switch of the ship, its legend
+     boxed while the game says it is on, and a press flips it. Left is top to
+     bottom 20 to 16, right 6 to 10. */
   const pageSides = {
     fly: [g('spaceship_movement/v_ifcs_toggle_gforce_safety'), g('spaceship_movement/v_ifcs_toggle_esp'), g('spaceship_movement/v_ifcs_speed_limiter_toggle'),
       g('spaceship_movement/v_ifcs_proximity_assist_toggle'), g('seat_general/v_light_amplification_toggle')],
     power: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
       g('spaceship_weapons/v_weapon_gimbals_state_toggle'), null, null],
+    // Each face on the side it raises, front over back: left and right sit level.
+    shields: [g('spaceship_defensive/v_shield_raise_level_forward'), g('spaceship_defensive/v_shield_raise_level_left'),
+      g('spaceship_defensive/v_shield_raise_level_back'), null, null],
+  };
+  const pageRights = {
+    fly: [g('spaceship_movement/v_toggle_landing_system'), g('spaceship_movement/v_vtol_toggle'), g('lights_controller/v_lights'),
+      g('spaceship_movement/v_ifcs_vector_decoupling_toggle'), null],
+    power: [g('spaceship_power/v_power_toggle_thrusters'), g('spaceship_power/v_power_toggle_shields'), g('spaceship_power/v_power_toggle_weapons'),
+      g('spaceship_general/v_flightready'), null],
+    shields: [g('spaceship_defensive/v_shield_raise_level_up'), g('spaceship_defensive/v_shield_raise_level_right'),
+      g('spaceship_defensive/v_shield_raise_level_down'), g('spaceship_defensive/v_shield_reset_level'), null],
   };
   /* The game actions the two pages press, for setup to find the ones with
      no key and offer them free ones in one go. */
-  const pageGameActions = () => [...new Set(Object.values(pageTops).concat(Object.values(pageSides)).flat()
+  const pageGameActions = () => [...new Set(Object.values(pageRights).concat(Object.values(pageSides)).flat()
     .filter(c => typeof c === 'string' && c.startsWith('game:')).map(c => c.slice(5)))];
   /* Pages that were retired, to where a button or a frame saved on them now
      goes: Landing became FLIGHT, Shields and Ship systems folded into POWER. */
-  const pageAlias = { land: 'fly', shields: 'power', systems: 'power' };
+  /* Shields came back as a page of its own in 1.2.106, so it is no longer
+     an alias for POWER. */
+  const pageAlias = { land: 'fly', systems: 'power' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
       ? ['mission-map', 'mission-done', 'mission-contract', 'mission-list', 'home']
-      : pageTops[screen] || menuItems(screen);
+      : menuItems(screen);
   /* A page with its own side actions uses them; anywhere else the side
      column carries the menu's sixth to tenth entries (1.2.81), so a category
      can hold ten screens with a button each, as an F/A-18 page would. */
   const contextualSide = screen => pageSides[screen] || menuItems(screen).slice(5, 10);
+  const contextualRight = screen => pageRights[screen] || [];
   function previewPage(id) {
     if (pageIds.includes(id)) return id;
     const next = menuItems(id)[0];
@@ -382,6 +400,10 @@ window.QwMfd = (() => {
   function resolveCommand(id, screen) {
     if (pageAlias[id]) return pageAlias[id];
     if (/^side-[1-5]$/.test(id || '')) return contextualSide(screen)[Number(id.slice(-1)) - 1] || null;
+    if (/^right-[1-5]$/.test(id || '')) {
+      const slot = Number(id.slice(-1));
+      return contextualRight(screen)[slot - 1] || (slot === 3 ? 'confirm' : slot === 5 ? 'details' : null);
+    }
     if (!/^menu-[1-5]$/.test(id || '')) return id;
     return contextualItems(screen)[Number(id.slice(-1)) - 1] || null;
   }
@@ -484,7 +506,16 @@ window.QwMfd = (() => {
       const id = stored[n] ?? stored[String(n)];
       if (typeof id === 'string' && commands.some(c => c.id === id)) map[n] = id;
       else if (has(n) && (id === null || id === '')) map[n] = null;
-      else if (!has(n) && sideDefaults[n]) map[n] = sideDefaults[n];
+      else if (!has(n) && (sideDefaults[n] || rightDefaults[n])) map[n] = sideDefaults[n] || rightDefaults[n];
+    }
+    /* A profile saved before the right column (1.2.106) has nothing on 6, 7
+       or 9, and Done and More on 8 and 10, which were the defaults. Those two
+       become the right slots, which are still Done and More on every page
+       that has no switch there; a profile that ever had the column keeps
+       whatever the pilot chose. */
+    if (![6, 7, 9].some(has)) {
+      if (map[8] === 'confirm') map[8] = 'right-3';
+      if (map[10] === 'details') map[10] = 'right-5';
     }
     return map;
   }
@@ -765,7 +796,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -797,8 +828,12 @@ window.QwMfd = (() => {
     const v = telemetryValues(t);
     if (!v || !v['vehicle.state.class_name']) return null;
     const radar = v['vehicle.state.flight.instruments.radar_altitude'];
+    const altitude = v['vehicle.state.flight.instruments.altitude'];
     return {
       radar: typeof radar === 'number' && radar < NO_READING ? radar : null,
+      // Height above sea level: every recording so far sent "no reading"
+      // here, so it is drawn only when the radar has none and this has one.
+      altitude: typeof altitude === 'number' && altitude < NO_READING ? altitude : null,
       // proto3 leaves a zero out: a missing climb rate near the ground is level.
       climb: Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']) || 0,
       speed: Number(v['vehicle.state.flight.instruments.speed']) || 0,
@@ -848,10 +883,43 @@ window.QwMfd = (() => {
      30 m of a landing get as much room as the 300 m above them. */
   const ALT_TOP = 1000;
   const altitudeAt = metres => Math.log10(1 + Math.max(0, Math.min(ALT_TOP, metres))) / Math.log10(1 + ALT_TOP);
+  /* Above the tape (1.2.106) it turns into a height in kilometres on a
+     linear scale, picked the way the speed dial's is: 18 km reads on a 25 km
+     tape, a descent from orbit on a 100 km one. The landing tape only means
+     something near the ground; up there the question is how high. */
+  const HIGH_SCALES = [5, 10, 25, 50, 100, 250];
+  const highScale = metres => HIGH_SCALES.find(km => metres / 1000 <= km * .92) || HIGH_SCALES[HIGH_SCALES.length - 1];
+  const heightText = metres => metres >= 1000 ? `${(metres / 1000).toFixed(metres < 10000 ? 2 : 1)}` : String(Math.round(metres));
   const LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
   // Systems with no button of their own: an off one is news worth a line.
   const QUIET_SYSTEMS = [['powerplants', 'Power plant'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors']];
+  /* The shield faces as this page raised them (1.2.106). The game sends no
+     face levels, so this is the record of what was pressed since the last
+     Balance: each raise counts one step on its face, up to three, which is as
+     far as the picture can show a difference. It is never a reading, and the
+     page says so in its caption. */
+  const SHIELD_RAISE = 'spaceship_defensive/v_shield_raise_level_';
+  const SHIELD_FACE = { forward: 'front', back: 'back', left: 'left', right: 'right', up: 'top', down: 'bottom' };
+  const shieldFaces = () => ({ front: 0, back: 0, left: 0, right: 0, top: 0, bottom: 0, last: null });
+  function shieldStep(memory, action) {
+    if (action === 'spaceship_defensive/v_shield_reset_level') return shieldFaces();
+    const face = typeof action === 'string' && action.startsWith(SHIELD_RAISE) ? SHIELD_FACE[action.slice(SHIELD_RAISE.length)] : null;
+    if (!face) return memory || shieldFaces();
+    const next = { ...(memory || shieldFaces()) };
+    next[face] = Math.min(3, next[face] + 1);
+    next.last = face;
+    return next;
+  }
   function instrument(screen, t) {
+    /* SHIELDS (1.2.106) is the ship with its six faces, drawn from what the
+       page pressed: the game sends whether the shields have power, never how
+       the faces stand. Its buttons work without telemetry, so the picture
+       does too, with the shields' power left unsaid. */
+    if (screen === 'shields') {
+      const v = t?.enabled && t.link === 'streaming' ? inShip(t) : null;
+      const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
+      return { kind: 'shields', powered: power === true ? true : power === false ? false : null };
+    }
     if (screen !== 'fly' && screen !== 'power') return null;
     if (!t?.enabled) return { message: say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
     if (t.link === 'stale') return { message: say('Ship telemetry is stale. Waiting for a fresh frame.') };
@@ -870,7 +938,7 @@ window.QwMfd = (() => {
         status: l.landed ? say('LANDED') : say('FLYING'),
         tiles: [
           { label: say('SPEED'), value: String(Math.round(l.speed)), unit: 'm/s' },
-          { label: say('RADAR ALT'), value: l.radar === null ? '—' : String(Math.round(l.radar)), unit: l.radar === null ? '' : 'm' },
+          { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : l.radar >= 1000 ? 'km' : 'm' },
           { label: say('V/S'), value: l.radar === null ? '—' : `${l.climb > 0 ? '+' : ''}${l.climb.toFixed(1)}`, unit: l.radar === null ? '' : 'm/s' },
           { label: 'G', value: (Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0).toFixed(1), unit: '' },
         ],
@@ -882,6 +950,11 @@ window.QwMfd = (() => {
           gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
           gearUpLow,
           speedScale: speedScale(l.speed),
+          /* High above the landing tape: by radar, else by the height above
+             sea level when the radar has nothing. */
+          high: l.radar !== null && l.radar > ALT_TOP ? { metres: l.radar, radar: true, scale: highScale(l.radar) }
+            : l.radar === null && l.altitude !== null && l.altitude > ALT_TOP ? { metres: l.altitude, radar: false, scale: highScale(l.altitude) }
+            : null,
         },
       };
     }
@@ -1229,7 +1302,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'fly', 'power'];
+  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'fly', 'power', 'shields'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -1312,7 +1385,7 @@ window.QwMfd = (() => {
       : !briefing ? [['FLIGHT PLAN', say('Loading your tracked plan…')]] : null;
     switch (pageIds[page]) {
       // Drawn as an instrument instead (instrument() above).
-      case 'fly': case 'power': return [];
+      case 'fly': case 'power': case 'shields': return [];
       /* Where you are going, then where you are. A nav page exists for the
          first of those and it had been sitting third - below the plan, under
          the map, off the bottom of a 480 px panel that left 53 pixels of
@@ -1861,7 +1934,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, gameActions, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, sideDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

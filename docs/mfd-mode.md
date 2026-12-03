@@ -705,6 +705,43 @@ moved actions (doors, locks, docking camera, hail, master mode, jump, expand
 and retract, eject, self destruct, the mining modules) are commands in setup
 for any button.
 
+### The Live pages, the standard way (1.2.106)
+
+Nicolas, 2026-12-02: the top buttons should be the menu on the Live pages,
+and the left and right columns the actions. Until then FLIGHT and POWER put
+four switches on the top row and crossed to each other on the fifth, so the
+Live menu was a Back away. Now the top row on every Live page is Target,
+Callouts, Flight, Power and Shields, the way any menu's pages switch between
+siblings, and the switches go down both sides: `pageSides` on 20 to 16, and
+`pageRights` on 6 to 10 through the new `right-1` to `right-5` slots. Where a
+page has no switch on the third or fifth right slot, those are Done and More,
+which is what 8 and 10 were. A profile saved before the column existed has
+nothing on 6, 7 or 9 and Done and More on 8 and 10, and gets the column; one
+that ever had it keeps what the pilot chose.
+
+**SHIELDS** is a page again. The 1.2.80 face buttons were rejected because
+they changed something no page could show, and that is still true: 4.10.3
+sends whether the shields have power and nothing about the faces. Nicolas
+asked for the page anyway, so it draws what was pressed rather than a reading:
+the ship from above with front, rear, left and right, and from the side with
+top and bottom, each face heavier for each raise (three steps at most) and the
+last one lit, under the words AS PRESSED. Balance clears it, and so does
+another ship. Each face is on the side of the frame it raises - front, left
+and rear down the left, top, right and bottom down the right, with Balance
+under them - and the rear face is called REAR, as its button always was,
+because BACK is the frame's way out. On this install all seven had keys
+already (RCtrl + F2 to F8).
+
+**High altitude.** The radar tape runs from the ground to 1 km on a log
+scale, which is right for a landing and said ">1k" at 18 km. Above 1 km it is
+now a linear tape in kilometres, its scale picked the way the speed dial's is
+(5, 10, 25, 50, 100, 250 km; 18.25 km reads on 25), with the height filled
+as a column and written beside the ship. When the radar has no reading and
+`altitude` (above sea level) has one, that is drawn instead, captioned ALT
+rather than R-ALT; every recording so far sent "no reading" in `altitude`,
+so this is unverified. Checked on the test bench with the radar held at
+18,250 m and at 240 m.
+
 **Who runs the Cougar buttons** (1.2.104). The section became a switch,
 Quantum Wake | Star Citizen, because freeing the buttons was one way only:
 the profile no longer said what had been on them. Handing them to Quantum

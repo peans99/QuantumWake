@@ -450,8 +450,22 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.105
+### 1.2.106
 
+- **The Live MFD pages are laid out the standard way.** The top row is the
+  Live menu on every Live page (Target, Callouts, Flight, Power and the new
+  Shields), and the ship's switches go down both sides. Gear, VTOL, lights
+  and decouple moved from the top of Flight to its right column; engines,
+  shields, weapons and flight ready did the same on Power. Buttons 8 and 10
+  are still Done and More wherever a page has no switch there.
+- **A Shields page.** Raise the front, rear, left, right, top or bottom face
+  from the frame, or balance them, each on the side of the frame it raises.
+  The ship is drawn from above and from the side with the faces you raised;
+  the game does not report face levels, so the picture shows your presses,
+  and Balance clears it.
+- **Flight reads high altitude.** Above 1 km the altitude tape switches to
+  kilometres on a scale that fits (18 km reads on a 25 km tape), with the
+  height beside the ship. Near the ground it is the landing tape as before.
 - **Your flight record opens the dashboard.** Now shows two weeks of your
   recorded sessions and in-game time, with a shortcut to Session history.
   Page headers use simpler rules and mixed-case type, with the familiar menu
