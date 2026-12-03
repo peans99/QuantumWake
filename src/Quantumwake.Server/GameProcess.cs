@@ -17,6 +17,10 @@ internal static class GameProcess
 {
     public static bool IsRunning()
     {
+        // The test bench stands in for the game (1.2.108).
+        if (BenchGame.Url is not null)
+            return true;
+
         if (OperatingSystem.IsWindows())
             return Process.GetProcessesByName("StarCitizen").Length > 0;
 

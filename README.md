@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.107
+### 1.2.108
 
+- **The test bench now stands in for the game.** A copy of the app started by
+  the bench counts the game as running, and an MFD button or a voice command
+  goes to the bench instead of pressing a key, so you can test the MFD with
+  Star Citizen closed. The bench's made-up ship answers the way the game
+  would: the gear goes up (showing *moving* first), lights and decouple
+  flip, a decoy comes off the count, power turns the ship off. The bench page
+  lists each press and what it did. No key is ever sent to another window
+  while this is on. The Stream Deck still presses real keys, so it is not
+  covered.
 - **Only one MFD changes page on its own, and only when it matters.** The
   frame that follows the action (the right one unless MFD setup says
   otherwise; the other never moves unless you press it) now turns to

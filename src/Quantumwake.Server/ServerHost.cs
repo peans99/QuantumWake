@@ -218,6 +218,13 @@ public static partial class ServerHost
         builder.Services.AddSingleton<McpSettingsStore>();
         builder.Services.AddSingleton<McpCallLog>();
         if (listener is not null) builder.Services.AddSingleton(listener);
+        // Under the test bench no key goes to Windows, whoever supplied a
+        // keyboard: the press goes to the bench as an action (1.2.108).
+        if (BenchGame.Url is { } bench)
+        {
+            keyboard = new BenchGameKeyboard(bench);
+            Console.WriteLine($"The test bench at {bench} stands in for the game: key presses go to it, never to a window.");
+        }
         if (keyboard is not null) builder.Services.AddSingleton(keyboard);
         builder.Services.AddSingleton<VoiceCommandService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<VoiceCommandService>());

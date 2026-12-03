@@ -227,7 +227,7 @@ public sealed class VoiceCommandService(
 
     /// <summary>The plan for a command against the profile as it is on disk now.</summary>
     public KeyPlan PlanFor(VoiceCommand command) =>
-        VoiceBinding.Plan(command, library.GameCommodities.Controls.Catalogue, Profile());
+        VoiceBinding.Plan(command, library.GameCommodities.Controls.Catalogue, Profile()) with { Action = $"{command.ActionMap}/{command.Action}" };
 
     /// <summary>Keys proposed for the commands that have none; nothing is written until the page sends them to /api/controls/bindings.</summary>
     public IReadOnlyList<SpareKey> SpareKeys() =>

@@ -206,6 +206,23 @@ public sealed class TelemetryMock : IAsyncDisposable
     /// <summary>The frame now and what is held over it, as the control page shows it.</summary>
     public object Snapshot() => State();
 
+    /// <summary>
+    /// The values a frame sent now would carry, held ones over the script's,
+    /// without taking the pending events a real frame would send (1.2.108).
+    /// </summary>
+    public IReadOnlyDictionary<string, object> CurrentValues()
+    {
+        var now = Now;
+        var moment = Script.At(now, now);
+        lock (_gate)
+        {
+            var values = new Dictionary<string, object>(moment.Values, StringComparer.Ordinal);
+            foreach (var (k, v) in _held)
+                values[k] = v;
+            return values;
+        }
+    }
+
     private object State()
     {
         var previous = Now;

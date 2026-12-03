@@ -306,6 +306,86 @@ public sealed class BenchTests : IAsyncLifetime
         Assert.Equal(1, run.GetProperty("lap").GetInt32());
     }
 
+    // ---------------- presses from the app (1.2.108) ----------------
+
+    private async Task SortieAt(double seconds)
+    {
+        (await _http.PostAsync("tm/pause", null)).EnsureSuccessStatusCode();
+        (await _http.PostAsync($"tm/seek?seconds={seconds.ToString(CultureInfo.InvariantCulture)}", null)).EnsureSuccessStatusCode();
+    }
+
+    private async Task<JsonElement> Value(string path) => (await Telemetry()).GetProperty("values").GetProperty(path);
+
+    /// <summary>A false is the default the frame leaves out, as the game does.</summary>
+    private async Task<bool> On(string path) =>
+        (await Telemetry()).GetProperty("values").TryGetProperty(path, out var v) && v.ValueKind == JsonValueKind.True;
+
+    private Quantumwake.Data.KeyPress Press(string action) =>
+        new Quantumwake.Server.BenchGameKeyboard(new Uri(_bench.PageUrl))
+            .Press(new Quantumwake.Data.KeyPlan(["n"], 0.05, 1, "N", true) { Action = action });
+
+    [Fact]
+    public async Task A_press_from_the_app_moves_the_gear_through_its_travel_and_settles()
+    {
+        const string gear = "vehicle.state.flight.state.gear";
+        await SortieAt(Quantumwake.LogSim.TelemetryFlight.PowerOn + 2);   // seated, powered, on the pad
+        Assert.Equal("DEPLOYED", (await Value(gear)).GetString());
+
+        var pressed = await Task.Run(() => Press("spaceship_movement/v_toggle_landing_system"));
+
+        Assert.True(pressed.Sent, pressed.Why);
+        Assert.Equal("RETRACTING", (await Value(gear)).GetString());
+        await Task.Delay(Quantumwake.LogSim.BenchPresses.Travel + TimeSpan.FromMilliseconds(600));
+        Assert.Equal("RETRACTED", (await Value(gear)).GetString());
+
+        var status = await _http.GetFromJsonAsync<JsonElement>("status");
+        var newest = status.GetProperty("presses")[0];
+        Assert.Equal("spaceship_movement/v_toggle_landing_system", newest.GetProperty("action").GetString());
+        Assert.Contains("retracting", newest.GetProperty("effect").GetString());
+    }
+
+    [Fact]
+    public async Task Switches_and_countermeasures_answer_a_press_and_other_actions_are_only_listed()
+    {
+        await SortieAt(Quantumwake.LogSim.TelemetryFlight.PowerOn + 2);
+        var lights = await On("vehicle.state.lights_enabled");
+
+        Assert.True((await Task.Run(() => Press("lights_controller/v_lights"))).Sent);
+        Assert.Equal(!lights, await On("vehicle.state.lights_enabled"));
+
+        Assert.True((await Task.Run(() => Press("spaceship_defensive/v_weapon_countermeasure_decoy_launch"))).Sent);
+        Assert.Equal(47, (await Value("weapons.countermeasures[0].amount")).GetInt32());
+
+        Assert.True((await Task.Run(() => Press("spaceship_power/v_power_toggle"))).Sent);
+        Assert.False(await On("vehicle.state.power.shield_generators"));
+
+        Assert.True((await Task.Run(() => Press("spaceship_movement/v_request_landing"))).Sent);
+        var presses = (await _http.GetFromJsonAsync<JsonElement>("status")).GetProperty("presses");
+        Assert.Contains("does not model", presses[0].GetProperty("effect").GetString());
+    }
+
+    [Fact]
+    public async Task On_foot_a_ships_key_moves_nothing()
+    {
+        await SortieAt(Quantumwake.LogSim.TelemetryFlight.Spawn + 2);
+
+        Assert.True((await Task.Run(() => Press("spaceship_movement/v_toggle_landing_system"))).Sent);
+
+        var status = await _http.GetFromJsonAsync<JsonElement>("status");
+        Assert.Contains("not in a ship", status.GetProperty("presses")[0].GetProperty("effect").GetString());
+        Assert.False(status.GetProperty("telemetry").GetProperty("frame").GetProperty("held").TryGetProperty("vehicle.state.flight.state.gear", out _));
+    }
+
+    [Fact]
+    public void A_bench_that_does_not_answer_is_said_as_such()
+    {
+        var pressed = new Quantumwake.Server.BenchGameKeyboard(new Uri("http://127.0.0.1:9/"))
+            .Press(new Quantumwake.Data.KeyPlan(["n"], 0.05, 1, "N", true) { Action = "lights_controller/v_lights" });
+
+        Assert.False(pressed.Sent);
+        Assert.Equal("the test bench did not answer", pressed.Why);
+    }
+
     [Fact]
     public async Task An_unknown_run_is_refused_with_its_name()
     {

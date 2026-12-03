@@ -387,6 +387,9 @@ public sealed class Bench : IAsyncDisposable
         info.Environment["QUANTUMWAKE_DATA"] = Data;
         if (_gameFiles is not null)
             info.Environment["QUANTUMWAKE_GAME_FILES"] = _gameFiles;
+        // The bench stands in for the game (1.2.108): the app counts it as
+        // running and sends its key presses here, never to a window.
+        info.Environment["QUANTUMWAKE_BENCH_GAME"] = PageUrl;
 
         File.WriteAllText(AppLog, $"{DateTimeOffset.Now:O} starting {exe}{Environment.NewLine}");
         var process = new Process { StartInfo = info, EnableRaisingEvents = true };
@@ -482,6 +485,7 @@ public sealed class Bench : IAsyncDisposable
         var app = builder.Build();
         var mock = _mock!;
         var runs = _runs!;
+        var presses = new BenchPresses(mock);
 
         app.MapGet("/", () => Results.Content(PageHtml(), "text/html; charset=utf-8"));
         app.MapGet("/status", () => Results.Ok(new
@@ -495,7 +499,10 @@ public sealed class Bench : IAsyncDisposable
             telemetry = new { endpoint = TelemetryEndpoint, frame = mock.Snapshot() },
             log = new { path = GameLog, lines = Tail(GameLog, 25) },
             run = runs.State(),
+            presses = presses.Recent(),
         }));
+        // Key presses from the app, which the bench takes in the game's place.
+        app.MapPost("/game/press", (BenchPress press) => Results.Ok(new { effect = presses.Apply(press) }));
         app.MapGet("/catalogue", () => Results.Ok(new
         {
             scenarios = ScenarioCatalogue.All.Select(s => new { s.Name, s.Description, s.ExpectedFacts }),

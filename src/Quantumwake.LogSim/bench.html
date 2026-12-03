@@ -153,6 +153,15 @@
 
 <div>
   <section>
+    <h2>Presses from the app</h2>
+    <p class="hint">The bench stands in for the game: the app counts it as running, and an MFD button or a voice command
+      comes here as its action instead of a key in a window. Gear, VTOL, lights, decouple, the power switches, the assists,
+      night vision, gimbals and the countermeasures move the ship; it stays that way until the switch goes back to <i>script</i>.
+      The Stream Deck presses keys itself, so its presses do not come here.</p>
+    <pre id="presses">No presses yet. Press a button on an MFD page from the app.</pre>
+  </section>
+
+  <section>
     <h2>Scenario runs</h2>
     <p class="hint">A story played live: Game.log lines written as they happen and the ship flown alongside, so the app reacts the way it
       would in the game. Starting one clears what this page holds; Stop lets go of what the run held and puts the sortie back on its loop.
@@ -453,6 +462,10 @@ async function refresh() {
   catch { $('app-text').textContent = 'Bench stopped'; $('app-dot').className = 'dot bad'; return; }
   const t = s.telemetry.frame;
   showRun(s.run);
+  const pressText = (s.presses || []).map((p) => `${new Date(p.at).toLocaleTimeString()}  ${p.action || '?'}${p.shown ? ` (${p.shown})` : ''}${p.taps > 1 ? ' ×' + p.taps : ''}
+          ${p.effect}`).join('
+');
+  if (pressText && $('presses').textContent !== pressText) $('presses').textContent = pressText;
   bench.frame = t.values || {};
   bench.held = t.held || {};
   bench.paused = t.paused;

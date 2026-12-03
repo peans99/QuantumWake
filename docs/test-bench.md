@@ -126,6 +126,36 @@ lift-offs.
 The panel shows the step, the run clock and, under it, every step done with
 what it wrote and held. Hovering a run lists its steps.
 
+## The bench is the game
+
+From 1.2.108 the bench starts the app with `QUANTUMWAKE_BENCH_GAME` set to
+its own page address, and the app then treats the bench as Star Citizen:
+
+- **The game counts as running.** Every check that asks whether
+  `StarCitizen` is running answers yes (`GameProcess.IsRunning`), so
+  `/api/telemetry`'s `game.running`, the session's *game running* and the
+  controls pages behave as they would with the game open.
+- **A press goes to the bench, never to a window.** An MFD button and a
+  voice command come to `POST /game/press` as the game action they press
+  (`spaceship_movement/v_toggle_landing_system`), with the keys and the hold.
+  No key is sent to Windows, so nothing is typed into whatever window happens
+  to be in front. Without this the sandboxed server could not press at all,
+  because only the overlay supplies a keyboard.
+- **The ship answers.** The bench flips what the game would flip in the
+  telemetry, held over the sortie like a switch on the page: gear and VTOL go
+  through *RETRACTING*/*DEPLOYING* for 2 s and then settle, power toggles every
+  power system, a decoy or noise launch takes one off the count, and lights,
+  decouple, engines, shields, weapons power, gimbals, night vision and the four
+  assists flip. Any other action is listed as pressed with no effect. Out of a
+  ship nothing moves, as the game ignores a ship's key there. Set the switch
+  back to *script* to hand it back to the sortie.
+
+The page lists the last 25 presses and what each did; `/status` carries them
+under `presses`. A run that starts clears what the presses held, as it does
+for the page.
+
+The variable is only honoured for an `http` address on this machine.
+
 ## Why stories are written twice
 
 The app's "now" for a live session is its newest line, so a story must not
@@ -206,8 +236,8 @@ stopping the first, and an unknown run refused with its name.
 
 - **Screen reading is not simulated.** The OCR path reads the pilot's screen;
   nothing here draws one.
-- **Pressing a key does nothing.** The deck, voice and MFD press keys in the
-  game; with no game, the sortie does not react. Hold the switch on the page to
-  see what the app would show after the press.
+- **The Stream Deck still presses real keys.** Its plugin sends keys itself,
+  so with no game they reach whatever window is in front and the sortie does
+  not react. The MFD and voice go through the bench (below).
 - **The sortie is made up.** A Hornet F7C Mk II with plausible numbers; a
   recording is the way to test against what a ship really sent.

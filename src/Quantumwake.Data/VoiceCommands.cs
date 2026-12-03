@@ -244,6 +244,12 @@ public sealed record KeyPlan(
     public bool CanPress => Why is null && Keys.Count > 0;
 
     /// <summary>
+    /// The game action pressed, <c>actionmap/action</c> (1.2.108): only the
+    /// test bench reads it, to move its made-up ship the way the game would.
+    /// </summary>
+    public string? Action { get; init; }
+
+    /// <summary>
     /// Pressed only through the game's own default mouse button (1.2.104):
     /// Request Jump falls back to the left button, which in a pilot seat fires
     /// the guns, so a button that presses it needs a key of its own.

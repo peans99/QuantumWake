@@ -1,0 +1,144 @@
+namespace Quantumwake.LogSim;
+
+/// <summary>A key press the app sent the bench, standing in for the game (1.2.108).</summary>
+public sealed record BenchPress(string? Action, IReadOnlyList<string>? Keys, string? Shown, double HoldSeconds = 0, int Taps = 1);
+
+/// <summary>
+/// What the game would do with a press the app sent the bench: the switch it
+/// flips in the telemetry, held over the sortie the way the page's own
+/// switches are, so the MFD's lamp, the deck key and the voice guard all see
+/// the ship answer the button.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Only the actions the app can see the result of in the stream are moved -
+/// the same list <c>StreamDeckState</c> lights a lamp from, plus the two
+/// countermeasure counts. Anything else is recorded as pressed, with no effect,
+/// which is what a press of, say, Request Landing would look like in the
+/// stream too.
+/// </para>
+/// <para>
+/// Gear and VTOL go through their moving state for <see cref="Travel"/> before
+/// they settle, as the real stream showed (RETRACTING for about six seconds on
+/// a Hornet): that is the "moving" lamp, which a held final value would never
+/// show. Out of a ship the game ignores a ship's key, so the bench does too.
+/// </para>
+/// </remarks>
+public sealed class BenchPresses(TelemetryMock mock)
+{
+    public static readonly TimeSpan Travel = TimeSpan.FromSeconds(2);
+
+    private const string Flight = "vehicle.state.flight.", Settings = Flight + "settings.";
+    private const string Gear = Flight + "state.gear", Vtol = Flight + "state.vtol";
+
+    private static readonly string[] PowerSystems =
+        ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters"];
+
+    private static readonly Dictionary<string, string> Switches = new(StringComparer.Ordinal)
+    {
+        ["lights_controller/v_lights"] = "vehicle.state.lights_enabled",
+        ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = "weapons.settings.gimbals_locked",
+        ["spaceship_power/v_power_toggle_thrusters"] = "vehicle.state.power.engines",
+        ["spaceship_power/v_power_toggle_shields"] = "vehicle.state.power.shield_generators",
+        ["spaceship_power/v_power_toggle_weapons"] = "vehicle.state.power.weapons",
+        ["seat_general/v_light_amplification_toggle"] = Settings + "flight_light_amplification",
+        ["spaceship_movement/v_ifcs_toggle_gforce_safety"] = Settings + "ifcs_g_safe.enabled",
+        ["spaceship_movement/v_ifcs_toggle_esp"] = Settings + "ifcs_esp.enabled",
+        ["spaceship_movement/v_ifcs_speed_limiter_toggle"] = Settings + "ifcs_speed_limiter.enabled",
+        ["spaceship_movement/v_ifcs_proximity_assist_toggle"] = Settings + "ifcs_proximity_assist.enabled",
+        ["spaceship_movement/v_ifcs_vector_decoupling_toggle"] = Settings + "ifcs_coupled.active",
+    };
+
+    private readonly Lock _gate = new();
+    private readonly List<object> _recent = [];
+    private readonly Dictionary<string, int> _moves = new(StringComparer.Ordinal);
+
+    /// <summary>The newest presses first, for the page.</summary>
+    public object[] Recent()
+    {
+        lock (_gate) return [.. _recent];
+    }
+
+    /// <summary>Applies one press and says what it did.</summary>
+    public string Apply(BenchPress press)
+    {
+        var effect = Effect(press.Action ?? "", mock.CurrentValues());
+        lock (_gate)
+        {
+            _recent.Insert(0, new { at = DateTimeOffset.Now, action = press.Action, shown = press.Shown, taps = press.Taps, effect });
+            if (_recent.Count > 25) _recent.RemoveAt(_recent.Count - 1);
+        }
+        return effect;
+    }
+
+    private string Effect(string action, IReadOnlyDictionary<string, object> now)
+    {
+        if (!now.ContainsKey("vehicle.state.class_name"))
+            return "not in a ship: the game would ignore it";
+
+        switch (action)
+        {
+            case "spaceship_movement/v_toggle_landing_system":
+                return Move(Gear, Deployed(now, Gear) ? "RETRACT" : "DEPLOY", "gear");
+            case "spaceship_movement/v_deploy_landing_system":
+                return Move(Gear, "DEPLOY", "gear");
+            case "spaceship_movement/v_retract_landing_system":
+                return Move(Gear, "RETRACT", "gear");
+            case "spaceship_movement/v_vtol_toggle":
+                return Move(Vtol, Deployed(now, Vtol) ? "RETRACT" : "DEPLOY", "VTOL");
+            case "spaceship_power/v_power_toggle":
+            {
+                var on = !Bool(now, "vehicle.state.power.powerplants");
+                mock.Hold(PowerSystems.ToDictionary(s => "vehicle.state.power." + s, _ => (object)on));
+                return on ? "ship powered on" : "ship powered off";
+            }
+            case "spaceship_defensive/v_weapon_countermeasure_decoy_launch":
+                return Launch(now, "DECOY");
+            case "spaceship_defensive/v_weapon_countermeasure_noise_launch":
+                return Launch(now, "NOISE");
+        }
+
+        if (!Switches.TryGetValue(action, out var path))
+            return "pressed; the bench does not model this action";
+        var value = !Bool(now, path);
+        mock.Hold(new Dictionary<string, object> { [path] = value });
+        return $"{path} → {(value ? "true" : "false")}";
+    }
+
+    private static bool Bool(IReadOnlyDictionary<string, object> now, string path) => now.TryGetValue(path, out var v) && v is true;
+
+    /// <summary>Down or on its way down: a second press while it moves sends it back, as in the game.</summary>
+    private static bool Deployed(IReadOnlyDictionary<string, object> now, string path) =>
+        now.TryGetValue(path, out var v) && v is "DEPLOYED" or "DEPLOYING";
+
+    private string Move(string path, string way, string what)
+    {
+        var moving = way + "ING";
+        var settled = way + "ED";
+        int mine;
+        lock (_gate) mine = _moves[path] = _moves.GetValueOrDefault(path) + 1;
+        mock.Hold(new Dictionary<string, object> { [path] = moving });
+        _ = Task.Delay(Travel).ContinueWith(_ =>
+        {
+            // A later press of the same switch owns it now.
+            lock (_gate)
+                if (_moves[path] != mine) return;
+            mock.Hold(new Dictionary<string, object> { [path] = settled });
+        }, TaskScheduler.Default);
+        return $"{what} {moving.ToLowerInvariant()}, {settled.ToLowerInvariant()} in {Travel.TotalSeconds:0} s";
+    }
+
+    private string Launch(IReadOnlyDictionary<string, object> now, string type)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            if (!now.TryGetValue($"weapons.countermeasures[{i}].type", out var t) || t as string != type) continue;
+            var path = $"weapons.countermeasures[{i}].amount";
+            var left = now.TryGetValue(path, out var a) ? Convert.ToInt32(a, System.Globalization.CultureInfo.InvariantCulture) : 0;
+            if (left <= 0) return $"no {type.ToLowerInvariant()} left";
+            mock.Hold(new Dictionary<string, object> { [path] = left - 1 });
+            return $"{type.ToLowerInvariant()} launched, {left - 1} left";
+        }
+        return $"this ship carries no {type.ToLowerInvariant()}";
+    }
+}
