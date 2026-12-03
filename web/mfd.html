@@ -12,7 +12,8 @@
   -->
   <section class="display">
     <header><img id="brand" src="assets/mark.svg" alt="Quantum Wake"><img id="maker" alt="" hidden>
-      <span id="identity">MFD</span><span id="connection">CONNECTING</span></header>
+      <span id="identity">MFD</span><span id="connection">CONNECTING</span>
+      <span id="screen-feed" class="feed-health" hidden></span><span id="telemetry-feed" class="feed-health" hidden></span></header>
 <nav id="breadcrumb" aria-label="Menu path"></nav>
 <h1 id="title">Cockpit</h1>
 <div id="menu" aria-label="Choose a screen" hidden></div>
@@ -24,6 +25,7 @@
       looking at; a location is worth reading, and reading comes first.
     -->
 <div id="readings"></div>
+    <figure id="instrument" hidden></figure>
     <figure id="map" hidden><svg id="map-plot" viewBox="-1.18 -1.18 2.36 2.36" aria-hidden="true"></svg>
       <figcaption id="map-note"></figcaption></figure>
     <!-- The locked ship as the Garage pictures it: the game's silhouette of

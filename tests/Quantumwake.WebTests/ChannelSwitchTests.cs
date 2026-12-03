@@ -44,7 +44,8 @@ public class ChannelSwitchTests
         var list = page.NodeText("#channel-list");
         Assert.Contains("LIVE", list);
         Assert.Contains("reading", list);
-        Assert.Contains("151 logs", list);
+        // 151 backups and Game.log: the same count Settings → What was read gives (1.2.92).
+        Assert.Contains("152 logs", list);
         Assert.Contains("PTU", list);
         Assert.Contains("game running", list);
         Assert.Contains("Switch to PTU", list);

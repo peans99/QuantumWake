@@ -199,6 +199,8 @@
     <div class="strip-line strip-where"><span class="strip-mark" aria-hidden="true">◆</span><b id="strip-where">—</b><span class="strip-ship" id="strip-ship"></span></div>
     <div class="strip-line strip-next" id="strip-next-line" hidden><span class="strip-mark" aria-hidden="true">▸</span><span id="strip-next"></span></div>
     <div class="strip-line strip-alert" id="strip-alert-line" hidden><span class="strip-mark" aria-hidden="true">●</span><span id="strip-alert"></span></div>
+    <!-- Telemetry readings that want the eye now: fuel, hits, thirst (1.2.95). -->
+    <div class="strip-line strip-seat" id="strip-seat-line" hidden><span class="strip-mark" aria-hidden="true">▲</span><span id="strip-seat"></span></div>
   </div>
 
   <!-- Shown only when no Star Citizen install could be found: without one
@@ -302,6 +304,18 @@
 
   <!-- NOW -->
   <section id="view-now" class="view active">
+    <section class="wake-record" aria-labelledby="wake-record-title">
+      <div class="wake-record-intro">
+        <h1 id="wake-record-title">Flight record</h1>
+        <p id="wake-record-summary">Reading your session history…</p>
+        <a class="wake-record-link" href="#sessions">Session history <span aria-hidden="true">↗</span></a>
+      </div>
+      <figure class="wake-record-chart" id="wake-record-chart" hidden>
+        <figcaption id="wake-record-caption">In-game time by session start date</figcaption>
+        <ol id="wake-record-bars" class="wake-record-bars" aria-label="Daily totals"></ol>
+        <div class="wake-record-axis" aria-hidden="true"><span id="wake-record-first"></span><span id="wake-record-last"></span></div>
+      </figure>
+    </section>
     <!-- When the game is closed. Game.log keeps the last session until the
          next launch, so without this the page reads days-old state as live. -->
     <section class="now-focus now-closed" id="now-closed" hidden>
@@ -374,6 +388,8 @@
               <div class="now-ship-logo" id="now-ship-logo" hidden></div>
               <div class="value" id="now-ship">—</div>
             </div>
+            <!-- The air the game reports and the worn suit against it (1.2.78). -->
+            <div class="sub now-env" id="now-env" hidden></div>
           </section>
           <section class="now-status-field" data-status-field="session">
             <div class="now-status-label" id="now-session-label">Session</div>
@@ -399,6 +415,13 @@
             <div class="sub" id="now-respawn-sub"></div>
             <div class="sub" id="now-respawn-bed"></div>
           </section>
+          <!-- What the game's telemetry says about the ship and body you are
+               in (1.2.95). Hidden while nothing streams. -->
+          <section class="now-status-field now-status-seat" data-status-field="seat" data-status-available="false" hidden>
+            <div class="now-status-label" id="now-seat-label">In the seat</div>
+            <dl class="now-seat" id="now-seat"></dl>
+            <div class="sub now-seat-lamps" id="now-seat-lamps"></div>
+          </section>
         </div>
         <div class="now-status-options" id="now-status-options" hidden>
           <span>Show</span>
@@ -408,6 +431,7 @@
           <label><input type="checkbox" data-status-field-toggle="handle" checked> <span>Pilot</span></label>
           <label><input type="checkbox" data-status-field-toggle="health" checked> <span>Session health</span></label>
           <label><input type="checkbox" data-status-field-toggle="respawn" checked> <span>Wake up at</span></label>
+          <label><input type="checkbox" data-status-field-toggle="seat" checked> <span>In the seat (game telemetry)</span></label>
         </div>
         <div class="note" id="now-status-empty" hidden>Choose at least one reading to show in this card.</div>
       </article>
@@ -3835,11 +3859,49 @@
 
     <nav class="subtabs" id="controls-tabs" aria-label="Controls pages">
       <button type="button" data-pane="devices" class="active">Sticks</button>
+      <button type="button" data-pane="keys">Keyboard &amp; mouse</button>
       <button type="button" data-pane="actions">Actions</button>
       <button type="button" data-pane="backups">Backups</button>
       <button type="button" data-pane="pictures">Pictures</button>
       <button type="button" data-pane="check">Checklist</button>
     </nav>
+
+    <!-- Every action Quantum Wake presses - voice, the MFD pages, the
+         Stream Deck - and the key or mouse button each will press, set in
+         one place (1.2.89). -->
+    <div class="controls-pane" id="controls-pane-keys">
+      <p class="muted small">Voice commands, the MFD's FLIGHT and POWER pages and your Stream Deck all work by pressing
+        the key Star Citizen has for an action. Here is every one they press. An action with no key does nothing
+        when you press it in the app, so give it one here: press <em>Set</em>, then press the key, chord or mouse
+        button you want. Changes collect in the list above and are written together, with a backup.</p>
+      <p class="muted small controls-keys-backups">Before anything is written your profile is kept as it was.
+        <button type="button" class="ghost tiny" id="controls-keys-to-backups">Backups</button> lists every kept
+        version: download one as a file, add one from a file, or restore one with the game closed.</p>
+      <div class="controls armoury-filters">
+        <select id="controls-keys-use" class="select" title="Which part of the app presses it">
+          <option value="">Everything the app presses</option>
+          <option value="voice">Voice commands</option>
+          <option value="mfd">MFD pages</option>
+          <option value="deck">Stream Deck</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="controls-keys-missing"> <span>Only ones with no key</span></label>
+        <button class="ghost" id="controls-keys-fill" hidden></button>
+      </div>
+      <p class="muted small" id="controls-keys-count"></p>
+      <div class="table-wrap">
+        <table id="controls-keys">
+          <thead><tr>
+            <th>Action</th>
+            <th>Pressed by</th>
+            <th title="What the app presses for it: your binding, or the game's default">Key the app presses</th>
+            <th>Keyboard</th>
+            <th>Mouse</th>
+            <th title="Give it a key or a mouse button, or put the game's default back">Change</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
 
     <!-- One stick at a time: its picture with the bindings written on, and
          the same as a table beside it. -->
@@ -3892,9 +3954,9 @@
             <th>Action</th>
             <th>Group</th>
             <th>On your sticks</th>
-            <th>Keyboard</th>
+            <th>Keyboard / mouse</th>
             <th class="num" title="How the action fires">Mode</th>
-            <th title="Bind this action to a stick's control">Bind</th>
+            <th title="Bind this action to a stick's control, a key or a mouse button">Bind</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -4922,6 +4984,38 @@
     </div>
       </div>
     </details>
+
+    <!-- The game's own telemetry stream (1.2.71): off until turned on, and
+         read only from this PC. Drawn by renderTelemetry. -->
+    <details class="settings-group" id="settings-telemetry-group">
+      <summary>
+        <span class="settings-group-index">06</span>
+        <span class="settings-group-copy"><strong>Game telemetry</strong><span>Read the ship and suit state Star Citizen itself sends to programs on this PC.</span></span>
+      </summary>
+      <div class="settings-group-content">
+    <div class="option-block" id="settings-telemetry">
+      <div class="option-head">
+        <h3>Telemetry stream</h3>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="telemetry-enabled">
+        <span>
+          Read the game&rsquo;s telemetry
+          <em class="muted">The game can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. Quantum Wake only listens, on this PC, and sends nothing to the game. It has no position, no target and no cargo. Off until you turn it on.</em>
+        </span>
+      </label>
+      <div class="telemetry-cfg" id="telemetry-cfg" hidden>
+        <p class="muted" id="telemetry-cfg-state"></p>
+        <div class="mcp-line">
+          <code id="telemetry-cfg-line"></code>
+          <button type="button" class="ghost tiny" id="telemetry-cfg-add" hidden>Add the line</button>
+        </div>
+      </div>
+      <p class="muted" id="telemetry-state" aria-live="polite"></p>
+      <dl class="telemetry-now" id="telemetry-now" hidden></dl>
+    </div>
+      </div>
+    </details>
   </section>
 
   <section id="view-about" class="view">
@@ -5358,7 +5452,17 @@
         <input type="checkbox" id="live-ask-voice">
         <div><b>Listen for voice commands</b><span>Say &ldquo;Quantum Wake copilot on&rdquo;, then a command such as &ldquo;gear down&rdquo;, and the app presses that key in the game for you. Windows&rsquo; own speech recogniser listens on this PC with no network; nothing is recorded or kept. Choose which commands, and push-to-talk, in Settings.</span></div>
       </label>
-      <p class="muted">Change any of these at any time in Settings &rarr; Voice &amp; callouts.</p>
+      <div id="live-ask-telemetry-row">
+        <label class="setup-feed">
+          <input type="checkbox" id="live-ask-telemetry">
+          <div><b>Read the game&rsquo;s telemetry</b><span>Star Citizen can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. It lights the MFD&rsquo;s FLIGHT and POWER pages and lets &ldquo;gear down&rdquo; check the gear first. Quantum Wake only listens, on this PC, and sends nothing to the game.</span></div>
+        </label>
+        <label class="setup-feed" id="live-ask-cfg-row">
+          <input type="checkbox" id="live-ask-cfg">
+          <div><b>Add the line the game needs to user.cfg</b><span>The game sends it only when its <code>user.cfg</code> has <code>grpc.client.server.enabled = 1</code>. The line is added and a copy of the file as it was is kept beside it; the game picks it up at its next start.</span></div>
+        </label>
+      </div>
+      <p class="muted">Change any of these at any time in Settings: Voice &amp; callouts, and Game telemetry.</p>
       <div class="setup-actions">
         <button id="live-ask-yes" class="primary">Save my choices</button>
         <button id="live-ask-no" class="ghost">Leave them all off</button>

@@ -67,6 +67,63 @@ public sealed class ControlsWatchService(ControlsStore store, ILogger<ControlsWa
 /// <summary>The Controls page's endpoints: the profile read against the catalogue, backups, exports, templates.</summary>
 public static class ControlsEndpoints
 {
+    /// <summary>
+    /// The profile kept as it is before an import file goes where the game reads it.
+    /// </summary>
+    /// <remarks>
+    /// The direct writes kept a copy first; the import file did not, so a change
+    /// loaded in the game was undoable only if the watcher had caught the file
+    /// before - and it only runs while the app does (1.2.94). A copy that matches
+    /// one already kept is not kept twice. Not finding or reading the file is no
+    /// reason to refuse the change: the game holds the same profile either way.
+    /// </remarks>
+    internal static string? KeepBeforeImport(ControlsStore store, string profilePath)
+    {
+        try { return File.Exists(profilePath) ? store.Snapshot(profilePath)?.Backup.Id : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The write behind <c>/api/controls/bindings</c>, also used by the Cougar
+    /// switch (1.2.104): into the live profile with a backup while the game is
+    /// closed, as an import file while it runs. Written is true when either
+    /// was, and How says which.
+    /// </summary>
+    internal static (IResult Result, bool Written, string? How) WriteBindings(
+        GameInstall? install, ControlsStore store, IReadOnlyList<BindingChange> changes, string? requestedHow, string? requestedName)
+    {
+        if (install is null) return (Results.NotFound(new { message = "No install." }), false, null);
+        var path = ControlsWatchService.ProfilePath(install);
+        if (!File.Exists(path)) return (Results.NotFound(new { message = "The game has not written a keybinding profile yet." }), false, null);
+        if (changes.Count == 0) return (Results.BadRequest(new { message = "Nothing to change." }), false, null);
+
+        var running = GameProcess.IsRunning();
+        var how = requestedHow ?? (running ? "export" : "live");
+        if (how == "live" && running)
+            return (Results.Conflict(new { message = "Star Citizen is running. Close it to write the profile, or apply as an import file and load it from the keybinding screen." }), false, null);
+
+        XDocument changed;
+        try { changed = ControlsExport.ApplyBindings(Quantumwake.Core.GameData.CryXml.Parse(File.ReadAllBytes(path)), changes); }
+        catch (Exception e) when (e is InvalidDataException or System.Xml.XmlException or IOException) { return (Results.Problem(e.Message), false, null); }
+
+        if (how == "live")
+        {
+            var before = store.Snapshot(path);
+            try { File.WriteAllText(path, changed.ToString(), new UTF8Encoding(false)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (Results.Problem(title: "The profile could not be written.", detail: e.Message, statusCode: 500), false, null); }
+            var after = store.Snapshot(path);
+            return (Results.Ok(new { how, path, changed = changes.Count, keptBefore = before?.Backup.Id, now = after?.Backup.Id }), true, how);
+        }
+
+        var name = ControlsExport.SafeName(requestedName ?? "quantumwake-bindings");
+        var export = ControlsExport.Build(changed, name);
+        var mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
+        var kept = KeepBeforeImport(store, path);
+        Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
+        File.WriteAllText(mappings, export.ToString(), new UTF8Encoding(false));
+        return (Results.Ok(new { how, name, mappings, changed = changes.Count, keptBefore = kept, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" }), true, how);
+    }
+
     public static void Map(WebApplication app, GameInstall? install)
     {
         // Everything the page draws, in one read: the live profile against
@@ -227,48 +284,21 @@ public static class ControlsEndpoints
             var name = ControlsExport.SafeName(body.Name ?? "quantumwake-axes");
             var export = ControlsExport.Build(changed, name);
             var mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
+            var kept = KeepBeforeImport(store, path);
             Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
             File.WriteAllText(mappings, export.ToString(), new UTF8Encoding(false));
-            return Results.Ok(new { how, name, mappings, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
+            return Results.Ok(new { how, name, mappings, keptBefore = kept, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
         });
 
         // Bindings changed - a control given an action, or taken off one -
         // written the same two ways as the axes.
         app.MapPost("/api/controls/bindings", (BindingsRequest body, ControlsStore store) =>
         {
-            if (install is null) return Results.NotFound(new { message = "No install." });
-            var path = ControlsWatchService.ProfilePath(install);
-            if (!File.Exists(path)) return Results.NotFound(new { message = "The game has not written a keybinding profile yet." });
             var changes = (body.Changes ?? [])
                 .Where(c => !string.IsNullOrWhiteSpace(c.ActionMap) && !string.IsNullOrWhiteSpace(c.Action) && !string.IsNullOrWhiteSpace(c.Input))
                 .Select(c => new BindingChange(c.ActionMap!, c.Action!, c.Input!, c.Remove, c.ActivationMode))
                 .ToList();
-            if (changes.Count == 0) return Results.BadRequest(new { message = "Nothing to change." });
-
-            var running = GameProcess.IsRunning();
-            var how = body.How ?? (running ? "export" : "live");
-            if (how == "live" && running)
-                return Results.Conflict(new { message = "Star Citizen is running. Close it to write the profile, or apply as an import file and load it from the keybinding screen." });
-
-            XDocument changed;
-            try { changed = ControlsExport.ApplyBindings(Quantumwake.Core.GameData.CryXml.Parse(File.ReadAllBytes(path)), changes); }
-            catch (Exception e) when (e is InvalidDataException or System.Xml.XmlException or IOException) { return Results.Problem(e.Message); }
-
-            if (how == "live")
-            {
-                var before = store.Snapshot(path);
-                try { File.WriteAllText(path, changed.ToString(), new UTF8Encoding(false)); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Results.Problem(title: "The profile could not be written.", detail: e.Message, statusCode: 500); }
-                var after = store.Snapshot(path);
-                return Results.Ok(new { how, path, changed = changes.Count, keptBefore = before?.Backup.Id, now = after?.Backup.Id });
-            }
-
-            var name = ControlsExport.SafeName(body.Name ?? "quantumwake-bindings");
-            var export = ControlsExport.Build(changed, name);
-            var mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
-            Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
-            File.WriteAllText(mappings, export.ToString(), new UTF8Encoding(false));
-            return Results.Ok(new { how, name, mappings, changed = changes.Count, command = $"pp_rebindkeys {ControlsExport.MappingFileName(name)}" });
+            return WriteBindings(install, store, changes, body.How, body.Name).Result;
         });
 
         // The sticks as Windows sees them this instant, matched to the profile
@@ -374,6 +404,7 @@ public static class ControlsEndpoints
             string? mappings = null;
             if (body.Install && install is not null)
             {
+                KeepBeforeImport(store, ControlsWatchService.ProfilePath(install));
                 mappings = Path.Combine(ControlsWatchService.MappingsFolder(install), ControlsExport.MappingFileName(name));
                 Directory.CreateDirectory(ControlsWatchService.MappingsFolder(install));
                 File.Copy(path, mappings, overwrite: true);

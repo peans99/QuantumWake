@@ -43,7 +43,44 @@ let makerNames = null;
    slowly, so they ride a 30-second timer rather than the five-second briefing
    poll. A panel left running all evening should not be asking the ledger for a
    rate twelve times a minute. */
+// Feeds resolve independently. Update each field so a response cannot put
+// back an older copy of another feed's data.
 let extra = {};
+const feedPolls = {
+  // every: how often to ask, and how often while the source is switched off,
+  // only to notice it being turned on.
+  live: { url: '/api/live', timeout: 4000, every: 1500, everyOff: 12000, askedAt: 0, receivedAt: null, busy: false },
+  telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
+};
+const screenPages = ['target', 'calls', 'charge'];
+const telemetryPages = ['fly', 'power', 'shields'];
+const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
+const showsTelemetryFeed = () => screen === 'combat' || telemetryPages.includes(screen);
+/* A menu's legends preview the pages under them, so a menu holding a live page
+   needs that feed as much as the page does. Resources carries Fracture charge:
+   polled only on Live, its legend expired to "stale" there while screen
+   reading was working. */
+const pagesUnder = id => QwMfd.menuNode(id) ? QwMfd.menuNode(id).children.flatMap(pagesUnder) : [id];
+const menuShows = pages => isMenu() && QwMfd.menuItems(screen).flatMap(pagesUnder).some(id => pages.includes(id));
+const drawsFeed = key => key === 'live'
+  ? showsScreenFeed() || menuShows(screenPages)
+  : showsTelemetryFeed() || menuShows(telemetryPages);
+const wantsFeed = key => drawsFeed(key) || followsHere();
+// Set once the feeds start, so a page change can ask straight away rather
+// than show "stale" until the next tick comes round.
+let pollFeeds = () => {};
+function currentFeeds(now = Date.now()) {
+  const screenHealth = QwMfd.feedHealth('screen', extra.live, feedPolls.live.receivedAt, now);
+  const telemetryHealth = QwMfd.feedHealth('telemetry', extra.telemetry, feedPolls.telemetry.receivedAt, now);
+  const live = !extra.live || screenHealth === 'live' ? extra.live : {
+    ...extra.live, health: screenHealth,
+    status: { why: extra.live.status?.why, combat: { callouts: extra.live.status?.combat?.callouts } },
+  };
+  const telemetry = !extra.telemetry || telemetryHealth === 'live' ? extra.telemetry : {
+    ...extra.telemetry, link: telemetryHealth, values: {}, lit: {}, figures: {},
+  };
+  return { live, telemetry, screenHealth, telemetryHealth };
+}
 let state = null;
 let briefing = null, briefingUnavailable = false, briefingBusy = false;
 let selected = 0, armed = false;
@@ -140,6 +177,19 @@ function drawIdentity() {
     : `${say(PANEL_WORDS[panelId])} · ${say(panelRole.label)} MFD`;
   byId('connection').textContent = say(connection) + (cougar && !usb ? ` · ${say('NO USB')}` : '');
 }
+function drawFeedStatus({ screenHealth, telemetryHealth }) {
+  const showScreen = showsScreenFeed(), showTelemetry = showsTelemetryFeed();
+  const draw = (id, label, health, show) => {
+    const badge = byId(id);
+    badge.hidden = !show;
+    if (!show) return;
+    badge.dataset.health = health;
+    badge.textContent = say(label) + ' · ' + say(health.toUpperCase());
+  };
+  byId('connection').hidden = showScreen || showTelemetry;
+  draw('screen-feed', 'SCREEN', screenHealth, showScreen);
+  draw('telemetry-feed', 'TELEM', telemetryHealth, showTelemetry);
+}
 drawIdentity();
 // The frame's own numbering. The four rockers carry no printed button, so they
 // are input only: setup names them, and this face has nothing to draw for them.
@@ -166,7 +216,7 @@ for (const [edge, numbers] of Object.entries(edges)) {
    looking straight at - the button is under their thumb, printed on the frame.
    A blank position reads as blank, the way a real MFD's does; the number is
    still on the hover title, and the setup tester is where numbers matter. */
-function drawLabels() {
+function drawLabels(telemetry = currentFeeds().telemetry) {
   for (const number of osbs) {
     // The pieces were made here, so they are held rather than looked up again
     // on every draw - twenty buttons times three queries, several times a press.
@@ -180,11 +230,29 @@ function drawLabels() {
       : command === 'bright' ? 'BRT ' + QwMfd.brightnessLevel(brightness)
       : QwMfd.caption(command, compact);
     const path = caption ? QwMfd.icon(command) : null;
-    text.textContent = caption || '';
+    // A page action on a button the game reads for itself is refused, and
+    // the caption says why before the pilot presses it.
+    const owned = typeof command === 'string' && command.startsWith('game:') && gameOwned.get(number);
+    button.classList.toggle('game-owned', !!owned);
+    /* FLIGHT and POWER (1.2.83): a switch's legend is boxed while the game
+       says it is on, and blinks while gear or VTOL is on its way - an F/A-18
+       page's boxed option. A count rides on the legend: DECOY 48. */
+    const lamp = owned ? null : QwMfd.switchState(command, telemetry);
+    const figure = owned ? null : QwMfd.switchFigure(command, telemetry);
+    button.classList.toggle('on', lamp === 'on');
+    button.classList.toggle('moving', lamp === 'moving');
+    button.classList.toggle('low', !!figure?.warn);
+    const keyless = !owned && typeof command === 'string' && command.startsWith('game:') && noKey.has(command.slice(5));
+    button.classList.toggle('no-key', keyless);
+    // An owned button keeps its own name, in amber: eight "IN GAME"s on one
+    // page said nothing about what the page was for (1.2.83).
+    text.textContent = caption ? caption + (figure ? ' ' + figure.text : '') : '';
     shape.setAttribute('d', path || '');
     glyph.style.visibility = path ? '' : 'hidden';
     button.disabled = !caption;
-    button.title = caption ? say('Cougar button {number}: {caption}', { number, caption }) : say('Cougar button {number}: unassigned', { number });
+    button.title = owned ? say('Cougar button {number}: Star Citizen reads this button itself ({action}), so the frame leaves it alone. MFD setup can move that binding to the keyboard.', { number, action: owned.label })
+      : keyless ? say('Cougar button {number}: {caption} has no key in Star Citizen yet. MFD setup can give it one.', { number, caption })
+      : caption ? say('Cougar button {number}: {caption}', { number, caption }) : say('Cougar button {number}: unassigned', { number });
     button.setAttribute('aria-label', caption ? say('{name} · Cougar button {number}', { name: QwMfd.title(command) === 'Cockpit' ? caption : say(QwMfd.title(command)), number }) : say('Unused button {number}', { number }));
     button.classList.toggle('selected', command === screen);
     button.setAttribute('aria-pressed', String(command === screen));
@@ -205,21 +273,31 @@ const overflows = element => element.scrollHeight > element.clientHeight + 1;
 let previousScreen = null;
 function navigate(target, auto = false) {
   if (!QwMfd.validScreen(target)) return;
+  const changed = target !== screen;
+  if (changed) {
+    for (const animation of scroller().getAnimations?.() || []) animation.cancel();
+  }
   standDown(); notice = ''; saved = ''; details = false; selected = 0; radarFocus = 0; offset = 0;
-  if (target !== screen) previousScreen = screen;
+  if (changed) previousScreen = screen;
   screen = target; page = Math.max(0, QwMfd.pageIds.indexOf(screen));
   byId('content').scrollTop = 0; byId('menu').scrollTop = 0;
   // A page the fight chose is not the pilot's choice to come back to.
   if (!auto) savePreferences();
   render();
+  // Keep the bezel and live readings steady. Only a deliberate page change
+  // gets a transition, and an automatic switch to a warning is immediate.
+  if (changed && !auto && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+    scroller().animate?.([{ opacity: .72 }, { opacity: 1 }], { duration: 145, easing: 'ease-out' });
+  }
+  if (changed) pollFeeds(true);
 }
 /* One step of Follow the action, after each live reading. Every frame takes
    it, because an empty Target goes back wherever it is showing; only the
    frame that follows the action is ever sent to a page by the fight. */
-function followTheAction() {
-  const now = Date.now();
-  const want = followsHere() ? QwMfd.followWant(extra.live, now) : null;
-  const locked = !!(extra.live?.enabled && extra.live?.status?.combat?.target);
+function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
+  const live = feeds.screenHealth === 'live' ? feeds.live : null;
+  const want = followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null;
+  const locked = !!(feeds.live?.enabled && feeds.live?.status?.combat?.target);
   const { memory, go } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen });
   followMemory = memory;
@@ -240,17 +318,18 @@ function showHeard(heard) {
   clearTimeout(calloutTimer);
   calloutTimer = setTimeout(render, QwMfd.CALLOUT_SHOW + 50);
 }
-function drawCallout() {
+const shownCallout = now => followsHere() && QwMfd.calloutShowing(callout, now) ? callout.lines[0] : null;
+function drawCallout(newest = shownCallout(Date.now())) {
   const card = byId('callout');
   if (!card) return;
-  const showing = followsHere() && QwMfd.calloutShowing(callout, Date.now());
+  const showing = !!newest;
   const strip = QwMfd.calloutStrip(screen);
   card.hidden = !showing;
   card.classList.toggle('strip', strip);
   byId('mfd').classList.toggle('calling', showing);
   byId('mfd').classList.toggle('calling-strip', showing && strip);
   if (!showing) return;
-  const [newest, ...earlier] = callout.lines;
+  const earlier = callout.lines.slice(1);
   byId('callout-label').textContent = say('CALLOUT');
   byId('callout-when').textContent = new Date(newest.at).toLocaleTimeString(typeof QW_DATE_LOCALES === 'undefined' ? undefined : QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   byId('callout-text').textContent = newest.text;
@@ -275,48 +354,88 @@ let lastMenu = '';
 function drawBreadcrumb() {
   const breadcrumb = byId('breadcrumb');
   breadcrumb.replaceChildren();
-  const path = QwMfd.trail(screen);
+  // The title already names this screen. The trail only needs its ancestors.
+  const path = QwMfd.trail(screen).slice(0, -1);
   path.forEach((id, index) => {
     if (index) {
       const divider = document.createElement('span'); divider.textContent = '/';
       divider.setAttribute('aria-hidden', 'true'); breadcrumb.append(divider);
     }
     const crumb = document.createElement('button'); crumb.type = 'button'; crumb.textContent = say(QwMfd.title(id));
-    crumb.disabled = id === screen; crumb.onclick = () => navigate(id);
+    crumb.onclick = () => navigate(id);
     breadcrumb.append(crumb);
   });
 }
-function drawMenu(plan) {
+function drawMenu(plan, visibleExtra) {
   const menu = byId('menu'); menu.hidden = !isMenu();
   if (menu.hidden) return;
   const items = QwMfd.menuItems(screen).map(id => {
     const node = QwMfd.menuNode(id);
     const preview = QwMfd.previewPage(id);
     const row = !preview ? null : QwMfd.rows(QwMfd.pageIds.indexOf(preview), state, briefing, briefingUnavailable,
-      { selected: 0, extra, map: plan, now: Date.now() })[0];
-    return { id, title: say(QwMfd.title(id)), hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''), summary: row?.[1] || say('Not recorded'), branch: !!node };
+      { selected: 0, extra: visibleExtra, map: plan, now: Date.now() })[0];
+    // A menu's own name when it is short enough to read under a button
+    // (FLIGHT, PILOT, LIVE), its three-letter code when it is not.
+    const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
+    const feed = QwMfd.liveFeed(id, visibleExtra);
+    // FLIGHT and POWER are pictures with no rows to quote, so their line says
+    // whether the picture has anything to draw.
+    const summary = row?.[1] || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
+    return { id, title: say(QwMfd.title(id)), short, hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''),
+      summary, feed, branch: !!node };
   });
-  const key = JSON.stringify([screen, items, bindings]);
+  const key = JSON.stringify([screen, items, bindings, compact]);
   if (key === lastMenu) return;
   // A summary that changed is no reason to throw the pilot back to the top.
   const scrolled = menu.scrollTop;
   lastMenu = key; menu.replaceChildren();
+  /* Legends under the buttons, the readings underneath: the way a fighter's
+     MFD does it. Home used to be five cards of icon, title, sentence and
+     summary in a 2 x 3 grid, and on a Cougar's opening the fifth was always
+     below the fold (Nicolas, 2026-12-01: "5 big icon and dont fit"). A legend
+     needs a picture and a word, and it belongs under the button that opens
+     it - the top row is the menu's options in order - so the five sit in
+     five columns and the press is the one directly above. What each holds
+     right now is one line apiece below, which fits five without a scroll. */
+  const keys = document.createElement('div'); keys.className = 'menu-keys';
+  const board = document.createElement('div'); board.className = 'menu-board';
   for (const item of items) {
-    const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'menu-tile';
-    tile.dataset.screen = item.id; tile.onclick = () => navigate(item.id);
-    const icon = document.createElementNS(svgns, 'svg'); icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(svgns, 'path'); path.setAttribute('d', QwMfd.icon(item.id)); icon.append(path);
-    const name = document.createElement('strong'); name.textContent = item.title;
-    const hint = document.createElement('span'); hint.className = 'tile-hint'; hint.textContent = item.hint;
-    const summary = document.createElement('span'); summary.className = 'tile-summary'; summary.textContent = item.summary;
     const number = osbs.find(n => QwMfd.resolveCommand(bindings[n], screen) === item.id);
-    const keycap = document.createElement('small'); keycap.textContent = number ? String(number).padStart(2, '0') : item.branch ? '›' : '•';
-    tile.title = item.title + ' · ' + item.summary; tile.setAttribute('aria-label', tile.title);
-    tile.append(icon, keycap, name, hint, summary); menu.append(tile);
+    const label = item.title + ' · ' + (item.summary || say('Not recorded'));
+    const legend = document.createElement('button'); legend.type = 'button'; legend.className = 'menu-key';
+    if (number) legend.classList.add('bound');
+    legend.dataset.screen = item.id; legend.onclick = () => navigate(item.id);
+    legend.title = label + (item.hint && item.hint !== item.title ? ' · ' + item.hint : ''); legend.setAttribute('aria-label', label);
+    const glyph = document.createElementNS(svgns, 'svg'); glyph.setAttribute('viewBox', '0 0 24 24'); glyph.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svgns, 'path'); path.setAttribute('d', QwMfd.icon(item.id)); glyph.append(path);
+    const name = document.createElement('b'); name.textContent = item.short;
+    const keycap = document.createElement('small'); keycap.textContent = number ? String(number).padStart(2, '0') : item.branch ? '›' : '';
+    legend.append(keycap, glyph, name);
+    // Only where a live feed stands behind the legend (QwMfd.liveFeed): lit
+    // when it is coming in, dark when the page would have nothing to show.
+    if (item.feed) {
+      const lamp = document.createElement('i'); lamp.className = 'lamp' + (item.feed === 'on' ? ' on' : '');
+      lamp.title = item.feed === 'on' ? say('Live feed coming in') : say('Live feed off'); legend.append(lamp);
+    }
+    keys.append(legend);
+
+    // A mouse can click the line too, but a screen reader already has the
+    // legend saying the same thing, so the line stays out of its way.
+    const line = document.createElement('button'); line.type = 'button'; line.className = 'menu-line' + (item.summary ? '' : ' empty');
+    line.dataset.screen = item.id; line.onclick = () => navigate(item.id); line.tabIndex = -1;
+    line.setAttribute('aria-hidden', 'true');
+    const tag = document.createElement('span'); tag.className = 'line-tag'; tag.textContent = item.short;
+    const value = document.createElement('span'); value.className = 'line-value'; value.textContent = item.summary || say('Not recorded');
+    line.append(tag, value); board.append(line);
   }
+  menu.append(keys, board);
   menu.scrollTop = scrolled;
 }
 function render() {
+  const now = Date.now();
+  const feeds = currentFeeds(now);
+  const visibleExtra = { ...extra, ...feeds };
+  const spoken = shownCallout(now);
   // Recomputed here so the frame can never be left showing a dimming that
   // has since expired; the timer below only decides when to ask again.
   // A callout on the glass lights a dozing frame for as long as it is up.
@@ -325,7 +444,8 @@ function render() {
   byId('mfd').style.setProperty('--text-scale', textScale);
   // Card or strip follows the page, so a frame the fight turns to Target
   // mid-callout swaps one for the other.
-  drawCallout();
+  drawCallout(spoken);
+  drawFeedStatus(feeds);
   const where = QwMfd.pageLabel(screen, { extra, offset });
   byId('title').textContent = say(QwMfd.title(screen))
     + (details ? ` · ${say('details')}` : '') + (where ? ' · ' + where : '');
@@ -340,22 +460,36 @@ function render() {
   // six of these a second on a panel meant to be left running all evening.
   const plan = QwMfd.mapView(atlas, state, briefing, radarFocus);
   radarPlan = plan;
-  drawMenu(plan);
+  drawMenu(plan, visibleExtra);
   drawMap(showing === 'map', plan, true);
-  drawTarget(showing === 'target');
+  drawTarget(showing === 'target', feeds.live);
+  drawInstrument(showing, visibleExtra);
   drawMaker();
-  const view = QwMfd.readingView(screen, isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
-    { selected, armed, map: plan, extra: { ...extra, nearestServices: nearestServices() }, offset, now: Date.now() }), details);
+  const allRows = isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
+    { selected, armed, map: plan, extra: { ...visibleExtra, nearestServices: nearestServices() }, offset, now });
+  if (showing === 'calls' && spoken) {
+    // Speech and the history record the same event at slightly different times.
+    const duplicate = allRows.findIndex(([, value, at]) => value === spoken.text
+      && Math.abs(Date.parse(at) - Date.parse(spoken.at)) < QwMfd.CALLOUT_SHOW);
+    if (duplicate !== -1) allRows.splice(duplicate, 1);
+  }
+  const view = QwMfd.readingView(screen, allRows, details, pictured);
   hasDetails = view.more;
   const rows = view.rows;
-  const key = JSON.stringify([screen, details, rows]);
+  const target = showing === 'target' && !details ? feeds.live?.status?.combat?.target : null;
+  const targetSummary = target ? [
+    say(stanceWord[target.stance] || 'STANCE NOT READ'),
+    Number.isFinite(target.rangeKm) ? `${target.rangeKm.toFixed(2)} km` : say('RANGE NOT READ'),
+  ] : null;
+  byId('mfd').classList.toggle('target-overview', !!target);
+  const key = JSON.stringify([screen, details, rows, targetSummary]);
   const readings = byId('readings');
   const content = byId('content');
   content.hidden = isMenu();
   readings.hidden = isMenu();
   byId('more').hidden = !hasDetails;
   byId('more').textContent = details ? say('← Overview') : say('More details →');
-  drawLabels();
+  drawLabels(feeds.telemetry);
   if (key !== lastRows) {
     lastRows = key;
     const scroll = content.scrollTop;
@@ -375,6 +509,13 @@ function render() {
       const body = document.createElement('div'); body.className = 'value';
       const text = document.createElement('p'); text.textContent = hudText(value || say('Not recorded'));
       body.append(text);
+      if (index === 0 && targetSummary) {
+        const line = document.createElement('div'); line.className = 'target-summary';
+        const disposition = document.createElement('span'); disposition.dataset.stance = target.stance || '';
+        disposition.textContent = targetSummary[0];
+        const range = document.createElement('strong'); range.textContent = targetSummary[1];
+        line.append(disposition, range); body.append(line);
+      }
       if (at) { const time = document.createElement('time'); time.textContent = new Date(at).toLocaleString(typeof QW_DATE_LOCALES === 'undefined' ? undefined : QW_DATE_LOCALES); body.append(time); }
       row.append(glyph, heading, body);
       readings.append(row);
@@ -555,9 +696,9 @@ function drawModel(cls) {
   });
 }
 const failedModels = new Set();
-function drawTarget(visible) {
+function drawTarget(visible, live) {
   const figure = byId('target-view');
-  const picture = visible ? QwMfd.targetPicture(extra.live) : null;
+  const picture = visible ? QwMfd.targetPicture(live) : null;
   figure.hidden = !picture;
   drawModel(picture ? QwMfd.targetModel(picture, garagePictures()) : null);
   if (!picture) { targetShape = null; return; }
@@ -686,6 +827,770 @@ function isIdle(commandId) {
   return idleNow(overflows(scroller())).includes(commandId);
 }
 function standDown() { armed = false; armedTask = null; lastRows = ''; }
+
+/* Game actions from a page (1.2.80). The server resolves the key and presses
+   it only while Star Citizen is in front. A button the game reads for itself
+   on this Cougar is never used for one - a press there would do two things.
+   An action with no key is dimmed and says so; MFD setup gives every such
+   action a free key at once, with the pilot's yes (1.2.83). The 1.2.80
+   "press again to bind" asked that question mid-flight, under the thumb. */
+let gameOwned = new Map(), noKey = new Set();
+async function refreshGameKeys() {
+  try {
+    const ids = QwMfd.pageGameActions();
+    const response = await fetch('/api/game/actions?ids=' + encodeURIComponent(ids.join(',')), { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    noKey = new Set((await response.json()).filter(a => !a.missing && !a.canPress).map(a => a.id));
+    drawLabels();
+  } catch { /* without the list, no button is dimmed */ }
+}
+async function refreshGameButtons() {
+  try {
+    const response = await fetch('/api/mfd/game-buttons', { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const all = await response.json();
+    gameOwned = new Map((all[String(cougar ?? (panelId === 'right' ? 2 : 1))] || []).map(b => [b.button, b]));
+    drawLabels();
+  } catch { /* without the list, every button is treated as Quantum Wake's */ }
+}
+async function pressGame(id, number) {
+  const owned = gameOwned.get(number);
+  if (owned) { note(say('Button {number} is Star Citizen’s own: {action}. Free it in MFD setup.', { number, action: owned.label })); return; }
+  const caption = QwMfd.caption('game:' + id, false) || id;
+  try {
+    const response = await fetch('/api/game/press', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }), signal: AbortSignal.timeout(8000) });
+    const result = await response.json();
+    if (!response.ok) { note(result.message || say('The game has no such action.')); return; }
+    if (result.sent) {
+      note(say('{caption}: sent {key}', { caption, key: result.key }));
+      // The faces as pressed (QwMfd.shieldStep): what SHIELDS draws.
+      const faces = QwMfd.shieldStep(shieldFaces, id);
+      if (faces !== shieldFaces) { shieldFaces = faces; render(); }
+      return;
+    }
+    if (result.needsKey) {
+      noKey.add(id); drawLabels();
+      note(say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
+      return;
+    }
+    note(result.why ? say('Not sent: {why}.', { why: result.why }) : say('Not sent.'));
+  } catch { note(say('The app did not answer.')); }
+}
+/* The centre of FLIGHT and POWER, and the picture on Target, Nav, Cargo
+   and Fracture charge (1.2.98) and on Mission, Contract, Event, Money,
+   Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
+   only when what they say changes. */
+let lastInstrument = '', pictured = false;
+/* The shield faces this frame raised, until Balance or another ship. Per
+   frame, like the page it draws on: the other frame did not press them. */
+let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
+function drawInstrument(showing, visibleExtra) {
+  const figure = byId('instrument');
+  if (!figure) return;
+  noteRange(visibleExtra.live);
+  const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
+  if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
+  const model = QwMfd.instrument(showing, visibleExtra.telemetry)
+    || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
+  figure.hidden = !model;
+  // FLIGHT and POWER keep their own layout; any other page with a picture
+  // leads with it and keeps only its headline under it (QwMfd.readingView).
+  pictured = !!model && !['flight', 'power', 'shields'].includes(model.kind) && !model.message;
+  byId('mfd').classList.toggle('pictured', pictured);
+  // Buttons on this page the game also reads: said once, with the way out.
+  const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
+  const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null]);
+  if (key === lastInstrument) return;
+  lastInstrument = key;
+  figure.replaceChildren();
+  if (!model) return;
+  figure.className = model.kind || 'message';
+  const add = (parent, tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  };
+  // One short line: the instruments need the room.
+  if (owned) add(figure, 'p', 'instrument-owned', sayn(owned,
+    '{count} amber button is Star Citizen’s own · free it in MFD setup',
+    '{count} amber buttons are Star Citizen’s own · free them in MFD setup', { count: owned }));
+  if (model.message) { add(figure, 'p', 'instrument-message', model.message); return; }
+  if (model.kind === 'flight') {
+    const head = add(figure, 'div', 'instrument-status');
+    add(head, 'span', 'state', model.status);
+    for (const w of model.warnings) add(head, 'span', 'warning', w);
+    drawFlightInstruments(figure, model);
+    return;
+  }
+  if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); return; }
+  if (model.kind === 'target') { drawTargetInstruments(figure, model); return; }
+  if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
+  if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
+  if (model.kind === 'charge') { drawChargeInstruments(figure, model); return; }
+  if (model.kind === 'mission') { drawMissionInstruments(figure, model); return; }
+  if (model.kind === 'contract') { drawContractInstruments(figure, model); return; }
+  if (model.kind === 'event') { drawEventInstruments(figure, model); return; }
+  if (model.kind === 'money') { drawMoneyInstruments(figure, model); return; }
+  if (model.kind === 'mine') { drawMineInstruments(figure, model); return; }
+  if (model.kind === 'lists') { drawListInstruments(figure, model); return; }
+  if (model.kind === 'ship') { drawShipInstruments(figure, model); return; }
+  if (model.kind === 'session') { drawSessionInstruments(figure, model); return; }
+  drawPowerInstruments(figure, model);
+  const lamps = add(figure, 'div', 'lamps');
+  for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
+  if (model.off) add(figure, 'p', 'instrument-off', model.off);
+}
+
+/* Drawn instruments for FLIGHT and POWER (1.2.84): a page of numbers in
+   boxes read like a spreadsheet, and a cockpit display is read at a glance
+   - the needle's angle, the ship's height over the ground, which part of the
+   ship is lit. Built from SVG elements, not markup strings, so nothing the
+   game sends is ever parsed as markup. */
+const svgNS = 'http://www.w3.org/2000/svg';
+function svgPart(parent, tag, attrs = {}, text) {
+  const node = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  if (text !== undefined) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+// A point on a dial: angle in degrees clockwise from twelve o'clock.
+const dialPoint = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];
+function dialArc(cx, cy, r, from, to) {
+  const [x1, y1] = dialPoint(cx, cy, r, from), [x2, y2] = dialPoint(cx, cy, r, to);
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+function drawDial(svg, { cx, cy, r, ratio, value, unit, label, ticks = [], warn = false, max = null, small = false }) {
+  const from = -125, to = 125, sweep = to - from;
+  svgPart(svg, 'path', { d: dialArc(cx, cy, r, from, to), class: 'track' });
+  const at = from + sweep * Math.max(0, Math.min(1, ratio));
+  if (ratio > 0.002) svgPart(svg, 'path', { d: dialArc(cx, cy, r, from, at), class: warn ? 'arc warn' : 'arc' });
+  for (const [tick, text] of ticks) {
+    const deg = from + sweep * tick;
+    const [x1, y1] = dialPoint(cx, cy, r + 4, deg), [x2, y2] = dialPoint(cx, cy, r - 7, deg);
+    svgPart(svg, 'line', { x1, y1, x2, y2, class: 'tick' });
+    if (text !== undefined) {
+      const [tx, ty] = dialPoint(cx, cy, r + 15, deg);
+      svgPart(svg, 'text', { x: tx, y: ty + 4, class: 'scale', 'text-anchor': 'middle' }, text);
+    }
+  }
+  if (max !== null && max > 0) {
+    const deg = from + sweep * Math.min(1, max);
+    const [x1, y1] = dialPoint(cx, cy, r + 6, deg), [x2, y2] = dialPoint(cx, cy, r - 9, deg);
+    svgPart(svg, 'line', { x1, y1, x2, y2, class: 'max' });
+  }
+  const [nx, ny] = dialPoint(cx, cy, r - 12, at);
+  svgPart(svg, 'line', { x1: cx, y1: cy, x2: nx, y2: ny, class: warn ? 'needle warn' : 'needle' });
+  svgPart(svg, 'circle', { cx, cy, r: 4, class: 'hub' });
+  // A small dial has no room inside: its figure goes under it.
+  svgPart(svg, 'text', { x: cx, y: small ? cy + r + 20 : cy + r * .55, class: (small ? 'mid' : 'big') + (warn ? ' warn' : ''), 'text-anchor': 'middle' }, value);
+  if (unit) svgPart(svg, 'text', { x: cx, y: cy + r * .55 + 16, class: 'unit', 'text-anchor': 'middle' }, unit);
+  svgPart(svg, 'text', { x: cx, y: cy - r - (small ? 12 : 22), class: 'caption', 'text-anchor': 'middle' }, label);
+}
+function drawFlightInstruments(figure, model) {
+  const g = model.gauge;
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 230', class: 'instruments flight', role: 'img',
+    'aria-label': model.tiles.map(t => `${t.label} ${t.value}${t.unit ? ' ' + t.unit : ''}`).join(', ') });
+
+  // Speed: a dial whose full scale follows the speed.
+  const scale = g.speedScale;
+  drawDial(svg, { cx: 92, cy: 128, r: 72, ratio: Math.abs(g.speed) / scale, value: String(Math.round(g.speed)), unit: 'm/s',
+    label: say('SPEED'), ticks: [[0, '0'], [.25], [.5, String(scale / 2)], [.75], [1, String(scale)]] });
+
+  // Radar altitude: a tape from the ground to 1 km, the ship drawn at its
+  // height with its gear, and the landing band shaded.
+  const top = 26, bottom = 206, x = 214, w = 34;
+  const y = metres => bottom - (bottom - top) * QwMfd.altitudeAt(metres);
+  svgPart(svg, 'text', { x: x + w / 2, y: top - 10, class: 'caption', 'text-anchor': 'middle' },
+    g.high ? (g.high.radar ? say('R-ALT km') : say('ALT km')) : say('R-ALT'));
+  if (!g.high) svgPart(svg, 'rect', { x, y: y(300), width: w, height: bottom - y(300), class: 'band' });
+  svgPart(svg, 'rect', { x, y: top, width: w, height: bottom - top, class: g.high ? 'tape high' : 'tape' });
+  if (!g.high) for (const m of [10, 30, 100, 300, 1000]) {
+    svgPart(svg, 'line', { x1: x - 5, y1: y(m), x2: x, y2: y(m), class: 'tick' });
+    svgPart(svg, 'text', { x: x - 8, y: y(m) + 4, class: 'scale', 'text-anchor': 'end' }, m >= 1000 ? '1k' : String(m));
+  }
+  for (let i = 0; i < 6; i++) svgPart(svg, 'line', { x1: x - 6 + i * 8, y1: bottom + 8, x2: x + 2 + i * 8, y2: bottom, class: 'ground' });
+  svgPart(svg, 'line', { x1: x - 8, y1: bottom, x2: x + w + 8, y2: bottom, class: 'ground' });
+  if (g.high) drawHighTape(svg, { top, bottom, x, w }, g.high);
+  else if (g.radar === null) {
+    svgPart(svg, 'text', { x: x + w / 2, y: (top + bottom) / 2, class: 'scale', 'text-anchor': 'middle',
+      transform: `rotate(-90 ${x + w / 2} ${(top + bottom) / 2})` }, say('NO GROUND'));
+  } else {
+    const sy = g.landed ? bottom - 9 : Math.max(top + 4, y(g.radar));
+    const sx = x + w / 2;
+    const down = g.gear === 'DEPLOYED' || g.gear === 'DEPLOYING';
+    const lowGearUp = g.gearUpLow;
+    // The ship side-on: a fuselage, and legs when the gear is out.
+    svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: lowGearUp ? 'craft warn' : 'craft' });
+    if (down) svgPart(svg, 'path', { d: `M${sx - 10} ${sy}v6M${sx + 7} ${sy}v6M${sx - 13} ${sy + 6}h6M${sx + 4} ${sy + 6}h6`, class: g.gear === 'DEPLOYING' ? 'gear moving' : 'gear' });
+    svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: lowGearUp ? 'mid warn' : 'mid' }, g.radar > QwMfd.ALT_TOP ? '>1k' : `${Math.round(g.radar)} m`);
+  }
+
+  // Vertical speed: a bar up or down from a zero line, ±50 m/s full scale.
+  const vx = 318, mid = 116, half = 80;
+  svgPart(svg, 'text', { x: vx + 5, y: mid - half - 10, class: 'caption', 'text-anchor': 'middle' }, 'V/S');
+  svgPart(svg, 'rect', { x: vx, y: mid - half, width: 10, height: half * 2, class: 'tape' });
+  svgPart(svg, 'line', { x1: vx - 5, y1: mid, x2: vx + 15, y2: mid, class: 'tick' });
+  if (g.radar !== null) {
+    const h = half * Math.min(1, Math.abs(g.climb) / 50);
+    const sinking = g.climb < -5 && g.radar < 300;
+    if (h > .5) svgPart(svg, 'rect', { x: vx, y: g.climb > 0 ? mid - h : mid, width: 10, height: h, class: sinking ? 'fill warn' : 'fill' });
+    svgPart(svg, 'text', { x: vx + 5, y: mid + half + 18, class: sinking ? 'mid warn' : 'mid', 'text-anchor': 'middle' },
+      `${g.climb > 0 ? '+' : ''}${g.climb.toFixed(1)}`);
+  } else {
+    svgPart(svg, 'text', { x: vx + 5, y: mid + half + 18, class: 'mid', 'text-anchor': 'middle' }, '—');
+  }
+
+  // G: a small dial to 10 G, with the session's peak marked.
+  drawDial(svg, { cx: 370, cy: 116, r: 22, ratio: Math.abs(g.g) / 10, value: g.g.toFixed(1), unit: '', label: 'G', small: true,
+    ticks: [[0], [.5], [1]], warn: Math.abs(g.g) >= 7, max: g.gMax ? Math.abs(g.gMax) / 10 : null });
+}
+
+/* High above the landing tape (1.2.106): a linear kilometre scale, the ship
+   at its height, no gear and no landing band - up there the tape answers how
+   high, not how close. */
+function drawHighTape(svg, { top, bottom, x, w }, high) {
+  const km = high.metres / 1000;
+  const y = k => bottom - (bottom - top) * Math.min(1, k / high.scale);
+  for (const part of [0, .25, .5, .75, 1]) {
+    const k = high.scale * part;
+    svgPart(svg, 'line', { x1: x - 5, y1: y(k), x2: x, y2: y(k), class: 'tick' });
+    if (part === 0 || part === .5 || part === 1) svgPart(svg, 'text', { x: x - 8, y: y(k) + 4, class: 'scale', 'text-anchor': 'end' }, String(k));
+  }
+  // The climb from the ground to here, filled, so the height reads as a column.
+  svgPart(svg, 'rect', { x: x + 3, y: y(km), width: w - 6, height: bottom - y(km), class: 'column' });
+  const sy = Math.max(top + 4, y(km)), sx = x + w / 2;
+  svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: 'craft' });
+  svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: 'mid' }, `${QwMfd.heightText(high.metres)} km`);
+}
+
+/* SHIELDS (1.2.106): the ship from above with its four side faces, and from
+   the side with top and bottom. A face this frame raised is drawn heavier,
+   one step per press up to three, and the last one pressed is lit. The game
+   reports none of it, so the caption says these are presses, not readings. */
+function drawShieldInstruments(figure, model, faces) {
+  const off = model.powered === false;
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 222', class: 'instruments shields' + (off ? ' off' : ''), role: 'img',
+    'aria-label': ['front', 'back', 'left', 'right', 'top', 'bottom'].map(f => `${say(f.toUpperCase())} ${faces[f]}`).join(', ') });
+  const face = (name, d) => svgPart(svg, 'path', { d, class: `face step-${faces[name]}${faces.last === name ? ' last' : ''}` });
+  const arc = (cx, cy, rx, ry, from, to) => {
+    const at = deg => [cx + rx * Math.sin(deg * Math.PI / 180), cy - ry * Math.cos(deg * Math.PI / 180)];
+    const [x1, y1] = at(from), [x2, y2] = at(to);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${rx} ${ry} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  };
+
+  // From above: front, right, back, left around the hull.
+  const cx = 150, cy = 104, rx = 92, ry = 80;
+  svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
+  face('front', arc(cx, cy, rx, ry, -38, 38));
+  face('right', arc(cx, cy, rx, ry, 52, 128));
+  face('back', arc(cx, cy, rx, ry, 142, 218));
+  face('left', arc(cx, cy, rx, ry, 232, 308));
+  // REAR, as on its button: BACK is the frame's way out.
+  for (const [name, word, x, y, anchor] of [['front', 'FRONT', cx, cy - ry - 8, 'middle'], ['back', 'REAR', cx, cy + ry + 16, 'middle'],
+    ['left', 'LEFT', cx - rx - 8, cy + 4, 'end'], ['right', 'RIGHT', cx + rx + 8, cy + 4, 'start']])
+    svgPart(svg, 'text', { x, y, class: faces.last === name ? 'caption lit' : 'caption', 'text-anchor': anchor }, say(word));
+
+  // From the side: top over the hull, bottom under it.
+  const sx = 330, sy = 104;
+  svgPart(svg, 'path', { class: 'hull', d: `M${sx - 40} ${sy + 4}h70l10 -6h-22l-10 -8h-30z` });
+  face('top', arc(sx, sy, 52, 40, -62, 62));
+  face('bottom', arc(sx, sy, 52, 40, 118, 242));
+  svgPart(svg, 'text', { x: sx, y: sy - 50, class: faces.last === 'top' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('TOP'));
+  svgPart(svg, 'text', { x: sx, y: sy + 62, class: faces.last === 'bottom' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('BOTTOM'));
+
+  svgPart(svg, 'text', { x: sx, y: 20, class: model.powered ? 'caption lit' : 'caption', 'text-anchor': 'middle' },
+    model.powered === true ? say('SHLD ON') : model.powered === false ? say('SHLD OFF') : say('SHLD'));
+  svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
+  svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
+}
+
+function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false }) {
+  svgPart(svg, 'circle', { cx, cy, r, class: 'track' });
+  const turn = Math.max(0, Math.min(1, ratio));
+  if (turn >= .999) svgPart(svg, 'circle', { cx, cy, r, class: warn ? 'arc warn' : 'arc' });
+  else if (turn > .002) svgPart(svg, 'path', { d: dialArc(cx, cy, r, 0, 360 * turn), class: warn ? 'arc warn' : 'arc' });
+  svgPart(svg, 'text', { x: cx, y: cy + 6, class: warn ? 'mid warn' : 'mid', 'text-anchor': 'middle' }, value);
+  svgPart(svg, 'text', { x: cx, y: cy + r + 16, class: 'caption', 'text-anchor': 'middle' }, label);
+}
+function drawPowerInstruments(figure, model) {
+  const s = model.ship;
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 200', class: 'instruments power', role: 'img',
+    'aria-label': [`${say('Engines')} ${s.engines ? say('on') : say('off')}`, `${say('Shields')} ${s.shields ? say('on') : say('off')}`,
+      `${say('Weapons')} ${s.weapons ? say('on') : say('off')}`, ...model.bars.map(b => `${b.label} ${b.text}`),
+      ...model.counts.map(c => `${c.label} ${c.value}`)].join(', ') });
+
+  // Fuel and boost as rings down the left.
+  model.bars.slice(0, 3).forEach((b, i, all) => drawRing(svg, { cx: 46, cy: all.length > 2 ? 34 + i * 62 : 52 + i * 82, r: all.length > 2 ? 20 : 26,
+    ratio: b.ratio, value: b.text, label: b.label, warn: b.warn }));
+
+  // The ship from above: the shield as a bubble, engines glowing at the
+  // back, a light on each gun - green ready, amber powered, dark off.
+  const cx = 200, cy = 98;
+  svgPart(svg, 'ellipse', { cx, cy, rx: 86, ry: 82, class: s.shields ? 'shield on' : 'shield' });
+  svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 62}c6 8 9 22 10 38l44 22v12l-42 -6l-4 28l14 10v8l-22 -4l-22 4v-8l14 -10l-4 -28l-42 6v-12l44 -22c1 -16 4 -30 10 -38z` });
+  if (s.engines) for (const dx of [-8, 8]) svgPart(svg, 'path', { d: `M${cx + dx - 5} ${cy + 46}l5 18l5 -18z`, class: 'flame' });
+  svgPart(svg, 'rect', { x: cx - 11, y: cy + 40, width: 22, height: 6, class: s.engines ? 'nozzle on' : 'nozzle' });
+  const guns = Math.max(s.guns, 2);
+  for (let i = 0; i < guns; i++) {
+    const side = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+    const gx = cx + side * (34 + row * 12), gy = cy + 6 + row * 4;
+    const state = !s.weapons || i >= s.guns ? 'gun' : i < s.ready ? 'gun ready' : 'gun on';
+    svgPart(svg, 'circle', { cx: gx, cy: gy, r: 4.5, class: state });
+  }
+  svgPart(svg, 'text', { x: cx, y: 14, class: s.shields ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, `${say('SHLD')} ${s.shields ? say('ON') : say('OFF')}`);
+  svgPart(svg, 'text', { x: cx - 8, y: 196, class: s.engines ? 'caption lit' : 'caption', 'text-anchor': 'end' }, `${say('ENG')} ${s.engines ? say('ON') : say('OFF')}`);
+  svgPart(svg, 'text', { x: cx + 8, y: 196, class: s.weapons ? 'caption lit' : 'caption' }, s.guns ? `${say('WPN')} ${s.ready}/${s.guns}` : `${say('WPN')} ${s.weapons ? say('ON') : say('OFF')}`);
+
+  // Countermeasures as rings down the right, the count inside.
+  model.counts.slice(0, 2).forEach((c, i) => drawRing(svg, { cx: 354, cy: 52 + i * 82, r: 26, ratio: c.warn ? .15 : 1, value: c.value, label: c.label, warn: c.warn }));
+}
+/* Target's range, as the panel read it over the last few seconds, for the
+   closing/opening figure (QwMfd.closure). Started again whenever the lock
+   is a different ship, so one target's range is never set against another's. */
+let rangeTrail = [], rangeOf = '';
+function noteRange(live) {
+  const target = live?.enabled ? live.status?.combat?.target : null;
+  const who = target ? [target.name, target.stance, target.candidates?.[0]?.name].join('|') : '';
+  if (who !== rangeOf || !Number.isFinite(target?.rangeKm)) { rangeOf = who; rangeTrail = []; }
+  if (!target || !Number.isFinite(target.rangeKm)) return;
+  const now = Date.now();
+  if (rangeTrail[rangeTrail.length - 1]?.km !== target.rangeKm) rangeTrail.push({ at: now, km: target.rangeKm });
+  rangeTrail = rangeTrail.filter(p => now - p.at < 8000);
+}
+
+const stanceWord = { hostile: 'HOSTILE', friendly: 'FRIENDLY', neutral: 'NEUTRAL' };
+function drawTargetInstruments(figure, m) {
+  const tone = m.stance || 'unknown';
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 150', class: 'instruments target ' + tone, role: 'img',
+    'aria-label': [m.rangeKm != null ? say('Range {km} km', { km: m.rangeKm.toFixed(2) }) : say('Range not read'),
+      m.closure ? say(m.closure.dir.toUpperCase()) : null, m.hull ? say('Hull looks {state}', { state: say(m.hull.toUpperCase()) }) : null,
+      ...m.signature.map(x => `${x.label} ${x.value}`)].filter(Boolean).join(', ') });
+
+  // Range: a dial to 10 km on a log scale, the needle in the stance's colour.
+  const ticks = [[0, '0'], [QwMfd.rangeAt(.5)], [QwMfd.rangeAt(1), '1'], [QwMfd.rangeAt(2), '2'], [QwMfd.rangeAt(5), '5'], [1, '10']];
+  drawDial(svg, { cx: 78, cy: 84, r: 54, ratio: m.rangeKm == null ? 0 : QwMfd.rangeAt(m.rangeKm),
+    value: m.rangeKm == null ? '—' : m.rangeKm < 10 ? m.rangeKm.toFixed(2) : m.rangeKm.toFixed(0), unit: 'km', label: say('RANGE'), ticks,
+    warn: m.stance === 'hostile' && m.rangeKm != null && m.rangeKm < 1 });
+  if (m.closure) {
+    const arrow = m.closure.dir === 'closing' ? '▼' : m.closure.dir === 'opening' ? '▲' : '◆';
+    svgPart(svg, 'text', { x: 78, y: 148, class: 'caption ' + (m.closure.dir === 'closing' ? 'lit' : ''), 'text-anchor': 'middle' },
+      m.closure.dir === 'holding' ? `${arrow} ${say('HOLDING')}` : `${arrow} ${say(m.closure.dir.toUpperCase())} ${m.closure.rate} m/s`);
+  }
+
+  // Stance and hull, as lamps: which one is lit is the reading.
+  const x0 = 162;
+  svgPart(svg, 'text', { x: x0, y: 22, class: 'caption' }, say('STANCE'));
+  svgPart(svg, 'rect', { x: x0, y: 30, width: 112, height: 24, class: 'chip ' + tone });
+  svgPart(svg, 'text', { x: x0 + 56, y: 47, class: 'mid chip-text', 'text-anchor': 'middle' }, m.stance ? say(stanceWord[m.stance]) : say('NOT READ'));
+  svgPart(svg, 'text', { x: x0, y: 78, class: 'caption' }, say('HULL · LOOKS'));
+  ['sound', 'damaged', 'critical'].forEach((state, i) => {
+    svgPart(svg, 'rect', { x: x0 + i * 38, y: 86, width: 34, height: 12, class: 'seg ' + state + (m.hull === state ? ' on' : '') });
+  });
+  svgPart(svg, 'text', { x: x0, y: 116, class: 'scale' }, m.hull ? say(m.hull.toUpperCase()) : say('NOT READ'));
+  svgPart(svg, 'text', { x: x0, y: 142, class: 'mid' }, m.disabled ? say('STOPPED') : m.speedMs != null ? `${Math.round(m.speedMs)} m/s` : '—');
+
+  // Signatures: three figures stacked, the way the game's panel lists them.
+  m.signature.forEach((sig, i) => {
+    const y = 30 + i * 40;
+    svgPart(svg, 'text', { x: 300, y, class: 'caption' }, sig.label);
+    svgPart(svg, 'text', { x: 392, y: y + 18, class: 'mid', 'text-anchor': 'end' }, sig.value);
+    svgPart(svg, 'line', { x1: 300, y1: y + 25, x2: 392, y2: y + 25, class: 'tick' });
+  });
+}
+
+function drawRouteInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 104', class: 'instruments route' + (m.travelling ? ' travelling' : ''), role: 'img',
+    'aria-label': [m.travelling ? say('In quantum to {place}', { place: m.destination || say('Destination not identified') }) : null,
+      m.nodes.map(n => n.name || say('Location not yet identified')).join(' → '),
+      m.gm != null ? `${m.gm.toFixed(1)} Gm` : null].filter(Boolean).join(', ') });
+
+  // Head line: the mode and the whole distance.
+  svgPart(svg, 'text', { x: 0, y: 16, class: m.travelling ? 'caption lit' : 'caption' }, m.travelling ? say('QUANTUM') : say('ROUTE'));
+  if (m.gm != null) svgPart(svg, 'text', { x: 400, y: 16, class: 'mid', 'text-anchor': 'end' }, `${m.gm >= 100 ? m.gm.toFixed(0) : m.gm.toFixed(1)} Gm`);
+
+  // The track: nodes spaced by gigametres where the map knows them, evenly
+  // where it does not, never closer than a label needs.
+  const left = 14, right = 386, y = 44;
+  const total = m.nodes.reduce((t, n) => t + (n.gm || 0), 0);
+  const count = m.nodes.length;
+  let xs = m.nodes.map((n, i) => count < 2 ? left : total > 0 ? null : left + (right - left) * i / (count - 1));
+  if (total > 0) {
+    let run = 0;
+    const raw = m.nodes.map(n => (run += n.gm || 0) / total);
+    const gap = Math.min(.18, 1 / Math.max(1, count - 1));
+    for (let i = 1; i < raw.length; i++) raw[i] = Math.max(raw[i], raw[i - 1] + gap);
+    const top = raw[raw.length - 1] || 1;
+    xs = raw.map(r => left + (right - left) * r / top);
+  }
+  if (count > 1) svgPart(svg, 'line', { x1: xs[0], y1: y, x2: xs[count - 1], y2: y, class: m.travelling ? 'track quantum' : 'track' });
+  m.nodes.forEach((n, i) => {
+    const x = xs[i];
+    if (i === 0) svgPart(svg, 'path', { d: `M${x} ${y - 9}l7 15h-14z`, class: 'craft' });
+    else svgPart(svg, 'circle', { cx: x, cy: y, r: i === 1 ? 6 : 4.5, class: i === 1 ? 'node next' : 'node' });
+    if (i > 0 && n.gm != null) svgPart(svg, 'text', { x: (xs[i - 1] + x) / 2, y: y - 10, class: 'scale', 'text-anchor': 'middle' },
+      n.gm >= 10 ? n.gm.toFixed(0) : n.gm.toFixed(1));
+    // Names alternate under and over the line so neighbours do not collide.
+    const anchor = i === 0 ? 'start' : i === count - 1 ? 'end' : 'middle';
+    svgPart(svg, 'text', { x, y: i % 2 ? y + 24 : y + 38, class: i === 1 ? 'mid lit' : 'scale', 'text-anchor': anchor },
+      fitLabel(n.name || say('Unknown'), count > 3 ? 12 : 18));
+  });
+  if (m.more) svgPart(svg, 'text', { x: right, y: y - 22, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+
+  // Foot: what the line is, and how sure the logs are of where you are.
+  svgPart(svg, 'text', { x: 0, y: 102, class: 'scale' }, m.direct ? say('Direct line between bodies, not the route flown')
+    : say('No distance: a body on the way is not identified'));
+  svgPart(svg, 'text', { x: 340, y: 102, class: 'scale', 'text-anchor': 'end' }, say('FIX'));
+  for (let i = 0; i < 3; i++) svgPart(svg, 'rect', { x: 348 + i * 18, y: 92, width: 14, height: 10, class: 'seg' + (i < m.confidence ? ' on fix' : '') });
+}
+const fitLabel = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+
+function drawCargoInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 124', class: 'instruments cargo', role: 'img',
+    'aria-label': [...m.stops.map(st => `${st.place} ${st.scu} SCU${st.unmeasured ? ' + ' + st.unmeasured : ''}`),
+      m.bought != null ? say('{bought} SCU bought · {sold} SCU sold', { bought: m.bought, sold: m.sold }) : null].filter(Boolean).join(', ') });
+
+  // Planned per stop: one column each, height by SCU; a stop whose load has
+  // no SCU figure is drawn hatched with a question mark, not as zero.
+  svgPart(svg, 'text', { x: 0, y: 14, class: 'caption' }, say('PLANNED LOAD · PER STOP'));
+  const base = 104, tall = 76, width = 236;
+  const most = Math.max(1, ...m.stops.map(st => st.scu));
+  const slot = width / Math.max(1, m.stops.length);
+  if (!m.stops.length) svgPart(svg, 'text', { x: width / 2, y: 66, class: 'scale', 'text-anchor': 'middle' }, say('No load or purchase planned'));
+  m.stops.forEach((st, i) => {
+    const x = i * slot + slot * .18, w = slot * .64;
+    const h = st.scu ? Math.max(4, tall * st.scu / most) : 0;
+    svgPart(svg, 'rect', { x, y: base - tall, width: w, height: tall, class: 'tape' });
+    if (h) svgPart(svg, 'rect', { x, y: base - h, width: w, height: h, class: 'fill' });
+    else svgPart(svg, 'rect', { x, y: base - tall, width: w, height: tall, class: 'hatch' });
+    svgPart(svg, 'text', { x: x + w / 2, y: base - Math.max(h, st.scu ? 0 : tall / 2) - 5, class: 'mid', 'text-anchor': 'middle' },
+      st.scu ? String(st.scu) + (st.unmeasured ? '+?' : '') : '?');
+    svgPart(svg, 'text', { x: x + w / 2, y: base + 16, class: 'scale', 'text-anchor': 'middle' }, fitLabel(st.place, Math.max(5, Math.floor(slot / 7))));
+  });
+  if (m.more) svgPart(svg, 'text', { x: width, y: 14, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+
+  // This session at the counters: bought against sold, one scale.
+  const x0 = 262, bw = 138;
+  svgPart(svg, 'text', { x: x0, y: 14, class: 'caption' }, say('COUNTERS · SESSION'));
+  if (m.bought == null) {
+    svgPart(svg, 'text', { x: x0, y: 60, class: 'scale' }, say('No counter used yet'));
+  } else {
+    const top = Math.max(1, m.bought, m.sold);
+    [[say('BOUGHT'), m.bought, 'fill'], [say('SOLD'), m.sold, 'fill sold']].forEach(([label, value, cls], i) => {
+      const y = 34 + i * 40;
+      svgPart(svg, 'text', { x: x0, y, class: 'scale' }, label);
+      svgPart(svg, 'text', { x: x0 + bw, y, class: 'mid', 'text-anchor': 'end' }, `${value} SCU`);
+      svgPart(svg, 'rect', { x: x0, y: y + 6, width: bw, height: 10, class: 'tape' });
+      if (value) svgPart(svg, 'rect', { x: x0, y: y + 6, width: Math.max(2, bw * value / top), height: 10, class: cls });
+    });
+  }
+  // "Never the hold" is the page's own qualifier row, kept under the
+  // headline in every view, so the picture does not say it a second time.
+}
+
+function drawChargeInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 140', class: 'instruments charge ' + m.zone, role: 'img',
+    'aria-label': [say({ below: 'CHARGING', in: 'IN THE WINDOW', above: 'OVERCHARGE' }[m.zone]), `${Math.round(m.fill * 100)}%`,
+      say('{count} cracked', { count: m.cracked })].join(', ') });
+
+  // The crack, as a ring that fills.
+  drawRing(svg, { cx: 70, cy: 70, r: 50, ratio: m.fill, value: `${Math.round(m.fill * 100)}%`, label: say('CRACK'), warn: m.zone === 'above' });
+
+  /* Where the charge stands against the laser's window: the reader knows
+     under, in or over, and how many bars under - not where the window sits
+     on the game's bar - so the three zones are drawn even and the lit one
+     is the reading. */
+  const x0 = 150, w = 250, zone = w / 3;
+  [['below', say('UNDER')], ['in', say('WINDOW')], ['above', say('OVER')]].forEach(([id, label], i) => {
+    svgPart(svg, 'rect', { x: x0 + i * zone + 2, y: 34, width: zone - 4, height: 34, class: 'zone ' + id + (m.zone === id ? ' on' : '') });
+    svgPart(svg, 'text', { x: x0 + i * zone + zone / 2, y: 56, class: 'mid zone-text' + (m.zone === id ? ' on' : ''), 'text-anchor': 'middle' }, label);
+  });
+  svgPart(svg, 'text', { x: x0, y: 22, class: 'caption' }, say('CHARGE'));
+  // What to do about it is the headline under the picture, not said twice.
+
+  // Rocks cracked this session, one pip each up to twenty.
+  svgPart(svg, 'text', { x: x0, y: 98, class: 'caption' }, say('CRACKED · {count}', { count: m.cracked }));
+  for (let i = 0; i < Math.min(20, m.cracked); i++) svgPart(svg, 'rect', { x: x0 + i * 12.4, y: 106, width: 9, height: 9, class: 'seg on pip' });
+}
+
+/* Mission, Contract, Event, Money, Mining and Shopping pictures (1.2.99). */
+function drawMissionInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 128', class: 'instruments mission', role: 'img',
+    'aria-label': [m.objectives ? say('{done} of {count} objectives done', m.objectives) : null,
+      m.stopCount ? say('Stop {at} of {count}', { at: Math.min(m.stopAt, m.stopCount), count: m.stopCount }) : null,
+      m.reward != null ? aUECText(m.reward) : null].filter(Boolean).join(', ') });
+
+  // Objectives as a ring when the journal counts them; otherwise the stops.
+  const ring = m.objectives || (m.stopCount ? { done: m.stopsDone, count: m.stopCount } : null);
+  if (ring) drawRing(svg, { cx: 52, cy: 54, r: 38, ratio: ring.count ? ring.done / ring.count : 0, value: `${ring.done}/${ring.count}`,
+    label: m.objectives ? say('OBJECTIVES') : say('STOPS') });
+
+  // The plan's stops along a line: done ones dim, the next one lit.
+  const x0 = 124, x1 = 392, y = 40;
+  if (m.stops.length) {
+    svgPart(svg, 'text', { x: x0, y: 12, class: 'caption' }, say('STOP {at} OF {count}', { at: Math.min(m.stopAt, m.stopCount), count: m.stopCount }));
+    const step = m.stops.length > 1 ? (x1 - x0) / (m.stops.length - 1) : 0;
+    if (m.stops.length > 1) svgPart(svg, 'line', { x1: x0, y1: y, x2: x1, y2: y, class: 'track thin' });
+    m.stops.forEach((st, i) => {
+      const x = x0 + step * i;
+      if (st.done && i > 0) svgPart(svg, 'line', { x1: x - step, y1: y, x2: x, y2: y, class: 'track done' });
+      svgPart(svg, 'circle', { cx: x, cy: y, r: st.next ? 7 : 5, class: st.next ? 'node next' : st.done ? 'node done' : 'node' });
+      if (st.next) svgPart(svg, 'text', { x: Math.min(Math.max(x, x0 + 40), x1 - 40), y: y + 26, class: 'mid lit', 'text-anchor': 'middle' }, fitLabel(st.place, 20));
+    });
+    if (m.more) svgPart(svg, 'text', { x: x1, y: 12, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+  }
+  // Reward and time on it, as figures along the foot.
+  if (m.reward != null) {
+    svgPart(svg, 'text', { x: x0, y: 98, class: 'caption' }, say('REWARD'));
+    svgPart(svg, 'text', { x: x0, y: 120, class: 'mid lit' }, aUECText(m.reward));
+  }
+  if (m.activeFor) {
+    svgPart(svg, 'text', { x: x1, y: 98, class: 'caption', 'text-anchor': 'end' }, say('ON IT FOR'));
+    svgPart(svg, 'text', { x: x1, y: 120, class: 'mid', 'text-anchor': 'end' }, m.activeFor);
+  }
+}
+const aUECText = n => `${Math.round(Number(n) || 0).toLocaleString()} aUEC`;
+
+function drawContractInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 84', class: 'instruments contract', role: 'img',
+    'aria-label': [m.count ? say('{done} of {count} done', { done: m.done, count: m.count }) : say('No objective steps'),
+      m.taken, m.open > 1 ? say('{count} more', { count: m.open - 1 }) : null].filter(Boolean).join(', ') });
+  // One segment per objective step the journal counted, lit as each is done.
+  svgPart(svg, 'text', { x: 0, y: 12, class: 'caption' }, say('OBJECTIVES'));
+  if (m.count) {
+    const gap = 4, w = (400 - gap * (m.count - 1)) / m.count;
+    for (let i = 0; i < m.count; i++) svgPart(svg, 'rect', { x: i * (w + gap), y: 20, width: w, height: 18, class: 'seg' + (i < m.done ? ' on pip' : '') });
+    svgPart(svg, 'text', { x: 400, y: 12, class: 'mid', 'text-anchor': 'end' }, `${m.done}/${m.count}`);
+  } else {
+    svgPart(svg, 'text', { x: 0, y: 34, class: 'scale' }, say('The journal reported no objective steps for this one'));
+  }
+  if (m.taken) {
+    svgPart(svg, 'text', { x: 0, y: 62, class: 'caption' }, say('TAKEN'));
+    svgPart(svg, 'text', { x: 0, y: 80, class: 'mid' }, say('{time} ago', { time: m.taken }));
+  }
+  if (m.open > 1) {
+    svgPart(svg, 'text', { x: 400, y: 62, class: 'caption', 'text-anchor': 'end' }, say('ALSO OPEN'));
+    for (let i = 0; i < Math.min(8, m.open - 1); i++) svgPart(svg, 'rect', { x: 390 - i * 14, y: 70, width: 10, height: 10, class: 'seg on pip' });
+  }
+}
+
+function drawEventInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${30 + m.bars.length * 44}`, class: 'instruments event', role: 'img',
+    'aria-label': m.bars.map(b => `${b.name} ${b.points.toLocaleString()} ${say('pts')}`).join(', ') });
+  svgPart(svg, 'text', { x: 0, y: 12, class: 'caption' }, say('POINTS · FLOOR FROM YOUR LOGBOOK'));
+  m.bars.forEach((b, i) => {
+    const y = 34 + i * 44, main = i === 0, h = main ? 14 : 8;
+    svgPart(svg, 'text', { x: 0, y: y - 4, class: main ? 'scale lit-scale' : 'scale' }, fitLabel(b.name, 30));
+    svgPart(svg, 'text', { x: 400, y: y - 4, class: main ? 'mid' : 'scale', 'text-anchor': 'end' },
+      b.next != null ? `${b.points.toLocaleString()} / ${b.next.toLocaleString()}` : `${b.points.toLocaleString()} · ${say('ALL TIERS')}`);
+    svgPart(svg, 'rect', { x: 0, y, width: 400, height: h, class: 'tape' });
+    const w = 400 * Math.min(1, b.points / b.top);
+    if (w > .5) svgPart(svg, 'rect', { x: 0, y, width: w, height: h, class: 'fill' });
+    // A tick at every tier, and its number under the main bar.
+    b.tiers.forEach((tier, t) => {
+      const x = 400 * tier / b.top;
+      svgPart(svg, 'line', { x1: x, y1: y - 2, x2: x, y2: y + h + 2, class: t < b.reached ? 'tick reached' : 'tick' });
+      if (main && b.tiers.length <= 12) svgPart(svg, 'text', { x: Math.min(394, x), y: y + h + 12, class: 'scale', 'text-anchor': 'middle' }, String(t + 1));
+    });
+  });
+}
+
+function drawMoneyInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 132', class: 'instruments money', role: 'img',
+    'aria-label': [m.cash ? `${say('Cash on hand')} ${aUECText(m.cash.amount)}${m.cash.estimate ? ' ' + say('estimate') : ''}` : null,
+      m.perHour ? say('{amount} per hour', { amount: aUECText(m.perHour) }) : null].filter(Boolean).join(', ') });
+
+  // Cash and rate, the two figures a pilot at a kiosk wants.
+  svgPart(svg, 'text', { x: 0, y: 12, class: 'caption' }, m.cash?.estimate ? say('CASH · ESTIMATE') : say('CASH ON HAND'));
+  svgPart(svg, 'text', { x: 0, y: 36, class: m.cash ? 'big-ish' : 'mid' }, m.cash ? Math.round(m.cash.amount).toLocaleString() : say('No reading yet'));
+  svgPart(svg, 'text', { x: 400, y: 12, class: 'caption', 'text-anchor': 'end' }, say('PER HOUR'));
+  svgPart(svg, 'text', { x: 400, y: 36, class: 'mid', 'text-anchor': 'end' }, m.perHour ? Math.round(m.perHour).toLocaleString() : '—');
+
+  // Fourteen days of priced moves: in up from the line, out down from it.
+  const base = 86, half = 30, slot = 400 / m.days.length;
+  const most = Math.max(1, ...m.days.map(d => Math.max(d.in, d.out)));
+  svgPart(svg, 'line', { x1: 0, y1: base, x2: 400, y2: base, class: 'tick' });
+  m.days.forEach((d, i) => {
+    const x = i * slot + slot * .2, w = slot * .6;
+    if (d.in) svgPart(svg, 'rect', { x, y: base - half * d.in / most, width: w, height: Math.max(1, half * d.in / most), class: 'fill sold' });
+    if (d.out) svgPart(svg, 'rect', { x, y: base, width: w, height: Math.max(1, half * d.out / most), class: 'fill warn' });
+    if (i % 2 === (m.days.length - 1) % 2) svgPart(svg, 'text', { x: x + w / 2, y: 130, class: 'scale', 'text-anchor': 'middle' }, d.label);
+  });
+  svgPart(svg, 'text', { x: 0, y: base - half - 4, class: 'scale' }, m.priced ? say('14 DAYS · PRICED IN THE LOGS · IN ↑ OUT ↓') : say('Reading the ledger…'));
+}
+
+function drawMineInstruments(figure, m) {
+  const row = 46;
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${16 + m.places.length * row}`, class: 'instruments mine', role: 'img',
+    'aria-label': m.places.map(p => `${p.name} ${aUECText(p.perRock)}`).join(', ') });
+  svgPart(svg, 'text', { x: 400, y: 10, class: 'scale', 'text-anchor': 'end' }, say('aUEC A ROCK'));
+  const most = Math.max(1, ...m.places.map(p => p.perRock));
+  m.places.forEach((p, i) => {
+    const y = 30 + i * row;
+    svgPart(svg, 'text', { x: 0, y, class: p.here ? 'mid lit' : 'mid' }, fitLabel(p.name.toUpperCase(), 24));
+    svgPart(svg, 'text', { x: 400, y, class: 'mid', 'text-anchor': 'end' }, Math.round(p.perRock).toLocaleString());
+    svgPart(svg, 'rect', { x: 0, y: y + 6, width: 400, height: 8, class: 'tape' });
+    svgPart(svg, 'rect', { x: 0, y: y + 6, width: Math.max(2, 400 * p.perRock / most), height: 8, class: p.here ? 'fill' : 'fill dim' });
+    svgPart(svg, 'text', { x: 0, y: y + 27, class: p.here ? 'scale lit-scale' : 'scale' },
+      [p.here ? say('HERE') : null, p.best, p.system ? say('in {system}', { system: p.system }) : null].filter(Boolean).join(' · '));
+  });
+}
+
+function drawListInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${10 + m.lists.length * 40}`, class: 'instruments lists', role: 'img',
+    'aria-label': m.lists.map(l => say('{title} {have} of {count} seen', { title: l.title, have: l.have, count: l.count })).join(', ') });
+  m.lists.forEach((l, i) => {
+    const y = 14 + i * 40, full = l.count > 0 && l.have >= l.count;
+    svgPart(svg, 'text', { x: 0, y, class: 'mid' }, (l.pinned ? '★ ' : '') + fitLabel(l.title.toUpperCase(), 34));
+    svgPart(svg, 'text', { x: 400, y, class: full ? 'mid lit' : 'mid', 'text-anchor': 'end' }, `${l.have}/${l.count}`);
+    // One segment per item when they fit, a plain bar when they do not.
+    if (l.count && l.count <= 24) {
+      const gap = 3, w = (400 - gap * (l.count - 1)) / l.count;
+      for (let k = 0; k < l.count; k++) svgPart(svg, 'rect', { x: k * (w + gap), y: y + 6, width: w, height: 9, class: 'seg' + (k < l.have ? ' on pip' : '') });
+    } else {
+      svgPart(svg, 'rect', { x: 0, y: y + 6, width: 400, height: 9, class: 'tape' });
+      if (l.have) svgPart(svg, 'rect', { x: 0, y: y + 6, width: 400 * Math.min(1, l.have / Math.max(1, l.count)), height: 9, class: 'fill' });
+    }
+    if (l.where) svgPart(svg, 'text', { x: 0, y: y + 27, class: 'scale' }, fitLabel(l.where, 50));
+  });
+  if (m.more) svgPart(svg, 'text', { x: 400, y: 4 + m.lists.length * 40, class: 'scale', 'text-anchor': 'end' }, say('+{count} more', { count: m.more }));
+}
+/* Ship and Session pictures (1.2.100). */
+function drawShipInstruments(figure, m) {
+  const top = document.createElement('div'); top.className = 'ship-top';
+  const holder = document.createElement('div'); holder.className = 'ship-picture';
+  holder.setAttribute('role', 'img'); holder.setAttribute('aria-label', m.name);
+  top.append(holder);
+  paintShip(holder, m);
+  const svg = svgPart(top, 'svg', { viewBox: '0 0 190 120', class: 'instruments ship-figures', role: 'img',
+    'aria-label': [m.size ? `${m.size.length} × ${m.size.beam} × ${m.size.height} m` : null,
+      m.sorties != null ? say('{count} sorties', { count: m.sorties }) : null, m.hours != null ? `${m.hours} h` : null].filter(Boolean).join(', ') });
+  const figureRow = (y, label, value) => {
+    svgPart(svg, 'text', { x: 0, y, class: 'caption' }, label);
+    svgPart(svg, 'text', { x: 190, y, class: 'mid', 'text-anchor': 'end' }, value);
+    svgPart(svg, 'line', { x1: 0, y1: y + 7, x2: 190, y2: y + 7, class: 'tick' });
+  };
+  figureRow(16, say('SIZE · M'), m.size ? `${fmt(m.size.length)} × ${fmt(m.size.beam)} × ${fmt(m.size.height)}` : '—');
+  figureRow(50, say('SORTIES'), m.sorties != null ? m.sorties.toLocaleString() : '—');
+  figureRow(84, say('FLOWN'), m.hours != null ? `${m.hours} h` : '—');
+  if (m.role.length) svgPart(svg, 'text', { x: 0, y: 114, class: 'scale lit-scale' }, fitLabel(m.role.join(' · ').toUpperCase(), 32));
+  figure.append(top);
+
+  // Claim, per the game's tables: the expedited wait against the free one,
+  // on one scale, so how much the fee buys is the gap between the bars.
+  if (!m.claim) return;
+  const bars = svgPart(figure, 'svg', { viewBox: '0 0 400 62', class: 'instruments claim', role: 'img',
+    'aria-label': [m.claim.fast ? say('Expedited {minutes} min', { minutes: Math.round(m.claim.fast) }) : null,
+      m.claim.slow ? say('Standard {minutes} min', { minutes: Math.round(m.claim.slow) }) : null].filter(Boolean).join(', ') });
+  const most = Math.max(1, m.claim.fast || 0, m.claim.slow || 0);
+  [[say('EXPEDITED'), m.claim.fast, m.claim.cost ? aUECText(m.claim.cost) : null, 'fill warn'], [say('STANDARD · FREE'), m.claim.slow, null, 'fill']]
+    .forEach(([label, minutes, note, cls], i) => {
+      const y = 12 + i * 30;
+      svgPart(bars, 'text', { x: 0, y, class: 'caption' }, label + (note ? ` · ${note}` : ''));
+      svgPart(bars, 'text', { x: 400, y, class: 'mid', 'text-anchor': 'end' }, minutes ? `${Math.round(minutes)} min` : '—');
+      svgPart(bars, 'rect', { x: 0, y: y + 5, width: 400, height: 8, class: 'tape' });
+      if (minutes) svgPart(bars, 'rect', { x: 0, y: y + 5, width: Math.max(2, 400 * minutes / most), height: 8, class: cls });
+    });
+}
+/* The ship's picture in the Garage's order, as Target draws a lock
+   (QwMfd.targetSteps): the paint picked in the Garage, the stock paint's
+   render, the class's silhouette, a plain mark. The Hull B, for one, has a
+   render and no silhouette in the game files. Each step only once the one
+   before has failed to load, and only while this is still the ship shown. */
+let shipToken = 0;
+function paintShip(holder, m) {
+  const token = ++shipToken;
+  // Not whether the holder is in the page: it is drawn before it is added.
+  const still = () => token === shipToken;
+  const mark = () => {
+    if (!still()) return;
+    holder.replaceChildren();
+    const svg = svgPart(holder, 'svg', { viewBox: '0 0 24 24', class: 'ship-mark', 'aria-hidden': 'true' });
+    svgPart(svg, 'path', { d: QwMfd.icon('ship') });
+  };
+  const photo = src => {
+    if (!still()) return;
+    const img = document.createElement('img'); img.className = 'ship-render'; img.alt = ''; img.src = src;
+    holder.replaceChildren(img);
+  };
+  const masked = src => {
+    if (!still()) return;
+    const shape = document.createElement('div'); shape.className = 'ship-shape';
+    shape.style.setProperty('--shape', `url("${src}")`);
+    holder.replaceChildren(shape);
+  };
+  mark();
+  if (!m.cls) return;
+  const cls = encodeURIComponent(m.cls);
+  const picture = { kind: 'silhouette', cls: m.cls, src: `/api/fleet/icons/${cls}`, paints: `/api/fleet/paints/${cls}` };
+  const steps = QwMfd.targetSteps(picture, garagePictures());
+  const loads = (src, shown, next) => {
+    const probe = new Image();
+    probe.onload = () => shown(src);
+    probe.onerror = next;
+    probe.src = src;
+  };
+  const renderOf = item => `/api/fleet/paints/${encodeURIComponent(item)}/render`;
+  const attempt = index => {
+    if (!still()) return;
+    const step = steps[index] ?? 'mark', next = () => attempt(index + 1);
+    if (step === 'mark') mark();
+    else if (step === 'silhouette') m.icon ? loads(picture.src, masked, next) : next();
+    else if (step === 'stock') fetch(picture.paints)
+      .then(r => r.ok ? r.json() : [])
+      .then(paints => paints?.[0]?.item ? loads(renderOf(paints[0].item), photo, next) : next())
+      .catch(next);
+    else if (step.paint) loads(renderOf(step.paint), photo, next);
+    else next();
+  };
+  attempt(0);
+}
+const fmt = n => Number(n) >= 100 ? Math.round(n).toString() : (Math.round(Number(n) * 10) / 10).toString();
+
+function drawSessionInstruments(figure, m) {
+  const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 140', class: 'instruments session', role: 'img',
+    'aria-label': [m.inGame ? (m.rules || say('In game')) : say('Menus / no active game session'), hoursMinutes(m.minutes),
+      say('{deaths} deaths, {downs} incapacitations', { deaths: m.deaths, downs: m.downs }), m.wake].filter(Boolean).join(', ') });
+
+  // A twelve-hour face, the arc from the start to now; past twelve hours the
+  // ring is full and the figure says how far past.
+  const cx = 66, cy = 70, r = 54;
+  const hourAt = t => { const d = new Date(t); return ((d.getHours() % 12) + d.getMinutes() / 60) * 30; };
+  svgPart(svg, 'circle', { cx, cy, r, class: 'track' });
+  for (let h = 0; h < 12; h++) {
+    const [x1, y1] = dialPoint(cx, cy, r + 5, h * 30), [x2, y2] = dialPoint(cx, cy, r - (h % 3 ? 4 : 9), h * 30);
+    svgPart(svg, 'line', { x1, y1, x2, y2, class: 'tick' });
+  }
+  const from = hourAt(m.start), sweep = Math.min(360, m.minutes / 2);
+  if (sweep >= 359.5) svgPart(svg, 'circle', { cx, cy, r, class: 'arc' });
+  else if (sweep > .5) svgPart(svg, 'path', { d: dialArc(cx, cy, r, from, from + sweep), class: 'arc' });
+  const [sx, sy] = dialPoint(cx, cy, r, from);
+  svgPart(svg, 'circle', { cx: sx, cy: sy, r: 4, class: 'hub' });
+  svgPart(svg, 'text', { x: cx, y: cy + 6, class: 'mid', 'text-anchor': 'middle' }, hoursMinutes(m.minutes));
+  svgPart(svg, 'text', { x: cx, y: cy + 22, class: 'scale', 'text-anchor': 'middle' }, say('SINCE {time}', { time: clockTime(m.start) }));
+
+  // State, then what the session has cost, then where you would wake.
+  const x0 = 148;
+  svgPart(svg, 'text', { x: x0, y: 14, class: 'caption' }, say('STATE'));
+  svgPart(svg, 'rect', { x: x0, y: 20, width: 252, height: 22, class: 'chip ' + (m.inGame ? 'friendly' : '') });
+  svgPart(svg, 'text', { x: x0 + 126, y: 36, class: 'mid chip-text', 'text-anchor': 'middle' },
+    fitLabel((m.inGame ? (m.rules || say('In game')) : say('Menus')).toUpperCase(), 26));
+  [[say('DEATHS'), m.deaths, 'seg critical on'], [say('INCAPACITATED'), m.downs, 'seg damaged on']].forEach(([label, count, cls], i) => {
+    const y = 64 + i * 26;
+    svgPart(svg, 'text', { x: x0, y, class: 'caption' }, label);
+    svgPart(svg, 'text', { x: 400, y, class: count ? 'mid' : 'mid dim-text', 'text-anchor': 'end' }, String(count));
+    for (let k = 0; k < Math.min(12, count); k++) svgPart(svg, 'rect', { x: x0 + k * 13, y: y + 5, width: 9, height: 9, class: cls });
+  });
+  if (m.wake) {
+    svgPart(svg, 'text', { x: x0, y: 128, class: 'caption' }, say('WAKE UP'));
+    svgPart(svg, 'text', { x: 400, y: 128, class: 'mid lit', 'text-anchor': 'end' }, fitLabel(m.wake, 22));
+  }
+}
+const hoursMinutes = minutes => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+const clockTime = t => new Date(t).toLocaleTimeString(typeof QW_DATE_LOCALES === 'undefined' ? undefined : QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit' });
 function press(number) {
   // Any press is the pilot being there: it wakes the frame before anything
   // else, so the first press after a doze is not spent on turning the light
@@ -693,7 +1598,11 @@ function press(number) {
   lastPress = Date.now();
   if (dozing) { dozing = false; render(); }
   // The press goes to the page as well: a callout is news, not a dialog.
-  if (QwMfd.calloutShowing(callout, lastPress)) { callout = { ...callout, until: 0 }; drawCallout(); }
+  if (QwMfd.calloutShowing(callout, lastPress)) {
+    callout = { ...callout, until: 0 };
+    if (screen === 'calls') render();
+    else drawCallout();
+  }
   // Each press starts clean, so a message only ever describes this one.
   notice = '';
   const button = face[number]?.button;
@@ -709,6 +1618,7 @@ function press(number) {
   // Anything but DONE stands a live confirmation down. A pilot reaching for
   // another page must not leave one armed behind them.
   if (!action.confirm && armed) standDown();
+  if (action.game) { pressGame(action.game, number); return; }
   if (action.confirm) { confirmSelected(); return; }
   if (action.menu) { action.menu === 'back' ? back() : navigate(action.menu); return; }
   if (action.mission) { navigate(action.mission); return; }
@@ -826,7 +1736,7 @@ function hostMessage(data) {
     }
     drawLabels(); lastRows = ''; render();
   }
-  if (data.type === 'device') { cougar = data.cougar; usb = !!data.connected; drawIdentity(); }
+  if (data.type === 'device') { cougar = data.cougar; usb = !!data.connected; drawIdentity(); refreshGameButtons(); }
   if (data.type === 'alignment') {
     byId('alignment').hidden = !data.enabled;
     byId('alignment-name').textContent = panelId.toUpperCase() + ' MFD';
@@ -889,12 +1799,15 @@ async function refreshExtras() {
   const grab = async (url, key) => {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      if (response.ok) extra = { ...extra, [key]: await response.json() };
+      if (response.ok) extra[key] = await response.json();
     } catch { /* the page it feeds says what it is missing */ }
   };
   await Promise.all([grab('/api/earnings?days=30', 'earnings'), grab('/api/jobs', 'jobs'),
     grab('/api/respawn', 'respawn'), grab('/api/ledger?days=30', 'ledger'), grab('/api/ledger/wallet', 'wallet'),
-    grab('/api/screen/readings?take=8', 'screenLog'), grab('/api/events', 'events'), grab('/api/live', 'live')]);
+    grab('/api/screen/readings?take=8', 'screenLog'), grab('/api/events', 'events'),
+    // The Garage's list of ships flown, for the Ship page's silhouette and
+    // size: asked for only while that page is up, or once to have it.
+    ...(screen === 'ship' || !extra.hangar ? [grab('/api/fleet/hangar', 'hangar')] : [])]);
   lastRows = ''; render();
 }
 async function loadMakers() {
@@ -904,6 +1817,24 @@ async function loadMakers() {
   } catch { /* the built-in sixteen stand on their own */ }
   finally { lastMaker = ''; render(); }
 }
+async function refreshFeed(key) {
+  const poll = feedPolls[key];
+  if (poll.busy) return false;
+  poll.busy = true; poll.askedAt = Date.now();
+  try {
+    const response = await fetch(poll.url, { signal: AbortSignal.timeout(poll.timeout) });
+    if (!response.ok) return false;
+    const reading = await response.json();
+    extra[key] = reading;
+    poll.receivedAt = Date.now();
+    return true;
+  } catch {
+    // The display clock will expire the last successful reading.
+    return false;
+  } finally {
+    poll.busy = false;
+  }
+}
 async function bootMfd() {
   measure();
   drawLabels();
@@ -912,7 +1843,20 @@ async function bootMfd() {
   loadAtlas();
   loadMakers();
   refreshExtras();
-  if (mfdParams.has('snapshot')) {
+  refreshGameButtons();
+  refreshGameKeys();
+  const snapshot = mfdParams.has('snapshot');
+  let lastHealth = '';
+  const updateFeeds = (changed = false) => {
+    const now = Date.now(), feeds = currentFeeds(now);
+    if (!snapshot) followTheAction(now, feeds);
+    const health = feeds.screenHealth + ' ' + feeds.telemetryHealth;
+    if (changed || lastHealth !== health) render();
+    lastHealth = health;
+  };
+  refreshFeed('live').then(updateFeeds);
+  refreshFeed('telemetry').then(updateFeeds);
+  if (snapshot) {
     try {
       const response = await fetch('/api/now');
       if (!response.ok) throw new Error('No snapshot');
@@ -923,23 +1867,23 @@ async function bootMfd() {
   }
   stream = new EventSource('/api/stream');
   const briefingTimer = setInterval(refreshBriefing, 5000);
-  const extraTimer = setInterval(refreshExtras, 30000);
-  /* A fight moves by the second, and the other extras by the half minute:
-     the combat pages ask for the live reading on their own, and only while
-     one of them is on the glass. */
-  /* The frame that follows the action asks too, wherever it is - slowly
-     while reading is off, since then there is nothing to follow. */
-  let liveTicks = 0;
-  const liveTimer = setInterval(async () => {
-    liveTicks++;
-    const onCombat = ['target', 'calls', 'charge'].includes(screen);
-    if (!onCombat && !followsHere()) return;
-    if (!onCombat && extra.live && !extra.live.enabled && liveTicks % 8) return;
-    try {
-      const response = await fetch('/api/live', { signal: AbortSignal.timeout(4000) });
-      if (response.ok) { extra = { ...extra, live: await response.json() }; lastRows = ''; followTheAction(); render(); }
-    } catch { /* the page says what it is missing */ }
-  }, 1500);
+  const extraTimer = setInterval(() => { refreshExtras(); refreshGameButtons(); refreshGameKeys(); }, 30000);
+  // Expiry and returning from a page must keep working during an outage.
+  // Poll the relevant sources independently so a slow screen read cannot hold up telemetry.
+  // Timed from the last ask rather than counted in ticks, so a page change
+  // (urgent) asks at once for a reading that has gone old, and a failing
+  // source is still asked no more often than a working one.
+  pollFeeds = (urgent = false) => {
+    const now = Date.now();
+    for (const key of Object.keys(feedPolls)) {
+      const poll = feedPolls[key];
+      const every = extra[key]?.enabled === false ? poll.everyOff : poll.every;
+      if (!wantsFeed(key)) continue;
+      if (urgent ? now - (poll.receivedAt ?? 0) < every : now - poll.askedAt < every - 250) continue;
+      refreshFeed(key).then(changed => updateFeeds(changed && drawsFeed(key)));
+    }
+  };
+  const feedTimer = setInterval(() => { updateFeeds(); pollFeeds(); }, 500);
   /* What the voice said, every tick on the frame that follows the action and
      whatever reading is doing: copilot replies are spoken with reading off.
      Its own small answer rather than part of /api/live, which carries the
@@ -967,7 +1911,7 @@ async function bootMfd() {
   };
   stream.onerror = () => { connection = state ? 'DISCONNECTED · LAST DATA' : 'SERVER UNAVAILABLE'; drawIdentity(); };
   window.addEventListener('beforeunload', () => {
-    stream.close(); clearInterval(briefingTimer); clearInterval(extraTimer); clearInterval(liveTimer); clearInterval(heardTimer); clearInterval(dozeTimer);
+    stream.close(); clearInterval(briefingTimer); clearInterval(extraTimer); clearInterval(feedTimer); clearInterval(heardTimer); clearInterval(dozeTimer);
   });
 }
 bootMfd();

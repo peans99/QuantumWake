@@ -177,7 +177,7 @@ public sealed partial class TerminalPlaces
     /// Kept to the ones a pilot is sent to. Astro Armada is Area18's ship
     /// showroom and the only counter UEX lists 68 hulls at besides New Deal;
     /// with nothing in its name to match, every ship bought there was a stop
-    /// the map could not draw once ships went on a shopping list (1.3.12). The
+    /// the map could not draw once ships went on a shopping list (1.2.69). The
     /// alias still has to resolve through the atlas, so an install whose map
     /// lacks Area18 places it nowhere rather than somewhere wrong.
     /// </remarks>

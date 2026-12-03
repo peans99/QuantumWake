@@ -1,0 +1,271 @@
+using Quantumwake.Core.Controls;
+using Quantumwake.Core.Logging;
+using Quantumwake.Data;
+
+namespace Quantumwake.Server;
+
+public sealed record GamePressBody(string? Id);
+
+/// <summary>Who the Cougar buttons go to: <c>app</c> or <c>game</c>.</summary>
+public sealed record CougarsBody(string? To);
+
+/// <summary>
+/// Game actions pressed from the MFD and anything else that is not voice
+/// (1.2.80): the key each would press, a free key for one that has none, and
+/// the press itself.
+/// </summary>
+/// <remarks>
+/// <para>
+/// An action id is <c>actionmap/action</c>, the same id the Controls page and
+/// the Stream Deck use. The key is resolved exactly as for voice - the pilot's
+/// own binding, else the game's default unless it was cleared - by the voice
+/// service, which stays the one part of the app that presses keys in the game,
+/// and only while Star Citizen is the window in front.
+/// </para>
+/// <para>
+/// An action with no keyboard key comes back with a free chord to offer, found
+/// the way voice finds its spare keys. Nothing is bound until the pilot
+/// accepts, and accepting goes through <c>/api/controls/bindings</c>, which
+/// writes the profile with a backup when the game is closed and an import file
+/// when it is running.
+/// </para>
+/// </remarks>
+public static class GameActions
+{
+    private static VoiceCommand? Command(string? id, LogLibrary lib)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var slash = id.IndexOf('/');
+        if (slash <= 0 || slash == id.Length - 1) return null;
+        var (map, name) = (id[..slash], id[(slash + 1)..]);
+        var action = lib.GameCommodities.Controls.Catalogue.Find(map, name);
+        if (action is null) return null;
+        return new VoiceCommand("game:" + id, action.Label, [], action.ActionMap, action.Name, action.Label);
+    }
+
+    private static object Describe(string id, VoiceCommand command, VoiceCommandService voice)
+    {
+        var plan = voice.PlanFor(command);
+        var spare = plan.CanPress ? null : voice.SpareKeysFor([command]).FirstOrDefault();
+        return new
+        {
+            id,
+            label = command.Phrase,
+            key = plan.Shown,
+            canPress = plan.CanPress,
+            why = plan.Why,
+            fromProfile = plan.FromProfile,
+            spare = spare is null ? null : new { actionMap = command.ActionMap, action = command.Action, input = spare.Input, shown = spare.Shown },
+        };
+    }
+
+    /// <summary>The game actions bound to either Cougar, once each.</summary>
+    private static List<VoiceCommand> CougarCommands(LogLibrary lib, ControlProfile? profile) =>
+        new[] { 1, 2 }.SelectMany(c => CougarBindings.On(profile, c))
+            .Select(b => Command($"{b.ActionMap}/{b.Action}", lib))
+            .OfType<VoiceCommand>()
+            .DistinctBy(c => c.Id)
+            .ToList();
+
+    public static void Map(WebApplication app, GameInstall? install)
+    {
+        app.MapGet("/api/game/actions", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
+        {
+            var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(64);
+            return Results.Ok(list.Select(id => Command(id, lib) is { } c ? Describe(id, c, voice) : new { id, missing = true }).ToArray());
+        });
+
+        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice) =>
+        {
+            if (Command(body.Id, lib) is not { } command)
+                return Results.NotFound(new { message = $"This version of the game has no {body.Id} action." });
+            var plan = voice.PlanFor(command);
+            if (!plan.CanPress)
+                return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice) });
+            // Off the request thread's clock but awaited: a hold-to-fire action
+            // keeps its key down for its threshold, and the page waits to say so.
+            var pressed = await Task.Run(() => voice.PressPlan(plan));
+            return Results.Ok(new { sent = pressed.Sent, key = plan.Shown, why = pressed.Why });
+        });
+
+        // Free keys for page actions that have none (1.2.83), found together
+        // so no two are offered the same chord. Only a preview, as for the
+        // Cougars: setup shows it, and the pilot's yes posts the changes to
+        // /api/controls/bindings.
+        app.MapGet("/api/mfd/free-keys", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
+        {
+            var commands = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Take(64)
+                .Select(id => Command(id, lib))
+                .OfType<VoiceCommand>()
+                .DistinctBy(c => c.Id)
+                .Where(c => !HasOwnKey(voice.PlanFor(c)))
+                .ToList();
+            // Found after the Cougars' own, in one pass: the two previews hand
+            // out chords from the same free list, and while the game runs
+            // neither is written to the profile, so found apart they would
+            // both offer RCtrl + Numpad 1.
+            var cougars = CougarCommands(lib, voice.CurrentProfile()).Where(c => !HasOwnKey(voice.PlanFor(c)));
+            var spares = voice.SpareKeysFor(cougars.Concat(commands).DistinctBy(c => c.Id)).ToDictionary(k => k.Command.Id, k => k);
+            var moves = commands.Select(c => new
+            {
+                id = c.Id["game:".Length..],
+                label = c.Phrase,
+                key = spares.TryGetValue(c.Id, out var k) ? k.Shown : null,
+            }).ToArray();
+            var changes = commands.Where(c => spares.ContainsKey(c.Id))
+                .Select(c => new { actionMap = c.ActionMap, action = c.Action, input = spares[c.Id].Input })
+                .ToArray();
+            return Results.Ok(new { moves, changes, name = "quantumwake-mfd" });
+        });
+
+        // Which Cougar buttons the game reads for itself, so a page action is
+        // never put on one: a press there would do two things.
+        app.MapGet("/api/mfd/game-buttons", (LogLibrary lib, VoiceCommandService voice) =>
+        {
+            var profile = voice.CurrentProfile();
+            var catalogue = lib.GameCommodities.Controls.Catalogue;
+            object Of(int cougar) => CougarBindings.On(profile, cougar)
+                .Select(b => new { b.Button, id = $"{b.ActionMap}/{b.Action}", label = catalogue.Find(b.ActionMap, b.Action)?.Label ?? b.Action })
+                .ToArray();
+            return Results.Ok(new Dictionary<string, object> { ["1"] = Of(1), ["2"] = Of(2) });
+        });
+
+        // Who runs the Cougar buttons (1.2.81, a switch since 1.2.104). Star
+        // Citizen runs any button it has a binding on; handing them to Quantum
+        // Wake moves each of those actions to a keyboard key - the one it
+        // already has, or a free chord - and keeps what was taken, so the
+        // pilot can give them back. Read from the live profile, which is what
+        // the game acts on: GET is only a preview, and a hand-over is a POST
+        // to /api/mfd/cougars with the pilot's confirmed yes.
+        app.MapGet("/api/mfd/free-cougars", (LogLibrary lib, VoiceCommandService voice, CougarHandoverStore handover) =>
+        {
+            var plan = CougarPlan(lib, voice);
+            var profile = voice.CurrentProfile();
+            var (back, unplugged) = CougarBindings.GiveBack(profile, handover.Load());
+            var runs = plan.Taken.Count > 0 ? "game" : "app";
+            return Results.Ok(new
+            {
+                // "game" while Star Citizen has a binding on either Cougar.
+                runs,
+                // A Confirm with the game open saves an import file, and the
+                // profile - which this switch is read from - does not change
+                // until the game loads it. Without saying so the switch went
+                // straight back to where it was, and the click looked lost
+                // (2026-12-03, with the game running).
+                gameRunning = GameProcess.IsRunning(),
+                pending = PendingImport(install, runs),
+                plan.Moves,
+                plan.Changes,
+                name = "quantumwake-cougars",
+                giveBack = back.Select(c => GivenBack(c, lib, profile)).ToArray(),
+                unplugged = unplugged.Select(b => new { b.Cougar, b.Button, label = Label(lib, b.ActionMap, b.Action) }).ToArray(),
+            });
+        });
+
+        app.MapPost("/api/mfd/cougars", (CougarsBody body, LogLibrary lib, VoiceCommandService voice, CougarHandoverStore handover, ControlsStore store) =>
+        {
+            if (body.To == "app")
+            {
+                var plan = CougarPlan(lib, voice);
+                if (plan.Changes.Count == 0) return Results.Ok(new { runs = "app", changed = 0 });
+                var (result, written, _) = ControlsEndpoints.WriteBindings(install, store, plan.Changes, null, "quantumwake-cougars");
+                // Kept even for an import file the pilot has yet to load: the
+                // list only says what can be given back, and giving back skips
+                // a binding the profile still has.
+                if (written) handover.Add(plan.Taken);
+                return result;
+            }
+            if (body.To == "game")
+            {
+                var (back, _) = CougarBindings.GiveBack(voice.CurrentProfile(), handover.Load());
+                if (back.Count == 0) return Results.Ok(new { runs = "game", changed = 0 });
+                var (result, written, how) = ControlsEndpoints.WriteBindings(install, store, back, null, "quantumwake-cougars-back");
+                // An import file changes nothing until it is loaded, so the
+                // list stays until the profile itself has them back.
+                if (written && how == "live") handover.Clear();
+                return result;
+            }
+            return Results.BadRequest(new { message = "Say who runs the Cougars: app or game." });
+        });
+    }
+
+    /// <summary>
+    /// The Cougar import file waiting for the game, if any: written after the
+    /// profile last was, and for the other side than the profile has now.
+    /// Loading it rewrites the profile, which ends the wait either way.
+    /// </summary>
+    private static CougarImport? PendingImport(GameInstall? install, string runs) =>
+        install is null ? null
+            : PendingImport(ControlsWatchService.ProfilePath(install), ControlsWatchService.MappingsFolder(install), runs);
+
+    internal sealed record CougarImport(string To, DateTimeOffset At, string Command);
+
+    internal static CougarImport? PendingImport(string profile, string mappingsFolder, string runs)
+    {
+        var since = File.Exists(profile) ? File.GetLastWriteTimeUtc(profile) : DateTime.MinValue;
+        var newest = new[] { ("app", "quantumwake-cougars"), ("game", "quantumwake-cougars-back") }
+            .Select(x =>
+            {
+                var file = ControlsExport.MappingFileName(x.Item2);
+                var path = Path.Combine(mappingsFolder, file);
+                return (To: x.Item1, File: file, At: File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue);
+            })
+            .MaxBy(x => x.At);
+        if (newest.At == DateTime.MinValue || newest.At <= since || newest.To == runs) return null;
+        return new CougarImport(newest.To, new DateTimeOffset(newest.At, TimeSpan.Zero), $"pp_rebindkeys {newest.File}");
+    }
+
+    private static string Label(LogLibrary lib, string actionMap, string action) =>
+        lib.GameCommodities.Controls.Catalogue.Find(actionMap, action)?.Label ?? action;
+
+    private static object GivenBack(BindingChange c, LogLibrary lib, ControlProfile? profile)
+    {
+        var input = ControlInput.Parse(c.Input);
+        var product = profile?.DeviceOf(input)?.Product ?? "";
+        var cougar = product.StartsWith(CougarBindings.DeviceName(2), StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+        return new { cougar, button = input.Index, label = Label(lib, c.ActionMap, c.Action) };
+    }
+
+    /// <summary>A keyboard key, or a mouse button the pilot bound: not the game's default mouse button.</summary>
+    private static bool HasOwnKey(KeyPlan plan) => plan.CanPress && !plan.OnDefaultMouse;
+
+    private sealed record CougarMovePlan(List<object> Moves, List<BindingChange> Changes, IReadOnlyList<CougarHandedOver> Taken);
+
+    /// <summary>Every game binding on the two Cougars, and where its action goes instead.</summary>
+    private static CougarMovePlan CougarPlan(LogLibrary lib, VoiceCommandService voice)
+    {
+        var profile = voice.CurrentProfile();
+        var found = new[] { 1, 2 }.SelectMany(c => CougarBindings.On(profile, c).Select(b => (Cougar: c, Binding: b))).ToList();
+        var commands = CougarCommands(lib, profile);
+        var keyless = commands.Where(c => !HasOwnKey(voice.PlanFor(c))).ToList();
+        var spares = voice.SpareKeysFor(keyless).ToDictionary(k => k.Command.Id, k => k);
+
+        var moves = new List<object>();
+        var changes = new List<BindingChange>();
+        // An action bound to two Cougar buttons gets its new key once.
+        var keyed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (cougar, b) in found)
+        {
+            var command = commands.FirstOrDefault(c => c.Id == $"game:{b.ActionMap}/{b.Action}");
+            var plan = command is null ? null : voice.PlanFor(command);
+            var own = plan is not null && HasOwnKey(plan);
+            var spare = command is not null && spares.TryGetValue(command.Id, out var k) ? k : null;
+            changes.Add(new BindingChange(b.ActionMap, b.Action, b.Input, Remove: true));
+            if (spare is not null && keyed.Add(command!.Id))
+                changes.Add(new BindingChange(b.ActionMap, b.Action, spare.Input));
+            moves.Add(new
+            {
+                cougar,
+                button = b.Button,
+                id = $"{b.ActionMap}/{b.Action}",
+                label = command?.Phrase ?? b.Action,
+                key = own ? plan!.Shown : spare?.Shown,
+                newKey = spare is not null,
+                // Neither: a stick-only action with no chord left to offer.
+                lost = !own && spare is null,
+            });
+        }
+        return new CougarMovePlan(moves, changes, CougarBindings.Both(profile));
+    }
+}

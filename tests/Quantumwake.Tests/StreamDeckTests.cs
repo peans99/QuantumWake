@@ -27,7 +27,27 @@ public class StreamDeckTests
     }
 
     /// <summary>
-    /// Scan and Tractor Beam (1.2.66) and Shields (1.3.11) are folders of their own, each with a
+    /// The game names its ship folders "Vehicles - ...", so matching "vehicle" for
+    /// the ground-vehicle picture put a buggy on Cockpit, MFDs, Seats, View and
+    /// Mobiglas (1.2.92). Names are the ones the 4.10.3 catalogue gives.
+    /// </summary>
+    [Theory]
+    [InlineData("Vehicles - Cockpit", "flight")] [InlineData("Vehicles - Multi Function Displays (MFDs)", "flight")]
+    [InlineData("Vehicles - Seats and Operator Modes", "utilities")] [InlineData("Vehicles - View", "utilities")]
+    [InlineData("Vehicle - Mobiglas", "utilities")] [InlineData("Lights", "utilities")]
+    [InlineData("VOIP, FOIP and Head Tracking", "utilities")]
+    [InlineData("Turret Movement", "combat")] [InlineData("Turret Advanced", "combat")]
+    [InlineData("E.V.A - All", "ground")] [InlineData("On Foot - All", "ground")]
+    [InlineData("Ground Vehicle - Movement", "ground")] [InlineData("Ground Vehicle", "ground")]
+    [InlineData("Flight - HUD", "flight")] [InlineData("Vehicles - Mining", "mining")]
+    public void Ship_folders_are_not_given_the_ground_vehicle_picture(string group, string icon)
+    {
+        Assert.Equal(icon, StreamDeckProfiles.GroupAppearance(group).Icon);
+        Assert.NotNull(typeof(StreamDeckProfiles).Assembly.GetManifestResourceStream("streamdeck.icon." + icon));
+    }
+
+    /// <summary>
+    /// Scan and Tractor Beam (1.2.66) and Shields (1.2.68) are folders of their own, each with a
     /// folder picture: a group whose icon has no PNG would fail every profile
     /// build, since every page carries every group's picture.
     /// </summary>
@@ -56,7 +76,7 @@ public class StreamDeckTests
         Assert.NotNull(commands.Single(c => c.Id == "preset/Mining/mining_mode").Problem);
     }
     /// <summary>
-    /// Shields is a folder of its own (1.3.11): the six faces and reset. The
+    /// Shields is a folder of its own (1.2.68): the six faces and reset. The
     /// game gives none of them a key, on 4.10.3 or the 5.0 PTU, so on default
     /// bindings every one is greyed with the reason until it is bound, and a
     /// face bound in game is sent with that key.
@@ -68,7 +88,7 @@ public class StreamDeckTests
             .Append(new ActionInfo("spaceship_defensive", "v_shield_reset_level", "Shield reset levels", "", "", "", "", "", "press", "")).ToList();
         var shields = StreamDeckProfiles.Commands(new ControlCatalogue([], actions), null).Where(c => c.Group == "Shields").ToList();
         Assert.Equal(["Front", "Back", "Left", "Right", "Top", "Bottom", "Reset"], shields.Select(c => c.Label.Split('\n')[1]));
-        Assert.All(shields, c => { Assert.True(c.Preset); Assert.NotNull(c.Problem); Assert.Equal("1.3.11", c.Since); Assert.Equal("shield", c.Appearance.Icon); });
+        Assert.All(shields, c => { Assert.True(c.Preset); Assert.NotNull(c.Problem); Assert.Equal("1.2.68", c.Since); Assert.Equal("shield", c.Appearance.Icon); });
         var bound = new ControlProfile("default", null, [], [new("spaceship_defensive", "v_shield_raise_level_forward", ControlInput.Parse("kb1_np_8"), null, null)]);
         var front = StreamDeckProfiles.Commands(new ControlCatalogue([], actions), bound).Single(c => c.Id == "preset/Shields/front");
         Assert.Null(front.Problem);

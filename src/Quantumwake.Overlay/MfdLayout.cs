@@ -163,8 +163,11 @@ internal sealed record MfdLayout
     /// </para>
     /// <para>
     /// A stored map is the whole answer, so a button the pilot cleared stays
-    /// cleared. Only a missing map means "use the defaults", which is why this
-    /// is nullable rather than an empty dictionary.
+    /// cleared: since 1.2.80 it is kept as an empty value rather than dropped,
+    /// because a button missing from a map saved before then is how the display
+    /// tells it to take a default added since (the side column, 16-20). Only a
+    /// missing map means "use the defaults", which is why this is nullable
+    /// rather than an empty dictionary.
     /// </para>
     /// </remarks>
     public Dictionary<int, string>? Buttons { get; init; }
@@ -313,12 +316,15 @@ internal sealed record MfdLayout
     /// the vocabulary here would only give it somewhere to drift: a command
     /// added to the page would be refused by a file this never heard about.
     /// </para>
+    /// <para>
+    /// 96 characters rather than 32: a game action is a command too since
+    /// 1.2.80, named by its action map and action, and those run to 60.
+    /// </para>
     /// </remarks>
     private Dictionary<int, string>? CleanButtons() =>
         Buttons?
-            .Where(b => b.Key is >= 1 and <= ButtonCount
-                && !string.IsNullOrWhiteSpace(b.Value) && b.Value.Length <= 32)
-            .ToDictionary(b => b.Key, b => b.Value);
+            .Where(b => b.Key is >= 1 and <= ButtonCount && (b.Value is null || b.Value.Length <= 96))
+            .ToDictionary(b => b.Key, b => b.Value?.Trim() ?? "");
 }
 
 internal sealed class CougarEdges

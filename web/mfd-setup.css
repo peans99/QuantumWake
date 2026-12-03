@@ -187,3 +187,15 @@ footer:has(.save-state:not([hidden])) { border-top-color: rgba(255, 171, 61, .7)
 .assign { margin: 4px 0 10px; max-width: 620px; }
 .assign label { display: block; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .assign .select { display: block; width: 100%; margin-top: 5px; }
+
+/* Buttons Star Citizen also uses (1.2.81). */
+.cougar-game-list { margin: 6px 0 10px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.cougar-game-list li.error { color: #ffb054; }
+/* Who runs them (1.2.104): two halves, the lit one is the profile as it is now. */
+.cougar-runs { display: inline-flex; margin: 4px 0 8px; border: 1px solid var(--cyan-deep); border-radius: 4px; overflow: hidden; }
+.cougar-runs button { border: 0; border-radius: 0; background: transparent; color: var(--dim); padding: 6px 14px; }
+.cougar-runs button + button { border-left: 1px solid var(--cyan-deep); }
+.cougar-runs button[aria-checked="true"] { background: rgba(53, 200, 240, .16); color: var(--cyan-hot); }
+.cougar-runs button.armed { color: var(--amber); }
+/* Saved as an import file, not yet loaded by the game (1.2.109). */
+.cougar-runs button.pending { color: var(--amber); outline: 1px dashed var(--amber); outline-offset: -3px; }

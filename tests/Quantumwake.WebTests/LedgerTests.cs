@@ -198,6 +198,43 @@ public class LedgerTests
     }
 
     /// <summary>
+    /// The game's own balance (1.2.75): said as live, or as of when it was
+    /// last read, and the moves no log line explains listed under it.
+    /// </summary>
+    [Fact]
+    public void The_games_figure_is_said_as_live_and_unlogged_moves_are_listed()
+    {
+        var page = WithWallet(Standing);
+
+        page.Do("""
+            renderLedgerWallet(
+              {shot:null,shotAt:'2026-11-29T21:14:00Z',balance:10477490,movedSince:0,movementsSince:0,estimate:10477490,source:'telemetry',live:true},
+              [{from:'2026-11-29T06:54:48Z',to:'2026-11-29T21:14:27Z',amount:-22886},
+               {from:'2026-11-29T21:20:00Z',to:'2026-11-29T21:20:01Z',amount:-1200}]);
+            """);
+
+        Assert.Equal("10,477,490 aUEC", page.NodeText("#now-cash-value"));
+        Assert.Equal("Live from the game.", page.NodeText("#now-cash-note"));
+        var card = page.NodeText("#ledger-wallet");
+        Assert.Contains("Live from the game’s telemetry, to the aUEC.", card);
+        Assert.Contains("moved 2 times without a line in the logs, netting −24,086 aUEC", card);
+        Assert.Contains("−22,886 aUEC · between", card);
+        Assert.Contains("−1,200 aUEC ·", card);
+    }
+
+    [Fact]
+    public void An_old_game_figure_says_when_it_was_read()
+    {
+        var page = WithWallet(Standing);
+
+        page.Do("renderLedgerWallet({shot:null,shotAt:'2026-11-29T21:14:00Z',balance:10477490,movedSince:0,movementsSince:0,estimate:10477490,source:'telemetry',live:false}, []);");
+
+        Assert.Contains("Last read from the game’s telemetry", page.NodeText("#ledger-wallet"));
+        Assert.Contains("From the game", page.NodeText("#now-cash-note"));
+        Assert.DoesNotContain("without a line", page.NodeText("#ledger-wallet"));
+    }
+
+    /// <summary>
     /// The card is fetched after the table, and a card that will not load
     /// costs the ledger nothing.
     /// </summary>

@@ -34,11 +34,12 @@ but one built yesterday does.
 - **Folders by category.** The home page holds one folder per category; Back
   sits top left on every page, and a category with more commands than fit gets
   More at the bottom right.
-- **132 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
+- **136 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
   Shields 7, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
-  Ship & Utilities 14, Extended 9. The first 97 were transcribed from the
+  Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
+  Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
   original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
-  each tied to one action-map id; all 132 name an action this install's game
+  each tied to one action-map id; all 136 name an action this install's game
   defines. Extended is off by default, so a first profile offers 123 commands in
   10 folders, less any your bindings cannot reach (below). Any of the game's
   other actions can be added from "All game commands".
@@ -70,7 +71,7 @@ it moves depends on what you are holding, as it would with the wheel itself.
 
 ## Shields
 
-The Shields folder (1.3.11) holds the six shield faces, Front, Back, Left,
+The Shields folder (1.2.68) holds the six shield faces, Front, Back, Left,
 Right, Top and Bottom, and Reset: the game's "Shield raise level" actions under
 Vehicles - Shields and Countermeasures. They sit beside Power rather than inside
 it, because Power's keys are the engineering pips (SHD +/−/MAX), which move
@@ -119,6 +120,69 @@ The plugin's version is held in two places, its `manifest.json` and
 `StreamDeckProfiles.PluginVersion`. Stream Deck installs the bundled copy only
 when it is newer than the one in place, and a test fails if the packed installer
 differs from its source.
+
+## Lit keys (1.2.73)
+
+With Settings → Game telemetry on, keys for switches the game reports show a
+lamp in the top-right corner. It is green when the thing is on, dim when it is
+off, and amber while gear or VTOL is moving:
+
+| Keys | Lit from |
+| --- | --- |
+| Landing Gear, and Deploy / Retract if added | `vehicle.state.flight.state.gear` |
+| VTOL | `vehicle.state.flight.state.vtol` |
+| Decouple (lit means decoupled) | `vehicle.state.flight.settings.ifcs_coupled.active`, inverted |
+| Lights, Headlights | `vehicle.state.lights_enabled` |
+| Gimbal | `weapons.settings.gimbals_locked` |
+| Power All, Engines, Shield Power, Weapon Power | `vehicle.state.power.*` |
+| Night Vision | `vehicle.state.flight.settings.flight_light_amplification` |
+| G-Safe, ESP, Speed Limiter, Proximity Assist (1.2.83) | `vehicle.state.flight.settings.<assist>.enabled` |
+
+The assists are read from `enabled`, not `active`: over a whole evening in a
+Hull B (2026-11-29, docs/telemetry.md) G-safe's and ESP's `active` changed 29
+and 21 times on their own while `enabled` only came and went with the ship.
+Whether `enabled` follows the pilot's own toggle has not been seen yet. The
+MFD's FLIGHT and POWER pages box their legends from this same table, sent
+with `/api/telemetry` as `lit`, so the deck and the frames cannot disagree.
+
+How it works: a profile built by 1.2.73 or later gives those keys two more
+settings, their action id and this app's address
+(`http://127.0.0.1:<port>/api/streamdeck/state`). While one of them is on
+screen, plugin 1.2.0.0 asks that address every 450 ms, and only a key whose
+answer changed is redrawn. **A lamp never changes what a press does.** No
+answer, a stale frame (over 2 s), telemetry off, the app closed, or no ship
+all draw the key as before, with no lamp. A failed ask waits 5 s before the
+next one. Profiles built before 1.2.73 carry neither setting and never light,
+so rebuild the profile to get lamps.
+
+What has been checked:
+
+- The plugin's real `plugin.js` was run in Node with the Stream Deck SDK
+  stubbed and a fake state endpoint. It lit the gear key on, then moving,
+  dropped the lamp on a stale answer and when the endpoint went away, redrew
+  nothing while the answer held, never touched keys without the settings, and
+  stopped asking once the key left the screen.
+- The rendered lamps were looked at.
+- **Not yet checked:** a real Stream Deck. Of the values, only the gear and
+  the VTOL were seen changing in a real stream. The others read "on" in a Hull
+  B and are taken at their field names, so a lamp that turns out inverted
+  would be a wrong colour, never a wrong press.
+
+**Figures on keys (1.2.82).** Keys whose action has a number in the stream
+show it in the top-left corner: the Decoy and Noise launch keys show how many
+are left, in amber at 3 or fewer, and the ground vehicle's Boost key shows
+its reserve, in amber below 20%. A launcher whose count reaches zero still
+reads 0, because its entry in the countermeasure list still arrives even
+though proto3 leaves the zero out. The figure goes with the lamp: none when
+there is no fresh frame. The real `plugin.js` was run again with the SDK
+stubbed: 48, nothing redrawn while it held, 3 in amber, gone with the app.
+Plugin **1.2.1.0**.
+
+The plugin went from 1.1.4.0 to **1.2.0.0**, so Open in Stream Deck installs
+it over the old one. The installer was rebuilt by swapping the three changed
+files into the previous `.streamDeckPlugin`: plugin.js, key-art.js and
+manifest.json. Its `node_modules` are byte for byte what `streamdeck pack`
+made before, and the packed-source test holds the rest.
 
 ## Key art
 

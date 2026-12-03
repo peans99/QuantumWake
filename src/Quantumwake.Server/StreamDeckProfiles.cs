@@ -28,7 +28,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.1.4.0";
+    public const string PluginVersion = "1.2.1.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -153,7 +153,7 @@ public static class StreamDeckProfiles
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
         });
-        app.MapPost("/api/streamdeck/profile", (DeckExport request, LogLibrary lib) =>
+        app.MapPost("/api/streamdeck/profile", (DeckExport request, LogLibrary lib, HttpContext http) =>
         {
             try
             {
@@ -162,14 +162,14 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe")),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), StateUrl(http)),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Refresh and try again." }); }
         });
-        app.MapPost("/api/streamdeck/open", (DeckExport request, LogLibrary lib) =>
+        app.MapPost("/api/streamdeck/open", (DeckExport request, LogLibrary lib, HttpContext http) =>
         {
             if (!OperatingSystem.IsWindows()) return Results.BadRequest(new { message = "Opening Stream Deck is available on Windows only. Download the profile instead." });
             try
@@ -179,7 +179,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"));
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), StateUrl(http));
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -203,6 +203,14 @@ public static class StreamDeckProfiles
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException or System.ComponentModel.Win32Exception)
             { return Results.BadRequest(new { message = "Stream Deck could not open the profile. Install Stream Deck and its companion plugin, or use Download profile." }); }
         });
+        // The lit keys (1.2.73): the plugin asks this about twice a second while
+        // a key that can be lit is on screen. Nothing while telemetry is off or
+        // stale, so every key goes back to how it looked before.
+        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry) =>
+        {
+            var frame = telemetry.Fresh();
+            return Results.Ok(new { fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame) });
+        });
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));
     }
 
@@ -212,7 +220,15 @@ public static class StreamDeckProfiles
         using var memory = new MemoryStream(); stream.CopyTo(memory); return memory.ToArray();
     }
 
-    public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable)
+    /// <summary>
+    /// Where the plugin asks for key states: this server, on loopback, at the
+    /// port the page that built the profile came in on. The plugin runs on
+    /// this PC, so a LAN address would only be a longer way round.
+    /// </summary>
+    private static string StateUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/state";
+
+    /// <param name="stateUrl">Where the plugin asks which keys are lit; null builds keys that never light.</param>
+    public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
         var capacity = columns * rows;
@@ -226,7 +242,11 @@ public static class StreamDeckProfiles
             void Json(string path, object value) => Bytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
             object Command(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
                 Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
-                Settings = new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon },
+                // action and stateUrl (1.2.73) only on keys the stream can light: a
+                // plugin before 1.2 ignores both, and the rest have nothing to ask.
+                Settings = StreamDeckState.CanLight(c.Id) && stateUrl is not null
+                    ? (object)new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon, action = c.Id, stateUrl }
+                    : new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon },
                 State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.command" };
             // The art carries no words: the first folder.png had "Ship & Utilities"
             // drawn into it, and every folder's own title landed on top of that,

@@ -247,6 +247,19 @@ public sealed record KeyPlan(
 {
     public bool CanPress => Why is null && Keys.Count > 0;
 
+    /// <summary>
+    /// The game action pressed, <c>actionmap/action</c> (1.2.108): only the
+    /// test bench reads it, to move its made-up ship the way the game would.
+    /// </summary>
+    public string? Action { get; init; }
+
+    /// <summary>
+    /// Pressed only through the game's own default mouse button (1.2.104):
+    /// Request Jump falls back to the left button, which in a pilot seat fires
+    /// the guns, so a button that presses it needs a key of its own.
+    /// </summary>
+    public bool OnDefaultMouse => CanPress && !FromProfile && Keys.Any(GameKeys.IsMouse);
+
     public static KeyPlan Not(string why, string shown = "", bool needsKey = false) => new([], 0, 0, shown, false, why, needsKey);
 }
 
@@ -281,6 +294,7 @@ public static class VoiceBinding
             .Where(b => b.Action == command.Action && (b.ActionMap == command.ActionMap || b.ActionMap == action.ActionMap))
             .ToList();
         var keyboard = mine.Where(b => DeviceOf(b.Input) == "kb").ToList();
+        var mouse = mine.Where(b => DeviceOf(b.Input) == "mo").ToList();
 
         ControlInput input;
         string? bindingMode = null;
@@ -291,17 +305,32 @@ public static class VoiceBinding
             bindingMode = bound.ActivationMode;
             fromProfile = true;
         }
-        else if (keyboard.Count > 0)
-        {
-            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys." + StickNote(mine), needsKey: true);
-        }
-        else if (action.Keyboard.Length > 0)
+        else if (keyboard.Count == 0 && action.Keyboard.Length > 0)
         {
             input = ControlInput.Parse(action.Keyboard);
         }
+        // A mouse button only after the keyboard (1.2.89): the sender has
+        // pressed mouse buttons since 1.2.5, but the plan never looked, so an
+        // action the pilot keeps on Mouse 4 read as having no key at all.
+        // The keyboard still wins, so nothing that pressed a key before
+        // presses a button now.
+        else if (mouse.FirstOrDefault(b => b.Input.Kind != InputKind.None && IsMouseButton(b.Input)) is { } clicked)
+        {
+            input = clicked.Input;
+            bindingMode = clicked.ActivationMode;
+            fromProfile = true;
+        }
+        else if (mouse.Count == 0 && action.Mouse.Length > 0 && IsMouseButton(ControlInput.Parse(action.Mouse)))
+        {
+            input = ControlInput.Parse(action.Mouse);
+        }
+        else if (keyboard.Count > 0)
+        {
+            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys and mouse buttons." + StickNote(mine), needsKey: true);
+        }
         else
         {
-            return KeyPlan.Not("It has no keyboard key, and voice can only press keys." + StickNote(mine), needsKey: true);
+            return KeyPlan.Not("It has no keyboard key or mouse button, and voice can only press those." + StickNote(mine), needsKey: true);
         }
 
         // The game writes some chords modifier last - Shields Decrease is
@@ -369,13 +398,18 @@ public static class VoiceBinding
         foreach (var command in commands)
         {
             if (!given.Add((command.ActionMap, command.Action))) continue;
-            if (!Plan(command, catalogue, profile).NeedsKey) continue;
+            var plan = Plan(command, catalogue, profile);
+            if (!plan.NeedsKey && !plan.OnDefaultMouse) continue;
             if (!pool.MoveNext()) break;
             var chord = pool.Current;
             spare.Add(new SpareKey(command, $"kb1_{string.Join('+', chord)}", string.Join(" + ", chord.Select(GameKeys.Label))));
         }
         return spare;
     }
+
+    /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>
+    private static bool IsMouseButton(ControlInput input) =>
+        GameKeys.IsMouse(input.Name) && input.Modifiers.All(m => GameKeys.CanPress(m.Name.Length > 0 ? m.Name : m.Raw));
 
     private static string Chord(IEnumerable<string> keys) =>
         string.Join('+', keys.Select(k => k.ToLowerInvariant()).OrderBy(k => k, StringComparer.Ordinal));

@@ -51,6 +51,38 @@ public class VoiceCommandsPageTests
         Assert.Contains("asks to confirm", page.Text($"{Row("selfdestruct")}.textContent"));
     }
 
+    private const string GearDownRow =
+        "{\"id\":\"geardown\",\"phrase\":\"gear down\",\"also\":[],\"confirm\":false,\"on\":true,\"action\":\"Deploy Landing System\","
+        + "\"key\":\"\",\"canPress\":false,\"why\":\"It has no keyboard key, and voice can only press keys.\",\"fromProfile\":false,"
+        + "\"guard\":{\"what\":\"the gear\",\"telemetry\":TELEMETRY,\"toggleKey\":\"N\"}},";
+
+    private static string GearDown(bool telemetry) => Voice.Replace(
+        "{\"id\":\"selfdestruct\",",
+        GearDownRow.Replace("TELEMETRY", telemetry ? "true" : "false") + "{\"id\":\"selfdestruct\",");
+
+    [Fact]
+    public void With_telemetry_on_gear_down_shows_the_toggle_it_will_use()
+    {
+        var page = Loaded(GearDown(telemetry: true));
+        var row = page.Text($"{Row("geardown")}.textContent");
+
+        Assert.Contains("N (the toggle)", row);
+        Assert.Contains("checks the gear first", row);
+        Assert.DoesNotContain("no keyboard key", row);
+        Assert.False(page.Truth($"{Row("geardown")}.classList.contains('voice-command-unbound')"));
+    }
+
+    [Fact]
+    public void With_telemetry_off_gear_down_still_says_it_has_no_key()
+    {
+        var page = Loaded(GearDown(telemetry: false));
+        var row = page.Text($"{Row("geardown")}.textContent");
+
+        Assert.Contains("no keyboard key", row);
+        Assert.DoesNotContain("checks the gear", row);
+        Assert.True(page.Truth($"{Row("geardown")}.classList.contains('voice-command-unbound')"));
+    }
+
     [Fact]
     public void The_state_line_and_what_was_heard_say_what_the_copilot_is_doing()
     {

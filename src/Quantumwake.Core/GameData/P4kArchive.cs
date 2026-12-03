@@ -48,7 +48,18 @@ public sealed class P4kArchive
     public P4kArchive(string path) => _path = path;
 
     /// <summary>Standard location of the archive within a channel install.</summary>
-    public static string PathFor(string installRoot) => Path.Combine(installRoot, "Data.p4k");
+    /// <remarks>
+    /// <c>QUANTUMWAKE_GAME_FILES</c> names a channel folder to take the archive
+    /// from instead. It exists for the test bench (LogSim <c>--bench</c>), whose
+    /// install is fake logs in a temp folder: without the real archive every
+    /// ship, item and place would be a raw id, and the bench would test pages
+    /// nobody sees. The archive is only ever read, so pointing at the pilot's
+    /// own install is safe.
+    /// </remarks>
+    public static string PathFor(string installRoot) =>
+        Path.Combine(
+            Environment.GetEnvironmentVariable("QUANTUMWAKE_GAME_FILES") is { Length: > 0 } elsewhere ? elsewhere : installRoot,
+            "Data.p4k");
 
     public static bool Exists(string installRoot) => File.Exists(PathFor(installRoot));
 

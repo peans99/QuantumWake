@@ -369,6 +369,17 @@ client-side: 136 of 184 wave collections are named by no script.
 **Do not re-open this for the rich loads** without a new kind of file to read;
 the server hands them out.
 
+## 11. Ship silhouettes the game does not draw
+
+`/api/fleet/icons/CRUS_Spirit_C1` answers 404, and so does `MISC_Hull_B`: two
+of the 13 hulls in this install's fleet. That is the game, not the reader. On
+4.10.3 LIVE `Data\UI\Textures\EA\VehicleIcons\` holds 98 files, none for any
+Spirit, and only `VehicleIcon_MISC_Hull_A` and `_C` for the Hulls; the
+`EntityUIDisplayParams.displayIcon` of `CRUS_Spirit_C1`, `CRUS_Spirit_A1` and
+`MISC_Hull_B` is empty (checked 2026-11-30). The pages leave the silhouette's
+place empty. **Do not borrow a sibling's icon**: a Hull A drawn for a Hull B is
+a picture of the wrong ship.
+
 ## A caution
 
 All of these are subject to the same erosion as combat logging. Quantum travel

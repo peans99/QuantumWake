@@ -7,6 +7,38 @@ namespace Quantumwake.WebTests;
 public class SessionBriefTests
 {
     [Fact]
+    public void Flight_record_buckets_recent_sessions_by_local_start_day()
+    {
+        var page = new Page();
+        page.Do("""
+            const wakeToday = new Date(2026, 11, 2, 12);
+            const wakeSessions = [
+              { startedAt: new Date(2026, 10, 18, 23).toISOString(), inGame: 600 },
+              { startedAt: new Date(2026, 10, 19, 23).toISOString(), inGame: 1200 },
+              { startedAt: new Date(2026, 11, 2, 7).toISOString(), inGame: 600 },
+              { startedAt: new Date(2026, 11, 2, 11).toISOString(), inGame: 1800 },
+              { startedAt: new Date(2026, 11, 2, 20).toISOString(), inGame: 900 },
+              { startedAt: 'not a date', inGame: 300 },
+            ];
+            const wakeDays = wakeRecordDays(wakeSessions, wakeToday);
+            """);
+        Assert.Equal("14:1/1200:2/2400:3", page.Text("""
+            [wakeDays.length, wakeDays[0].count + '/' + wakeDays[0].seconds,
+              wakeDays[13].count + '/' + wakeDays[13].seconds,
+              wakeDays.reduce((sum, day) => sum + day.count, 0)].join(':')
+            """));
+    }
+
+    [Fact]
+    public void Flight_record_explains_empty_history_without_drawing_activity()
+    {
+        var page = new Page();
+        page.Do("renderWakeRecord([]);");
+        Assert.Contains("first recorded session", page.NodeText("#wake-record-summary"));
+        Assert.True(page.Truth("$('#wake-record-chart').hidden"));
+    }
+
+    [Fact]
     public void Session_brief_uses_the_latest_flight_and_its_recorded_progress()
     {
         var page = new Page();

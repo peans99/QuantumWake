@@ -588,7 +588,11 @@ public static partial class McpTools
             want is null || c[key]?.GetValue<string>() is { } v && v.Contains(want, StringComparison.OrdinalIgnoreCase);
 
         var found = all
-            .Where(c => Is(c, "outcome", outcome) && Is(c, "issuer", contractor) && Is(c, "system", system))
+            // The game spells some contractors as one word - Headhunters - and an
+            // assistant asking for "Head Hunters" means them too, so spacing is ignored.
+            .Where(c => Is(c, "outcome", outcome) && Is(c, "system", system)
+                && (contractor is null || c["issuer"]?.GetValue<string>() is { } issuer
+                    && Quantumwake.Data.ContractTags.IssuerKey(issuer).Contains(Quantumwake.Data.ContractTags.IssuerKey(contractor), StringComparison.Ordinal)))
             .Where(c => since is null || When(c["at"]) is { } at && at >= since)
             .ToList();
 

@@ -495,6 +495,7 @@ function showView(name) {
     loadGameData().catch(() => {});
     loadVoice().catch(() => {});
     loadMcp().catch(() => {});
+    loadTelemetry().catch(() => {});
   }
 
   // A log is a live reference, not an Overlay setting. Read it when the pilot
@@ -794,7 +795,12 @@ const NOW_COLLAPSED_KEY = 'qw-now-collapsed-cards';
 const NOW_HIDDEN_KEY = 'qw-now-hidden-cards';
 const NOW_ORDER_KEY = 'qw-now-card-order';
 const NOW_STATUS_FIELDS_KEY = 'qw-now-status-fields';
-const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn'];
+const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn', 'seat'];
+// Which readings existed when the choice was saved, so a reading added since
+// is shown by default and one the pilot turned off stays off (1.2.95). Before
+// this every load turned "Wake up at" back on, whatever the pilot chose.
+const NOW_STATUS_KNOWN_KEY = 'qw-now-status-known';
+const NOW_STATUS_FIELDS_BEFORE_KNOWN = ['location', 'ship', 'session', 'handle', 'health'];
 let collapsedNowCards = new Set();
 let hiddenNowCards = new Set();
 let nowCardOrder = [];
@@ -816,18 +822,27 @@ try {
   if (Array.isArray(saved)) nowCardOrder = saved.filter((n) => typeof n === 'string');
 } catch { /* a bad preference must not scramble the dashboard */ }
 
-try {
-  const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
-  if (raw !== null) {
-    const saved = JSON.parse(raw);
-    if (Array.isArray(saved)) {
-      visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
-      // A new reading belongs in a status card by default, even for pilots who
-      // configured it before that reading existed.
-      visibleStatusFields.add('respawn');
+/** The readings the pilot chose to show, from storage; a function so a test can run it again. */
+function readVisibleStatusFields() {
+  try {
+    const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved)) {
+        visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
+        // A new reading belongs in a status card by default, even for pilots who
+        // configured it before that reading existed.
+        let known = NOW_STATUS_FIELDS_BEFORE_KNOWN;
+        try {
+          const k = JSON.parse(localStorage.getItem(NOW_STATUS_KNOWN_KEY) || 'null');
+          if (Array.isArray(k)) known = k;
+        } catch { /* treated as the oldest list */ }
+        for (const name of NOW_STATUS_FIELDS) if (!known.includes(name)) visibleStatusFields.add(name);
+      }
     }
-  }
-} catch { /* a bad preference must not empty the status card */ }
+  } catch { /* a bad preference must not empty the status card */ }
+}
+readVisibleStatusFields();
 
 function saveCollapsedNowCards() {
   try { localStorage.setItem(NOW_COLLAPSED_KEY, JSON.stringify([...collapsedNowCards])); } catch { /* optional */ }
@@ -842,7 +857,10 @@ function saveNowCardOrder() {
 }
 
 function saveVisibleStatusFields() {
-  try { localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields])); } catch { /* optional */ }
+  try {
+    localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields]));
+    localStorage.setItem(NOW_STATUS_KNOWN_KEY, JSON.stringify(NOW_STATUS_FIELDS));
+  } catch { /* optional */ }
 }
 
 function applyVisibleStatusFields() {
@@ -1318,7 +1336,13 @@ function overlayStripLines(state, briefing, live, event, cash) {
   } else if (cash) {
     alert = { tone: 'cash', text: Number(cash.movementsSince) ? tx('about {money}', { money: money(cash.estimate) }) : money(cash.balance) };
   }
-  return { where, ship, next, alert };
+  // What the game's telemetry says wants the eye (1.2.95): low fuel, hits,
+  // thirst. The server keeps it short; the strip only joins it.
+  const attention = !closed && Array.isArray(state?.seat?.attention) ? state.seat.attention : [];
+  const seat = attention.length
+    ? { tone: attention.some((a) => a.tone === 'danger') ? 'danger' : 'warn', text: attention.map((a) => seatAttentionText(a)).join(' · ') }
+    : null;
+  return { where, ship, next, alert, seat };
 }
 
 let nowCashRead = null;
@@ -1343,6 +1367,12 @@ function renderOverlayStrip(state = nowState, briefing = pilotBriefing) {
   $('#strip-alert').textContent = lines.alert?.text || '';
   $('#strip-alert-line').hidden = !lines.alert;
   $('#strip-alert-line').dataset.tone = lines.alert?.tone || '';
+  const seatLine = $('#strip-seat-line');
+  if (seatLine) {
+    $('#strip-seat').textContent = lines.seat?.text || '';
+    seatLine.hidden = !lines.seat;
+    seatLine.dataset.tone = lines.seat?.tone || '';
+  }
   postOverlayStripHeight();
 }
 
@@ -1379,6 +1409,11 @@ function renderFlightTelemetry(state) {
     ? (state.travellingTo || tx('In quantum'))
     : (state.location || tx('No current fix'));
   ship.textContent = state.ship || '—';
+  // Said where it came from (1.2.76): the seat the game reports, or the log's
+  // last ship retrieved, which is not always the one being flown.
+  ship.title = state.shipFromGame
+    ? tx('The ship you are sitting in, from the game’s telemetry')
+    : state.ship ? tx('The ship last retrieved, from the game log') : '';
   // Following a log is not the same as the game running: the log outlives it.
   const closed = gameClosed(state);
   link.textContent = closed ? tx('Game closed') : state.connected ? tx('Live') : tx('Standing by');
@@ -1453,7 +1488,9 @@ function renderNow(state) {
   travel.hidden = !state.travelling || closed;
   if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || '';
 
-  renderNowShip(state.ship);
+  renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
+  renderNowEnvironment(state.environment);
+  renderNowSeat(state.seat);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
   $('#now-mode').textContent = closed ? tx('game closed')
@@ -1815,6 +1852,17 @@ function renderNowCash(read) {
   line.hidden = false;
   note.hidden = false;
   $('#now-cash-value').textContent = moved ? tx('about {money}', { money: money(read.estimate) }) : money(read.balance);
+  // The game's own figure (1.2.75): exact, and live while the stream is.
+  if (read.source === 'telemetry') {
+    note.textContent = read.live && !moved
+      ? tx('Live from the game.')
+      : moved
+        ? txn(moved, 'Estimate: {money} from the game {date}, carried by {count} movement logged since.',
+          'Estimate: {money} from the game {date}, carried by {count} movements logged since.',
+          { money: money(read.balance), date: dateOf(read.shotAt) })
+        : tx('From the game {date}; nothing has moved in the logs since.', { date: dateOf(read.shotAt) });
+    return;
+  }
   note.textContent = moved
     ? txn(moved, 'Estimate: {money} on a screenshot {date}, carried by {count} movement logged since.',
       'Estimate: {money} on a screenshot {date}, carried by {count} movements logged since.',
@@ -2942,6 +2990,7 @@ async function loadHistory() {
   allSessions = sessions;
   sessionPage = 0;
   safeRender('Wake', () => drawWakes());
+  safeRender('Flight record', () => renderWakeRecord(sessions));
 
   // A Points page opened straight from the URL drew its cards before the
   // sessions were known, and said no session spanned any of them.
@@ -3304,6 +3353,63 @@ const sessionDetails = new Map();
 
 function latestSession(sessions) {
   return [...sessions].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0] || null;
+}
+
+const WAKE_RECORD_DAYS = 14;
+
+function wakeRecordDays(sessions, now = new Date()) {
+  const dayKey = (day) => `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
+  const days = Array.from({ length: WAKE_RECORD_DAYS }, (_, i) => {
+    // Step through local calendar days so a clock change cannot skip a day on the chart.
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - WAKE_RECORD_DAYS + i + 1);
+    return { date, count: 0, seconds: 0 };
+  });
+  const byDate = new Map(days.map((day) => [dayKey(day.date), day]));
+  for (const session of sessions) {
+    if (!session.startedAt) continue;
+    const started = new Date(session.startedAt);
+    if (started > now) continue;
+    const day = byDate.get(dayKey(started));
+    if (!day) continue;
+    day.count++;
+    if (Number.isFinite(session.inGame) && session.inGame > 0) day.seconds += session.inGame;
+  }
+  return days;
+}
+
+function renderWakeRecord(sessions) {
+  const summary = $('#wake-record-summary');
+  const chart = $('#wake-record-chart');
+  if (!summary || !chart || document.body.classList.contains('overlay')) return;
+  const days = wakeRecordDays(sessions);
+  const count = days.reduce((sum, day) => sum + day.count, 0);
+  const seconds = days.reduce((sum, day) => sum + day.seconds, 0);
+  const peak = Math.max(...days.map((day) => day.seconds));
+  chart.hidden = peak === 0;
+  if (!count) {
+    summary.textContent = sessions.length ? tx('No sessions in the last 14 days.') : tx('Your flight record will appear after your first recorded session.');
+    return;
+  }
+  const total = txn(count, '{count} session', '{count} sessions');
+  summary.textContent = seconds
+    ? tx('{sessions} · {time} in game over the last 14 days', { sessions: total, time: duration(seconds) })
+    : tx('{sessions} in the last 14 days · no in-game time recorded', { sessions: total });
+  if (!peak) return;
+
+  const shortDate = (date) => date.toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' });
+  const values = days.map((day) => {
+    const value = el('li', 'wake-record-day');
+    const label = day.seconds ? duration(day.seconds) : day.count ? tx('No in-game time recorded') : tx('No session recorded');
+    const description = `${shortDate(day.date)} · ${label}`;
+    value.title = description;
+    value.setAttribute('aria-label', description);
+    value.style.setProperty('--flight-time', `${100 * day.seconds / peak}%`);
+    if (day.seconds) value.classList.add('flew');
+    return value;
+  });
+  $('#wake-record-bars').replaceChildren(...values);
+  $('#wake-record-first').textContent = shortDate(days[0].date);
+  $('#wake-record-last').textContent = shortDate(days.at(-1).date);
 }
 
 /** Gives the history page one useful answer before its dense evidence table. */
@@ -4036,10 +4142,10 @@ async function loadLedgerWallet() {
     return;
   }
 
-  renderLedgerWallet(got.read);
+  renderLedgerWallet(got.read, got.unlogged);
 }
 
-function renderLedgerWallet(read) {
+function renderLedgerWallet(read, unlogged = []) {
   renderNowCash(read);
 
   const card = $('#ledger-wallet');
@@ -4066,9 +4172,13 @@ function renderLedgerWallet(read) {
 
   const body = el('div', 'wallet-body');
   const when = new Date(read.shotAt).toLocaleString(QW_DATE_LOCALES);
-  body.append(el('div', null, read.shot
-    ? tx('Last updated {when}, from {shot}.', { when, shot: read.shot })
-    : tx('Last updated {when}, from a screenshot.', { when })));
+  body.append(el('div', null, read.source === 'telemetry'
+    ? read.live
+      ? tx('Live from the game’s telemetry, to the aUEC.')
+      : tx('Last read from the game’s telemetry {when}.', { when })
+    : read.shot
+      ? tx('Last updated {when}, from {shot}.', { when, shot: read.shot })
+      : tx('Last updated {when}, from a screenshot.', { when })));
 
   const moved = Number(read.movedSince) || 0;
   const lines = Number(read.movementsSince) || 0;
@@ -4083,7 +4193,37 @@ function renderLedgerWallet(read) {
       { net: `${sign}${money(Math.abs(moved))}`, estimate: money(read.estimate) })));
   }
 
+  renderUnlogged(body, unlogged || []);
   card.append(body);
+}
+
+/**
+ * Money the game's balance moved that no log line explains (1.2.75): fees,
+ * fines, insurance, trades the parser does not know. A move across a gap in
+ * the readings - the stream off, or the app closed - is said as a span,
+ * because what happened in between is not known, only the sum.
+ */
+function renderUnlogged(body, unlogged) {
+  if (!unlogged.length) return;
+  const net = unlogged.reduce((total, m) => total + Number(m.amount), 0);
+  const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+  const block = el('div', 'wallet-unlogged');
+  block.append(el('div', 'muted', txn(unlogged.length,
+    'The game’s balance moved {count} time without a line in the logs, netting {net}:',
+    'The game’s balance moved {count} times without a line in the logs, netting {net}:',
+    { net: `${sign(net)}${money(Math.abs(net))}` })));
+  const list = el('ul', 'wallet-unlogged-list');
+  for (const move of unlogged.slice(0, 5)) {
+    const from = new Date(move.from);
+    const to = new Date(move.to);
+    const amount = `${sign(move.amount)}${money(Math.abs(move.amount))}`;
+    const when = to - from > 5 * 60 * 1000
+      ? tx('between {from} and {to}', { from: from.toLocaleString(QW_DATE_LOCALES), to: to.toLocaleString(QW_DATE_LOCALES) })
+      : to.toLocaleString(QW_DATE_LOCALES);
+    list.append(el('li', move.amount < 0 ? 'out' : 'in', `${amount} · ${when}`));
+  }
+  block.append(list);
+  body.append(block);
 }
 
 function renderLedger() {
@@ -16593,7 +16733,7 @@ try { controlsDevice = localStorage.getItem('qw-controls-stick') || null; } catc
 let controlsBackups = [];
 let controlsDiffPick = [];
 let controlsExportSource = null;
-const CONTROLS_PANES = ['devices', 'actions', 'backups', 'pictures', 'check'];
+const CONTROLS_PANES = ['devices', 'keys', 'actions', 'backups', 'pictures', 'check'];
 let controlsChecklistPins = [];
 
 try {
@@ -16620,6 +16760,7 @@ function showControlsPane(name) {
     button.classList.toggle('active', button.dataset.pane === name);
   if (name === 'backups') loadControlsBackups().catch(() => {});
   if (name === 'check') loadControlsCheck().catch(() => {});
+  if (name === 'keys') loadControlsKeys().catch(() => {});
   if (name === 'devices' && controlsModel?.ready) controlsLiveStart(); else controlsLiveStop();
 }
 
@@ -17906,7 +18047,7 @@ function renderControlsPending() {
   const box = $('#controls-pending');
   if (!box) return;
   box.hidden = !controlsPending.length;
-  if (!controlsPending.length) return;
+  if (!controlsPending.length) { if (controlsKeys) renderControlsKeys(); return; }
   $('#controls-pending-title').textContent = txn(controlsPending.length, '{count} change to apply', '{count} changes to apply');
   const list = $('#controls-pending-list');
   list.textContent = '';
@@ -17914,8 +18055,10 @@ function renderControlsPending() {
   controlsPending.forEach((c, i) => {
     const li = el('li');
     const stick = sticks.get(ControlInput_deviceKey(c.input));
-    const where = `${stick ? stick.product : ControlInput_deviceKey(c.input)} ${c.input.replace(/^[a-z]{2}\d+_/, '').replace('_', ' ')}`;
-    li.append(el('span', null, c.remove ? tx('{action}: unbind from {where}', { action: c.label, where }) : `${where} → ${c.label}${c.activationMode ? ` (${controlsModeWord(c.activationMode)})` : ''}`));
+    const where = controlsKeyDevice(c.input)
+      ? `${controlsKeyDevice(c.input) === 'mo' ? tx('Mouse') : tx('Keyboard')} ${controlsKeyWords(c.input)}`
+      : `${stick ? stick.product : ControlInput_deviceKey(c.input)} ${c.input.replace(/^[a-z]{2}\d+_/, '').replace('_', ' ')}`;
+    li.append(el('span', null, c.remove && controlsKeyDevice(c.input) ? tx("{action}: take {where} off, back to the game's default", { action: c.label, where }) : c.remove ? tx('{action}: unbind from {where}', { action: c.label, where }) : `${where} → ${c.label}${c.activationMode ? ` (${controlsModeWord(c.activationMode)})` : ''}`));
     if (!c.remove) {
       // A staged change replaces the exact input's current assignment. A
       // second action is never left sharing the same plain button to be
@@ -17930,9 +18073,10 @@ function renderControlsPending() {
     list.append(li);
   });
   $('#controls-pending-apply').textContent = controlsModel?.gameRunning ? tx('Apply as an import file') : tx('Apply to the profile');
+  if (controlsKeys) renderControlsKeys();
   $('#controls-pending-note').textContent = controlsModel?.gameRunning
-    ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports.')
-    : tx('Written into the game\'s profile, after keeping it as it is; the game reads it at its next start.');
+    ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports, after keeping your profile as it is under Backups.')
+    : tx('Written into the game\'s profile, after keeping it as it is under Backups; the game reads it at its next start.');
 }
 
 async function controlsApplyBindings(button) {
@@ -17956,7 +18100,8 @@ async function controlsApplyBindings(button) {
       $('#controls-status').textContent += ` ${tx('Bindings written; the profile as it was is kept under Backups.')}`;
     } else {
       renderControlsPending();
-      $('#controls-status').textContent = tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command });
+      $('#controls-status').textContent = tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command })
+        + (result.keptBefore ? ` ${tx('Your profile as it was is kept under Backups.')}` : '');
     }
   } catch (err) {
     note.textContent = tx('Could not apply: {problem}', { problem: err.message });
@@ -17966,6 +18111,7 @@ async function controlsApplyBindings(button) {
 }
 
 $('#controls-pending-apply')?.addEventListener('click', (e) => controlsApplyBindings(e.currentTarget));
+$('#controls-keys-to-backups')?.addEventListener('click', () => showControlsPane('backups'));
 $('#controls-pending-discard')?.addEventListener('click', () => { controlsPending = []; renderControlsPending(); });
 
 /** The modes a binding can be given; blank keeps the action's own. */
@@ -18110,6 +18256,354 @@ function controlsInputPicker() {
   return wrap;
 }
 
+/* ---------- keyboard and mouse (1.2.89) ---------- */
+
+/*
+ * Every action the app presses, from /api/controls/app-keys, and a way to
+ * give each a key by pressing it. Voice, the MFD pages and the Stream Deck
+ * used to find their missing keys on three pages, each on its own; the
+ * server now finds them in one pass and this tab sets them in one place,
+ * through the same pending list and write as a stick binding.
+ */
+let controlsKeys = null;
+
+/**
+ * The game's key names by KeyboardEvent.code - the physical key, which is
+ * what the game binds too: its "a" is the key in the A position whatever is
+ * printed on it, so an AZERTY board's Q gives KeyA and the right binding.
+ * Only keys the app's sender can press are here; anything else is refused at
+ * capture rather than bound to something voice could never press.
+ */
+const CONTROLS_CODE_KEYS = (() => {
+  const keys = {};
+  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') keys[`Key${c}`] = c.toLowerCase();
+  for (let d = 0; d <= 9; d++) { keys[`Digit${d}`] = String(d); keys[`Numpad${d}`] = `np_${d}`; }
+  for (let f = 1; f <= 12; f++) keys[`F${f}`] = `f${f}`;
+  return Object.assign(keys, {
+    Minus: 'minus', Equal: 'equals', BracketLeft: 'lbracket', BracketRight: 'rbracket', Semicolon: 'semicolon',
+    Quote: 'apostrophe', Backquote: 'grave', Backslash: 'backslash', Comma: 'comma', Period: 'period', Slash: 'slash',
+    Space: 'space', Tab: 'tab', Enter: 'enter', Backspace: 'backspace', CapsLock: 'capslock', ScrollLock: 'scrolllock',
+    Insert: 'insert', Delete: 'delete', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn',
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    NumpadAdd: 'np_add', NumpadSubtract: 'np_subtract', NumpadMultiply: 'np_multiply', NumpadDivide: 'np_divide',
+    NumpadDecimal: 'np_period', NumpadEnter: 'np_enter',
+    ControlLeft: 'lctrl', ControlRight: 'rctrl', AltLeft: 'lalt', AltRight: 'ralt', ShiftLeft: 'lshift', ShiftRight: 'rshift',
+  });
+})();
+
+const CONTROLS_MODIFIER_KEYS = ['lctrl', 'rctrl', 'lalt', 'ralt', 'lshift', 'rshift'];
+
+/** MouseEvent.button to the game's name. The left button is left out: it fires and it clicks this page. */
+const CONTROLS_MOUSE_BUTTONS = { 1: 'mouse3', 2: 'mouse2', 3: 'mouse4', 4: 'mouse5' };
+
+const CONTROLS_KEY_NAMES = {
+  lalt: 'LAlt', ralt: 'RAlt', lctrl: 'LCtrl', rctrl: 'RCtrl', lshift: 'LShift', rshift: 'RShift',
+  space: 'Space', tab: 'Tab', enter: 'Enter', backspace: 'Backspace', escape: 'Esc', capslock: 'Caps Lock', scrolllock: 'Scroll Lock',
+  pgup: 'Page Up', pgdn: 'Page Down', home: 'Home', end: 'End', insert: 'Insert', delete: 'Delete',
+  up: 'Up', down: 'Down', left: 'Left', right: 'Right',
+  minus: '-', equals: '=', lbracket: '[', rbracket: ']', semicolon: ';', apostrophe: "'", grave: '`', backslash: '\\',
+  comma: ',', period: '.', slash: '/',
+  mouse1: 'Left mouse', mouse2: 'Right mouse', mouse3: 'Middle mouse', mouse4: 'Mouse 4', mouse5: 'Mouse 5',
+  np_add: 'Numpad +', np_subtract: 'Numpad -', np_multiply: 'Numpad *', np_divide: 'Numpad /', np_period: 'Numpad .', np_enter: 'Numpad Enter',
+};
+
+/** One key the way the keybinding screen writes it: "RCtrl", "Numpad 1", "F7". */
+function controlsKeyLabel(name) {
+  const key = String(name || '').toLowerCase();
+  if (CONTROLS_KEY_NAMES[key]) return CONTROLS_KEY_NAMES[key];
+  if (/^np_\d$/.test(key)) return `Numpad ${key.slice(3)}`;
+  if (/^f\d{1,2}$/.test(key) || key.length === 1) return key.toUpperCase();
+  return key;
+}
+
+/** kb or mo for a keyboard or mouse input (a chord carries its prefix once, at the front); '' for anything else. */
+function controlsKeyDevice(raw) {
+  const m = /^(kb|mo)\d+_/i.exec(raw || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+/** The keys of an input in the order they are held, without the device: ['rctrl', 'np_1']. */
+function controlsKeyParts(raw) {
+  return String(raw || '').trim().replace(/^[a-z]{2}\d+_/i, '').split('+').map((k) => k.trim().toLowerCase()).filter(Boolean);
+}
+
+/** An input as words: "RCtrl + Numpad 1". */
+function controlsKeyWords(raw) {
+  return controlsKeyParts(raw).map(controlsKeyLabel).join(' + ');
+}
+
+/** A chord the same whichever order its keys are written in - the game writes some modifier last. */
+function controlsChord(raw) {
+  return controlsKeyParts(raw).sort().join('+');
+}
+
+/**
+ * Which actions already answer an input, as the game will see it: the
+ * pilot's binding on that device where there is one, else the game's
+ * default. Binding a key the game gives to something else by default
+ * does not take it off that action - both would fire wherever both are
+ * live - so the page says so before anything is staged.
+ */
+function controlsKeyUsers(input, except) {
+  const device = controlsKeyDevice(input);
+  const chord = controlsChord(input);
+  if (!device || !chord || !controlsModel?.catalogue) return [];
+  const rebound = new Map();
+  for (const b of controlsModel.profile?.bindings || []) {
+    if (controlsKeyDevice(b.input.raw) !== device) continue;
+    const id = `${b.actionMap}/${b.action}`;
+    if (!rebound.has(id)) rebound.set(id, []);
+    rebound.get(id).push(b.input.raw);
+  }
+  const users = controlsPending
+    .filter((c) => !c.remove && `${c.actionMap}/${c.action}` !== except && controlsKeyDevice(c.input) === device && controlsChord(c.input) === chord)
+    .map((c) => tx('{action} (staged)', { action: c.label }));
+  for (const a of controlsModel.catalogue.actions) {
+    const id = `${a.actionMap}/${a.name}`;
+    if (id === except) continue;
+    const inputs = rebound.get(id) || [device === 'kb' ? a.keyboard : a.mouse];
+    if (inputs.some((raw) => controlsChord(raw) === chord)) {
+      const map = controlsModel.catalogue.maps.find((m) => m.name === a.actionMap);
+      users.push(`${a.label}${map ? ` (${map.label})` : ''}`);
+    }
+  }
+  return users;
+}
+
+/**
+ * The capture: a box that takes the next key, chord or mouse button pressed
+ * while it has focus. Modifiers are held until a key comes with them; one
+ * released alone is taken on its own. Escape on its own cancels. AltGr on
+ * a European layout arrives as LCtrl then RAlt, and is taken as RAlt.
+ */
+function controlsKeyCapture(row, done) {
+  const wrap = el('span', 'controls-key-capture');
+  const box = el('span', 'controls-key-box', tx('Press a key, a chord or a mouse button… (Esc cancels)'));
+  box.tabIndex = 0;
+  const result = el('span', 'controls-key-result');
+  wrap.append(box, result);
+  let held = [];
+  let keyed = false;
+  let input = null;
+  const finish = () => { wrap.remove(); done(); };
+
+  const offer = (raw) => {
+    input = raw;
+    box.textContent = controlsKeyWords(raw);
+    box.classList.add('caught');
+    result.textContent = '';
+    const users = controlsKeyUsers(raw, row.id);
+    if (users.length) {
+      result.append(el('span', 'controls-key-clash', ` ${tx('Also does: {actions}. Both would fire where both are live.', {
+        actions: users.slice(0, 3).join(', ') + (users.length > 3 ? ` ${tx('and {count} more', { count: users.length - 3 })}` : ''),
+      })}`));
+    }
+    const stage = el('button', 'ghost small', users.length ? tx('Use it anyway') : tx('Stage'));
+    stage.type = 'button';
+    stage.addEventListener('click', () => {
+      controlsStage({ actionMap: row.actionMap, action: row.action, input, label: row.label });
+      finish();
+    });
+    const again = el('button', 'ghost small', tx('Try again'));
+    again.type = 'button';
+    again.addEventListener('click', () => {
+      input = null; held = []; keyed = false;
+      box.textContent = tx('Press a key, a chord or a mouse button… (Esc cancels)');
+      box.classList.remove('caught');
+      result.textContent = '';
+      box.focus();
+    });
+    const cancel = el('button', 'ghost small', tx('Cancel'));
+    cancel.type = 'button';
+    cancel.addEventListener('click', finish);
+    result.append(' ', stage, again, cancel);
+  };
+
+  const keyChord = (key) => {
+    let mods = held.filter((k) => k !== key);
+    // AltGr: Windows sends a left Ctrl ahead of the right Alt.
+    if (mods.includes('ralt') || key === 'ralt') mods = mods.filter((k) => k !== 'lctrl');
+    return `kb1_${[...mods, key].join('+')}`;
+  };
+
+  box.addEventListener('keydown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input) return;
+    if (e.code === 'Escape' && !held.length) { finish(); return; }
+    const key = CONTROLS_CODE_KEYS[e.code];
+    if (!key) {
+      box.textContent = tx('The app cannot press that key. Try another.');
+      return;
+    }
+    if (CONTROLS_MODIFIER_KEYS.includes(key)) {
+      if (!held.includes(key)) held.push(key);
+      box.textContent = `${held.map(controlsKeyLabel).join(' + ')} + …`;
+      return;
+    }
+    keyed = true;
+    offer(keyChord(key));
+  });
+  box.addEventListener('keyup', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input) return;
+    const key = CONTROLS_CODE_KEYS[e.code];
+    if (!key || !CONTROLS_MODIFIER_KEYS.includes(key)) return;
+    // A modifier let go before any key: the modifier itself is the binding.
+    if (!keyed && held.includes(key)) { offer(keyChord(key)); return; }
+    held = held.filter((k) => k !== key);
+  });
+  box.addEventListener('mousedown', (e) => {
+    const button = CONTROLS_MOUSE_BUTTONS[e.button];
+    if (!button || input) return;
+    e.preventDefault();
+    offer(`mo1_${button}`);
+  });
+  // The right button would open a menu, and the side buttons go back a page.
+  box.addEventListener('contextmenu', (e) => e.preventDefault());
+  box.addEventListener('mouseup', (e) => { if (e.button >= 3) e.preventDefault(); });
+  box.addEventListener('auxclick', (e) => e.preventDefault());
+  return { wrap, focus: () => box.focus() };
+}
+
+async function loadControlsKeys() {
+  try {
+    controlsKeys = await getJson('/api/controls/app-keys');
+  } catch {
+    controlsKeys = null;
+  }
+  renderControlsKeys();
+}
+
+/** The change staged for an action on a keyboard or mouse, if any. */
+function controlsKeyStaged(row, device) {
+  return controlsPending.find((c) => c.actionMap === row.actionMap && c.action === row.action && controlsKeyDevice(c.input) === device);
+}
+
+const CONTROLS_USE_WORDS = { voice: 'Voice', mfd: 'MFD', deck: 'Stream Deck' };
+
+function renderControlsKeys() {
+  const body = $('#controls-keys tbody');
+  if (!body) return;
+  body.textContent = '';
+  const count = $('#controls-keys-count');
+  const fill = $('#controls-keys-fill');
+  if (!controlsKeys) {
+    count.textContent = tx('The keys could not be read.');
+    if (fill) fill.hidden = true;
+    return;
+  }
+  const use = $('#controls-keys-use')?.value || '';
+  const missingOnly = $('#controls-keys-missing')?.checked;
+  const q = ($('#controls-search')?.value || '').trim().toLowerCase();
+  const rows = controlsKeys.rows || [];
+  const keyless = rows.filter((r) => !r.missing && !r.canPress);
+  // Nothing staged twice: an action already given a key here is left alone.
+  const fillable = rows.filter((r) => r.spare && !controlsKeyStaged(r, 'kb'));
+
+  let shown = 0;
+  // The ones with no key first: they are what this tab is for.
+  const ordered = [...rows].sort((a, b) => Number(a.canPress) - Number(b.canPress));
+  for (const r of ordered) {
+    if (use && !r.uses.some((u) => u.kind === use)) continue;
+    if (missingOnly && r.canPress) continue;
+    if (q && !`${r.label} ${r.action} ${r.map} ${r.key} ${r.uses.map((u) => u.text).join(' ')}`.toLowerCase().includes(q)) continue;
+    shown++;
+    const tr = el('tr', r.canPress ? null : 'controls-unbound');
+    const name = el('td', null, r.label);
+    name.append(el('div', 'armoury-kind', r.map));
+    tr.append(name);
+
+    const by = el('td');
+    for (const u of r.uses) {
+      const tag = el('span', `controls-stick-tag controls-use-${u.kind}`, tx(CONTROLS_USE_WORDS[u.kind] || u.kind));
+      tag.title = u.text;
+      by.append(tag);
+    }
+    by.title = r.uses.map((u) => `${tx(CONTROLS_USE_WORDS[u.kind] || u.kind)}: ${u.text}`).join('\n');
+    tr.append(by);
+
+    const now = el('td');
+    if (r.missing) now.append(el('span', 'muted', tx('Not in this version of the game')));
+    else if (r.canPress) {
+      now.append(el('strong', null, r.key));
+      now.append(el('span', 'muted', ` ${r.fromProfile ? tx('yours') : tx('game default')}${r.viaMouse ? ` · ${tx('mouse')}` : ''}`));
+    } else {
+      now.append(el('span', 'controls-key-none', tx('none')));
+      now.title = serverText(r.why) || '';
+      if (r.spare) now.append(el('span', 'muted', ` ${tx('free: {key}', { key: r.spare.shown })}`));
+    }
+    tr.append(now);
+
+    for (const [device, info] of [['kb', r.keyboard], ['mo', r.mouse]]) {
+      const cell = el('td', 'muted');
+      const staged = controlsKeyStaged(r, device);
+      if (staged && !staged.remove) cell.append(el('span', 'controls-key-staged', `→ ${controlsKeyWords(staged.input)}`));
+      else if (staged?.remove) cell.append(el('span', 'controls-key-staged', `→ ${info.defaultShown || tx('nothing')} (${tx('default')})`));
+      else if (info.cleared) cell.textContent = tx('cleared');
+      else if (info.mine) cell.textContent = info.shown;
+      else cell.textContent = info.defaultShown ? tx('default: {input}', { input: info.defaultShown }) : '—';
+      tr.append(cell);
+    }
+
+    const change = el('td', 'controls-bind-cell');
+    if (!r.missing) {
+      const set = el('button', 'ghost small', tx('Set…'));
+      set.type = 'button';
+      set.title = tx('Press the key, chord or mouse button to give {action}', { action: r.label });
+      set.addEventListener('click', () => {
+        set.hidden = true;
+        const capture = controlsKeyCapture(r, () => { set.hidden = false; });
+        change.append(capture.wrap);
+        capture.focus();
+      });
+      change.append(set);
+      if (r.spare && !controlsKeyStaged(r, 'kb')) {
+        const free = el('button', 'ghost small', tx('Free key'));
+        free.type = 'button';
+        free.title = tx('Give it {key}, which nothing in the game uses', { key: r.spare.shown });
+        free.addEventListener('click', () => controlsStage({ actionMap: r.actionMap, action: r.action, input: r.spare.input, label: r.label }));
+        change.append(free);
+      }
+      for (const [device, info] of [['kb', r.keyboard], ['mo', r.mouse]]) {
+        if (!info.mine || controlsKeyStaged(r, device)) continue;
+        const back = el('button', 'ghost small', device === 'kb' ? tx('Default key') : tx('Default mouse'));
+        back.type = 'button';
+        back.title = tx('Take your {input} off and put the game\'s default back: {fallback}', {
+          input: info.shown, fallback: info.defaultShown || tx('nothing'),
+        });
+        back.addEventListener('click', () => controlsStage({ actionMap: r.actionMap, action: r.action, input: info.mine, remove: true, label: r.label }));
+        change.append(back);
+      }
+    }
+    tr.append(change);
+    body.append(tr);
+  }
+
+  const parts = [
+    txn(rows.length, '{count} action the app presses', '{count} actions the app presses'),
+    keyless.length ? txn(keyless.length, '{count} has no key yet', '{count} have no key yet') : tx('every one has a key'),
+  ];
+  if (shown !== rows.length) parts.push(tx('{count} shown', { count: shown }));
+  if (!controlsKeys.deckChosen) parts.push(tx('Stream Deck keys join the list once you pick them on the Stream Deck page'));
+  if (!controlsKeys.profileFound) parts.push(tx('the game has not written a keybinding profile yet, so these are its defaults'));
+  count.textContent = parts.join(' · ') + '.';
+  if (fill) {
+    fill.hidden = !fillable.length;
+    fill.textContent = txn(fillable.length, 'Give {count} a free key', 'Give all {count} a free key');
+    fill.title = tx('Each gets a right Ctrl or right Alt chord on the numpad or a function key that nothing in the game uses');
+  }
+}
+
+$('#controls-keys-fill')?.addEventListener('click', () => {
+  for (const r of controlsKeys?.rows || [])
+    if (r.spare && !controlsKeyStaged(r, 'kb'))
+      controlsStage({ actionMap: r.actionMap, action: r.action, input: r.spare.input, label: r.label });
+});
+for (const id of ['#controls-keys-use', '#controls-keys-missing'])
+  $(id)?.addEventListener('change', renderControlsKeys);
+
 /* ---------- the actions ---------- */
 
 function renderControlsActions() {
@@ -18151,7 +18645,10 @@ function renderControlsActions() {
       const mine = byAction.get(`${map.name}/${a.name}`) || [];
       const onSticks = mine.filter((b) => b.input.device === 'js' && b.input.kind !== 'none');
       const cleared = mine.some((b) => b.input.device === 'js' && b.input.kind === 'none');
-      const keyboard = mine.filter((b) => b.input.device === 'kb').map((b) => b.input.label);
+      // By the raw prefix: a chord carries its device once, on its first part,
+      // so its last part reads as having none and a chord was never listed.
+      const keyboard = mine.filter((b) => controlsKeyDevice(b.input.raw) === 'kb' && b.input.kind !== 'none').map((b) => controlsKeyWords(b.input.raw));
+      const mouse = mine.filter((b) => controlsKeyDevice(b.input.raw) === 'mo' && b.input.kind !== 'none').map((b) => controlsKeyWords(b.input.raw));
       if (unboundOnly && onSticks.length) continue;
       if (reboundOnly && !mine.length) continue;
       if (q && !`${a.label} ${a.name} ${map.label} ${onSticks.map(controlsBindingWords).join(' ')}`.toLowerCase().includes(q)) continue;
@@ -18172,7 +18669,9 @@ function renderControlsActions() {
         on.append(line);
       }
       tr.append(on);
-      tr.append(el('td', 'muted', keyboard.length ? keyboard.join(', ') : a.keyboard ? tx('default: {input}', { input: a.keyboard }) : '—'));
+      const keys = el('td', 'muted', keyboard.length ? keyboard.join(', ') : a.keyboard ? tx('default: {input}', { input: controlsKeyWords(a.keyboard) }) : '—');
+      if (mouse.length || (a.mouse && /mouse\d/i.test(a.mouse))) keys.append(el('div', 'small', mouse.length ? mouse.join(', ') : tx('default: {input}', { input: controlsKeyWords(a.mouse) })));
+      tr.append(keys);
       tr.append(el('td', 'num muted', controlsModeWord((onSticks[0] || mine[0])?.activationMode || a.activationMode)));
       // Bind: a stick and a control for this action; × on a binding takes it off.
       const bind = el('td', 'controls-bind-cell');
@@ -18183,6 +18682,18 @@ function renderControlsActions() {
         off.addEventListener('click', () => controlsStage({ actionMap: map.name, action: a.name, input: b.input.raw, remove: true, label: a.label }));
         bind.append(off);
       }
+      // A key or mouse button, by pressing it - the same capture as the
+      // Keyboard & mouse tab, for any action rather than the app's own.
+      const setKey = el('button', 'ghost small', tx('Key…'));
+      setKey.type = 'button';
+      setKey.title = tx('Press the key, chord or mouse button to give {action}', { action: a.label });
+      setKey.addEventListener('click', () => {
+        setKey.hidden = true;
+        const capture = controlsKeyCapture({ id: `${map.name}/${a.name}`, actionMap: map.name, action: a.name, label: a.label }, () => { setKey.hidden = false; });
+        bind.append(capture.wrap);
+        capture.focus();
+      });
+      bind.append(setKey);
       if (controlsSticks().length) {
         const add = el('button', 'ghost small', tx('Bind to…'));
         add.type = 'button';
@@ -18218,7 +18729,7 @@ function renderControlsActions() {
 for (const id of ['#controls-category', '#controls-unbound', '#controls-rebound'])
   $(id)?.addEventListener('change', renderControlsActions);
 $('#controls-layout')?.addEventListener('change', () => { renderControlsDevice().catch(() => {}); });
-onInput('#controls-search', () => { renderControlsActions(); renderControlsDevice().catch(() => {}); });
+onInput('#controls-search', () => { renderControlsActions(); renderControlsKeys(); renderControlsDevice().catch(() => {}); });
 $('#controls-refresh')?.addEventListener('click', () => { loadControls().catch(() => {}); });
 
 /* ---------- backups ---------- */
@@ -19034,9 +19545,16 @@ async function loadChannels(refresh = false) {
   return channelState;
 }
 
+/*
+ * The server counts backups; Game.log is read too, and Settings → What was
+ * read counts it, so a top bar saying 327 logs beside 328 there was one short
+ * (1.2.92). Every "logs" figure counts both.
+ */
+const logFiles = (backups, hasGameLog) => (backups || 0) + (hasGameLog ? 1 : 0);
+
 /** A switch's line: "PTU · 12 logs · played 4m ago". */
 function channelDetail(c) {
-  const parts = [txn(c.logs || 0, '{count} log', '{count} logs')];
+  const parts = [txn(logFiles(c.logs, c.hasGameLog), '{count} log', '{count} logs')];
   parts.push(c.lastPlayed ? tx('played {when}', { when: ago(c.lastPlayed) }) : tx('never played'));
   return parts.join(' · ');
 }
@@ -21500,6 +22018,139 @@ $('#mcp-changes')?.addEventListener('change', (event) => postMcp({ allowChanges:
 $('#mcp-claude-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-claude').textContent, event.currentTarget));
 $('#mcp-codex-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-codex').textContent, event.currentTarget));
 $('#mcp-desktop-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-desktop').textContent, event.currentTarget));
+
+/* ---------- Game telemetry (1.2.71) ---------- */
+
+let telemetryState = null;
+
+async function loadTelemetry() {
+  try {
+    telemetryState = await getJson('/api/telemetry');
+  } catch {
+    telemetryState = null;
+  }
+  renderTelemetry();
+}
+
+/**
+ * The switch, the user.cfg line, and what the game is sending now.
+ *
+ * Each state is said for what it means to do: nothing listening while the
+ * game runs is the user.cfg line, while it does not run is just waiting, and
+ * a quiet connection is the main menu, which sends nothing - none of them is
+ * an error, and none should read like one.
+ */
+function renderTelemetry() {
+  const block = $('#settings-telemetry');
+  if (!block) return;
+  const state = telemetryState;
+  const on = Boolean(state?.enabled);
+  $('#telemetry-enabled').checked = on;
+
+  const cfg = state?.userCfg;
+  $('#telemetry-cfg').hidden = !on || !cfg?.found;
+  $('#telemetry-cfg-line').textContent = cfg?.line || '';
+  $('#telemetry-cfg-add').hidden = cfg?.on !== false;
+  $('#telemetry-cfg-state').textContent = cfg?.on
+    ? tx('Your user.cfg has the line that makes the game serve it:')
+    : cfg?.on === false
+      ? tx('The game serves it only when its user.cfg has this line, and reads the file when it starts:')
+      : tx('Your user.cfg could not be read. The game serves it only with this line:');
+
+  $('#telemetry-state').textContent = telemetryLine(state);
+  renderTelemetryNow(state);
+}
+
+function telemetryLine(state) {
+  if (!state) return tx('The app did not answer about telemetry.');
+  if (!state.enabled) return tx('Off. Quantum Wake does not connect to the game.');
+  const at = state.defaultEndpoint ? '' : ` ${tx('(reading {endpoint}, not the game’s own address)', { endpoint: state.endpoint })}`;
+  switch (state.link) {
+    case 'streaming':
+      return tx('Receiving: {rate} frames a second.', { rate: state.rate || '…' }) + at;
+    case 'quiet':
+      return tx('Connected. The game sends nothing until you are in the world.') + at;
+    case 'stalled':
+      return tx('Connected, but nothing for a while: back at the menu? Connecting again.') + at;
+    case 'not-listening':
+      if (state.userCfg?.on === false) return tx('Nothing is listening. Add the line above, then start the game.') + at;
+      if (state.game?.running) return tx('Star Citizen is running but nothing is listening. If the line went in while it ran, restart the game.') + at;
+      return tx('Waiting for Star Citizen to start.') + at;
+    case 'connecting':
+      return tx('Connecting…') + at;
+    default:
+      return (state.message || tx('The stream could not be read.')) + at;
+  }
+}
+
+const TELEMETRY_LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
+const TELEMETRY_LAMP_ORDER = ['MAJOR_FLASHING', 'MAJOR_ON', 'MINOR_FLASHING', 'MINOR_ON'];
+
+/**
+ * A few lines of what the game says now, so the switch can be seen working.
+ * Only what arrived: proto3 leaves a value out at its default, so a missing
+ * ship means not in one, and the lines that need one are not drawn.
+ */
+function renderTelemetryNow(state) {
+  const box = $('#telemetry-now');
+  if (!box) return;
+  const v = state?.link === 'streaming' ? state.values || {} : {};
+  const rows = [];
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const ship = v['vehicle.state.class_name'];
+  const where = { ON_FOOT: tx('on foot'), EVA: tx('in EVA'), SEATED: tx('seated') }[v['actor.state.locomotion']];
+  if (ship) rows.push([tx('Ship'), `${String(ship).replace(/_/g, ' ')}${v['actor.state.crew_role'] ? ` · ${String(v['actor.state.crew_role']).toLowerCase()}` : ''}`]);
+  else if (where) rows.push([tx('You'), where]);
+  if (ship) {
+    const gear = v['vehicle.state.flight.state.gear'];
+    if (gear) rows.push([tx('Gear'), String(gear).toLowerCase()]);
+    rows.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
+    rows.push([tx('Speed'), `${Math.round(Number(v['vehicle.state.flight.instruments.speed'] || 0))} m/s`]);
+    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) rows.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
+    const lit = TELEMETRY_LAMPS
+      .map((k) => [k, v[`vehicle.state.annunciators.${k}`]])
+      .filter(([, s]) => s && s !== 'NOMINAL' && s !== 'OFF')
+      // The worst first: a flashing missile warning before a steady minor light.
+      .sort((a, b) => TELEMETRY_LAMP_ORDER.indexOf(a[1]) - TELEMETRY_LAMP_ORDER.indexOf(b[1]))
+      .map(([k, s]) => `${k.toUpperCase()}${String(s).includes('FLASHING') ? ` ${tx('flashing')}` : ''}`);
+    rows.push([tx('Warnings'), lit.length ? lit.join(', ') : tx('none')]);
+    const decoys = v['weapons.countermeasures[0].type'] === 'DECOY' ? v['weapons.countermeasures[0].amount'] : null;
+    const noise = v['weapons.countermeasures[1].type'] === 'NOISE' ? v['weapons.countermeasures[1].amount'] : null;
+    if (decoys != null || noise != null) rows.push([tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: decoys ?? 0, noise: noise ?? 0 })]);
+  }
+  if (v['actor.vitals.health.current'] != null) rows.push([tx('Health'), `${Math.round(v['actor.vitals.health.current'])}`]);
+  if (v['actor.vitals.oxygen.current'] != null) rows.push([tx('Oxygen'), pct(v['actor.vitals.oxygen.current'])]);
+  if (v['actor.state.uec_balance'] != null) rows.push([tx('Balance'), `${Number(v['actor.state.uec_balance']).toLocaleString('en-US')} aUEC`]);
+
+  box.hidden = !rows.length;
+  box.textContent = '';
+  for (const [k, value] of rows) box.append(el('dt', null, k), el('dd', null, value));
+}
+
+async function postTelemetry(path, change, box) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change || {}),
+    });
+    if (!response.ok) throw new Error(`telemetry ${response.status}`);
+    telemetryState = await response.json();
+  } catch {
+    if (box) box.checked = !box.checked;
+    $('#telemetry-state').textContent = tx('The change did not save.');
+    return;
+  }
+  renderTelemetry();
+}
+
+$('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
+$('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
+
+// Only while it can be seen: Settings open, the group unfolded, the switch on.
+setInterval(() => {
+  if (shownView === 'settings' && $('#settings-telemetry-group')?.open && telemetryState?.enabled) loadTelemetry().catch(() => {});
+}, 1000);
 
 /**
  * Puts text on the clipboard and says so on the button.
@@ -25652,7 +26303,7 @@ function jobLines(job, onGot = null) {
     }
     tr.append(mark);
     const itemName = el('td');
-    // A ship or ground vehicle opens its ship card (1.3.12); goodsLink only
+    // A ship or ground vehicle opens its ship card (1.2.69); goodsLink only
     // knows commodities and items, and would open an empty item card.
     itemName.append(item.vehicle ? refLink('ship', item.name, item.name) : goodsLink(item.name));
     if (item.note) itemName.append(' ', el('span', 'note-inline', item.note));
@@ -25807,7 +26458,7 @@ function jobCost(job) {
   const missing = job.items.filter((i) => !i.have);
   if (!missing.length) { line.hidden = true; return line; }
 
-  // A ship written without an amount is one ship (1.3.12). Nobody writes
+  // A ship written without an amount is one ship (1.2.69). Nobody writes
   // "Cutlass Black 1"; a count of loose items left out is genuinely unknown.
   const amount = (i) => i.needed > 0 ? i.needed : i.vehicle ? 1 : 0;
   const priced = missing.filter((i) => i.buyPrice > 0 && amount(i) > 0);
@@ -26207,7 +26858,7 @@ const pickedPlace = (select) => {
  */
 let catalogue = null;
 
-/** Every name in it: commodities, items, and ships and ground vehicles (1.3.12). */
+/** Every name in it: commodities, items, and ships and ground vehicles (1.2.69). */
 function catalogueNames(c) {
   return c ? [...(c.commodities || []), ...(c.items || []), ...(c.vehicles || [])] : [];
 }
@@ -27392,6 +28043,14 @@ function initStarStrings() {
  * The logbook page: one merged timeline of what the pilot actually did -
  * sessions, trades, purchases, first-seen loot - straight from /api/logbook.
  */
+/*
+ * /api/logbook sends the newest 150 entries unless asked for more. A full list
+ * is a cut, not the range: on a real install it showed 62 sessions where the
+ * range held 71, and a net trade value over whatever trades fitted. So a full
+ * list says its counts are of the latest 150 (1.2.92).
+ */
+const LOGBOOK_LIMIT = 150;
+
 function renderLogbookBrief(rows) {
   const latestTitle = $('#logbook-latest-title');
   const latestDetail = $('#logbook-latest-detail');
@@ -27421,8 +28080,11 @@ function renderLogbookBrief(rows) {
   if (sessions) activity.push(txn(sessions, '{count} session', '{count} sessions'));
   if (trades) activity.push(txn(trades, '{count} trade record', '{count} trade records'));
   if (discoveries) activity.push(txn(discoveries, '{count} discovery', '{count} discoveries'));
+  const cut = rows.length >= LOGBOOK_LIMIT;
   activityTitle.textContent = activity.length ? activity.join(' · ') : txn(rows.length, '{count} recorded event', '{count} recorded events');
-  activityDetail.textContent = txn(rows.length, '{count} event in the selected range.', '{count} events in the selected range.');
+  activityDetail.textContent = cut
+    ? tx('Counted in the latest {count} events only; the range holds more, older ones.', { count: rows.length })
+    : txn(rows.length, '{count} event in the selected range.', '{count} events in the selected range.');
 
   const valued = rows.filter(row => row.amount != null && Number(row.amount) !== 0);
   if (!valued.length) {
@@ -27433,7 +28095,10 @@ function renderLogbookBrief(rows) {
 
   const net = valued.reduce((total, row) => total + Number(row.amount), 0);
   netTitle.textContent = `${net < 0 ? '−' : '+'}${money(Math.abs(net))}`;
-  netDetail.textContent = txn(valued.length, 'Net of {count} recorded trade entry in this range.', 'Net of {count} recorded trade entries in this range.');
+  netDetail.textContent = cut
+    ? txn(valued.length, 'Net of {count} recorded trade entry in the latest {limit} events, not the whole range.',
+      'Net of {count} recorded trade entries in the latest {limit} events, not the whole range.', { limit: rows.length })
+    : txn(valued.length, 'Net of {count} recorded trade entry in this range.', 'Net of {count} recorded trade entries in this range.');
 }
 
 /* The kind column: the class keeps the server's word, the reader gets the page's. */
@@ -29811,12 +30476,125 @@ function makerOf(shipName) {
 }
 
 /** The active ship deserves the same manufacturer mark as the Fleet page. */
-function renderNowShip(shipName) {
+/**
+ * The air around the pilot from the game's telemetry, and the worn suit
+ * against it (1.2.78). The outside and body temperatures are the game's own
+ * readings; the suit's range is the install's, judged by its narrowest worn
+ * piece, and said as a guess for a mixed outfit, since how the game combines
+ * different sets is not in the files.
+ */
+function renderNowEnvironment(env) {
+  const line = $('#now-env');
+  if (!line) return;
+  line.hidden = !env || env.outside == null;
+  line.classList.toggle('warn', env?.verdict === 'cold' || env?.verdict === 'hot');
+  if (line.hidden) return;
+  const deg = (n) => `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 })} °C`;
+  const parts = [tx('Outside {t}', { t: deg(env.outside) })];
+  if (env.breathable === false) parts.push(tx('not breathable'));
+  if (env.radiation > 0) parts.push(tx('radiation {r}', { r: env.radiation }));
+  const suit = env.suit;
+  if (suit) {
+    const range = `${deg(suit.min)} ${tx('to')} ${deg(suit.max)}`;
+    const name = suit.name === 'No suit' ? tx('unprotected') : suit.name;
+    parts.push(env.verdict === 'cold'
+      ? tx('{by} colder than {name} copes with ({range})', { by: deg(env.by), name, range })
+      : env.verdict === 'hot'
+        ? tx('{by} hotter than {name} copes with ({range})', { by: deg(env.by), name, range })
+        : tx('{name} copes ({range})', { name, range }));
+    if (suit.mixed) parts.push(tx('mixed outfit: a guess from its narrowest piece'));
+  }
+  if (env.body != null) parts.push(tx('body {t}', { t: deg(env.body) }));
+  line.textContent = parts.join(' · ');
+}
+
+/** One strip item in the page's words; the server's text is the fallback. */
+function seatAttentionText(a) {
+  const pct = (text) => (text.match(/\d+%/) || [''])[0];
+  switch (a.kind) {
+    case 'hydrogen': return tx('Hydrogen {p}', { p: pct(a.text) });
+    case 'health': return tx('Health {p}', { p: pct(a.text) });
+    case 'oxygen': return tx('Oxygen {p}', { p: pct(a.text) });
+    case 'hydration': return tx('Hydration {p}', { p: pct(a.text) });
+    case 'nutrition': return tx('Nutrition {p}', { p: pct(a.text) });
+    default: return a.text;
+  }
+}
+
+const SEAT_WHERE = { ship: 'In the seat', 'on-foot': 'On foot', eva: 'EVA', seated: 'Seated' };
+
+/**
+ * The ship and body you are in, from the game's telemetry (1.2.95): the
+ * figures the cockpit and the visor show, side by side on the Now page.
+ * Only what the game sent is drawn; a reading the strip would raise is
+ * coloured the same way here, so the two never disagree about what is low.
+ */
+function renderNowSeat(seat) {
+  const field = $('#now-status-card [data-status-field="seat"]');
+  const list = $('#now-seat');
+  if (!field || !list) return;
+  const available = seat ? 'true' : 'false';
+  if (field.dataset.statusAvailable !== available) {
+    field.dataset.statusAvailable = available;
+    applyVisibleStatusFields();
+  }
+  list.textContent = '';
+  const lamps = $('#now-seat-lamps');
+  if (lamps) lamps.textContent = '';
+  if (!seat) return;
+
+  $('#now-seat-label').textContent = tx(SEAT_WHERE[seat.where] || 'In the seat');
+  const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const rows = [];
+  const add = (label, value, kind, wide = false) => { if (value != null && value !== '') rows.push([label, value, kind ? tone[kind] : null, wide]); };
+
+  if (seat.where === 'ship') {
+    add(tx('Speed'), seat.speed != null ? `${fmtInt(seat.speed)} m/s` : null);
+    add(tx('Hydrogen'), seat.hydrogen != null ? pct(seat.hydrogen) : null, 'hydrogen');
+    add(tx('Boost'), seat.boost != null ? pct(seat.boost) : null);
+    const flight = [
+      seat.landed === true ? tx('landed') : seat.landed === false ? tx('flying') : null,
+      seat.coupled === true ? tx('coupled') : seat.coupled === false ? tx('decoupled') : null,
+      seat.gear ? tx('gear {state}', { state: tx(String(seat.gear).toLowerCase()) }) : null,
+    ].filter(Boolean).join(' · ');
+    // Three words in one value: two columns, or it is cut to "flying · coupled · …".
+    add(tx('Flight'), flight, null, true);
+    add(tx('Guns'), seat.guns ? tx('{ready} of {guns} ready', { ready: seat.gunsReady ?? 0, guns: seat.guns }) : null);
+    if (seat.decoys != null || seat.noise != null)
+      add(tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: seat.decoys ?? 0, noise: seat.noise ?? 0 }), 'countermeasures');
+  }
+  add(tx('Health'), seat.health != null ? pct(seat.health) : null, 'health');
+  add(tx('Oxygen'), seat.oxygen != null ? pct(seat.oxygen) : null, 'oxygen');
+  add(tx('Hydration'), seat.hydration != null ? pct(seat.hydration) : null, 'hydration');
+  add(tx('Nutrition'), seat.nutrition != null ? pct(seat.nutrition) : null, 'nutrition');
+  if (seat.where !== 'ship') add(tx('Heart'), seat.heartRate ? `${fmtInt(seat.heartRate)} bpm` : null);
+
+  // A pair per item: a grid of loose dt/dd cells would let a long value push
+  // its label into the next column.
+  for (const [label, value, t, wide] of rows) {
+    const item = el('div', wide ? 'now-seat-item wide' : 'now-seat-item');
+    item.append(el('dt', null, label), el('dd', t ? `seat-${t}` : null, value));
+    list.append(item);
+  }
+
+  if (lamps && seat.where === 'ship') {
+    const lit = seat.warnings || [];
+    lamps.textContent = lit.length
+      ? tx('Warning lights: {lamps}', { lamps: lit.map((l) => `${l.name}${l.flashing ? ` ${tx('flashing')}` : ''}`).join(', ') })
+      : tx('No warning lights');
+    lamps.classList.toggle('warn', lit.some((l) => l.level === 'major'));
+  }
+}
+
+function renderNowShip(shipName, role = null) {
   // The hero value opens the ship's Reference card, as every ship name does.
   const value = $('#now-ship');
   value.textContent = '';
   if (shipName) value.append(refLink('ship', shipName, shipName));
   else value.textContent = '—';
+  // The seat, when the game's telemetry says which (1.2.76).
+  if (shipName && role) value.append(el('span', 'muted now-ship-role', ` · ${tx(role)}`));
 
   const badge = $('#now-ship-logo');
   badge.textContent = '';
@@ -38653,13 +39431,15 @@ let liveState = null;
  */
 async function maybeAskLive() {
   if (isOverlay || isSnapshot) return;
-  const [live, voice] = await Promise.all([
+  const [live, voice, telemetry] = await Promise.all([
     getJson('/api/live').catch(() => null),
     getJson('/api/voice').catch(() => null),
+    getJson('/api/telemetry').catch(() => null),
   ]);
   const askLive = Boolean(live?.ask);
   const askVoice = Boolean(voice?.ask);
-  if (!askLive && !askVoice) return;
+  const askTelemetry = Boolean(telemetry?.ask);
+  if (!askLive && !askVoice && !askTelemetry) return;
 
   const panel = $('#live-ask');
   if (!panel) return;
@@ -38669,6 +39449,21 @@ async function maybeAskLive() {
   const listen = $('#live-ask-voice');
   $('#live-ask-reading').hidden = !askLive;
   $('#live-ask-voice-row').hidden = !askVoice;
+  $('#live-ask-telemetry-row').hidden = !askTelemetry;
+  // The user.cfg line is offered only where it is missing: a file that has it
+  // needs nothing, and an install with no user.cfg to find has nowhere to add it.
+  const stream = $('#live-ask-telemetry');
+  const cfg = $('#live-ask-cfg');
+  const cfgMissing = Boolean(telemetry?.userCfg?.found) && telemetry?.userCfg?.on !== true;
+  $('#live-ask-cfg-row').hidden = !cfgMissing;
+  stream.checked = false;
+  cfg.checked = false;
+  const tieCfg = () => {
+    cfg.disabled = !stream.checked;
+    cfg.checked = stream.checked;
+  };
+  stream.onchange = tieCfg;
+  tieCfg();
 
   // A pilot who already said yes to reading sees it ticked: this asks about
   // targets, it does not take the reading back.
@@ -38689,6 +39484,7 @@ async function maybeAskLive() {
     try {
       if (askLive) await postLiveAnswer(keep && read.checked, keep && read.checked && targets.checked);
       if (askVoice) await postVoiceAnswer(keep && listen.checked);
+      if (askTelemetry) await postTelemetryAnswer(keep && stream.checked, keep && stream.checked && cfgMissing && cfg.checked);
       panel.hidden = true;
     } catch {
       $('#live-ask-status').textContent = tx('The answer did not save. It is asked again next start, and Settings has the switches.');
@@ -38699,6 +39495,19 @@ async function maybeAskLive() {
 
   $('#live-ask-yes').onclick = () => answer(true);
   $('#live-ask-no').onclick = () => answer(false);
+}
+
+/**
+ * The telemetry answer, and the user.cfg line when it was asked for. The line
+ * goes in after the switch, so a file that cannot be written still leaves the
+ * answer saved - Settings says the line is missing and has the button.
+ */
+async function postTelemetryAnswer(enabled, addLine) {
+  const response = await fetch('/api/telemetry', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+  if (!response.ok) throw new Error(`telemetry ${response.status}`);
+  if (addLine) await fetch('/api/telemetry/user-cfg', { method: 'POST' }).catch(() => null);
 }
 
 /** The reading answer, and the target one when the question offered it. */
@@ -38743,11 +39552,11 @@ function renderLiveScreen() {
 
   $('#live-enabled').checked = Boolean(state.enabled);
 
-  // The voice only where there is one, and only under a yes to reading:
-  // with reading off there is nothing for it to say.
+  // The voice only where there is one, and only with something to say:
+  // what the screen shows, or the game telemetry's warnings (1.2.74).
   const voiceRow = $('#live-voice-row');
   if (voiceRow) {
-    voiceRow.hidden = !(state.enabled && state.canSpeak);
+    voiceRow.hidden = !((state.enabled || state.telemetry) && state.canSpeak);
     $('#live-voice').checked = Boolean(state.voice);
     const kinds = $('#live-voice-kinds');
     if (kinds) {
@@ -38784,7 +39593,7 @@ function renderLiveScreen() {
     }
     const trouble = $('#live-voice-trouble');
     if (trouble) {
-      trouble.hidden = !(state.enabled && state.voice && state.voiceTrouble);
+      trouble.hidden = !((state.enabled || state.telemetry) && state.voice && state.voiceTrouble);
       trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
     }
   }
@@ -39201,9 +40010,12 @@ function renderSettingsVoice() {
   const reading = $('#settings-live-enabled');
   if (reading) reading.checked = Boolean(state.enabled);
   const voice = $('#settings-live-voice');
+  // Something to say: what the screen shows, or the game telemetry's
+  // warnings (1.2.74), which need no screen reading.
+  const sayable = Boolean(state.enabled || state.telemetry);
   if (voice) {
     voice.checked = Boolean(state.voice);
-    voice.disabled = !state.enabled;
+    voice.disabled = !sayable;
   }
   const targets = $('#settings-live-targets');
   if (targets) {
@@ -39216,11 +40028,13 @@ function renderSettingsVoice() {
   if (note) {
     note.textContent = state.enabled
       ? tx('Said by a voice carried in the app. Nothing is sent anywhere.')
-      : tx('Turn on reading the screen first: with it off there is nothing to say.');
+      : state.telemetry
+        ? tx('Said by a voice carried in the app. With the screen not read, only the game telemetry’s warnings are said.')
+        : tx('Turn on reading the screen or game telemetry first: with both off there is nothing to say.');
   }
   const trouble = $('#settings-live-voice-trouble');
   if (trouble) {
-    trouble.hidden = !(state.enabled && state.voice && state.voiceTrouble);
+    trouble.hidden = !(sayable && state.voice && state.voiceTrouble);
     trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
   }
 }
@@ -39320,7 +40134,8 @@ async function giveVoiceSpareKeys(button) {
       ? (serverText(result.message) || result.title || tx('Could not apply ({status}).', { status: response.status }))
       : result.how === 'live'
         ? tx('Keys written; the profile as it was is kept under Controls → Backups. Star Citizen reads them at its next start.')
-        : tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command });
+        : tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command })
+          + (result.keptBefore ? ` ${tx('The profile as it was is kept under Controls → Backups.')}` : '');
   } catch (err) {
     voiceSpareNote = tx('Could not apply: {problem}', { problem: err.message });
   } finally {
@@ -39454,7 +40269,7 @@ function renderVoiceCommands() {
   }));
 
   const drawn = JSON.stringify([s.enabled, s.trigger, s.key, s.button, s.buttonDevicePresent, s.learning, voiceKeyWaiting,
-    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why]), s.spare, s.gameRunning, voiceSpareNote]);
+    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why, c.guard]), s.spare, s.gameRunning, voiceSpareNote]);
   if (drawn === voiceDrawn) return;
   voiceDrawn = drawn;
 
@@ -39536,7 +40351,11 @@ function renderVoiceCommands() {
 
   const list = el('div', 'voice-command-list');
   for (const c of s.commands || []) {
-    const row = el('div', `voice-command${c.canPress ? '' : ' voice-command-unbound'}`);
+    // With telemetry on, a command that checks the game's state first (1.2.72)
+    // can use the toggle's key when its own action has none.
+    const guarded = Boolean(c.guard?.telemetry);
+    const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
+    const row = el('div', `voice-command${c.canPress || viaToggle ? '' : ' voice-command-unbound'}`);
     row.dataset.voiceRow = c.id;
     const input = el('input');
     input.type = 'checkbox';
@@ -39551,8 +40370,15 @@ function renderVoiceCommands() {
     label.append(input, words);
     const key = c.canPress
       ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
-      : el('span', 'voice-command-why muted', c.why);
+      : viaToggle
+        ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
+        : el('span', 'voice-command-why muted', c.why);
     const extra = el('span', 'voice-command-extra');
+    if (guarded) {
+      const check = el('span', 'voice-command-confirm', tx('checks {what} first', { what: c.guard.what }));
+      check.title = tx('Game telemetry is on, so this looks at {what} first: nothing is pressed when it is already as asked, and the toggle is pressed only when that moves it the way you asked.', { what: c.guard.what });
+      extra.append(check);
+    }
     if (c.confirm) extra.append(el('span', 'voice-command-confirm', tx('asks to confirm')));
     if (s.canSpeak) {
       const hear = el('button', 'ghost tiny', tx('Hear it'));
@@ -39673,11 +40499,12 @@ async function boot() {
 
   try {
     const install = await getJson('/api/install');
-    $('#install').textContent = `${install.channel} · ${txn(install.backups, '{count} log', '{count} logs')}`;
+    const logs = logFiles(install.backups, install.hasGameLog);
+    $('#install').textContent = `${install.channel} · ${txn(logs, '{count} log', '{count} logs')}`;
     // Said in full on hover: on a window too narrow for the top bar the label
     // still gives way to an ellipsis, and a count cut to "60 LO…" says nothing.
-    $('#install').title = txn(install.backups, '{channel} install · {count} log read', '{channel} install · {count} logs read', { channel: install.channel });
-    $('#about-install').textContent = `${install.channel} · ${txn(install.backups, '{count} log', '{count} logs')}`;
+    $('#install').title = txn(logs, '{channel} install · {count} log read', '{channel} install · {count} logs read', { channel: install.channel });
+    $('#about-install').textContent = `${install.channel} · ${txn(logs, '{count} log', '{count} logs')}`;
   } catch {
     $('#install').textContent = tx('no install found');
     $('#about-install').textContent = 'none found';

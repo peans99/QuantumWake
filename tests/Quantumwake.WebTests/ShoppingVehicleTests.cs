@@ -1,7 +1,7 @@
 namespace Quantumwake.WebTests;
 
 /// <summary>
-/// Ships and ground vehicles on a shopping list (1.3.12 / 1.2.69).
+/// Ships and ground vehicles on a shopping list (1.2.69).
 /// </summary>
 /// <remarks>
 /// A list could hold a commodity or an item and nothing else, so "buy a Cutlass

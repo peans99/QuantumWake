@@ -40,7 +40,7 @@ public class TerminalPlacesTests
 
     /// <summary>
     /// Area18's ship showroom names no place, so it is told where it stands
-    /// (1.3.12) - and the alias still goes through the atlas, so a map with
+    /// (1.2.69) - and the alias still goes through the atlas, so a map with
     /// only "Area 061" does not take it.
     /// </summary>
     [Fact]

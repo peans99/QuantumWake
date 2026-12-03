@@ -307,7 +307,7 @@
     "label": "Shield\nFront",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Shields/back",
@@ -316,7 +316,7 @@
     "label": "Shield\nBack",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Shields/left",
@@ -325,7 +325,7 @@
     "label": "Shield\nLeft",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Shields/right",
@@ -334,7 +334,7 @@
     "label": "Shield\nRight",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Shields/top",
@@ -343,7 +343,7 @@
     "label": "Shield\nTop",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Shields/bottom",
@@ -352,7 +352,7 @@
     "label": "Shield\nBottom",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Shields/reset",
@@ -361,7 +361,7 @@
     "label": "Shield\nReset",
     "hold": 0,
     "tap": false,
-    "since": "1.3.11"
+    "since": "1.2.68"
   },
   {
     "id": "Mining/mining_mode",
@@ -1091,5 +1091,41 @@
     "label": "Wipe Helmet Visor",
     "hold": 0,
     "tap": false
+  },
+  {
+    "id": "Extended/gsafe",
+    "action": "spaceship_movement/v_ifcs_toggle_gforce_safety",
+    "group": "Extended",
+    "label": "G-Safe",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.83"
+  },
+  {
+    "id": "Extended/esp",
+    "action": "spaceship_movement/v_ifcs_toggle_esp",
+    "group": "Extended",
+    "label": "ESP",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.83"
+  },
+  {
+    "id": "Extended/speed_limiter",
+    "action": "spaceship_movement/v_ifcs_speed_limiter_toggle",
+    "group": "Extended",
+    "label": "Speed\nLimiter",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.83"
+  },
+  {
+    "id": "Extended/proximity_assist",
+    "action": "spaceship_movement/v_ifcs_proximity_assist_toggle",
+    "group": "Extended",
+    "label": "Proximity\nAssist",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.83"
   }
 ]

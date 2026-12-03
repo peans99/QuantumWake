@@ -30,7 +30,8 @@ public sealed class VoiceCommandService(
     GameInstall? install = null,
     ISpeechListener? listener = null,
     IGameKeyboard? keyboard = null,
-    ICalloutVoice? voice = null) : BackgroundService
+    ICalloutVoice? voice = null,
+    TelemetryService? telemetry = null) : BackgroundService
 {
     /// <summary>The loop's pace: fast enough that push-to-talk feels held the moment it is.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(50);
@@ -169,7 +170,17 @@ public sealed class VoiceCommandService(
             return;
         }
 
-        var plan = PlanFor(command);
+        // With telemetry on and fresh, a command whose result the game reports
+        // checks it first (1.2.72): already there presses nothing, and the
+        // other way may use the toggle when its own action has no key.
+        var chosen = VoiceStateGuards.Choose(command, telemetry?.Fresh(), PlanFor);
+        if (chosen.Plan is not { } plan)
+        {
+            Say(settings, command.Reply);
+            Record(heard, $"{chosen.Check.Guard!.AlreadyLine} (telemetry): nothing pressed.", command.Id);
+            return;
+        }
+        var via = chosen.Via;
         if (!plan.CanPress)
         {
             Say(settings, VoiceCommands.SayCannotPress);
@@ -190,7 +201,7 @@ public sealed class VoiceCommandService(
             if (pressed.Sent)
             {
                 Say(settings, command.Reply);
-                Record(heard, $"Pressed {plan.Shown}{(plan.Taps > 1 ? " twice" : "")}.", command.Id);
+                Record(heard, $"Pressed {plan.Shown}{(plan.Taps > 1 ? " twice" : "")}{via}.", command.Id);
             }
             else
             {
@@ -216,11 +227,26 @@ public sealed class VoiceCommandService(
 
     /// <summary>The plan for a command against the profile as it is on disk now.</summary>
     public KeyPlan PlanFor(VoiceCommand command) =>
-        VoiceBinding.Plan(command, library.GameCommodities.Controls.Catalogue, Profile());
+        VoiceBinding.Plan(command, library.GameCommodities.Controls.Catalogue, Profile()) with { Action = $"{command.ActionMap}/{command.Action}" };
 
     /// <summary>Keys proposed for the commands that have none; nothing is written until the page sends them to /api/controls/bindings.</summary>
     public IReadOnlyList<SpareKey> SpareKeys() =>
         VoiceBinding.SpareKeys(VoiceCommands.All, library.GameCommodities.Controls.Catalogue, Profile());
+
+    /// <summary>The live keybinding profile, for the MFD's check of which Cougar buttons the game reads (1.2.80).</summary>
+    public ControlProfile? CurrentProfile() => Profile();
+
+    /// <summary>Free chords for commands that have no keyboard key, against the live profile.</summary>
+    public IReadOnlyList<SpareKey> SpareKeysFor(IEnumerable<VoiceCommand> commands) =>
+        VoiceBinding.SpareKeys(commands, library.GameCommodities.Controls.Catalogue, Profile());
+
+    /// <summary>
+    /// Presses a plan for a page of the MFD (1.2.80). Through here so that this
+    /// stays the one part of the app that presses keys in the game, with the
+    /// same rule: only while Star Citizen is the window in front.
+    /// </summary>
+    public KeyPress PressPlan(KeyPlan plan) =>
+        keyboard is null ? KeyPress.Not("this copy of the app cannot press keys") : keyboard.Press(plan);
 
     /// <summary>The live keybinding profile, read again only when the game has rewritten it.</summary>
     private ControlProfile? Profile()
@@ -259,6 +285,23 @@ public sealed class VoiceCommandService(
         if (text is null) return false;
         voice.Say(text);
         return true;
+    }
+
+    /// <summary>
+    /// For the page: whether a command checks the game's state first, whether
+    /// telemetry is on to let it, and the toggle's key it falls back on.
+    /// </summary>
+    private object? Guard(VoiceCommand c)
+    {
+        if (!VoiceStateGuards.ById.TryGetValue(c.Id, out var guard))
+            return null;
+        var toggle = PlanFor(VoiceStateGuards.ViaToggle(c, guard));
+        return new
+        {
+            what = guard.What,
+            telemetry = telemetry is not null && telemetry.Link != TelemetryLink.Off,
+            toggleKey = toggle.CanPress ? toggle.Shown : null,
+        };
     }
 
     private static string SpokenFor(VoiceCommand c) => c.Confirm ? c.Prompt ?? $"Confirm {c.Phrase}?" : c.Reply;
@@ -323,6 +366,7 @@ public sealed class VoiceCommandService(
                     fromProfile = plan.FromProfile,
                     says = SpokenFor(c),
                     voice = voice?.VoiceFor(SpokenFor(c)),
+                    guard = Guard(c),
                 };
             }),
             heard = heard.Select(h => new { at = h.At, h.Text, confidence = Math.Round(h.Confidence, 2), h.Outcome, h.Command }),

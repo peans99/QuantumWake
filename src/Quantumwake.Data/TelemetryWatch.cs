@@ -1,0 +1,257 @@
+using Quantumwake.Core.Telemetry;
+
+namespace Quantumwake.Data;
+
+/// <summary>
+/// Callouts from the game's telemetry stream (1.2.74): warnings the game
+/// itself reports, so they need no screen reading.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each callout is said once when its condition starts, and again only after
+/// the condition has gone away and come back. A missile warning that flashes
+/// for ten seconds is one "Missile inbound", and hydrogen hovering at 20% is
+/// one "Hydrogen low", not one a frame. The re-arm points sit apart from the
+/// trigger points so a value wobbling across a line does not repeat it.
+/// </para>
+/// <para>
+/// What is known about the values (docs/telemetry.md): the annunciators run
+/// NOMINAL / OFF / MINOR / MAJOR, on or flashing, and on a quiet Hull B
+/// take-off HIT and MISL never left NOMINAL. Which level the game shows for a
+/// real lock or a real hit has not been seen yet, so any lit level counts.
+/// Hydrogen is a fraction (1 down to 0.999 was measured), oxygen runs 0 to 1
+/// out of a max of 1.
+/// </para>
+/// <para>
+/// A stale or missing frame says nothing and changes nothing; a different ship
+/// starts its own hydrogen count, so a fresh ship at 15% still gets its call.
+/// </para>
+/// </remarks>
+public sealed class TelemetryWatch
+{
+    public const string HitKind = "hit";
+    public const string FuelKind = "fuel";
+    public const string OxygenKind = "oxygen";
+    public const string MissileKind = "missile";
+    public const string SuitKind = "suit";
+    public const string HydrationKind = "hydration";
+    public const string NutritionKind = "nutrition";
+
+    public const string MissileText = "Missile inbound";
+    public const string HitText = "Taking hits";
+    public const string FuelText = "Hydrogen low";
+    /// <summary>
+    /// Too cold or too hot for the worn suit (1.2.96), said in turn like the
+    /// food lines, each opening with which way it is out so the warning comes
+    /// before the joke.
+    /// </summary>
+    public static readonly string[] ColdLines =
+    [
+        "Too cold for this suit. Your toes have filed for divorce.",
+        "Too cold for this suit. Popsicle mode engaged.",
+        "Too cold for this suit. Find a heater or a better outfit.",
+    ];
+
+    public static readonly string[] HotLines =
+    [
+        "Too hot for this suit. You are slowly becoming soup.",
+        "Too hot for this suit. Medium rare and rising.",
+        "Too hot for this suit. Maybe lose a layer, pilot.",
+    ];
+
+    /// <summary>
+    /// Hydration, nutrition and oxygen low (1.2.95), said in turn so the third
+    /// call of an evening is not the first one again. Witty on request: they
+    /// are rare (hydration and nutrition come about an hour and a half apart
+    /// at the rates measured), so a joke has time to stop being old. Oxygen,
+    /// which can kill in a minute, still opens with "Oxygen low" so the
+    /// warning is in the first two words. Each line is a recorded clip.
+    /// </summary>
+    public static readonly string[] OxygenLines =
+    [
+        "Oxygen low. Did you forget your helmet again?",
+        "Oxygen low. Helmets are not just for looks, pilot.",
+        "Oxygen low. Breathing is still highly recommended.",
+    ];
+
+    public static readonly string[] HydrationLines =
+    [
+        "Hydration low. Even your sweat is thirsty.",
+        "Hydration low. Water is cheap, medical bills are not.",
+        "Thirsty work, pilot. Grab a drink.",
+    ];
+
+    public static readonly string[] NutritionLines =
+    [
+        "Glucose low. Eat something before you start chewing the controls.",
+        "Your stomach just filed a complaint. Time to eat.",
+        "Glucose low. Snack break, pilot.",
+    ];
+
+    /// <summary>How long the air must be back within the suit's range before leaving it again is said again.</summary>
+    public static readonly TimeSpan SuitRearm = TimeSpan.FromSeconds(20);
+
+    /// <summary>Below this fraction, hydrogen is low; it re-arms above <see cref="FuelRearm"/>.</summary>
+    public const double FuelLow = 0.20, FuelRearm = 0.30;
+
+    /// <summary>Below this fraction of max, oxygen is low; it re-arms above <see cref="OxygenRearm"/>.</summary>
+    public const double OxygenLow = 0.25, OxygenRearm = 0.50;
+
+    /// <summary>
+    /// Below this fraction, hydration or nutrition is low; it re-arms above
+    /// <see cref="FoodRearm"/>. The game's own threshold for its effects is not
+    /// in anything read here, so this is ours: a quarter left is about half an
+    /// hour of hydration at the 0.7 a minute measured on 2026-11-29.
+    /// </summary>
+    public const double FoodLow = 0.25, FoodRearm = 0.50;
+
+    /// <summary>How long a warning light must stay dark before it may be said again.</summary>
+    public static readonly TimeSpan MissileRearm = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan HitRearm = TimeSpan.FromSeconds(15);
+
+    private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
+    private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
+    private bool _fuelSaid, _oxygenSaid, _suitSaid;
+    private int _oxygenNext, _coldNext, _hotNext;
+    private readonly Need _hydration = new(HydrationKind, HydrationLines, "actor.vitals.thirst");
+    private readonly Need _nutrition = new(NutritionKind, NutritionLines, "actor.vitals.hunger");
+    private DateTimeOffset? _suitOkSince;
+    private string? _ship;
+
+    public IReadOnlyList<CombatCallout> See(TelemetryFrame? frame, DateTimeOffset at)
+    {
+        if (frame is null)
+            return [];
+
+        var said = new List<CombatCallout>();
+        var ship = frame.Text("vehicle.state.name");
+        if (ship != _ship)
+        {
+            _ship = ship;
+            _fuelSaid = false;
+        }
+
+        if (ship is not null)
+        {
+            _missile.See(Lit(frame.Text("vehicle.state.annunciators.misl")), at, said);
+            _hit.See(Lit(frame.Text("vehicle.state.annunciators.hit")), at, said);
+
+            // Only from a value that arrived. A missing one could be an empty
+            // tank the game left out as 0, but it is as likely a vehicle with
+            // no hydrogen at all, and a false "Hydrogen low" in every ground
+            // vehicle would teach the pilot to ignore the real one. An empty
+            // tank was said at 20% on its way down.
+            if (frame.Float("vehicle.state.flight.instruments.hydrogen_fuel") is { } hydrogen)
+            {
+                if (!_fuelSaid && hydrogen < FuelLow)
+                {
+                    _fuelSaid = true;
+                    said.Add(new CombatCallout(at, FuelKind, FuelText));
+                }
+                else if (_fuelSaid && hydrogen > FuelRearm)
+                {
+                    _fuelSaid = false;
+                }
+            }
+        }
+
+        if (frame.Float("actor.vitals.oxygen.max") is > 0f and var max)
+        {
+            var oxygen = (frame.Float("actor.vitals.oxygen.current") ?? 0f) / max;
+            if (!_oxygenSaid && oxygen < OxygenLow)
+            {
+                _oxygenSaid = true;
+                said.Add(new CombatCallout(at, OxygenKind, OxygenLines[_oxygenNext]));
+                _oxygenNext = (_oxygenNext + 1) % OxygenLines.Length;
+            }
+            else if (_oxygenSaid && oxygen > OxygenRearm)
+            {
+                _oxygenSaid = false;
+            }
+        }
+
+        _hydration.See(frame, at, said);
+        _nutrition.See(frame, at, said);
+        return said;
+    }
+
+    /// <summary>
+    /// The suit check from the live snapshot (1.2.78): "cold" or "hot" is said
+    /// once, and again only after the air has been back within range for
+    /// <see cref="SuitRearm"/>, so stepping in and out of a doorway is one call.
+    /// No verdict (no suit known, no reading) changes nothing.
+    /// </summary>
+    public IReadOnlyList<CombatCallout> SeeSuit(string? verdict, DateTimeOffset at)
+    {
+        if (verdict is "cold" or "hot")
+        {
+            _suitOkSince = null;
+            if (_suitSaid) return [];
+            _suitSaid = true;
+            var line = verdict == "cold" ? ColdLines[_coldNext++ % ColdLines.Length] : HotLines[_hotNext++ % HotLines.Length];
+            return [new CombatCallout(at, SuitKind, line)];
+        }
+        if (verdict == "ok")
+        {
+            _suitOkSince ??= at;
+            if (_suitSaid && at - _suitOkSince >= SuitRearm) _suitSaid = false;
+        }
+        return [];
+    }
+
+    /// <summary>Any lit level, steady or flashing, minor or major.</summary>
+    public static bool Lit(string? state) => state is not null && state.StartsWith("MINOR", StringComparison.Ordinal)
+        || state is not null && state.StartsWith("MAJOR", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Hydration or nutrition: the game counts each down from 100 (its
+    /// <c>thirst</c> and <c>hunger</c> are how full, not how thirsty), so low
+    /// is a small fraction of max. Eating or drinking puts it back to 100,
+    /// which re-arms it, and the next call is the next line.
+    /// </summary>
+    private sealed class Need(string kind, string[] lines, string path)
+    {
+        private bool _said;
+        private int _next;
+
+        public void See(TelemetryFrame frame, DateTimeOffset at, List<CombatCallout> said)
+        {
+            if (frame.Float(path + ".max") is not (> 0f and var max))
+                return;
+            var left = (frame.Float(path + ".current") ?? 0f) / max;
+            if (!_said && left < FoodLow)
+            {
+                _said = true;
+                said.Add(new CombatCallout(at, kind, lines[_next]));
+                _next = (_next + 1) % lines.Length;
+            }
+            else if (_said && left > FoodRearm)
+            {
+                _said = false;
+            }
+        }
+    }
+
+    /// <summary>A warning light: said when it comes on, re-armed once it has been dark for a while.</summary>
+    private sealed class Lamp(string kind, string text, TimeSpan rearm)
+    {
+        private bool _said;
+        private DateTimeOffset? _darkSince;
+
+        public void See(bool lit, DateTimeOffset at, List<CombatCallout> said)
+        {
+            if (lit)
+            {
+                _darkSince = null;
+                if (_said) return;
+                _said = true;
+                said.Add(new CombatCallout(at, kind, text));
+                return;
+            }
+
+            _darkSince ??= at;
+            if (_said && at - _darkSince >= rearm)
+                _said = false;
+        }
+    }
+}

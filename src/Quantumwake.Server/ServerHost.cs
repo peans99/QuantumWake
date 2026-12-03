@@ -218,9 +218,24 @@ public static partial class ServerHost
         builder.Services.AddSingleton<McpSettingsStore>();
         builder.Services.AddSingleton<McpCallLog>();
         if (listener is not null) builder.Services.AddSingleton(listener);
+        // Under the test bench no key goes to Windows, whoever supplied a
+        // keyboard: the press goes to the bench as an action (1.2.108).
+        if (BenchGame.Url is { } bench)
+        {
+            keyboard = new BenchGameKeyboard(bench);
+            Console.WriteLine($"The test bench at {bench} stands in for the game: key presses go to it, never to a window.");
+        }
         if (keyboard is not null) builder.Services.AddSingleton(keyboard);
         builder.Services.AddSingleton<VoiceCommandService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<VoiceCommandService>());
+        // The game's telemetry stream (1.2.71): its own switch, off until turned
+        // on, reading only from this machine. docs/telemetry.md.
+        builder.Services.AddSingleton<TelemetryStore>();
+        builder.Services.AddSingleton<TelemetryService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
+        builder.Services.AddHostedService<TelemetryCalloutService>();
+        builder.Services.AddSingleton<TelemetryWalletStore>();
+        builder.Services.AddHostedService<TelemetryWalletService>();
 
         // The keybinding profile, kept whenever the game rewrites it, and the
         // stick pictures the Controls page draws bindings on.
@@ -228,6 +243,8 @@ public static partial class ServerHost
         // would read as a change every time the other one was played.
         var channelFolder = Core.AppPaths.ForChannel(install?.RootPath);
         builder.Services.AddSingleton(new ControlsStore(Path.Combine(channelFolder, "controls", "backups")));
+        // The Cougar bindings handed to the app, so they can be given back.
+        builder.Services.AddSingleton(new CougarHandoverStore(Path.Combine(channelFolder, "controls", "cougars-handed-over.json")));
         // The sticks as Windows sees them, from the host; the bare server has none.
         builder.Services.AddSingleton<IJoystickReader>(joysticks ?? new NoJoysticks());
         builder.Services.AddSingleton<JoystickTemplates>();
@@ -819,6 +836,9 @@ public static partial class ServerHost
 
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
+        TelemetryEndpoints.Map(app, install);
+        GameActions.Map(app, install);
+        AppKeys.Map(app);
         McpEndpoints.Map(app);
         StreamDeckProfiles.Map(app, install);
         MapDataRead(app, install);
@@ -937,8 +957,13 @@ public static partial class ServerHost
             s.Disconnects
         }));
 
+        // Destroyed ships named as the feed names them (1.2.91), at serving,
+        // so a stored session gets the name without being read again.
         app.MapGet("/api/sessions/{id}", (string id, LogLibrary lib) =>
-            lib.Session(id) is { } session ? Results.Ok(session) : Results.NotFound());
+            lib.Session(id) is { } session
+                ? Results.Ok(session with { Timeline = [.. session.Timeline.Select(e => LiveSessionService.VehicleNamed(e, c => LiveSessionService.ShipName(lib, c)))],
+                    Contracts = [.. session.Contracts.Select(lib.Issued)] })
+                : Results.NotFound());
 
         // The logbook proper: the latest things the pilot did, one merged
         // timeline from every dated record the library keeps - sessions,
@@ -1932,10 +1957,22 @@ public static partial class ServerHost
         // screenshot showed, carried forward by the movements logged since. An
         // object either way, so the page can tell "nothing read yet" from a
         // request that failed.
-        app.MapGet("/api/ledger/wallet", (LogLibrary lib, ScreenReadingStore readings) =>
-            WalletStandings.Now(readings, lib) is { } standing
-                ? Results.Ok(new { read = standing })
-                : Results.Ok(new { read = (WalletStanding?)null }));
+        // Since 1.2.75 the game's telemetry is the newer word when it has one,
+        // and every change it reported is set against the ledger: the moves no
+        // log line explains come back as "unlogged", newest first.
+        app.MapGet("/api/ledger/wallet", (LogLibrary lib, ScreenReadingStore readings, TelemetryWalletStore game) =>
+        {
+            var points = game.Points;
+            var unlogged = points.Count > 1
+                ? WalletMoves.Unlogged(points, lib.Ledger()).Reverse().Take(20).ToArray()
+                : [];
+            return Results.Ok(new
+            {
+                read = WalletStandings.Now(readings, lib, game),
+                unlogged,
+                gameSince = points.Count > 0 ? points[0].At : (DateTimeOffset?)null,
+            });
+        });
 
         /*
          * Why a number is what it is: the rule that made it, the records behind
@@ -3015,7 +3052,7 @@ public static partial class ServerHost
                     var buyPrice = commodity?.BestBuy > 0 ? commodity.BestBuy : (decimal?)null;
                     var buyAt = commodity?.BestBuy > 0 ? commodity.BestBuyTerminal : null;
 
-                    // A ship or ground vehicle (1.3.12), asked before the items:
+                    // A ship or ground vehicle (1.2.69), asked before the items:
                     // the item match is loose, and "Cutlass Black" would
                     // otherwise find a paint named after it and price the livery.
                     var vehicleShops = buyPrice is null ? uex.VehicleShops(item.Name) : [];
@@ -5251,7 +5288,7 @@ public static partial class ServerHost
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            // Ships and ground vehicles a shop sells (1.3.12), by their
+            // Ships and ground vehicles a shop sells (1.2.69), by their
             // Reference names - see BuyableVehicles.
             var vehicles = BuyableVehicles(lib, uex).Select(v => v.Name).ToList();
 
@@ -5372,7 +5409,7 @@ public static partial class ServerHost
 
             // Items join on the game's entity uuid, which only the reference
             // data knows, so the written name has to find the item first.
-            // A ship or ground vehicle (1.3.12), before the loose item match -
+            // A ship or ground vehicle (1.2.69), before the loose item match -
             // see the same order in /api/jobs.
             var shipShops = uex.VehicleShops(name);
             if (shipShops.Count > 0)

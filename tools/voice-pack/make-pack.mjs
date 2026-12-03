@@ -48,6 +48,27 @@ const phrases = [
   'Shields balanced', 'Shields on', 'Shields off', 'Shields toggled', 'Confirm shields off?', 'Confirm abort self destruct?',
   // 1.2.25: the industrial-mode cycle the 4.10.3 PTU puts on M.
   'Next mode',
+  // 1.2.74: the game's own warnings, from its telemetry stream (TelemetryWatch).
+  'Taking hits', 'Hydrogen low', 'Oxygen low',
+  // 1.2.78: the worn suit against the air the game reports (SuitCheck).
+  'Outside suit range',
+  // 1.2.95: hydration, nutrition and oxygen low, said in turn (TelemetryWatch.HydrationLines, NutritionLines, OxygenLines).
+  'Hydration low. Even your sweat is thirsty.',
+  'Hydration low. Water is cheap, medical bills are not.',
+  'Thirsty work, pilot. Grab a drink.',
+  'Glucose low. Eat something before you start chewing the controls.',
+  'Your stomach just filed a complaint. Time to eat.',
+  'Glucose low. Snack break, pilot.',
+  'Oxygen low. Did you forget your helmet again?',
+  'Oxygen low. Helmets are not just for looks, pilot.',
+  'Oxygen low. Breathing is still highly recommended.',
+  // 1.2.96: too cold or too hot for the worn suit (TelemetryWatch.ColdLines, HotLines).
+  'Too cold for this suit. Your toes have filed for divorce.',
+  'Too cold for this suit. Popsicle mode engaged.',
+  'Too cold for this suit. Find a heater or a better outfit.',
+  'Too hot for this suit. You are slowly becoming soup.',
+  'Too hot for this suit. Medium rare and rising.',
+  'Too hot for this suit. Maybe lose a layer, pilot.',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

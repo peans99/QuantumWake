@@ -160,7 +160,10 @@ known bad, and each command's Hear it button is how to listen.
   means. The extended keys (Right Alt and Right Ctrl, the arrows, Insert,
   Delete, Home, End, Page Up and Down, Numpad / and Numpad Enter) share codes
   with numpad or left-hand keys and are sent with the E0 flag. Mouse buttons
-  1 to 5 can be pressed. The mouse wheel and stick buttons cannot.
+  1 to 5 can be pressed. The mouse wheel and stick buttons cannot. Since
+  1.2.90 the plan also uses an action's mouse button when it has no keyboard
+  key. The pilot's own mouse binding is used first, then the game's default.
+  The keyboard still wins whenever an action has both.
 - **Only into the game.** The window in front is checked to be Star Citizen
   (title and the `CryENGINE` class) immediately before every key goes down.
   With the game not running the press is refused, as checked on this PC.
@@ -190,7 +193,54 @@ are all bound by default. More power is still on the mouse wheel. The other
   less power, and both door commands.
 - The six shield faces, shield reset, and shields on and off. They are on
   his sticks: js4's hat and buttons 11–13, and js6 buttons 16 and 18.
-- Gear down and gear up, which are on nothing.
+- Gear down and gear up, which are on nothing. Checked again 2026-11-29 with
+  the CLI's `--keys`: Deploy and Retract have no keyboard, stick or gamepad
+  default, and the Toggle is on N (a tap) and on his Warthog button 26.
+
+### Gear by telemetry (1.2.72)
+
+With Settings → Game telemetry on and a frame from the last 2 seconds, gear
+down and gear up look at `vehicle.state.flight.state.gear` before pressing
+anything (docs/telemetry.md):
+
+- **Already there, or on its way** (DEPLOYED or DEPLOYING for "gear down"):
+  nothing is pressed. The reply is still "Gear down", because that is now
+  true, and the Log page says "The gear is already down (telemetry): nothing
+  pressed." A toggle while the gear moves would only send it back.
+- **The other way, and no key of its own**: the landing gear toggle is pressed
+  instead. That is N by default, which is why gear down now works on an
+  install that never gave Deploy a key. The Log page adds "the toggle,
+  because telemetry showed the gear was up".
+- **A key of its own**: that key, as before. Deploy only ever lowers the gear,
+  so a pilot's own binding stays the better key.
+- **No telemetry, on foot, or a value it does not know**: exactly what it did
+  before 1.2.72.
+
+The page shows "checks the gear first" beside both while telemetry is on, and
+the toggle's key in place of "no keyboard key". The rule is `VoiceStateGuards`
+in Data, a pure function the service calls, so it is tested without a
+microphone.
+
+### Shields by telemetry (1.2.79)
+
+Shields on and off follow the same rule from
+`vehicle.state.power.shield_generators`: already on presses nothing, and off
+with no key of its own presses Toggle Power - Shields, which is O by default.
+On this install (checked with `--keys` 2026-11-29) Set Shields Power On has no
+keyboard key, only his F16 MFD button 16, so voice "shields on" could not press
+anything before.
+
+The field has **not** been seen changing. It read true in a Hull B with its
+shields up, and it is taken at its name. It went in before being seen because
+the cost of being wrong is bounded:
+
+- A pilot's own key for Set On or Off is still used, and it only ever sets
+  the state asked for.
+- If the field stayed true whatever the shields did, "shields on" would say
+  "already on" and press nothing, which is what it did before 1.2.79.
+- "Shields off" still waits for "confirm" before pressing the toggle.
+
+A recording that switches the shields off and on will settle it.
 
 ### Next mode, for 4.10.3 (1.2.25)
 
@@ -209,6 +259,10 @@ industrial mode", "next operator mode") presses it.
   `tools/voice-pack/make-pack.mjs` - which keeps every clip already there.
 
 ### Spare keys (1.2.5)
+
+Since 1.2.90 the same free keys are also offered on Settings → Controls →
+Keyboard & mouse, together with the MFD's and the Stream Deck's, all found
+in one pass. See [joystick-mapping.md](joystick-mapping.md#built-keyboard--mouse-1289-1290).
 
 Settings → Voice commands lists the commands with no keyboard key and offers
 a free key for each (`VoiceBinding.SpareKeys`):

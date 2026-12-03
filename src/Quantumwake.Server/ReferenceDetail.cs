@@ -322,7 +322,7 @@ public static partial class ServerHost
 
     /// <summary>
     /// Every ship and ground vehicle that can be bought in game, by the name the
-    /// Reference page gives it, with its shops cheapest first (1.3.12).
+    /// Reference page gives it, with its shops cheapest first (1.2.69).
     /// </summary>
     /// <remarks>
     /// The names are the Reference list's, not UEX's: UEX drops the maker
