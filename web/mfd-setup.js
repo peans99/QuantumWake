@@ -400,16 +400,70 @@ drawButtons();
 draw();
 
 
-/* Buttons Star Citizen also uses (1.2.81). The game reads the Cougars as
-   joysticks, and a binding there makes one press do two things: Home on the
-   left frame also cycled the master mode on this install. Freeing them moves
-   each of those game actions to the keyboard - the key it already has, or a
-   free chord - so the buttons are the frames' alone, and the Ship systems,
-   Power and Shields pages press the actions instead. Shown, then confirmed,
-   then written: it changes the pilot's own keybindings, so it waits for a
-   second click, and the server keeps a backup and will not write the profile
-   of a game that is running (it hands over an import file instead). */
-let cougarPlan = null, cougarArmed = false;
+/* Who runs the Cougar buttons (1.2.81, a switch since 1.2.104). The game
+   reads the Cougars as joysticks, and a binding there makes one press do two
+   things: Home on the left frame also cycled the master mode on this install,
+   so the pages leave such a button alone. Handing the buttons to Quantum Wake
+   moves each of those game actions to the keyboard - the key it already has,
+   or a free chord - and the app presses them; the server keeps what it took,
+   so the other half gives them back to Star Citizen where they were. The lit
+   half is read from the live profile, never from the last click. Either way
+   waits for a second click: it changes the pilot's own keybindings, and the
+   server keeps a backup and will not write the profile of a game that is
+   running (it hands over an import file instead). */
+let cougarPlan = null, cougarWant = null;
+const cougarWhere = m => say('MFD {cougar} · button {button}', { cougar: m.cougar, button: String(m.button).padStart(2, '0') });
+function cougarLines(entries) {
+  setupElement('cougar-game-list').replaceChildren(...entries.map(([text, error]) => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    if (error) item.classList.add('error');
+    return item;
+  }));
+}
+function showCougars() {
+  if (!cougarPlan) return;
+  const moves = cougarPlan.moves || [], back = cougarPlan.giveBack || [], unplugged = cougarPlan.unplugged || [];
+  const runs = cougarPlan.runs === 'game' ? 'game' : 'app';
+  for (const who of ['app', 'game']) {
+    const half = setupElement('cougar-runs-' + who);
+    half.setAttribute('aria-checked', String(who === runs));
+    half.classList.toggle('armed', who === cougarWant);
+  }
+  const view = cougarWant || runs;
+  const lines = [];
+  let state;
+  if (view === 'game' && runs === 'game' && !cougarWant) {
+    const buttons = new Set(moves.map(m => `${m.cougar}/${m.button}`)).size;
+    state = say('Star Citizen has {count} actions on {buttons} Cougar buttons, so a press on one does both and the pages leave it alone. Handed to Quantum Wake, each action moves to a keyboard key and the app presses it:', { count: moves.length, buttons });
+  } else if (view === 'app' && cougarWant) {
+    state = say('Each of these moves to a keyboard key, and the button becomes the frames\' alone:');
+  } else if (view === 'game') {
+    state = say('These go back on the Cougars where they were. The keyboard keys they were given stay as well:');
+  } else {
+    state = back.length || unplugged.length
+      ? say('Quantum Wake runs every Cougar button. Star Citizen had {count} actions on them, now on the keyboard. Choose Star Citizen to put them back:', { count: back.length + unplugged.length })
+      : say('Quantum Wake runs every Cougar button: Star Citizen has nothing bound on them.');
+  }
+  if (view === 'app' && (cougarWant || runs === 'game')) {
+    for (const m of moves) {
+      const to = m.lost ? say('no free key: it would be left unbound')
+        : m.newKey ? say('new key {key}', { key: m.key }) : say('keeps {key}', { key: m.key });
+      lines.push([`${cougarWhere(m)} · ${m.label} → ${to}`, m.lost]);
+    }
+  } else if (view === 'game' && runs === 'game' && !cougarWant) {
+    for (const m of moves) lines.push([`${cougarWhere(m)} · ${m.label} → ${m.lost ? say('no free key') : m.key}`, m.lost]);
+  } else {
+    for (const m of back) lines.push([`${cougarWhere(m)} · ${m.label}`, false]);
+    for (const m of unplugged) lines.push([`${cougarWhere(m)} · ${m.label} · ${say('that Cougar was unplugged when the game last saved, so this one waits')}`, true]);
+  }
+  setupElement('cougar-game-state').textContent = state;
+  cougarLines(lines);
+  const go = setupElement('cougar-free');
+  go.hidden = !cougarWant;
+  go.textContent = cougarWant === 'app' ? say('Confirm: Quantum Wake runs them') : say('Confirm: give them back to Star Citizen');
+  setupElement('cougar-free-note').textContent = cougarWant ? say('Your keybinding profile is backed up first.') : '';
+}
 async function loadCougarPlan() {
   const block = setupElement('cougar-game');
   if (!block) return;
@@ -421,51 +475,48 @@ async function loadCougarPlan() {
     block.hidden = true;
     return;
   }
-  const moves = cougarPlan.moves || [];
-  block.hidden = !moves.length;
-  if (!moves.length) return;
-  const buttons = new Set(moves.map(m => `${m.cougar}/${m.button}`)).size;
-  setupElement('cougar-game-state').textContent = say('Star Citizen has {count} actions on {buttons} Cougar buttons as well, so a press on one does both. Moving them to the keyboard leaves the buttons to these frames:', { count: moves.length, buttons });
-  const list = setupElement('cougar-game-list');
-  list.replaceChildren(...moves.map(m => {
-    const item = document.createElement('li');
-    const where = say('MFD {cougar} · button {button}', { cougar: m.cougar, button: String(m.button).padStart(2, '0') });
-    const to = m.lost ? say('no free key: it would be left unbound')
-      : m.newKey ? say('new key {key}', { key: m.key }) : say('keeps {key}', { key: m.key });
-    item.textContent = `${where} · ${m.label} → ${to}`;
-    if (m.lost) item.classList.add('error');
-    return item;
-  }));
-  cougarArmed = false;
-  setupElement('cougar-free').textContent = say('Move them to the keyboard');
-  setupElement('cougar-free-note').textContent = '';
+  // Nothing either way - no game binding on them and nothing to give back -
+  // is a switch with no choice in it, so the card stays away.
+  block.hidden = !(cougarPlan.moves || []).length && !(cougarPlan.giveBack || []).length && !(cougarPlan.unplugged || []).length;
+  cougarWant = null;
+  showCougars();
+}
+function pickCougarRunner(who) {
+  if (!cougarPlan) return;
+  // A half only arms when it would change something: Quantum Wake while the
+  // game has a binding on them, Star Citizen while something can go back.
+  const has = who === 'app' ? (cougarPlan.moves || []).length : (cougarPlan.giveBack || []).length;
+  cougarWant = has && cougarWant !== who ? who : null;
+  showCougars();
 }
 async function freeCougars() {
-  if (!cougarPlan?.changes?.length) return;
-  if (!cougarArmed) {
-    cougarArmed = true;
-    setupElement('cougar-free').textContent = say('Confirm: change my keybindings');
-    setupElement('cougar-free-note').textContent = say('Your keybinding profile is backed up first.');
-    return;
-  }
-  cougarArmed = false;
+  if (!cougarWant) return;
+  const to = cougarWant;
+  cougarWant = null;
   setupElement('cougar-free').disabled = true;
   try {
-    const response = await fetch('/api/controls/bindings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: cougarPlan.name, changes: cougarPlan.changes }) });
+    const response = await fetch('/api/mfd/cougars', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to }) });
     const result = await response.json();
     if (!response.ok) { status(result.message || say('The keybindings could not be changed.'), true); return; }
+    const who = to === 'app' ? say('Quantum Wake runs the Cougar buttons') : say('Star Citizen runs the Cougar buttons again');
     status(result.how === 'live'
-      ? say('Moved. Star Citizen reads the new keys when it next starts. Your keybindings as they were are kept in the app under Controls, Backups.')
-      : say('Saved as an import file: type {command} in the game console to load it. Your keybindings as they were are kept in the app under Controls, Backups.', { command: result.command || 'pp_rebindkeys' }));
+      ? say('{who}. Star Citizen reads the change when it next starts. Your keybindings as they were are kept in the app under Controls, Backups.', { who })
+      : result.how ? say('Saved as an import file: type {command} in the game console to load it. Your keybindings as they were are kept in the app under Controls, Backups.', { command: result.command || 'pp_rebindkeys' })
+      : say('Nothing to change.'));
   } catch {
     status(say('The app did not answer.'), true);
   } finally {
     setupElement('cougar-free').disabled = false;
-    loadCougarPlan();
+    // The profile is read again when the game's file changes, a moment after
+    // the write, so look twice rather than show the old state as the answer.
+    await loadCougarPlan();
+    setTimeout(loadCougarPlan, 2000);
   }
 }
 setupElement('cougar-free')?.addEventListener('click', freeCougars);
+setupElement('cougar-runs-app')?.addEventListener('click', () => pickCougarRunner('app'));
+setupElement('cougar-runs-game')?.addEventListener('click', () => pickCougarRunner('game'));
 loadCougarPlan();
 
 /* Ship functions with no key (1.2.83). FLIGHT and POWER press the game's own

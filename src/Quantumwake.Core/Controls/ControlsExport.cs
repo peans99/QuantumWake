@@ -28,7 +28,8 @@ namespace Quantumwake.Core.Controls;
 /// <param name="Input">The input as the game writes it - <c>js4_button7</c>; for a removal, the one to take off.</param>
 /// <param name="Remove">True to take the binding off; the action then falls back to the game's default for that device kind.</param>
 /// <param name="ActivationMode">A mode to write on the binding - <c>hold</c>, <c>double_tap</c> - or null for the action's own.</param>
-public sealed record BindingChange(string ActionMap, string Action, string Input, bool Remove = false, string? ActivationMode = null);
+/// <param name="Alongside">Add the binding next to whatever else uses that input or that device, as the game itself wrote it: for putting back bindings exactly as they were.</param>
+public sealed record BindingChange(string ActionMap, string Action, string Input, bool Remove = false, string? ActivationMode = null, bool Alongside = false);
 
 /// <summary>A curve for one option group on one stick: the exponent, and whether the axis is inverted.</summary>
 /// <param name="Exponent">1 is linear; above it the centre is flatter; null leaves the game's default.</param>
@@ -218,6 +219,15 @@ public static class ControlsExport
             {
                 foreach (var rebind in action.Elements("rebind").Where(r => string.Equals((string?)r.Attribute("input"), change.Input, StringComparison.OrdinalIgnoreCase)).ToList())
                     rebind.Remove();
+            }
+            else if (change.Alongside)
+            {
+                if (!action.Elements("rebind").Any(r => string.Equals((string?)r.Attribute("input"), change.Input, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var made = new XElement("rebind", new XAttribute("input", change.Input));
+                    if (!string.IsNullOrWhiteSpace(change.ActivationMode)) made.SetAttributeValue("activationMode", change.ActivationMode);
+                    action.Add(made);
+                }
             }
             else
             {

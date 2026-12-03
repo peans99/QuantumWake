@@ -28,10 +28,11 @@
 <section class="assignments card"><h2>Button assignments <span>Shared by both frames</span></h2>
 <p class="hint muted">Press a button on the frame — its position lights up below and is selected. Then say what it should do. Both MFDs share one map; each remembers its own screen. <button id="restore" type="button">Restore defaults</button></p>
 <div id="buttons"></div></section>
-<section class="cougar-game card" id="cougar-game" hidden><h2>Buttons Star Citizen also uses <span>From your keybindings</span></h2>
+<section class="cougar-game card" id="cougar-game" hidden><h2>Who runs the Cougar buttons <span>From your keybindings</span></h2>
+<div class="cougar-runs" role="radiogroup" aria-label="Who runs the Cougar buttons"><button id="cougar-runs-app" type="button" role="radio">Quantum Wake</button><button id="cougar-runs-game" type="button" role="radio">Star Citizen</button></div>
 <p class="hint muted" id="cougar-game-state"></p>
 <ul class="cougar-game-list" id="cougar-game-list"></ul>
-<p class="hint"><button id="cougar-free" type="button">Move them to the keyboard</button> <span class="muted" id="cougar-free-note"></span></p></section>
+<p class="hint"><button id="cougar-free" type="button" hidden>Confirm</button> <span class="muted" id="cougar-free-note"></span></p></section>
 <section class="cougar-game card" id="free-keys" hidden><h2>Ship functions with no key <span>FLIGHT and POWER pages</span></h2>
 <p class="hint muted" id="free-keys-state"></p>
 <ul class="cougar-game-list" id="free-keys-list"></ul>

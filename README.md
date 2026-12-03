@@ -450,7 +450,22 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.103
+### 1.2.104
+
+- **Choose who runs the Cougar buttons.** MFD setup has a switch,
+  **Quantum Wake | Star Citizen**. Star Citizen also reads the Cougars as
+  joysticks, so a button it has an action on does two things at once, and the
+  MFD pages leave those buttons alone. Choose Quantum Wake and each of those
+  actions moves to a keyboard key (the one it already has, or a free one), so
+  every button is the pages' and the app presses the game's keys for you.
+  Choose Star Citizen and the same bindings go back on the Cougars as they
+  were, even if they were plugged in a different order since. Your keybindings
+  are backed up first. While the game runs, you get an import file to load
+  with `pp_rebindkeys` instead.
+- **An MFD button never clicks your guns.** An action with no keyboard key
+  of its own, only the game's default mouse button, is now given a free key
+  instead. Jump Drive - Request Jump falls back to the left mouse button,
+  which in a pilot seat fires.
 
 - **Live MFD readings show when their feeds go stale.** Screen reading and
   ship telemetry have separate status indicators. Old locks, flight figures

@@ -243,6 +243,13 @@ public sealed record KeyPlan(
 {
     public bool CanPress => Why is null && Keys.Count > 0;
 
+    /// <summary>
+    /// Pressed only through the game's own default mouse button (1.2.104):
+    /// Request Jump falls back to the left button, which in a pilot seat fires
+    /// the guns, so a button that presses it needs a key of its own.
+    /// </summary>
+    public bool OnDefaultMouse => CanPress && !FromProfile && Keys.Any(GameKeys.IsMouse);
+
     public static KeyPlan Not(string why, string shown = "", bool needsKey = false) => new([], 0, 0, shown, false, why, needsKey);
 }
 
@@ -381,7 +388,8 @@ public static class VoiceBinding
         foreach (var command in commands)
         {
             if (!given.Add((command.ActionMap, command.Action))) continue;
-            if (!Plan(command, catalogue, profile).NeedsKey) continue;
+            var plan = Plan(command, catalogue, profile);
+            if (!plan.NeedsKey && !plan.OnDefaultMouse) continue;
             if (!pool.MoveNext()) break;
             var chord = pool.Current;
             spare.Add(new SpareKey(command, $"kb1_{string.Join('+', chord)}", string.Join(" + ", chord.Select(GameKeys.Label))));

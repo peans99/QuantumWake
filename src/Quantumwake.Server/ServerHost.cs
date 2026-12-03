@@ -236,6 +236,8 @@ public static partial class ServerHost
         // would read as a change every time the other one was played.
         var channelFolder = Core.AppPaths.ForChannel(install?.RootPath);
         builder.Services.AddSingleton(new ControlsStore(Path.Combine(channelFolder, "controls", "backups")));
+        // The Cougar bindings handed to the app, so they can be given back.
+        builder.Services.AddSingleton(new CougarHandoverStore(Path.Combine(channelFolder, "controls", "cougars-handed-over.json")));
         // The sticks as Windows sees them, from the host; the bare server has none.
         builder.Services.AddSingleton<IJoystickReader>(joysticks ?? new NoJoysticks());
         builder.Services.AddSingleton<JoystickTemplates>();
@@ -828,7 +830,7 @@ public static partial class ServerHost
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
         TelemetryEndpoints.Map(app, install);
-        GameActions.Map(app);
+        GameActions.Map(app, install);
         AppKeys.Map(app);
         McpEndpoints.Map(app);
         StreamDeckProfiles.Map(app, install);

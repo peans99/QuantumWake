@@ -86,6 +86,126 @@ public class CougarBindingsTests
         Assert.Contains(after.Bindings, b => b.Action == "v_master_mode_cycle_long" && b.Input.Raw == "kb1_b");
     }
 
+    // Who runs the Cougars (1.2.104): handed to the app, then given back.
+    private const string Before = """
+        <ActionMaps><ActionProfiles profileName="default" version="1">
+         <options type="keyboard" instance="1"/>
+         <options type="joystick" instance="5" Product="F16 MFD 2  {B352044F-0000-0000-0000-504944564944}"/>
+         <options type="joystick" instance="6" Product="F16 MFD 1  {B351044F-0000-0000-0000-504944564944}"/>
+         <actionmap name="spaceship_doors">
+          <action name="v_toggle_all_doors"><rebind input="js6_button15"/></action>
+          <action name="v_close_all_doors"><rebind input="js6_button15"/><rebind input="js5_button20"/></action>
+         </actionmap>
+         <actionmap name="spaceship_movement">
+          <action name="v_master_mode_cycle_long"><rebind input="kb1_b"/><rebind input="js6_button13" activationMode="delayed_press_long"/></action>
+         </actionmap>
+        </ActionProfiles></ActionMaps>
+        """;
+
+    private static List<BindingChange> TakeAll(ControlProfile profile) =>
+        [.. new[] { 1, 2 }.SelectMany(c => CougarBindings.On(profile, c)).Select(b => new BindingChange(b.ActionMap, b.Action, b.Input, Remove: true))];
+
+    [Fact]
+    public void Given_back_every_binding_returns_as_it_was()
+    {
+        var document = XDocument.Parse(Before);
+        var before = ControlProfile.Parse(document);
+        var taken = CougarBindings.Both(before);
+        Assert.Equal(4, taken.Count);
+
+        var freed = ControlsExport.ApplyBindings(document, TakeAll(before));
+        Assert.Empty(CougarBindings.Both(ControlProfile.Parse(freed)));
+
+        var (back, unplugged) = CougarBindings.GiveBack(ControlProfile.Parse(freed), taken);
+        Assert.Empty(unplugged);
+        var after = ControlProfile.Parse(ControlsExport.ApplyBindings(freed, back));
+
+        Assert.Equal(
+            before.Bindings.Select(b => $"{b.ActionMap}/{b.Action}/{b.Input.Raw}/{b.ActivationMode}").Order(),
+            after.Bindings.Select(b => $"{b.ActionMap}/{b.Action}/{b.Input.Raw}/{b.ActivationMode}").Order());
+    }
+
+    [Fact]
+    public void Two_actions_on_one_button_both_come_back()
+    {
+        // Back (15) carried both door actions: an ordinary binding change moves
+        // an input off every other action, so the second would take it from the first.
+        var freed = ControlsExport.ApplyBindings(XDocument.Parse(Before), TakeAll(ControlProfile.Parse(XDocument.Parse(Before))));
+        var (back, _) = CougarBindings.GiveBack(ControlProfile.Parse(freed), CougarBindings.Both(ControlProfile.Parse(XDocument.Parse(Before))));
+        var after = ControlProfile.Parse(ControlsExport.ApplyBindings(freed, back));
+
+        Assert.Equal(["v_close_all_doors", "v_toggle_all_doors"],
+            after.Bindings.Where(b => b.Input.Raw == "js6_button15").Select(b => b.Action).Order());
+    }
+
+    [Fact]
+    public void A_Cougar_plugged_in_another_order_gets_its_own_buttons_back()
+    {
+        var taken = CougarBindings.Both(ControlProfile.Parse(XDocument.Parse(Before)));
+        // Plugged the other way round since: MFD 1 is js5 now, MFD 2 js6.
+        var renumbered = ControlProfile.Parse(XDocument.Parse("""
+            <ActionMaps><ActionProfiles profileName="default" version="1">
+             <options type="joystick" instance="5" Product="F16 MFD 1  {B351044F-0000-0000-0000-504944564944}"/>
+             <options type="joystick" instance="6" Product="F16 MFD 2  {B352044F-0000-0000-0000-504944564944}"/>
+            </ActionProfiles></ActionMaps>
+            """));
+
+        var (back, _) = CougarBindings.GiveBack(renumbered, taken);
+
+        Assert.Contains(back, c => c.Action == "v_master_mode_cycle_long" && c.Input == "js5_button13" && c.ActivationMode == "delayed_press_long");
+        Assert.Contains(back, c => c.Action == "v_close_all_doors" && c.Input == "js6_button20");
+    }
+
+    [Fact]
+    public void An_unplugged_Cougar_waits_rather_than_landing_on_another_stick()
+    {
+        var taken = CougarBindings.Both(ControlProfile.Parse(XDocument.Parse(Before)));
+        var onlyOne = ControlProfile.Parse(XDocument.Parse("""
+            <ActionMaps><ActionProfiles profileName="default" version="1">
+             <options type="joystick" instance="5" Product="F16 MFD 1  {B351044F-0000-0000-0000-504944564944}"/>
+            </ActionProfiles></ActionMaps>
+            """));
+
+        var (back, unplugged) = CougarBindings.GiveBack(onlyOne, taken);
+
+        Assert.Equal([2], unplugged.Select(b => b.Cougar).Distinct());
+        Assert.DoesNotContain(back, c => c.Input.StartsWith("js6", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_binding_already_back_is_not_given_twice()
+    {
+        var profile = ControlProfile.Parse(XDocument.Parse(Before));
+        var (back, unplugged) = CougarBindings.GiveBack(profile, CougarBindings.Both(profile));
+        Assert.Empty(back);
+        Assert.Empty(unplugged);
+    }
+
+    [Fact]
+    public void What_was_handed_over_is_kept_and_added_to()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "qw-cougars-" + Guid.NewGuid().ToString("N"), "cougars.json");
+        try
+        {
+            var store = new CougarHandoverStore(path);
+            Assert.Empty(store.Load());
+            store.Add([new CougarHandedOver(1, 13, "spaceship_movement", "v_master_mode_cycle_long", "delayed_press_long")]);
+            store.Add([new CougarHandedOver(1, 13, "spaceship_movement", "v_master_mode_cycle_long", "delayed_press_long"),
+                new CougarHandedOver(2, 20, "spaceship_doors", "v_close_all_doors")]);
+
+            var kept = new CougarHandoverStore(path).Load();
+            Assert.Equal(2, kept.Count);
+            Assert.Equal("delayed_press_long", kept[0].ActivationMode);
+
+            store.Clear();
+            Assert.Empty(store.Load());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
     [Fact]
     public void No_profile_means_no_game_buttons()
     {

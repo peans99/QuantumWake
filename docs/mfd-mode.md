@@ -705,6 +705,27 @@ moved actions (doors, locks, docking camera, hail, master mode, jump, expand
 and retract, eject, self destruct, the mining modules) are commands in setup
 for any button.
 
+**Who runs the Cougar buttons** (1.2.104). The section became a switch,
+Quantum Wake | Star Citizen, because freeing the buttons was one way only:
+the profile no longer said what had been on them. Handing them to Quantum
+Wake keeps what it took (`controls\cougars-handed-over.json`, per channel)
+by Cougar and button, not by `js` number. Giving them back resolves each
+Cougar's joystick number in the profile as it is then, so a Cougar plugged in
+the other way round since still gets its own buttons, and one the profile has
+no line for is listed as waiting rather than put on another stick. The bindings go
+back alongside whatever else uses the button: MFD 1 button 15 carried both
+Open/Close Doors and Close All Doors here, and the ordinary binding change
+moves an input off every other action. The keys the actions were given stay.
+Which half is lit is read from the live profile, never from the last click.
+Checked on the test bench against a copy of this install's profile: 23
+actions on 22 buttons handed over and given back, the second as an import
+file because the game was running.
+
+The same change stopped one move from pressing the guns. Jump Drive -
+Request Jump has no keyboard key, and its default mouse binding is the left
+button, so the plan kept it "on" left mouse. It now counts as needing a key
+of its own, and gets RAlt + F3 here.
+
 **Target** and **Callouts** say something only with live reading on: the
 target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
 draws the locked ship the way the dashboard's Garage pictures it, tried in the
