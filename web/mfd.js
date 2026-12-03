@@ -55,7 +55,8 @@ const feedPolls = {
 const screenPages = ['target', 'calls', 'charge'];
 const telemetryPages = ['fly', 'power', 'shields'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
-const showsTelemetryFeed = () => screen === 'combat' || telemetryPages.includes(screen);
+// No badge for a feed the build leaves out (1.2.112): it could only ever read OFF.
+const showsTelemetryFeed = () => extra.telemetry?.available !== false && (screen === 'combat' || telemetryPages.includes(screen));
 /* A menu's legends preview the pages under them, so a menu holding a live page
    needs that feed as much as the page does. Resources carries Fracture charge:
    polled only on Live, its legend expired to "stale" there while screen

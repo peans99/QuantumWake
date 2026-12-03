@@ -21809,6 +21809,29 @@ $('#mcp-desktop-copy')?.addEventListener('click', (event) => copyServerText($('#
 
 let telemetryState = null;
 
+/**
+ * Whether this build offers telemetry at all (1.2.112). Until the app has
+ * answered it is taken as offered, as every build before this one did.
+ */
+function telemetryOffered() {
+  return telemetryState?.available !== false;
+}
+
+/**
+ * A build without telemetry shows no trace of it: no Settings group, no
+ * Now reading to tick, no word of it in the start question. Its pages and
+ * switches would only ever say "off" with nothing to turn on.
+ */
+function showTelemetryOffer() {
+  const offered = telemetryOffered();
+  const group = $('#settings-telemetry-group');
+  if (group) group.hidden = !offered;
+  const seat = $('#now-status-options [data-status-field-toggle="seat"]')?.closest('label');
+  if (seat) seat.hidden = !offered;
+  const where = $('#live-ask-telemetry-where');
+  if (where) where.hidden = !offered;
+}
+
 async function loadTelemetry() {
   try {
     telemetryState = await getJson('/api/telemetry');
@@ -21827,8 +21850,9 @@ async function loadTelemetry() {
  * an error, and none should read like one.
  */
 function renderTelemetry() {
+  showTelemetryOffer();
   const block = $('#settings-telemetry');
-  if (!block) return;
+  if (!block || !telemetryOffered()) return;
   const state = telemetryState;
   const on = Boolean(state?.enabled);
   $('#telemetry-enabled').checked = on;
@@ -39241,7 +39265,11 @@ async function maybeAskLive() {
   const stream = $('#live-ask-telemetry');
   const cfg = $('#live-ask-cfg');
   const cfgMissing = Boolean(telemetry?.userCfg?.found) && telemetry?.userCfg?.on !== true;
-  $('#live-ask-cfg-row').hidden = !cfgMissing;
+  // The line goes with the telemetry question: asked only about screen reading
+  // or voice, or in a build without telemetry (1.2.112), it has no place.
+  $('#live-ask-cfg-row').hidden = !askTelemetry || !cfgMissing;
+  const where = $('#live-ask-telemetry-where');
+  if (where) where.hidden = telemetry?.available === false;
   stream.checked = false;
   cfg.checked = false;
   const tieCfg = () => {
@@ -39816,7 +39844,9 @@ function renderSettingsVoice() {
       ? tx('Said by a voice carried in the app. Nothing is sent anywhere.')
       : state.telemetry
         ? tx('Said by a voice carried in the app. With the screen not read, only the game telemetry’s warnings are said.')
-        : tx('Turn on reading the screen or game telemetry first: with both off there is nothing to say.');
+        : telemetryOffered()
+          ? tx('Turn on reading the screen or game telemetry first: with both off there is nothing to say.')
+          : tx('Turn on reading the screen first: with it off there is nothing to say.');
   }
   const trouble = $('#settings-live-voice-trouble');
   if (trouble) {
@@ -40349,6 +40379,9 @@ async function boot() {
   renderLanguageSettings().catch(() => { /* the page stays in the language it was served in */ });
 
   loadWipe().catch(() => { /* Settings shows it on its next visit */ });
+  // Read once at start, so a build without telemetry (1.2.112) drops it from
+  // Now and Settings before the pilot can reach either.
+  loadTelemetry().catch(() => { /* taken as offered until it answers */ });
 
   // The live-reading question waits for first flight: on a new install the
   // wizard reloads the page when it is done, and the question comes then.

@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.111
+### 1.2.112
 
+- **Game telemetry can be left out of a build, and is left out for now.**
+  Star Citizen 5.0 on the test server no longer serves the telemetry stream,
+  and there is no word yet of it coming back. A version that offered it
+  would bring a switch, a start question and MFD instruments that go blank
+  the day 5.0 reaches the live servers. Without it, nothing about telemetry
+  is shown or connected, and the MFD's Flight and Power pages stay pages of
+  switches that still press them in the game. Your telemetry setting is
+  kept, ready for a version that offers it again.
 - **Three MFD drawings no longer run into themselves.** On Target, a
   hostile ship close in filled its range dial with a solid amber wedge that
   sat under the distance figure; now only the arc is drawn. On Shields, the

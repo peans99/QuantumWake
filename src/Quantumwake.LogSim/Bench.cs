@@ -390,6 +390,9 @@ public sealed class Bench : IAsyncDisposable
         // The bench stands in for the game (1.2.108): the app counts it as
         // running and sends its key presses here, never to a window.
         info.Environment["QUANTUMWAKE_BENCH_GAME"] = PageUrl;
+        // The bench feeds telemetry from its mock, so its app offers it even
+        // when the build ships without (1.2.112).
+        info.Environment[Quantumwake.Core.Telemetry.TelemetryFeature.EnvironmentVariable] = "on";
 
         File.WriteAllText(AppLog, $"{DateTimeOffset.Now:O} starting {exe}{Environment.NewLine}");
         var process = new Process { StartInfo = info, EnableRaisingEvents = true };

@@ -35,6 +35,22 @@ public sealed class TelemetrySettingsTests
         return page;
     }
 
+    /// <summary>
+    /// A build without telemetry (1.2.112) has no group for it in Settings,
+    /// and the voice note stops naming a switch the pilot cannot find.
+    /// </summary>
+    [Fact]
+    public void A_build_without_it_drops_the_group_and_the_word()
+    {
+        var page = Load(State(enabled: false, link: "off").Replace("{\"enabled\"", "{\"available\":false,\"enabled\""));
+
+        Assert.True(page.Truth("__dom.node('#settings-telemetry-group').hidden"));
+        Assert.False(page.Truth("telemetryOffered()"));
+
+        var offered = Load(State(enabled: false, link: "off"));
+        Assert.False(offered.Truth("__dom.node('#settings-telemetry-group').hidden"));
+    }
+
     [Fact]
     public void Off_says_so_and_shows_neither_the_line_nor_values()
     {

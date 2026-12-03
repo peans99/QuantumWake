@@ -243,9 +243,12 @@ public sealed class TelemetryService : BackgroundService
             var fresh = _frame is not null && _frameAt is { } at && now - at <= FreshFor;
             return new
             {
+                // Whether this build offers it at all (1.2.112): false leaves the
+                // pages without a switch, a question or a word about it.
+                available = _store.Available,
                 enabled = settings.Enabled,
                 // The start question: only where there is a game to read it from.
-                ask = settings.NeedsAsking && _install is not null,
+                ask = _store.Available && settings.NeedsAsking && _install is not null,
                 endpoint = settings.Address,
                 defaultEndpoint = settings.Endpoint is null,
                 link = Name(_link),
@@ -289,6 +292,9 @@ public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoin
 
 public static class TelemetryEndpoints
 {
+    private static IResult NotOffered() =>
+        Results.Conflict(new { error = "This version of Quantum Wake does not read the game's telemetry." });
+
     public static void Map(WebApplication app, GameInstall? install)
     {
         app.MapGet("/api/telemetry", (TelemetryService service) => Results.Ok(service.Describe()));
@@ -297,6 +303,8 @@ public static class TelemetryEndpoints
         // this machine is refused rather than stored.
         app.MapPost("/api/telemetry", (TelemetrySettingsBody body, TelemetryStore store, TelemetryService service) =>
         {
+            if (!store.Available)
+                return NotOffered();
             if (body.Endpoint is { Length: > 0 } wanted && TelemetryStore.CleanEndpoint(wanted) is null
                 && wanted.Trim().TrimEnd('/') != TelemetrySchema.DefaultEndpoint)
                 return Results.BadRequest(new { error = "Only an http address on this machine (127.0.0.1 or localhost) can be read." });
@@ -315,8 +323,11 @@ public static class TelemetryEndpoints
         // The one change the app makes in the game's folder for this, and only
         // when the pilot presses the button: the line is appended, and the file
         // as it was is kept beside it the first time.
-        app.MapPost("/api/telemetry/user-cfg", (TelemetryService service) =>
+        app.MapPost("/api/telemetry/user-cfg", (TelemetryStore store, TelemetryService service) =>
         {
+            // Not even the game's own file is touched for a feature this build leaves out.
+            if (!store.Available)
+                return NotOffered();
             if (install is null)
                 return Results.Conflict(new { error = "No Star Citizen install was found, so there is no user.cfg to change." });
             try

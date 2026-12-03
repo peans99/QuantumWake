@@ -18,6 +18,31 @@ itself on an approach (docs/mfd-mode.md). The Now page sets the outside temperat
 against your suit, and says when you step out of its range. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
+## Builds without it (1.2.112)
+
+CIG switched the service off on the 5.0 PTU (13273298, 25 Nov 2026), and on
+3 Dec 2026 there was still no word of it returning. Nicolas, the same day:
+no release carries telemetry until that is confirmed. So it is a build
+switch, `QuantumwakeTelemetry` in `Directory.Build.props`, set to `off`.
+
+A build with it off:
+
+- has no Settings → Game telemetry group, no start-question row, no user.cfg
+  line offered, and no "In the seat" choice on Now;
+- never connects, so callouts, the voice check, deck lamps and the Ledger
+  balance fall back to what they do with the switch off;
+- refuses the switch and the user.cfg button (409), so nothing in the game's
+  folder is touched;
+- keeps MFD FLIGHT and POWER as pages of switches, with one line saying the
+  buttons press them, and no TELEM badge or lamp.
+
+`telemetry.json` is left as the pilot set it, so a build with it on again
+reads their old answer. The stamp is read from the started app only. A test
+host carries none, so the suites cover telemetry either way, and
+`QUANTUMWAKE_TELEMETRY=on|off` overrides it for a running app. The bench sets
+`on` for its copy. To bring it back, set the property to `on`, or build with
+`-p:QuantumwakeTelemetry=on`.
+
 ## What the exe holds
 
 LIVE 4.10.3, `Bin64\StarCitizen.exe` dated 2026-11-19, changelist 13220821:
