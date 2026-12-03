@@ -57,6 +57,7 @@ public static class StreamDeckState
             f => OnOff(!f.Bool("vehicle.state.flight.settings.ifcs_coupled.active"))),
         ["lights_controller/v_lights"] = new("vehicle.state", f => OnOff(f.Bool("vehicle.state.lights_enabled"))),
         ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.gimbals_locked"))),
+        ["spaceship_weapons/v_weapon_staggered_fire_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.staggered_fire"))),
         ["spaceship_power/v_power_toggle"] = PowerPlant,
         ["spaceship_power/v_power_toggle_thrusters"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.engines"))),
         ["spaceship_power/v_power_toggle_shields"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.shield_generators"))),

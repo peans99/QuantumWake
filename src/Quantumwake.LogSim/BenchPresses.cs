@@ -38,6 +38,7 @@ public sealed class BenchPresses(TelemetryMock mock)
     {
         ["lights_controller/v_lights"] = "vehicle.state.lights_enabled",
         ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = "weapons.settings.gimbals_locked",
+        ["spaceship_weapons/v_weapon_staggered_fire_toggle"] = "weapons.settings.staggered_fire",
         ["spaceship_power/v_power_toggle_thrusters"] = "vehicle.state.power.engines",
         ["spaceship_power/v_power_toggle_shields"] = "vehicle.state.power.shield_generators",
         ["spaceship_power/v_power_toggle_weapons"] = "vehicle.state.power.weapons",

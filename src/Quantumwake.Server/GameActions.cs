@@ -1,4 +1,5 @@
 using Quantumwake.Core.Controls;
+using Quantumwake.Core.GameData;
 using Quantumwake.Core.Logging;
 using Quantumwake.Data;
 
@@ -32,6 +33,22 @@ public sealed record CougarsBody(string? To);
 /// </remarks>
 public static class GameActions
 {
+    /// <summary>
+    /// The item behind a gun's name in the telemetry: the class as it is, else
+    /// with a long instance number taken off the end. Six digits at least, so a
+    /// class that itself ends in a short number (<c>_01</c>) is left alone.
+    /// </summary>
+    internal static GameItem? WeaponFact(IReadOnlyDictionary<string, GameItem> facts, string name)
+    {
+        if (Find(name) is { } exact) return exact;
+        var cut = System.Text.RegularExpressions.Regex.Replace(name, @"_\d{6,}$", "");
+        return cut != name ? Find(cut) : null;
+
+        GameItem? Find(string key) =>
+            facts.TryGetValue(key, out var item) ? item
+            : facts.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
+    }
+
     private static VoiceCommand? Command(string? id, LogLibrary lib)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
@@ -117,6 +134,21 @@ public static class GameActions
                 .Select(c => new { actionMap = c.ActionMap, action = c.Action, input = spares[c.Id].Input })
                 .ToArray();
             return Results.Ok(new { moves, changes, name = "quantumwake-mfd" });
+        });
+
+        // The guns the telemetry lists, by the name the game gives them
+        // (1.3.14). The stream sends each gun's entity name -
+        // GATS_BallisticGatling_S3_967422019700 - which is its class with the
+        // ship's instance number on the end; the WEAPONS page asks once per
+        // loadout rather than every frame.
+        app.MapGet("/api/mfd/weapons", (string? cls, LogLibrary lib) =>
+        {
+            var facts = lib.GameCommodities.ItemFacts;
+            var found = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var asked in (cls ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().Take(32))
+                if (WeaponFact(facts, asked) is { } item)
+                    found[asked] = new { name = item.Name, size = item.Size, type = item.Type };
+            return Results.Ok(found);
         });
 
         // Which Cougar buttons the game reads for itself, so a page action is

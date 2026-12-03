@@ -53,7 +53,7 @@ const feedPolls = {
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
 const screenPages = ['target', 'calls', 'charge'];
-const telemetryPages = ['fly', 'power', 'shields'];
+const telemetryPages = ['fly', 'power', 'shields', 'weapons'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 const showsTelemetryFeed = () => screen === 'combat' || telemetryPages.includes(screen);
 /* A menu's legends preview the pages under them, so a menu holding a live page
@@ -882,6 +882,27 @@ async function pressGame(id, number) {
    Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
    only when what they say changes. */
 let lastInstrument = '', pictured = false;
+/* The game's names for the guns WEAPONS lists (1.3.14), by the telemetry's
+   entity name. Asked once for each loadout, and again every half minute
+   while a gun is still unnamed: the server reads the game's catalogue for
+   most of a minute after it starts, and answers nothing until then. Until
+   a name comes, the gun's class is read as words. */
+const WEAPON_NAMES_RETRY = 30000;
+let weaponNames = {}, weaponNamesAsked = '', weaponNamesAt = 0;
+async function askWeaponNames(wanted) {
+  const key = wanted.join(',');
+  if (!key) return;
+  const now = Date.now();
+  if (key === weaponNamesAsked && (wanted.every(w => weaponNames[w]) || now - weaponNamesAt < WEAPON_NAMES_RETRY)) return;
+  weaponNamesAsked = key;
+  weaponNamesAt = now;
+  try {
+    const response = await fetch('/api/mfd/weapons?cls=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    weaponNames = { ...weaponNames, ...(await response.json()) };
+    render();
+  } catch { /* the classes read as words will do */ }
+}
 /* The shield faces this frame raised, until Balance or another ship. Per
    frame, like the page it draws on: the other frame did not press them. */
 let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
@@ -891,12 +912,13 @@ function drawInstrument(showing, visibleExtra) {
   noteRange(visibleExtra.live);
   const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
   if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
-  const model = QwMfd.instrument(showing, visibleExtra.telemetry)
+  if (showing === 'weapons') askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
+  const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
-  pictured = !!model && !['flight', 'power', 'shields'].includes(model.kind) && !model.message;
+  pictured = !!model && !['flight', 'power', 'shields', 'weapons'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
@@ -926,6 +948,7 @@ function drawInstrument(showing, visibleExtra) {
     return;
   }
   if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); return; }
+  if (model.kind === 'weapons') { drawWeaponInstruments(figure, model); return; }
   if (model.kind === 'target') { drawTargetInstruments(figure, model); return; }
   if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
   if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
@@ -1107,6 +1130,51 @@ function drawShieldInstruments(figure, model, faces) {
   svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
   svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
 }
+
+/* WEAPONS (1.3.14): each gun on a line of its own - a light, its size, the
+   game's name for it, ready or not, and a diamond when the current weapon
+   group fires it - under a line for the weapons' power and the group, and
+   over the settings the game reports with them. Only what the stream says:
+   no heat, ammunition or damage, which it does not send. */
+const WEAPON_ROWS = 6;
+function drawWeaponInstruments(figure, m) {
+  // As tall as the guns listed: a two-gun fighter has no empty band.
+  const rows = m.guns.slice(0, WEAPON_ROWS);
+  const listed = 40 + Math.max(rows.length, 1) * 24 + (m.guns.length > WEAPON_ROWS ? 16 : 0);
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${listed + 34}`, class: 'instruments weapons' + (m.powered ? '' : ' off'), role: 'img',
+    'aria-label': [`${say('Weapons')} ${m.powered ? say('on') : say('off')}`, say('{ready} of {count} ready', { ready: m.ready, count: m.guns.length }),
+      ...m.guns.map(gun => `${gun.name} ${gun.state === 'ready' ? say('ready') : gun.state === 'held' ? say('not ready') : say('off')}${gun.group ? ' · ' + say('in group') : ''}`)].join(', ') });
+
+  svgPart(svg, 'text', { x: 8, y: 16, class: m.powered ? 'caption lit' : 'caption warn' }, m.powered ? say('WPN ON') : say('WPN OFF'));
+  svgPart(svg, 'text', { x: 200, y: 16, class: 'caption' + (m.guns.length && m.ready === m.guns.length ? ' lit' : ''), 'text-anchor': 'middle' },
+    m.guns.length ? say('{ready}/{count} READY', { ready: m.ready, count: m.guns.length }) : say('NO GUNS LISTED'));
+  if (m.group) svgPart(svg, 'text', { x: 392, y: 16, class: 'caption lit', 'text-anchor': 'end' }, fitText(m.group.toUpperCase(), 16));
+
+  rows.forEach((gun, i) => {
+    const y = 40 + i * 24;
+    svgPart(svg, 'rect', { x: 4, y: y - 12, width: 392, height: 20, class: 'gun-row' + (gun.group ? ' group' : '') });
+    svgPart(svg, 'circle', { cx: 18, cy: y - 2, r: 5, class: gun.state === 'ready' ? 'gun ready' : gun.state === 'held' ? 'gun on' : 'gun' });
+    svgPart(svg, 'text', { x: 32, y: y + 3, class: 'gun-size' }, gun.size ? `S${gun.size}` : '');
+    svgPart(svg, 'text', { x: 58, y: y + 3, class: gun.state === 'off' ? 'gun-name off' : 'gun-name' }, fitText(gun.name, 28));
+    svgPart(svg, 'text', { x: 352, y: y + 3, class: gun.state === 'ready' ? 'gun-state lit' : gun.state === 'held' ? 'gun-state warn' : 'gun-state', 'text-anchor': 'end' },
+      gun.state === 'ready' ? say('READY') : gun.state === 'held' ? say('NOT READY') : say('OFF'));
+    svgPart(svg, 'path', { d: `M378 ${y - 8}l6 6-6 6-6-6z`, class: gun.group ? 'diamond on' : 'diamond' });
+  });
+  if (m.guns.length > WEAPON_ROWS)
+    svgPart(svg, 'text', { x: 200, y: 40 + WEAPON_ROWS * 24, class: 'scale', 'text-anchor': 'middle' },
+      say('+{count} more', { count: m.guns.length - WEAPON_ROWS }));
+
+  // The settings the game reports with them, along the bottom.
+  const foot = [
+    [m.gimbalsLocked ? say('GIMBAL LOCKED') : say('GIMBAL FREE'), m.gimbalsLocked],
+    [m.stagger ? say('STAGGER ON') : say('STAGGER OFF'), m.stagger],
+    ...m.counts.map(c => [`${c.label} ${c.value}`, !c.warn, c.warn]),
+  ];
+  foot.forEach(([text, lit, warn], i) => svgPart(svg, 'text',
+    { x: 8 + i * (384 / Math.max(foot.length, 1)), y: listed + 26, class: 'caption' + (warn ? ' warn' : lit ? ' lit' : '') }, text));
+  svgPart(svg, 'text', { x: 392, y: listed + 4, class: 'scale', 'text-anchor': 'end' }, say('◆ IN GROUP'));
+}
+const fitText = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
 
 function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false }) {
   svgPart(svg, 'circle', { cx, cy, r, class: 'track' });

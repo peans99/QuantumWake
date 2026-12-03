@@ -152,7 +152,7 @@ public class MfdFlightTests
         Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('fly')").AsNumber());
         Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
-        Assert.Equal("target,calls,fly,power,shields", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal("target,calls,fly,power,shields,weapons", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
         Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
         // A button or a frame saved on a retired page opens its successor.
         Assert.Equal("fly", e.Evaluate("QwMfd.resolveCommand('land', 'nav')").AsString());

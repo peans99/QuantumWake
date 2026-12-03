@@ -32,6 +32,18 @@ public class StreamDeckStateTests
     }
 
     [Fact]
+    public void Staggered_fire_is_lit_while_the_game_says_it_is_on()
+    {
+        // 1.3.14, for WEAPONS: off is a false proto3 leaves out, so the
+        // settings message coming with gimbals alone reads as stagger off.
+        var on = StreamDeckState.Read(Frame(new() { ["weapons.settings.staggered_fire"] = true }));
+        var off = StreamDeckState.Read(Frame(new() { ["weapons.settings.gimbals_locked"] = true }));
+
+        Assert.Equal("on", on["spaceship_weapons/v_weapon_staggered_fire_toggle"]);
+        Assert.Equal("off", off["spaceship_weapons/v_weapon_staggered_fire_toggle"]);
+    }
+
+    [Fact]
     public void Decouple_is_lit_when_decoupled()
     {
         var coupled = StreamDeckState.Read(Frame(new() { ["vehicle.state.flight.settings.ifcs_coupled.active"] = true }));
@@ -126,15 +138,18 @@ public class StreamDeckStateTests
     }
 
     [Fact]
-    public void Every_lit_key_is_a_preset_or_one_of_the_gear_pair()
+    public void Every_lit_key_is_a_preset_an_mfd_switch_or_one_of_the_gear_pair()
     {
-        // A light on an action no deck key can carry would be dead code.
+        // A light on an action no deck key or MFD page can carry would be dead
+        // code. The MFD reads the same lights (1.2.83); staggered fire is lit
+        // for WEAPONS (1.3.14) and has no deck preset.
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
         var presets = File.ReadAllText(Path.Combine(dir!.FullName, "integrations", "streamdeck", "presets.json"));
+        var mfd = AppKeys.MfdActions.Select(a => a.Id).ToHashSet();
 
         foreach (var action in StreamDeckState.Actions.Except(["spaceship_movement/v_deploy_landing_system", "spaceship_movement/v_retract_landing_system"]))
-            Assert.Contains($"\"{action}\"", presets);
+            Assert.True(presets.Contains($"\"{action}\"") || mfd.Contains(action), action);
     }
 
     [Fact]

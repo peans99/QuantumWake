@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.13
+### 1.3.14
 
+- **A WEAPONS page on the MFD.** Under Live (and on POWER's left side),
+  it lists every gun on your ship by its in-game name and size, each with a
+  light: ready, powered but not ready, or off. A diamond marks the guns the
+  current weapon group fires, and the group's name shows when the game sends
+  it. Gimbals, staggered fire and your decoys and noise sit underneath. The
+  buttons switch weapons power, step through weapon groups, and toggle
+  staggered fire, gimbals, decoys and noise. Everything comes from the game's
+  telemetry, so turn that on in Settings. Nothing is estimated: the game does
+  not send heat, ammunition or damage for a gun, so the page does not show
+  them.
 - **Who you meet on Nyx I, beside where the loot is (Star Citizen 5.0).** In
   an item's Places list, a place in a faction's land now says how the game
   sets up meeting its people: combat encounters in Moraine, Shattered Blade,

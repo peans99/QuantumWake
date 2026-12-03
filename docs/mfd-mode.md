@@ -855,6 +855,41 @@ monitor reads as "Quantum Wake can only see one of my three", and did exactly
 that on a three-monitor machine. It cannot save desktop settings outside the
 desktop host either.
 
+### WEAPONS (1.3.14)
+
+Nicolas asked on 2026-12-03 for whatever more the telemetry could give, and
+only that. With the game up (LIVE 4.10.201, seated in a Clipper) the stream's
+definition matched the app's table with 0 differences, and a minute of frames
+carried nothing the table did not know. Its unused part was the guns: each one
+named (`GATS_BallisticGatling_S3_967422019700`, the class with the ship's
+instance number on the end), with `is_powered`, `ready_to_fire` and
+`contained_in_preset`. POWER only counted them.
+
+WEAPONS lists them one to a line: a light (green ready, amber powered and not
+ready, dark off), the size, the game's name, the state in words, and a diamond
+when the current weapon group fires it. Above them are weapons power, the ready
+count and the group's name, the last only when `preset_name` is sent: it was
+not in that minute of frames, so it is unverified. Under them are gimbals,
+staggered fire and the decoy and noise counts. proto3 leaves a false out, so a
+gun whose flag is missing has that flag off. Nothing else is drawn: the stream
+sends no heat, ammunition or damage for a gun.
+
+The names come from `GET /api/mfd/weapons?cls=`, which takes the instance
+number off (six digits at least, so a class ending `_01` keeps it) and reads
+the game's item catalogue: Mantis GT-220 Gatling and Omnisky IX Cannon for
+the Clipper. The page asks once per loadout, and again every 30 s while a gun
+is unnamed, because a server that has just started answers nothing until the
+catalogue is read (about 45 s on the bench). Until a name arrives, a gun shows
+its class read as words (LASER CANNON).
+
+Buttons: weapons power, next and previous weapon group, and staggered fire
+down the right, and decoy, noise and gimbals down the left, as on POWER.
+Staggered fire is lit from `weapons.settings.staggered_fire`. The group
+buttons have no lamp: the stream says which guns are in the group, not which
+group it is. The Live menu holds six pages now, so WEAPONS is on its side
+column and on POWER's fourth left button. The top row stays the first five.
+Checked on the test bench with a Hornet's four M4As held in every state.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds

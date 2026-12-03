@@ -419,6 +419,18 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 .instruments .face.step-3 { stroke-width: 9; opacity: 1; }
 .instruments .face.last { stroke: var(--hot); filter: drop-shadow(0 0 5px rgba(53, 200, 240, .7)); }
 .instruments.shields.off .face { stroke: #2a5568; stroke-dasharray: 5 6; filter: none; }
+/* WEAPONS (1.3.14): a line per gun, the ones the group fires edged. */
+#instrument.weapons svg.instruments { max-height: 46cqh; }
+.instruments .gun-row { fill: rgba(8, 24, 32, .55); stroke: #17323d; stroke-width: 1; }
+.instruments .gun-row.group { stroke: #2a6b80; }
+.instruments text.gun-size { font-size: 11px; font-weight: 700; fill: var(--muted); }
+.instruments text.gun-name { font-size: 13px; font-weight: 700; }
+.instruments text.gun-name.off { fill: var(--muted); }
+.instruments text.gun-state { font-size: 11px; font-weight: 700; fill: var(--muted); letter-spacing: .08em; }
+.instruments text.gun-state.lit { fill: #5fe08a; }
+.instruments .diamond { fill: none; stroke: #2a5568; stroke-width: 1.5; }
+.instruments .diamond.on { fill: var(--glow); stroke: none; filter: drop-shadow(0 0 3px rgba(53, 200, 240, .6)); }
+.instruments.weapons.off .gun-row { stroke-dasharray: 4 5; }
 
 /* Target, Nav, Cargo and Fracture charge pictures (1.2.98). Same palette as
    FLIGHT and POWER: cyan a reading, amber a caution, red hostile, green a
