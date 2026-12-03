@@ -12588,6 +12588,7 @@ const OVERLAY_LABELS = {
   location: 'Location', ship: 'Ship', session: 'Session', handle: 'Handle',
   feed: 'Live feed', stats: 'This session', job: 'Job in hand', trade: 'Trade from here',
   checklist: 'Checklist', refinery: 'Refinery', event: 'Event', target: 'Target', fracture: 'Fracture',
+  instruments: 'Instruments (game telemetry)',
   // Named as the Now page titles them, so the tick and the card read alike.
   briefing: 'What to do next', trip: 'Flight plan', respawn: 'Respawn', status: 'Current status',
 };
@@ -19252,6 +19253,9 @@ async function renderOverlayLayout() {
 
       label.append(box);
       label.append(el('span', null, tx(OVERLAY_LABELS[name] || name)));
+      // Hidden rather than left out in a build without telemetry (1.2.113):
+      // a save reads every box, and one left out would save it as switched off.
+      if (name === 'instruments') label.hidden = !telemetryOffered();
       node.append(label);
     }
   };
@@ -39566,6 +39570,128 @@ function popTargetCard() {
   if (first) card.scrollIntoView?.({ block: 'nearest' });
 }
 
+/* ---------- Instruments card (1.2.113) ---------- */
+
+/*
+ * The MFD's FLIGHT and POWER pictures on the Now page, and so in the overlay,
+ * for a pilot with no Cougar to put them on (Nicolas, 2026-12-03). The same
+ * model (QwMfd.instrument) and the same drawing (QwMfdDraw) as the panel, so
+ * the two cannot disagree. Shown only while the game's telemetry has a ship
+ * and is current: a card waiting for a stream all evening is not news, and
+ * an old frame drawn as the ship now would be worse than none.
+ */
+const INSTRUMENTS_PAGE_KEY = 'qw-instruments-page';
+let instrumentsChosen = (() => {
+  try { return localStorage.getItem(INSTRUMENTS_PAGE_KEY) === 'power' ? 'power' : 'fly'; } catch { return 'fly'; }
+})();
+let instrumentsReading = null;
+let instrumentsReadAt = null;
+let instrumentsBusy = false;
+let instrumentsDrawn = null;
+let instrumentsPop = targetPopIdle();
+
+/** Worth asking the game: telemetry in this build, a ship in the seat, and someone to see it. */
+function instrumentsWanted() {
+  if (typeof QwMfd === 'undefined' || typeof QwMfdDraw === 'undefined' || !telemetryOffered()) return false;
+  if (!$('#now-instruments-card') || nowState?.seat?.where !== 'ship') return false;
+  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).includes('instruments')) return false;
+  // The overlay asks off the Now view too: a landing brings it back there.
+  return (isOverlay || shownView === 'now') && document.visibilityState !== 'hidden';
+}
+
+async function refreshInstruments() {
+  if (instrumentsBusy) return;
+  if (!instrumentsWanted()) {
+    instrumentsReading = null;
+    renderNowInstruments();
+    return;
+  }
+  instrumentsBusy = true;
+  try {
+    instrumentsReading = await getJson('/api/telemetry');
+    instrumentsReadAt = Date.now();
+  } catch {
+    instrumentsReading = null;
+  } finally {
+    instrumentsBusy = false;
+  }
+  renderNowInstruments();
+}
+
+/** The picture the card would draw, or null to hide it: no current stream, no ship, nothing to draw. */
+function instrumentsModel(reading, readAt, page, now = Date.now()) {
+  if (!reading || typeof QwMfd === 'undefined') return null;
+  if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
+  const model = QwMfd.instrument(page, reading);
+  return model && !model.message ? model : null;
+}
+
+function renderNowInstruments(now = Date.now()) {
+  const card = $('#now-instruments-card');
+  if (!card) return;
+  // On an approach FLIGHT is the page, whatever was chosen, as on the MFD.
+  const landing = Boolean(instrumentsReading && typeof QwMfd !== 'undefined' && QwMfd.landingWanted(instrumentsReading));
+  const page = landing ? 'fly' : instrumentsChosen;
+  const model = instrumentsModel(instrumentsReading, instrumentsReadAt, page, now);
+  card.hidden = !model;
+  popInstrumentsCard(Boolean(model) && landing, now);
+  for (const [id, name] of [['#now-instruments-fly', 'fly'], ['#now-instruments-power', 'power']]) {
+    const button = $(id);
+    if (!button) continue;
+    button.classList.toggle('active', page === name);
+    button.setAttribute('aria-pressed', String(page === name));
+  }
+  if (!model) {
+    instrumentsDrawn = null;
+    return;
+  }
+  // Fifteen frames a second of the same picture are not fifteen redraws.
+  const key = JSON.stringify([page, model]);
+  if (key === instrumentsDrawn) return;
+  instrumentsDrawn = key;
+  const figure = $('#now-instruments-figure');
+  figure.replaceChildren();
+  if (model.kind === 'flight') {
+    const head = el('div', 'now-instruments-status');
+    head.append(el('span', 'state', model.status));
+    for (const w of model.warnings) head.append(el('span', 'warning', w));
+    figure.append(head);
+    QwMfdDraw.drawFlightInstruments(figure, model);
+    return;
+  }
+  QwMfdDraw.drawPowerInstruments(figure, model);
+  const lamps = el('div', 'now-instruments-lamps');
+  for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
+  figure.append(lamps);
+  if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
+}
+
+/**
+ * A landing brings the card forward, as a lock does the Target card: first in
+ * the grid, and in the overlay onto the Now view, then back where the pilot
+ * was once the ship is down. The dashboard only reorders: a second screen
+ * someone is reading is not taken anywhere.
+ */
+function popInstrumentsCard(landing, now) {
+  const card = $('#now-instruments-card');
+  if (!card) return;
+  const wanted = landing && (!isOverlay || (overlayApplied?.cards || []).includes('instruments'));
+  const view = $('#tabs button.active[data-view]')?.dataset.view || 'now';
+  const { memory, go, first } = targetPopStep(instrumentsPop, { want: wanted, view, now });
+  instrumentsPop = memory;
+  card.classList.toggle('card-popped', instrumentsPop.popped);
+  if (go && isOverlay) showView(go);
+  if (first && isOverlay) card.scrollIntoView?.({ block: 'nearest' });
+}
+
+for (const [id, name] of [['#now-instruments-fly', 'fly'], ['#now-instruments-power', 'power']]) {
+  $(id)?.addEventListener('click', () => {
+    instrumentsChosen = name;
+    try { localStorage.setItem(INSTRUMENTS_PAGE_KEY, name); } catch { /* the choice lasts this visit */ }
+    renderNowInstruments();
+  });
+}
+
 /**
  * The Now page's Fracture card: where the charge stands against the laser's
  * optimal window while a rock is being cracked, the crack's progress, and
@@ -40379,6 +40505,9 @@ async function boot() {
   renderLanguageSettings().catch(() => { /* the page stays in the language it was served in */ });
 
   loadWipe().catch(() => { /* Settings shows it on its next visit */ });
+  // The Instruments card: asked as often as the MFD asks, and only while a
+  // ship is streaming and the card can be seen (1.2.113).
+  setInterval(() => refreshInstruments().catch(() => {}), 500);
   // Read once at start, so a build without telemetry (1.2.112) drops it from
   // Now and Settings before the pilot can reach either.
   loadTelemetry().catch(() => { /* taken as offered until it answers */ });

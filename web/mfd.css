@@ -372,97 +372,24 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #instrument .instrument-off { color: #ffb054; letter-spacing: .08em; font-size: clamp(8px, 2.2cqw, 16px); margin: 0; }
 
 /* The drawn instruments (1.2.84). Cyan for a reading, amber for a caution,
-   the frame's dim blue for scales and tracks. */
+   the frame's dim blue for scales and tracks. The pictures' own colours are
+   in mfd-draw.css (1.2.113), shared with the dashboard's Instruments card;
+   what is here is how the frame lays them out. */
 #instrument svg.instruments { width: 100%; height: auto; max-height: 34cqh; display: block; overflow: visible;
   font-family: inherit; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.instruments .track { stroke: #12303c; stroke-width: 7; }
-.instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 2px rgb(89 206 224 / .4)); }
 /* An arc is an open path, so a fill paints its chord: on a dial in caution
    that was a solid amber wedge under the figure (1.2.111). Only the bars and
    columns are filled. */
-.instruments .arc.warn { stroke: #ffb054; fill: none; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
-.instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
-.instruments .tick { stroke: #3f6b7d; stroke-width: 1.5; }
-.instruments .max { stroke: #ff5a4d; stroke-width: 2.5; }
-.instruments .needle { stroke: var(--hot); stroke-width: 2.5; }
-.instruments .needle.warn { stroke: #ffb054; }
-.instruments .hub { fill: var(--hot); }
-.instruments text { stroke: none; fill: var(--hot); letter-spacing: .06em; }
-.instruments text.big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.instruments text.mid { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.instruments text.unit, .instruments text.scale { font-size: 10px; fill: var(--muted); }
-.instruments text.caption { font-size: 11px; fill: var(--muted); letter-spacing: .10em; }
-.instruments text.caption.lit { fill: var(--hot); }
-.instruments text.warn { fill: #ffb054; }
-.instruments .tape { stroke: #2a5568; stroke-width: 1; fill: rgba(8, 24, 32, .6); }
-.instruments .band { fill: rgba(53, 200, 240, .08); }
-.instruments .ground { stroke: #8a6a3c; stroke-width: 1.5; }
-.instruments .fill { fill: var(--glow); }
-.instruments .craft { fill: var(--hot); stroke: none; }
-.instruments .craft.warn { fill: #ffb054; }
-.instruments .gear { stroke: var(--hot); stroke-width: 1.8; }
-.instruments .gear.moving { animation: osb-moving 1s steps(2, start) infinite; }
-.instruments .shield { stroke: #2a5568; stroke-width: 2; stroke-dasharray: 5 6; }
-.instruments .shield.on { stroke: var(--glow); stroke-width: 3; stroke-dasharray: none; fill: rgba(53, 200, 240, .07);
-  filter: drop-shadow(0 0 6px rgba(53, 200, 240, .55)); }
-.instruments .hull { fill: #16313d; stroke: #6f9fb3; stroke-width: 1.5; }
-.instruments .nozzle { fill: #24414d; }
-.instruments .nozzle.on { fill: #ffb054; }
-.instruments .flame { fill: #ff9a3c; filter: drop-shadow(0 0 5px #ff7a1c); }
-.instruments .gun { fill: #0d1c22; stroke: #3f6b7d; stroke-width: 1.2; }
-.instruments .gun.on { fill: #ffb054; stroke: none; }
-.instruments .gun.ready { fill: #5fe08a; stroke: none; filter: drop-shadow(0 0 3px #5fe08a); }
 /* High altitude (1.2.106): the column from the ground to the ship. */
-.instruments .tape.high { stroke: #3f6b7d; }
-.instruments .column { fill: rgba(53, 200, 240, .18); }
 /* SHIELDS (1.2.106): a face steps heavier with each raise, the last one lit. */
 #instrument.shields svg.instruments { max-height: 42cqh; }
-.instruments .face { stroke: var(--glow); stroke-width: 3; opacity: .45; }
-.instruments .face.step-1 { stroke-width: 5; opacity: .7; }
-.instruments .face.step-2 { stroke-width: 7; opacity: .85; }
-.instruments .face.step-3 { stroke-width: 9; opacity: 1; }
-.instruments .face.last { stroke: var(--hot); filter: drop-shadow(0 0 5px rgba(53, 200, 240, .7)); }
-.instruments.shields.off .face { stroke: #2a5568; stroke-dasharray: 5 6; filter: none; }
 
 /* Target, Nav, Cargo and Fracture charge pictures (1.2.98). Same palette as
    FLIGHT and POWER: cyan a reading, amber a caution, red hostile, green a
    lamp that is simply on. */
-.instruments.target.hostile .needle, .instruments.target.hostile .arc { stroke: #ff5a4d; filter: drop-shadow(0 0 3px rgba(255, 90, 77, .6)); }
-.instruments.target.hostile .hub { fill: #ff5a4d; }
-.instruments .chip { stroke: #2a5568; stroke-width: 1; fill: rgba(8, 24, 32, .6); }
-.instruments .chip.hostile { fill: #d93a2f; stroke: #ff5a4d; filter: drop-shadow(0 0 5px rgba(255, 90, 77, .6)); }
-.instruments .chip.friendly { fill: #1f6a45; stroke: #5fe08a; }
-.instruments .chip.neutral { fill: #14404f; stroke: var(--glow); }
-.instruments text.chip-text { fill: #e1f6ff; letter-spacing: .14em; }
-.instruments .seg { fill: #0d1c22; stroke: #24414d; stroke-width: 1; }
-.instruments .seg.sound.on { fill: #5fe08a; stroke: none; filter: drop-shadow(0 0 3px #5fe08a); }
-.instruments .seg.damaged.on { fill: #ffb054; stroke: none; filter: drop-shadow(0 0 3px #ffb054); }
-.instruments .seg.critical.on { fill: #ff5a4d; stroke: none; filter: drop-shadow(0 0 4px #ff5a4d); }
-.instruments .seg.fix.on, .instruments .seg.pip.on { fill: var(--glow); stroke: none; }
-.instruments.route .track { stroke: #2a5568; stroke-width: 3; }
-.instruments.route .track.quantum { stroke: var(--glow); stroke-dasharray: 10 6; filter: drop-shadow(0 0 4px var(--glow)); animation: qw-quantum 1s linear infinite; }
-@keyframes qw-quantum { to { stroke-dashoffset: -16; } }
-.instruments .node { fill: #0d1c22; stroke: #6f9fb3; stroke-width: 1.5; }
-.instruments .node.next { fill: var(--glow); stroke: var(--hot); filter: drop-shadow(0 0 4px var(--glow)); }
-.instruments text.mid.lit { fill: #e1f6ff; }
-.instruments .hatch { fill: none; stroke: #3f6b7d; stroke-width: 1; stroke-dasharray: 3 4; }
-.instruments .fill.sold { fill: #5fe08a; }
-.instruments .zone { fill: #0d1c22; stroke: #24414d; stroke-width: 1; }
-.instruments .zone.below.on { fill: #14404f; stroke: var(--glow); }
-.instruments .zone.in.on { fill: #1f6a45; stroke: #5fe08a; filter: drop-shadow(0 0 6px #5fe08a); }
-.instruments .zone.above.on { fill: #7a2a22; stroke: #ff5a4d; filter: drop-shadow(0 0 6px #ff5a4d); }
-.instruments text.zone-text { fill: #3f6b7d; font-size: 12px; letter-spacing: .14em; }
-.instruments text.zone-text.on { fill: #e1f6ff; }
 #instrument.target svg.instruments { max-height: 21cqh; }
 #instrument.charge svg.instruments { max-height: 28cqh; }
 #instrument.route svg.instruments, #instrument.cargo svg.instruments { max-height: 30cqh; }
-.instruments text.big-ish { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; fill: #e1f6ff; }
-.instruments text.lit-scale { fill: var(--hot); }
-.instruments .tick.reached { stroke: var(--hot); }
-.instruments .fill.dim { fill: #2a7d99; }
-.instruments .track.thin { stroke: #2a5568; stroke-width: 2; }
-.instruments .track.done { stroke: #3f6b7d; stroke-width: 3; }
-.instruments .node.done { fill: #3f6b7d; stroke: #3f6b7d; }
 #instrument.mission svg.instruments, #instrument.money svg.instruments { max-height: 30cqh; }
 #instrument.contract svg.instruments { max-height: 22cqh; }
 #instrument.event svg.instruments, #instrument.mine svg.instruments, #instrument.lists svg.instruments { max-height: 52cqh; }
@@ -479,4 +406,3 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #instrument.ship svg.ship-figures { max-height: 22cqh; }
 #instrument.ship svg.claim { max-height: 14cqh; }
 #instrument.session svg.instruments { max-height: 30cqh; }
-.instruments text.dim-text { fill: #3f6b7d; }

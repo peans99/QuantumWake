@@ -18,6 +18,32 @@ itself on an approach (docs/mfd-mode.md). The Now page sets the outside temperat
 against your suit, and says when you step out of its range. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
+## Without a Cougar: the Instruments card (1.2.113)
+
+Nicolas, 2026-12-03: the MFD's telemetry pages should have an equivalent in
+the overlay for pilots who have no MFD. The Now page, and so the overlay
+widget, has an **Instruments** card with the MFD's FLIGHT and POWER
+pictures. They come from the same model (`QwMfd.instrument`) and the same
+drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
+`web/mfd-draw.css` so the two cannot drift apart.
+
+- The card shows only while the stream has a ship and its frame is current
+  (`seat.where` is `ship` on `/api/now`; feed health `live`). On foot, in
+  menus or with the switch off, it is hidden and the game is not asked.
+- It reads `/api/telemetry` every 500 ms, as the MFD does, and only while
+  the card can be seen: the Now view on the dashboard, or anywhere in the
+  overlay.
+- Flight or Power is the pilot's choice, kept in the browser. On an approach
+  (`QwMfd.landingWanted`) it turns to Flight and comes first in the grid. In
+  the overlay it also goes to Now and back afterwards, as the Target card
+  does on a lock.
+- It has no buttons: the overlay is not clicked in flight, and the MFD's
+  switches are already voice commands and Stream Deck keys.
+- It is a card in Settings → Overlay layout, switched on for existing
+  layouts as every new card is. In a build without telemetry its tick is
+  hidden (not dropped, so a save keeps the choice) and the card never
+  shows.
+
 ## Builds without it (1.2.112)
 
 CIG switched the service off on the 5.0 PTU (13273298, 25 Nov 2026), and on

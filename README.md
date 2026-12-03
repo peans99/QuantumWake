@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.112
+### 1.2.113
 
+- **The MFD's Flight and Power pictures on the Now page and in the overlay.**
+  For pilots without a Cougar MFD, an Instruments card draws the same
+  speed dial, altitude tape, climb and G, and the ship with its shield,
+  engines, guns, fuel and countermeasures, from the game's telemetry. Pick
+  Flight or Power on the card. On an approach it turns to Flight by itself
+  and comes to the front, as Target does on a lock. It shows only while
+  you sit in a ship and the game is sending, and like everything else from
+  telemetry it is left out of versions without it.
 - **Game telemetry can be left out of a build, and is left out for now.**
   Star Citizen 5.0 on the test server no longer serves the telemetry stream,
   and there is no word yet of it coming back. A version that offered it
