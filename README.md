@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.109
+### 1.2.110
 
+- **Handing the Cougar buttons to Quantum Wake now works while the game is
+  running.** The game adds an import file to your keybindings instead of
+  replacing them, and the file only left the Cougar bindings out, so loading
+  it changed nothing and Star Citizen kept the buttons. The file now clears
+  each Cougar button explicitly, the way the game writes a cleared button
+  itself. If you confirmed with the game open before this version, confirm
+  again so the import file is written the new way, then load it. Giving the
+  buttons back puts each binding where the cleared line was. Removing a stick
+  binding on the Controls pages is written the same way.
 - **The Cougar switch no longer looks like it ignored you.** With Star
   Citizen open, confirming *Quantum Wake* (or *Star Citizen*) cannot change
   your keybindings, so the app saves an import file for the game to load. The

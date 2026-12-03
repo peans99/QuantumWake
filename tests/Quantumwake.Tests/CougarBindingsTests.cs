@@ -125,6 +125,50 @@ public class CougarBindingsTests
             after.Bindings.Select(b => $"{b.ActionMap}/{b.Action}/{b.Input.Raw}/{b.ActivationMode}").Order());
     }
 
+    private static string[] Rebinds(XDocument document, string action) =>
+        [.. document.Descendants("action").Where(a => (string?)a.Attribute("name") == action)
+            .Elements("rebind").Select(r => (string?)r.Attribute("input") ?? "")];
+
+    [Fact]
+    public void A_freed_Cougar_button_is_written_cleared_the_way_the_game_writes_it()
+    {
+        // The game lays an import file over the profile: a binding the file
+        // simply leaves out stays (9 of 10 did on 2026-12-03), so the button
+        // has to be cleared in so many words - js6_ - as the game writes it.
+        var freed = ControlsExport.ApplyBindings(XDocument.Parse(Before), TakeAll(ControlProfile.Parse(XDocument.Parse(Before))));
+
+        Assert.Equal(["js6_ "], Rebinds(freed, "v_toggle_all_doors"));
+        // One line per stick: MFD 1 and MFD 2 each cleared.
+        Assert.Equal(["js6_ ", "js5_ "], Rebinds(freed, "v_close_all_doors"));
+        // A keyboard key the action keeps is untouched, and no keyboard line is cleared.
+        Assert.Equal(["kb1_b", "js6_ "], Rebinds(freed, "v_master_mode_cycle_long"));
+
+        // And it goes into the import file as it is.
+        var export = ControlsExport.Build(freed, "quantumwake-cougars");
+        Assert.Equal(["js6_ "], Rebinds(export, "v_toggle_all_doors"));
+    }
+
+    [Fact]
+    public void Given_back_the_cleared_line_makes_way_for_the_binding()
+    {
+        var before = ControlProfile.Parse(XDocument.Parse(Before));
+        var freed = ControlsExport.ApplyBindings(XDocument.Parse(Before), TakeAll(before));
+        var (back, _) = CougarBindings.GiveBack(ControlProfile.Parse(freed), CougarBindings.Both(before));
+        var after = ControlsExport.ApplyBindings(freed, back);
+
+        Assert.Equal(["js6_button15"], Rebinds(after, "v_toggle_all_doors"));
+        Assert.Equal(["js6_button15", "js5_button20"], Rebinds(after, "v_close_all_doors").Order().Reverse());
+        Assert.DoesNotContain(after.Descendants("rebind"), r => ((string?)r.Attribute("input") ?? "").EndsWith('_') || ((string?)r.Attribute("input") ?? "").EndsWith("_ "));
+    }
+
+    [Fact]
+    public void A_cleared_line_is_not_a_Cougar_button()
+    {
+        var profile = ControlProfile.Parse(ControlsExport.ApplyBindings(XDocument.Parse(Before), TakeAll(ControlProfile.Parse(XDocument.Parse(Before)))));
+
+        Assert.Empty(CougarBindings.Both(profile));
+    }
+
     [Fact]
     public void Two_actions_on_one_button_both_come_back()
     {

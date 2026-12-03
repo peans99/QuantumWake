@@ -778,6 +778,21 @@ that half as waiting, says what to type, and its Confirm says beforehand that
 it will only save an import file while the game runs. Loading the file has the
 game rewrite the profile, which ends the wait.
 
+It did not end it, and that showed the import had never worked for the
+Cougars (1.2.110). The game logs every import it loads (`%SAVEDATA%/Controls/
+Mappings/<file> loaded. Enjoy!`) and saves `actionmaps.xml` in the same second:
+it did so at 13:12:02 for `layout_quantumwake-bindings_exported.xml`. Against
+the copy the app kept at 13:11:23, 9 of the 10 bindings that were in the
+profile and not in that file were still there after the load, so an import
+is laid over the profile, not put in its place. The Cougar import only left
+the bindings out, so even loaded it would have changed nothing. A removed
+stick binding is now written as the game writes a cleared one, `js6_ ` (57 of
+those in the same profile, 66 in the import the game loaded), in the live
+profile and the import alike. Giving back takes the cleared line off before
+the binding goes back. On a copy of this profile all 23 removals were carried
+as cleared lines and all 23 came back. Whether the game honours a cleared line
+from an import has not yet been seen in a load.
+
 The same change stopped one move from pressing the guns. Jump Drive -
 Request Jump has no keyboard key, and its default mouse binding is the left
 button, so the plan kept it "on" left mouse. It now counts as needing a key

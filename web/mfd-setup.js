@@ -464,7 +464,7 @@ function showCougars() {
   }
   if (pending) {
     const who = pending.to === 'app' ? say('Quantum Wake') : say('Star Citizen');
-    state = say('Waiting for Star Citizen to load the change to {who}. The game was running, so it was saved as an import file rather than written to your keybindings: type {command} in the game console, or close the game and confirm again to write it directly. Until then Star Citizen keeps the buttons as listed:',
+    state = say('Waiting for Star Citizen to load the change to {who}. The game was running, so it was saved as an import file rather than written to your keybindings: type {command} in the game console or load it from the keybinding screen in the game, or close the game and confirm again to write it directly. Until then Star Citizen keeps the buttons as listed:',
       { who, command: pending.command });
   }
   setupElement('cougar-game-state').textContent = state;
