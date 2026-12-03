@@ -1094,8 +1094,9 @@ function drawShieldInstruments(figure, model, faces) {
     ['left', 'LEFT', cx - rx - 8, cy + 4, 'end'], ['right', 'RIGHT', cx + rx + 8, cy + 4, 'start']])
     svgPart(svg, 'text', { x, y, class: faces.last === name ? 'caption lit' : 'caption', 'text-anchor': anchor }, say(word));
 
-  // From the side: top over the hull, bottom under it.
-  const sx = 330, sy = 104;
+  // From the side: top over the hull, bottom under it. Far enough right
+  // that the top view's RIGHT does not run into this hull (1.2.111).
+  const sx = 344, sy = 104;
   svgPart(svg, 'path', { class: 'hull', d: `M${sx - 40} ${sy + 4}h70l10 -6h-22l-10 -8h-30z` });
   face('top', arc(sx, sy, 52, 40, -62, 62));
   face('bottom', arc(sx, sy, 52, 40, 118, 242));
@@ -1129,8 +1130,9 @@ function drawPowerInstruments(figure, model) {
 
   // The ship from above: the shield as a bubble, engines glowing at the
   // back, a light on each gun - green ready, amber powered, dark off.
-  const cx = 200, cy = 98;
-  svgPart(svg, 'ellipse', { cx, cy, rx: 86, ry: 82, class: s.shields ? 'shield on' : 'shield' });
+  // The bubble clear of the SHLD caption over it (1.2.111): it sat on the line.
+  const cx = 200, cy = 100;
+  svgPart(svg, 'ellipse', { cx, cy, rx: 86, ry: 79, class: s.shields ? 'shield on' : 'shield' });
   svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 62}c6 8 9 22 10 38l44 22v12l-42 -6l-4 28l14 10v8l-22 -4l-22 4v-8l14 -10l-4 -28l-42 6v-12l44 -22c1 -16 4 -30 10 -38z` });
   if (s.engines) for (const dx of [-8, 8]) svgPart(svg, 'path', { d: `M${cx + dx - 5} ${cy + 46}l5 18l5 -18z`, class: 'flame' });
   svgPart(svg, 'rect', { x: cx - 11, y: cy + 40, width: 22, height: 6, class: s.engines ? 'nozzle on' : 'nozzle' });

@@ -450,8 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.110
+### 1.2.111
 
+- **Three MFD drawings no longer run into themselves.** On Target, a
+  hostile ship close in filled its range dial with a solid amber wedge that
+  sat under the distance figure; now only the arc is drawn. On Shields, the
+  side view's hull touched the *RIGHT* label of the top view. On Power, the
+  *SHLD ON* caption sat on the shield bubble. Every page was checked from 300
+  to 900 pixels and at larger text, with details open, in a fight and with a
+  callout up; nothing else overlapped.
 - **Handing the Cougar buttons to Quantum Wake now works while the game is
   running.** The game adds an import file to your keybindings instead of
   replacing them, and the file only left the Cougar bindings out, so loading
