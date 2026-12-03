@@ -766,6 +766,18 @@ Checked on the test bench against a copy of this install's profile: 23
 actions on 22 buttons handed over and given back, the second as an import
 file because the game was running.
 
+That import file is why the switch looked broken (1.2.109). On 2026-12-03,
+with the game open, a Confirm for Quantum Wake at 13:15 wrote
+`layout_quantumwake-cougars_exported.xml`, the profile stayed as written at
+13:12 with 23 game actions on the Cougars, and the switch, read from it, lit
+Star Citizen again; only a status line said what had happened.
+`/api/mfd/free-cougars` now answers `gameRunning` and `pending`. `pending` is
+the newer of the two Cougar import files when it was written after the profile
+and goes the other way from it, with the console command. The page outlines
+that half as waiting, says what to type, and its Confirm says beforehand that
+it will only save an import file while the game runs. Loading the file has the
+game rewrite the profile, which ends the wait.
+
 The same change stopped one move from pressing the guns. Jump Drive -
 Request Jump has no keyboard key, and its default mouse binding is the left
 button, so the plan kept it "on" left mouse. It now counts as needing a key

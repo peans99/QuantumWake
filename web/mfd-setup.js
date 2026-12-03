@@ -425,10 +425,15 @@ function showCougars() {
   if (!cougarPlan) return;
   const moves = cougarPlan.moves || [], back = cougarPlan.giveBack || [], unplugged = cougarPlan.unplugged || [];
   const runs = cougarPlan.runs === 'game' ? 'game' : 'app';
+  /* An import file the game has yet to load (1.2.109): the lit half stays the
+     profile's, which is still true, and the other half says it is on its way,
+     so a Confirm made with the game open does not look like a lost click. */
+  const pending = !cougarWant && cougarPlan.pending && cougarPlan.pending.to !== runs ? cougarPlan.pending : null;
   for (const who of ['app', 'game']) {
     const half = setupElement('cougar-runs-' + who);
     half.setAttribute('aria-checked', String(who === runs));
     half.classList.toggle('armed', who === cougarWant);
+    half.classList.toggle('pending', !!pending && who === pending.to);
   }
   const view = cougarWant || runs;
   const lines = [];
@@ -457,12 +462,22 @@ function showCougars() {
     for (const m of back) lines.push([`${cougarWhere(m)} · ${m.label}`, false]);
     for (const m of unplugged) lines.push([`${cougarWhere(m)} · ${m.label} · ${say('that Cougar was unplugged when the game last saved, so this one waits')}`, true]);
   }
+  if (pending) {
+    const who = pending.to === 'app' ? say('Quantum Wake') : say('Star Citizen');
+    state = say('Waiting for Star Citizen to load the change to {who}. The game was running, so it was saved as an import file rather than written to your keybindings: type {command} in the game console, or close the game and confirm again to write it directly. Until then Star Citizen keeps the buttons as listed:',
+      { who, command: pending.command });
+  }
   setupElement('cougar-game-state').textContent = state;
   cougarLines(lines);
   const go = setupElement('cougar-free');
   go.hidden = !cougarWant;
-  go.textContent = cougarWant === 'app' ? say('Confirm: Quantum Wake runs them') : say('Confirm: give them back to Star Citizen');
-  setupElement('cougar-free-note').textContent = cougarWant ? say('Your keybinding profile is backed up first.') : '';
+  const importOnly = !!cougarPlan.gameRunning;
+  go.textContent = cougarWant === 'app'
+    ? (importOnly ? say('Confirm: save an import file for Quantum Wake') : say('Confirm: Quantum Wake runs them'))
+    : (importOnly ? say('Confirm: save an import file for Star Citizen') : say('Confirm: give them back to Star Citizen'));
+  setupElement('cougar-free-note').textContent = !cougarWant ? ''
+    : importOnly ? say('Star Citizen is running, so your keybindings cannot be written now: this saves an import file you load from the game console. Close the game first to have it take effect straight away. Your keybinding profile is backed up first.')
+    : say('Your keybinding profile is backed up first.');
 }
 async function loadCougarPlan() {
   const block = setupElement('cougar-game');

@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.108
+### 1.2.109
 
+- **The Cougar switch no longer looks like it ignored you.** With Star
+  Citizen open, confirming *Quantum Wake* (or *Star Citizen*) cannot change
+  your keybindings, so the app saves an import file for the game to load. The
+  switch is read from your keybindings, so it went straight back to where it
+  was. Now the side you chose is outlined as waiting, with the exact
+  `pp_rebindkeys` command to type in the game console, and the Confirm button
+  says beforehand that it will only save an import file while the game is
+  running. Close the game first and the change takes effect at once.
+- **MFD setup describes Follow the action as it now works:** one frame,
+  Target on a lock, a missile or hits, Flight only when landing.
 - **The test bench now stands in for the game.** A copy of the app started by
   the bench counts the game as running, and an MFD button or a voice command
   goes to the bench instead of pressing a key, so you can test the MFD with

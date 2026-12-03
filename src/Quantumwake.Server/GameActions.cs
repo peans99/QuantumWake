@@ -143,10 +143,18 @@ public static class GameActions
             var plan = CougarPlan(lib, voice);
             var profile = voice.CurrentProfile();
             var (back, unplugged) = CougarBindings.GiveBack(profile, handover.Load());
+            var runs = plan.Taken.Count > 0 ? "game" : "app";
             return Results.Ok(new
             {
                 // "game" while Star Citizen has a binding on either Cougar.
-                runs = plan.Taken.Count > 0 ? "game" : "app",
+                runs,
+                // A Confirm with the game open saves an import file, and the
+                // profile - which this switch is read from - does not change
+                // until the game loads it. Without saying so the switch went
+                // straight back to where it was, and the click looked lost
+                // (2026-12-03, with the game running).
+                gameRunning = GameProcess.IsRunning(),
+                pending = PendingImport(install, runs),
                 plan.Moves,
                 plan.Changes,
                 name = "quantumwake-cougars",
@@ -180,6 +188,32 @@ public static class GameActions
             }
             return Results.BadRequest(new { message = "Say who runs the Cougars: app or game." });
         });
+    }
+
+    /// <summary>
+    /// The Cougar import file waiting for the game, if any: written after the
+    /// profile last was, and for the other side than the profile has now.
+    /// Loading it rewrites the profile, which ends the wait either way.
+    /// </summary>
+    private static CougarImport? PendingImport(GameInstall? install, string runs) =>
+        install is null ? null
+            : PendingImport(ControlsWatchService.ProfilePath(install), ControlsWatchService.MappingsFolder(install), runs);
+
+    internal sealed record CougarImport(string To, DateTimeOffset At, string Command);
+
+    internal static CougarImport? PendingImport(string profile, string mappingsFolder, string runs)
+    {
+        var since = File.Exists(profile) ? File.GetLastWriteTimeUtc(profile) : DateTime.MinValue;
+        var newest = new[] { ("app", "quantumwake-cougars"), ("game", "quantumwake-cougars-back") }
+            .Select(x =>
+            {
+                var file = ControlsExport.MappingFileName(x.Item2);
+                var path = Path.Combine(mappingsFolder, file);
+                return (To: x.Item1, File: file, At: File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue);
+            })
+            .MaxBy(x => x.At);
+        if (newest.At == DateTime.MinValue || newest.At <= since || newest.To == runs) return null;
+        return new CougarImport(newest.To, new DateTimeOffset(newest.At, TimeSpan.Zero), $"pp_rebindkeys {newest.File}");
     }
 
     private static string Label(LogLibrary lib, string actionMap, string action) =>
