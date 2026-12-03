@@ -304,6 +304,18 @@
 
   <!-- NOW -->
   <section id="view-now" class="view active">
+    <section class="wake-record" aria-labelledby="wake-record-title">
+      <div class="wake-record-intro">
+        <h1 id="wake-record-title">Flight record</h1>
+        <p id="wake-record-summary">Reading your session history…</p>
+        <a class="wake-record-link" href="#sessions">Session history <span aria-hidden="true">↗</span></a>
+      </div>
+      <figure class="wake-record-chart" id="wake-record-chart" hidden>
+        <figcaption id="wake-record-caption">In-game time by session start date</figcaption>
+        <ol id="wake-record-bars" class="wake-record-bars" aria-label="Daily totals"></ol>
+        <div class="wake-record-axis" aria-hidden="true"><span id="wake-record-first"></span><span id="wake-record-last"></span></div>
+      </figure>
+    </section>
     <!-- When the game is closed. Game.log keeps the last session until the
          next launch, so without this the page reads days-old state as live. -->
     <section class="now-focus now-closed" id="now-closed" hidden>

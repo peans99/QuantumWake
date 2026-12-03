@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.104
+### 1.2.105
 
+- **Your flight record opens the dashboard.** Now shows two weeks of your
+  recorded sessions and in-game time, with a shortcut to Session history.
+  Page headers use simpler rules and mixed-case type, with the familiar menu
+  symbols and ship wakes still in view.
 - **Choose who runs the Cougar buttons.** MFD setup has a switch,
   **Quantum Wake | Star Citizen**. Star Citizen also reads the Cougars as
   joysticks, so a button it has an action on does two things at once, and the

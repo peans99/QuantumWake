@@ -2990,6 +2990,7 @@ async function loadHistory() {
   allSessions = sessions;
   sessionPage = 0;
   safeRender('Wake', () => drawWakes());
+  safeRender('Flight record', () => renderWakeRecord(sessions));
 
   // A Points page opened straight from the URL drew its cards before the
   // sessions were known, and said no session spanned any of them.
@@ -3352,6 +3353,63 @@ const sessionDetails = new Map();
 
 function latestSession(sessions) {
   return [...sessions].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0] || null;
+}
+
+const WAKE_RECORD_DAYS = 14;
+
+function wakeRecordDays(sessions, now = new Date()) {
+  const dayKey = (day) => `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
+  const days = Array.from({ length: WAKE_RECORD_DAYS }, (_, i) => {
+    // Step through local calendar days so a clock change cannot skip a day on the chart.
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - WAKE_RECORD_DAYS + i + 1);
+    return { date, count: 0, seconds: 0 };
+  });
+  const byDate = new Map(days.map((day) => [dayKey(day.date), day]));
+  for (const session of sessions) {
+    if (!session.startedAt) continue;
+    const started = new Date(session.startedAt);
+    if (started > now) continue;
+    const day = byDate.get(dayKey(started));
+    if (!day) continue;
+    day.count++;
+    if (Number.isFinite(session.inGame) && session.inGame > 0) day.seconds += session.inGame;
+  }
+  return days;
+}
+
+function renderWakeRecord(sessions) {
+  const summary = $('#wake-record-summary');
+  const chart = $('#wake-record-chart');
+  if (!summary || !chart || document.body.classList.contains('overlay')) return;
+  const days = wakeRecordDays(sessions);
+  const count = days.reduce((sum, day) => sum + day.count, 0);
+  const seconds = days.reduce((sum, day) => sum + day.seconds, 0);
+  const peak = Math.max(...days.map((day) => day.seconds));
+  chart.hidden = peak === 0;
+  if (!count) {
+    summary.textContent = sessions.length ? tx('No sessions in the last 14 days.') : tx('Your flight record will appear after your first recorded session.');
+    return;
+  }
+  const total = txn(count, '{count} session', '{count} sessions');
+  summary.textContent = seconds
+    ? tx('{sessions} · {time} in game over the last 14 days', { sessions: total, time: duration(seconds) })
+    : tx('{sessions} in the last 14 days · no in-game time recorded', { sessions: total });
+  if (!peak) return;
+
+  const shortDate = (date) => date.toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' });
+  const values = days.map((day) => {
+    const value = el('li', 'wake-record-day');
+    const label = day.seconds ? duration(day.seconds) : day.count ? tx('No in-game time recorded') : tx('No session recorded');
+    const description = `${shortDate(day.date)} · ${label}`;
+    value.title = description;
+    value.setAttribute('aria-label', description);
+    value.style.setProperty('--flight-time', `${100 * day.seconds / peak}%`);
+    if (day.seconds) value.classList.add('flew');
+    return value;
+  });
+  $('#wake-record-bars').replaceChildren(...values);
+  $('#wake-record-first').textContent = shortDate(days[0].date);
+  $('#wake-record-last').textContent = shortDate(days.at(-1).date);
 }
 
 /** Gives the history page one useful answer before its dense evidence table. */

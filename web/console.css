@@ -1,7 +1,7 @@
 /* The console's top edge: a nameplate above a continuous navigation index.
-   Only the header is restyled; the pages below keep app.css. The palette is
-   scoped to the header so its warm-white type does not leak into the pages;
-   the selection mark uses the pages' cyan. The in-game overlay is left alone. */
+   Only the header is restyled; the pages below keep app.css, where the
+   flight record and the page headings (1.2.105) live with the rest of the
+   pages. The --record-* colours the nameplate uses are defined there. */
 body:not(.overlay) {
   --console-header: 96px;
   --console-telemetry: 34px;
@@ -31,7 +31,7 @@ body:not(.overlay) .topbar {
 }
 body:not(.overlay) .brand { grid-area: 1 / 1; gap: 12px; }
 body:not(.overlay) .brand .mark { width: 27px; height: 27px; filter: grayscale(1) brightness(1.85); }
-body:not(.overlay) .brand .name { color: var(--text); font: 650 29px/1 var(--title-face); letter-spacing: .055em; text-transform: uppercase; }
+body:not(.overlay) .brand .name { color: var(--record-paper); font: 400 29px/1 var(--record-title); letter-spacing: -.035em; text-transform: none; }
 body:not(.overlay) .brand .name b { color: var(--text); font-weight: inherit; }
 body:not(.overlay) .brand .by { display: inline; color: var(--muted); border-color: var(--rule-hot); font: 10px var(--mono); letter-spacing: .03em; }
 body:not(.overlay) .status { grid-area: 1 / 2; color: var(--muted); font-size: 11px; letter-spacing: 0; }
