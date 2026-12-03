@@ -580,13 +580,14 @@ public sealed class Bench : IAsyncDisposable
             r.Name, r.Title, r.Description, r.Length,
             steps = r.Steps.Select(s => new { s.At, s.Title }),
         })));
-        app.MapPost("/run/start", (string name, double? speed) =>
+        app.MapPost("/run/start", (string name, double? speed, bool? loop) =>
         {
             if (BenchRuns.Find(name) is not { } run)
                 return Results.BadRequest(new { error = $"No run {name}." });
-            runs.Start(run, speed ?? 1);
+            runs.Start(run, speed ?? 1, loop ?? false);
             return Results.Ok(runs.State());
         });
+        app.MapPost("/run/loop", (bool on) => { runs.Repeat(on); return Results.Ok(runs.State()); });
         app.MapPost("/run/pause", () => { runs.Pause(true); return Results.Ok(runs.State()); });
         app.MapPost("/run/resume", () => { runs.Pause(false); return Results.Ok(runs.State()); });
         app.MapPost("/run/speed", (double speed) => { runs.Speed(speed); return Results.Ok(runs.State()); });
@@ -714,6 +715,7 @@ internal static class BenchCommand
         Everything the page does is plain HTTP, so it can be scripted too:
           curl -X POST "http://127.0.0.1:31339/log/scenario?name=contract-complete"
           curl -X POST "http://127.0.0.1:31339/run/start?name=combat-sortie&speed=10"
+          curl -X POST "http://127.0.0.1:31339/run/start?name=busy-evening&speed=4&loop=true"
           curl -X POST http://127.0.0.1:31339/tm/set -d "{\"vehicle.state.flight.state.gear\":\"RETRACTED\"}"
         """;
 }

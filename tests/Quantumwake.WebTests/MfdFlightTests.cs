@@ -38,8 +38,34 @@ public class MfdFlightTests
         var e = Engine();
 
         Assert.True(Wanted(e, "{ 'vehicle.state.flight.instruments.radar_altitude': 180, 'vehicle.state.flight.instruments.vertical_speed_indicator': -6 }"));
-        // The gear out near the ground, as just after lift-off, counts too.
-        Assert.True(Wanted(e, "{ 'vehicle.state.flight.instruments.radar_altitude': 40, 'vehicle.state.flight.state.gear': 'DEPLOYED', 'vehicle.state.flight.instruments.vertical_speed_indicator': 4 }"));
+        // The gear out over the pad, hovering, counts too.
+        Assert.True(Wanted(e, "{ 'vehicle.state.flight.instruments.radar_altitude': 40, 'vehicle.state.flight.state.gear': 'DEPLOYED' }"));
+    }
+
+    [Fact]
+    public void A_take_off_climbing_away_with_the_gear_still_down_does_not()
+    {
+        var e = Engine();
+
+        // Landing only (1.2.107): lift-off used to turn the frame to FLIGHT.
+        Assert.False(Wanted(e, "{ 'vehicle.state.flight.instruments.radar_altitude': 40, 'vehicle.state.flight.state.gear': 'DEPLOYED', 'vehicle.state.flight.instruments.vertical_speed_indicator': 4 }"));
+        Assert.False(Wanted(e, "{ 'vehicle.state.flight.instruments.radar_altitude': 200, 'vehicle.state.flight.state.gear': 'RETRACTING', 'vehicle.state.flight.instruments.vertical_speed_indicator': 30 }"));
+    }
+
+    [Fact]
+    public void A_lit_missile_or_hit_light_turns_the_frame_to_target_without_screen_reading()
+    {
+        var e = Engine();
+        string? Want(string values) =>
+            e.Evaluate($"QwMfd.followWant(null, 1000, tel(ship({values})))") is var v && v.IsNull() ? null : v.AsString();
+
+        Assert.Equal("target", Want("{ 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING' }"));
+        Assert.Equal("target", Want("{ 'vehicle.state.annunciators.hit': 'MAJOR_ON' }"));
+        // A fight on the approach is still a fight.
+        Assert.Equal("target", Want("{ 'vehicle.state.annunciators.hit': 'MINOR_ON', 'vehicle.state.flight.instruments.radar_altitude': 150, 'vehicle.state.flight.instruments.vertical_speed_indicator': -5 }"));
+        Assert.Null(Want("{ 'vehicle.state.annunciators.misl': 'NOMINAL', 'vehicle.state.annunciators.hit': 'OFF' }"));
+        // On foot there is no ship's light to read.
+        Assert.True(e.Evaluate("QwMfd.followWant(null, 1000, tel({ 'vehicle.state.annunciators.misl': 'MAJOR_ON' })) === null").AsBoolean());
     }
 
     [Fact]

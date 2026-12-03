@@ -155,13 +155,15 @@
   <section>
     <h2>Scenario runs</h2>
     <p class="hint">A story played live: Game.log lines written as they happen and the ship flown alongside, so the app reacts the way it
-      would in the game. Starting one clears what this page holds; Stop lets go of what the run held and puts the sortie back on its loop.</p>
+      would in the game. Starting one clears what this page holds; Stop lets go of what the run held and puts the sortie back on its loop.
+      With Loop ticked a run starts again when it ends, a new contract each lap, until Stop: <b>Busy evening</b> is made for it, and keeps the MFDs, deck and callouts busy.</p>
     <div class="stories runs" id="runs"></div>
     <div class="row">
       <span>Speed</span>
       <span class="seg" id="run-speed">
         <button data-speed="1">1×</button><button data-speed="4">4×</button><button data-speed="10">10×</button><button data-speed="30">30×</button>
       </span>
+      <label title="Start again from the first step when the last is done, until Stop"><input type="checkbox" id="run-loop" checked> Loop</label>
       <button id="run-pause">Pause</button>
       <button id="run-stop">Stop</button>
     </div>
@@ -399,6 +401,9 @@ document.querySelectorAll('#run-speed button').forEach((b) => {
   };
 });
 markSpeed();
+$('run-loop').onchange = () => {
+  if (bench.run && bench.run.name && !bench.run.finished) post(`/run/loop?on=${$('run-loop').checked}`).then(refresh);
+};
 $('run-pause').onclick = () => post(bench.run && bench.run.paused ? '/run/resume' : '/run/pause').then(refresh);
 $('run-stop').onclick = () => post('/run/stop').then(() => { toast('Run stopped; telemetry back on its loop'); refresh(); });
 fetch('/runs').then((r) => r.json()).then((list) => {
@@ -410,8 +415,8 @@ fetch('/runs').then((r) => r.json()).then((list) => {
     row.querySelector('b').textContent = run.title;
     row.querySelector('code').textContent = `${run.length} s at 1×`;
     row.querySelector('small').textContent = run.description;
-    row.querySelector('button').onclick = () => post(`/run/start?name=${encodeURIComponent(run.name)}&speed=${runSpeed}`)
-      .then(() => { toast(`${run.title} started at ${runSpeed}×`); refresh(); });
+    row.querySelector('button').onclick = () => post(`/run/start?name=${encodeURIComponent(run.name)}&speed=${runSpeed}&loop=${$('run-loop').checked}`)
+      .then(() => { toast(`${run.title} started at ${runSpeed}×${$('run-loop').checked ? ', looping' : ''}`); refresh(); });
     $('runs').append(row);
   }
 });
@@ -428,7 +433,7 @@ function showRun(run) {
   $('run-bar').value = run.length ? run.seconds / run.length : 0;
   $('run-pause').textContent = run.paused ? 'Resume' : 'Pause';
   const state = run.problem ? `stopped: ${run.problem}` : run.finished ? 'finished, holding its last frame until Stop'
-    : run.paused ? 'paused' : `playing at ${run.speed}×`;
+    : run.paused ? 'paused' : `playing at ${run.speed}×` + (run.loop ? `, looping (lap ${run.lap})` : '');
   $('run-now').innerHTML = '';
   const title = document.createElement('b');
   title.textContent = run.title;

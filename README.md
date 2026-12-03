@@ -450,7 +450,23 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.106
+### 1.2.107
+
+- **Only one MFD changes page on its own, and only when it matters.** The
+  frame that follows the action (the right one unless MFD setup says
+  otherwise; the other never moves unless you press it) now turns to
+  **Target** as soon as the game's missile or hit warning lights up, without
+  needing screen reading, and goes back a few seconds after they go dark. It
+  turns to **Flight** only when you are coming in to land: a take-off with
+  the gear still down no longer pulls it to Flight.
+- **The test bench can loop.** Tick *Loop* beside a scenario run and it
+  starts again when it ends, with a new contract each lap, until you press
+  Stop. A new run, **Busy evening**, is made for it: a contract, a purchase,
+  thirst and hunger, a systems check (night vision, lights, gimbals,
+  shields), a jump, a missile lock and two kills with an overheating cooler,
+  hydrogen running low, a landing, a sale and the pay, oxygen running out on
+  a walk outside, then an ambush, death and a medical bed. Leave it running
+  to watch the MFDs, deck lamps and callouts react.
 
 - **The Live MFD pages are laid out the standard way.** The top row is the
   Live menu on every Live page (Target, Callouts, Flight, Power and the new

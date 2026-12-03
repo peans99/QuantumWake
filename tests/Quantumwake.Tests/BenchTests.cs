@@ -249,6 +249,64 @@ public sealed class BenchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_busy_evening_plays_every_step_without_a_refused_value()
+    {
+        // Each hold is checked against the schema as it is made, so one bad
+        // path stops the run with a problem rather than going unnoticed.
+        (await _http.PostAsync("run/start?name=busy-evening&speed=100", null)).EnsureSuccessStatusCode();
+        var run = await UntilFinished();
+
+        Assert.True(run.GetProperty("problem").ValueKind == JsonValueKind.Null, run.GetProperty("problem").ToString());
+        Assert.Equal(run.GetProperty("steps").GetInt32(), run.GetProperty("step").GetInt32());
+        var log = File.ReadAllText(_bench.GameLog);
+        Assert.Contains("Location[RR_MIC_LEO]", log);
+        Assert.Contains("Medical Bed", log);
+        Assert.Equal("New Babbage", _bench.Here);
+    }
+
+    [Fact]
+    public async Task A_looping_run_starts_again_with_a_new_contract_and_nothing_held_from_the_last_lap()
+    {
+        const string health = "actor.vitals.health.current";
+        (await _http.PostAsync("run/start?name=busy-evening&speed=100&loop=true", null)).EnsureSuccessStatusCode();
+
+        // Into the second lap past its contract (step 1), then held there.
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        JsonElement run;
+        do
+        {
+            await Task.Delay(50);
+            run = await Run();
+        }
+        while (!(run.GetProperty("lap").GetInt32() >= 2 && run.GetProperty("step").GetInt32() >= 2) && DateTime.UtcNow < deadline);
+        (await _http.PostAsync("run/pause", null)).EnsureSuccessStatusCode();
+        run = await Run();
+
+        Assert.True(run.GetProperty("loop").GetBoolean());
+        Assert.False(run.GetProperty("finished").GetBoolean());
+        Assert.True(run.GetProperty("lap").GetInt32() >= 2);
+        var accepted = Regex.Matches(File.ReadAllText(_bench.GameLog), @"Contract Accepted: Bulk Covalex.*?MissionId: \[([0-9a-f-]+)\]")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.True(accepted.Count >= 2, $"{accepted.Count} contracts accepted");
+        Assert.Equal(accepted.Count, accepted.Distinct().Count());
+        // The last lap died at 0 health; until this lap's hull breach (step
+        // 25) nothing of that may still be held.
+        if (run.GetProperty("step").GetInt32() < 25)
+            Assert.False((await Telemetry()).GetProperty("held").TryGetProperty(health, out _));
+    }
+
+    [Fact]
+    public async Task Looping_can_be_turned_off_mid_run_so_the_lap_is_the_last()
+    {
+        (await _http.PostAsync("run/start?name=cargo-haul&speed=50&loop=true", null)).EnsureSuccessStatusCode();
+        (await _http.PostAsync("run/loop?on=false", null)).EnsureSuccessStatusCode();
+        var run = await UntilFinished();
+
+        Assert.False(run.GetProperty("loop").GetBoolean());
+        Assert.Equal(1, run.GetProperty("lap").GetInt32());
+    }
+
+    [Fact]
     public async Task An_unknown_run_is_refused_with_its_name()
     {
         var answer = await _http.PostAsync("run/start?name=moon-landing", null);

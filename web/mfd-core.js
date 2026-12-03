@@ -778,6 +778,7 @@ window.QwMfd = (() => {
       if (combat?.target || missile) return 'target';
       if (live.status?.fracture?.active) return 'charge';
     }
+    if (targetedWanted(telemetry)) return 'target';
     // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
     return landingWanted(telemetry) ? 'fly' : null;
   };
@@ -843,13 +844,25 @@ window.QwMfd = (() => {
       prox: v['vehicle.state.annunciators.prox'] || null,
     };
   };
-  /* Near the ground and coming down, or near it with the gear out: that
-     covers the approach and the moments after lift-off, and leaves a ship
-     sitting on a pad, or skimming at height with the gear up, alone. */
+  /* Near the ground and coming down, or near it with the gear out and not
+     climbing: the approach and a hover over the pad. Landing only (1.2.107):
+     until then the gear still down just after lift-off counted too, and the
+     frame turned to FLIGHT on every take-off, which the pilot did not want -
+     a ship climbing away has nothing to land on. A ship sitting on a pad, or
+     skimming at height with the gear up, is left alone as before. */
   const landingWanted = t => {
     const l = landing(t);
     if (!l || l.landed || l.radar === null || l.radar > LAND_BELOW) return false;
+    if (l.climb > 0.5) return false;
     return l.climb < -0.5 || l.gear === 'DEPLOYED' || l.gear === 'DEPLOYING';
+  };
+  /* Being targeted, from the game's own warning lights (1.2.107): a missile
+     lock lights MISL and taking fire lights HIT. That is the stream saying a
+     fight has started, so the frame turns to Target without screen reading,
+     which the bench and a pilot who never ticked it do not have. */
+  const targetedWanted = t => {
+    const v = inShip(t);
+    return !!v && (lit(v['vehicle.state.annunciators.misl']) || lit(v['vehicle.state.annunciators.hit']));
   };
   const lit = state => typeof state === 'string' && /^(MINOR|MAJOR)/.test(state);
   const inShip = t => telemetryValues(t)?.['vehicle.state.class_name'] ? telemetryValues(t) : null;
@@ -1934,7 +1947,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

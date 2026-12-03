@@ -52,6 +52,9 @@ internal sealed class RunScope(Bench bench, TelemetryMock mock, BenchRuns.Active
                 active.Held.Remove(path);
     }
 
+    /// <summary>Notes something the step did that wrote nothing and held nothing, such as letting go.</summary>
+    public void Note(string what) => _did.Add(what);
+
     public void Event(string type)
     {
         mock.Event(type);
@@ -100,10 +103,13 @@ internal sealed class BenchRuns(Bench bench, TelemetryMock mock) : IAsyncDisposa
 {
     internal sealed record Segment(double StartedAt, double From, double To);
 
-    internal sealed class Active(RunDefinition run, double speed)
+    internal sealed class Active(RunDefinition run, double speed, bool repeat)
     {
         public RunDefinition Run { get; } = run;
         public double Speed { get; set; } = speed;
+        /// <summary>Starts again from the first step when the last is done, until stopped (1.2.107).</summary>
+        public bool Repeat { get; set; } = repeat;
+        public int Lap { get; set; } = 1;
         public double Seconds { get; set; }
         public bool Paused { get; set; }
         public bool Finished { get; set; }
@@ -128,10 +134,10 @@ internal sealed class BenchRuns(Bench bench, TelemetryMock mock) : IAsyncDisposa
     public static RunDefinition? Find(string name) =>
         All.FirstOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    public void Start(RunDefinition run, double speed)
+    public void Start(RunDefinition run, double speed, bool repeat = false)
     {
         Stop();
-        var active = new Active(run, Math.Clamp(speed, MinSpeed, MaxSpeed));
+        var active = new Active(run, Math.Clamp(speed, MinSpeed, MaxSpeed), repeat);
         // A clean slate: what the page held would fight the run's flight.
         mock.Clear();
         mock.Pause(true);
@@ -144,6 +150,14 @@ internal sealed class BenchRuns(Bench bench, TelemetryMock mock) : IAsyncDisposa
         lock (_gate)
             if (_active is { Finished: false } a)
                 a.Paused = paused;
+    }
+
+    /// <summary>Turns looping on or off for the run playing; a finished run is not woken by it.</summary>
+    public void Repeat(bool repeat)
+    {
+        lock (_gate)
+            if (_active is { Finished: false } a)
+                a.Repeat = repeat;
     }
 
     public void Speed(double speed)
@@ -202,8 +216,14 @@ internal sealed class BenchRuns(Bench bench, TelemetryMock mock) : IAsyncDisposa
 
                 if (a.Next >= a.Run.Steps.Count)
                 {
-                    lock (_gate) a.Finished = true;
-                    return;
+                    bool again;
+                    lock (_gate) again = a.Repeat;
+                    if (!again)
+                    {
+                        lock (_gate) a.Finished = true;
+                        return;
+                    }
+                    NextLap(a);
                 }
                 await Task.Delay(40, stop);
             }
@@ -212,6 +232,29 @@ internal sealed class BenchRuns(Bench bench, TelemetryMock mock) : IAsyncDisposa
         catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException)
         {
             lock (_gate) { a.Problem = e.Message; a.Finished = true; }
+        }
+    }
+
+    /// <summary>
+    /// Puts a looping run back at its first step. What the lap held is let go,
+    /// so a value held near the end (a dead pilot's health) does not sit over
+    /// the next lap's flight, and the bag is emptied so each lap's contract
+    /// has an id of its own rather than completing the last lap's again.
+    /// </summary>
+    private void NextLap(Active a)
+    {
+        string[] held;
+        lock (a.Held) { held = [.. a.Held]; a.Held.Clear(); }
+        mock.Release(held);
+        lock (_gate)
+        {
+            a.Bag.Clear();
+            a.Done.Clear();
+            a.Segment = null;
+            a.Seconds = 0;
+            a.Next = 0;
+            a.CurrentStepAt = 0;
+            a.Lap++;
         }
     }
 
@@ -226,6 +269,8 @@ internal sealed class BenchRuns(Bench bench, TelemetryMock mock) : IAsyncDisposa
                 name = a.Run.Name,
                 title = a.Run.Title,
                 speed = a.Speed,
+                loop = a.Repeat,
+                lap = a.Lap,
                 paused = a.Paused,
                 finished = a.Finished,
                 problem = a.Problem,
@@ -257,6 +302,12 @@ internal static class BenchRunCatalogue
     private const string Balance = "actor.state.uec_balance";
     private const string Health = "actor.vitals.health.current";
     private const string Quantainium = "bde5a2c8-2ef4-46ac-9403-2fcb79e4016c";
+    private const string Thirst = "actor.vitals.thirst.current", Hunger = "actor.vitals.hunger.current";
+    private const string Oxygen = "actor.vitals.oxygen.current", BodyTemperature = "actor.vitals.body_temperature.current";
+    private const string Outside = "actor.environment.external_temperature", Breathable = "actor.environment.breathable_atmosphere";
+    private const string NightVision = "vehicle.state.flight.settings.flight_light_amplification", Lights = "vehicle.state.lights_enabled";
+    private const string Gimbals = "weapons.settings.gimbals_locked", ShieldPower = "vehicle.state.power.shield_generators";
+    private const string Hydrogen = "vehicle.state.flight.instruments.hydrogen_fuel", Boost = "vehicle.state.flight.instruments.boost.reserves";
 
     /// <summary>
     /// The ship the telemetry flies, by the same name and number, so the
@@ -410,6 +461,143 @@ internal static class BenchRunCatalogue
                     r.Arrived("New Babbage");
                 }),
                 new(112, "Done", _ => { }),
+            ]),
+
+        new("busy-evening", "Busy evening",
+            "Everything at once, made to be looped: a contract, a purchase, thirst and hunger, lift-off, a systems check in space (night vision, lights, gimbals, shields), a jump, a missile lock and a two-kill fight with an overheating cooler, hydrogen running low, a jump and a landing at Port Tressler, a sale and the pay, a walk outside without a helmet, then lift-off again, an ambush, death and a medical bed back at New Babbage, where the next lap starts.",
+            [
+                new(0, "On foot at New Babbage", r =>
+                {
+                    r.Log(c => c.Location("Stanton4_NewBabbage"), "location New Babbage");
+                    r.Arrived("New Babbage");
+                    r.Hold("telemetry: balance 1,250,000", (Balance, TelemetryFlight.Balance));
+                    r.Fly(TelemetryFlight.Spawn - 0.1, TelemetryFlight.Seat - 0.5, "telemetry: spawned, walking to the ship");
+                }),
+                new(5, "Contract accepted", r => r.Log(c =>
+                {
+                    var mission = Mission(r);
+                    c.Log.ContractMarker(c.Now, mission, "Covalex_RecoverCargo", "Covalex_Stanton_VeryHard_RecoverCargo",
+                        "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "99999999-8888-7777-6666-555555555555");
+                    c.Log.Notification(c.Now.AddSeconds(1), "Contract Accepted: Bulk Covalex Shipment Needs Recovering:", c.NextNotificationId(), mission);
+                    c.Log.MissionObjective(c.Now.AddSeconds(1), mission, "pickup_crate_0", "MISSION_OBJECTIVE_STATE_INPROGRESS");
+                }, "Covalex recovery accepted")),
+                new(10, "Bought 16 SCU Quantainium", r =>
+                {
+                    r.Log(c => c.Log.CommodityTrade(c.Now, c.Geid, 9_600m, 16, Quantainium, false, "Location"), "bought 16 SCU for 9,600");
+                    r.Hold("telemetry: balance −9,600", (Balance, TelemetryFlight.Balance - 9_600));
+                }),
+                new(13, "Thirsty and hungry", r =>
+                    r.Hold("telemetry: hydration 18, nutrition 20 (hydration and glucose callouts)", (Thirst, 18f), (Hunger, 20f))),
+                new(19, "Ate and drank", r =>
+                {
+                    r.Release(Thirst, Hunger);
+                    r.Note("telemetry: hydration and nutrition back to the script");
+                }),
+                new(22, "Seated, power on, lift off", r =>
+                    r.Fly(TelemetryFlight.Seat - 0.1, TelemetryFlight.Space + 6, "telemetry: seat, power, lift-off, gear up, out to space")),
+                new(62, "Systems check: night vision, lights off, gimbals locked", r =>
+                    r.Hold("telemetry: night vision on, lights off, gimbals locked",
+                        (NightVision, true), (Lights, false), (Gimbals, true))),
+                new(68, "Shields down", r =>
+                    r.Hold("telemetry: shield generators off, SHLD lit",
+                        (ShieldPower, false), ("vehicle.state.annunciators.shld", "MAJOR_ON"))),
+                new(74, "Systems back to normal", r =>
+                {
+                    r.Release(NightVision, Lights, Gimbals, ShieldPower, "vehicle.state.annunciators.shld");
+                    r.Note("telemetry: night vision, lights, gimbals and shields back to the script");
+                }),
+                JumpOut(78, "New Babbage", "RR_MIC_L1", "microTech L1"),
+                Arrive(104, "RR_MIC_L1", "microTech L1"),
+                new(108, "Missile lock, taking hits", r =>
+                    r.Fly(TelemetryFlight.Missile - 0.1, TelemetryFlight.Recoupled, "telemetry: missile lock (MISL), hits (HIT, SHLD), decoupled")),
+                new(116, "Cooler overheating", r =>
+                    r.Hold("telemetry: COOL and WPN lit",
+                        ("vehicle.state.annunciators.cool", "MAJOR_FLASHING"), ("vehicle.state.annunciators.wpn", "MINOR_ON"))),
+                new(121, "First pirate destroyed", r => r.Log(c =>
+                {
+                    c.Log.ActorDeath(c.Now, "AI_CRIM_Gunner_Medium_02", c.Handle,
+                        "klwe_laser_repeater_s3", "Combat", "Stanton_MicroTech_L1", "41101", "41102");
+                    c.Log.VehicleDestruction(c.Now.AddMilliseconds(150), "DRAK_Cutlass_Black", "AI_CRIM_Gunner_Medium_02",
+                        c.Handle, 0, 2, "Combat", "7100101");
+                }, "kill and destroyed Cutlass")),
+                new(126, "Second pirate destroyed", r => r.Log(c =>
+                {
+                    c.Log.ActorDeath(c.Now, "AI_CRIM_Pilot_Light_01", c.Handle,
+                        "klwe_laser_repeater_s3", "Combat", "Stanton_MicroTech_L1", "41103", "41104");
+                    c.Log.VehicleDestruction(c.Now.AddMilliseconds(150), "DRAK_Cutlass_Black", "AI_CRIM_Pilot_Light_01",
+                        c.Handle, 0, 2, "Combat", "7100102");
+                }, "second kill and destroyed Cutlass")),
+                new(130, "Cooler recovered, hydrogen low", r =>
+                {
+                    r.Release("vehicle.state.annunciators.cool", "vehicle.state.annunciators.wpn");
+                    r.Hold("telemetry: hydrogen 15%, boost 20% (hydrogen callout)", (Hydrogen, 0.15f), (Boost, 0.2f));
+                }),
+                new(136, "Cargo recovered", r => r.Log(c =>
+                    c.Log.MissionObjective(c.Now, Mission(r), "pickup_crate_0", "MISSION_OBJECTIVE_STATE_COMPLETED"),
+                    "pickup step complete")),
+                JumpOut(140, "microTech L1", "RR_MIC_LEO", "Port Tressler"),
+                Arrive(166, "RR_MIC_LEO", "Port Tressler", r =>
+                    r.Fly(TelemetryFlight.Approach - 0.1, TelemetryFlight.LeaveSeat + 1, "telemetry: approach, gear down, touchdown, out of the seat")),
+                new(188, "Refuelled, sold 16 SCU Quantainium", r =>
+                {
+                    r.Release(Hydrogen, Boost);
+                    r.Log(c => c.Log.CommodityTrade(c.Now, c.Geid, 12_480m, 16, Quantainium, true, "ResourceContainer"), "sold 16 SCU for 12,480");
+                    r.Hold("telemetry: balance +12,480", (Balance, TelemetryFlight.Balance - 9_600 + 12_480));
+                }),
+                new(194, "Contract complete, paid", r =>
+                {
+                    r.Log(c =>
+                    {
+                        var mission = Mission(r);
+                        c.Log.MissionObjective(c.Now, mission, "deliver_crate_0", "MISSION_OBJECTIVE_STATE_COMPLETED");
+                        c.Log.MissionEnded(c.Now.AddMilliseconds(20), mission, "MISSION_STATE_COMPLETED", "Complete", handle: c.Handle, geid: c.Geid);
+                        c.Log.Notification(c.Now.AddMilliseconds(24), "Contract Complete: Bulk Covalex Shipment Needs Recovering: ", c.NextNotificationId(), mission);
+                    }, "contract complete");
+                    r.Hold("telemetry: balance +45,000", (Balance, TelemetryFlight.Balance - 9_600 + 12_480 + TelemetryFlight.Payout));
+                }),
+                new(200, "Outside without a helmet", r =>
+                    r.Hold("telemetry: oxygen 15%, −40 °C outside, no air (oxygen callout)",
+                        (Oxygen, 0.15f), (Outside, -40f), (BodyTemperature, 34.2f), (Breathable, false))),
+                new(210, "Helmet on, back inside", r =>
+                {
+                    r.Release(Oxygen, Outside, BodyTemperature, Breathable);
+                    r.Note("telemetry: oxygen and temperatures back to the script");
+                }),
+                new(214, "Seated again, lift off", r =>
+                    r.Fly(TelemetryFlight.Seat - 0.1, TelemetryFlight.Space + 6, "telemetry: seat, power, lift-off, gear up, out to space")),
+                new(252, "Ambushed", r =>
+                    r.Fly(TelemetryFlight.Missile - 0.1, TelemetryFlight.Decoupled, "telemetry: missile lock (MISL), hits (HIT, SHLD)")),
+                new(262, "Hull breached, pilot hurt", r =>
+                    r.Hold("telemetry: health 35, HIT and PWR lit",
+                        (Health, 35f), ("vehicle.state.annunciators.hit", "MAJOR_FLASHING"), ("vehicle.state.annunciators.pwr", "MAJOR_ON"))),
+                new(266, "Ship destroyed, downed", r =>
+                {
+                    r.Log(c => c.Log.VehicleDestruction(c.Now, Ship, c.Handle,
+                        "AI_CRIM_Gunner_Medium_02", 0, 2, "Combat", ShipEntity), "own Hornet destroyed");
+                    r.Hold("telemetry: health 5", (Health, 5f));
+                    r.Event("ACTOR_DOWNED");
+                    r.Log(c => c.Log.Incapacitated(c.Now, c.NextNotificationId()), "incapacitated");
+                }),
+                new(274, "Dead", r =>
+                {
+                    r.Log(c => c.Log.ActorDeath(c.Now, c.Handle, "AI_CRIM_Gunner_Medium_02",
+                        "klwe_laser_repeater_s3", "Combat", "Stanton4", "41201", "41202"), "player death");
+                    r.Hold("telemetry: health 0", (Health, 0f));
+                    r.Event("ACTOR_DEAD");
+                }),
+                new(288, "Respawned in a medical bed", r =>
+                {
+                    r.Release(Health, "vehicle.state.annunciators.hit", "vehicle.state.annunciators.pwr");
+                    r.Event("ACTOR_RESPAWN");
+                    r.Fly(TelemetryFlight.Spawn + 2, TelemetryFlight.Spawn + 10, "telemetry: on foot again, health back");
+                    r.Log(c =>
+                    {
+                        c.Location("Stanton4_NewBabbage");
+                        c.Notify("Medical Bed: The bed has restored your health and reset your BDL.");
+                    }, "woke at New Babbage, medical bed");
+                    r.Arrived("New Babbage");
+                }),
+                new(298, "Done", _ => { }),
             ]),
     ];
 }

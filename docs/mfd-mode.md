@@ -654,8 +654,16 @@ of sentences is the list again with less room for the words.
 
 The frame that follows the action turns to FLIGHT by itself below 300 m when
 descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
-pad or a level pass with the gear up. It goes back 20 s after that stops being
-true, like Charge. A lock or a rock still comes first.
+pad, a level pass with the gear up, or a take-off: from 1.2.107 a ship
+climbing faster than 0.5 m/s is not landing, gear or no gear, because the
+frame turning to FLIGHT on every lift-off was not wanted. It goes back 20 s
+after that stops being true, like Charge. A lock or a rock still comes first.
+
+Only one frame does this: the right one unless setup's *Follow the action*
+says left or off. The other frame changes page only when pressed. From 1.2.107
+a lit MISL or HIT light in the game's telemetry turns it to Target too, so a
+fight is followed without screen reading; it goes back 6 s after the lights go
+dark, as a lost lock does.
 
 **Keys.** On this install (checked 2026-11-29 against the live profile) gear
 is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,

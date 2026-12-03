@@ -87,6 +87,7 @@ and the callouts move the way they would in an evening in the game. Speed is
 | --- | --- | --- |
 | `combat-sortie` | 184 s | On foot at New Babbage, a Covalex recovery accepted, seated and lifting off, a jump to microTech L1, missile lock and hits (MISL, HIT, SHLD), a pirate kill and a destroyed Cutlass, the pickup step, the jump home, landing, *Contract Complete* and the +45,000 balance. |
 | `cargo-haul` | 126 s | 16 SCU of Quantainium bought at New Babbage for 9,600, flown to Port Tressler and sold for 12,480; the telemetry balance is held at each receipt (1,250,000 → 1,240,400 → 1,252,880). |
+| `busy-evening` | 298 s | Made to be looped (1.2.107): New Babbage, a Covalex recovery, 16 SCU bought, thirst 18 and hunger 20 (hydration and glucose callouts), lift-off, night vision on with lights off and gimbals locked, shields off with SHLD lit, a jump to microTech L1, MISL/HIT/SHLD with COOL and WPN lit, two kills, hydrogen 15% (callout) and boost 20%, a jump and a landing at Port Tressler, the sale and +45,000, oxygen 15% at −40 °C with no air (callout), lift-off again, an ambush, death and a medical bed at New Babbage, where the next lap starts. |
 | `shot-down` | 112 s | Lift-off, missile and hits, health 35 then 5 with HIT and PWR lit, the Hornet destroyed, `ACTOR_DOWNED` and an incapacitation, a player death and `ACTOR_DEAD`, then `ACTOR_RESPAWN` and a medical bed at New Babbage. |
 
 How it is put together, and why:
@@ -108,6 +109,19 @@ How it is put together, and why:
   values the run held (a value the page held afterwards stays held) and puts
   the sortie back on its loop. A run that finishes stays on its last frame
   until stopped, as a game left running would.
+
+**Loop** (1.2.107), ticked by default on the page, starts a run again from
+its first step when its last is done, until Stop. Between laps everything the
+lap held is let go, so a dead pilot's health 0 does not sit over the next
+lap's flight, and the lap's contract id is dropped, so each lap is a new
+contract rather than completing the last one again. The panel counts laps.
+Over HTTP it is `loop=true` on `/run/start`, or `/run/loop?on=` while one plays.
+
+On the bench at 10× (2026-12-03, ports 31448/31449/2962), three laps of
+`busy-evening` fed through `QwMfd.followWant`/`followStep` turned the right
+frame to Target at each missile lock and the ambush, to Flight only on the
+descent into Port Tressler (radar 71 m, −47 m/s), and left it alone on both
+lift-offs.
 
 The panel shows the step, the run clock and, under it, every step done with
 what it wrote and held. Hovering a run lists its steps.
@@ -146,7 +160,7 @@ curl http://127.0.0.1:31339/status
 | `POST /tm/script?replay=<file>` | Plays a recording; with no `replay`, back to the sortie. |
 | `POST /log/location?id=`, `/log/jump?id=`, `/log/notify?text=`, `/log/scenario?name=`, `/log/leave`, `/log/session`, `/log/raw` | Writes to `Game.log`; answers with the number of lines and the tail. |
 | `GET /runs` | The runs, with each one's steps and length. |
-| `POST /run/start?name=&speed=`, `/run/pause`, `/run/resume`, `/run/speed?speed=`, `/run/stop` | Scenario runs; `/status` carries the run's state under `run`. |
+| `POST /run/start?name=&speed=&loop=`, `/run/pause`, `/run/resume`, `/run/speed?speed=`, `/run/loop?on=`, `/run/stop` | Scenario runs; `/status` carries the run's state under `run`. |
 | `POST /app/restart`, `/app/stop` | The sandboxed app, e.g. after rebuilding the server with the bench still open. |
 
 Without the script: `Quantumwake.LogSim --bench --help` lists the options
