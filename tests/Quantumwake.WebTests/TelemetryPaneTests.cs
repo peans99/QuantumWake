@@ -52,7 +52,8 @@ public class TelemetryPaneTests
         Assert.Contains("closed, locked", ship);
         Assert.Contains("1 of 2 ready", ship);
         var you = page.NodeText("#telemetry-pane-you");
-        Assert.Contains("seated · pilot", you);
+        Assert.Contains("Seated", you);
+        Assert.Contains("Pilot", you);
         Assert.Contains("88%", you);
         Assert.Contains("68 bpm", you);
         // The loading placeholder is not a temperature.
@@ -68,7 +69,62 @@ public class TelemetryPaneTests
         Assert.Contains("Not in a ship", page.NodeText("#telemetry-pane-ship"));
         Assert.True(page.Truth("__dom.node('#telemetry-pane-power-card').hidden"));
         Assert.Contains("21 °C", page.NodeText("#telemetry-pane-you"));
-        Assert.Contains("breathable", page.NodeText("#telemetry-pane-you"));
+        Assert.Contains("Breathable", page.NodeText("#telemetry-pane-you"));
+    }
+
+    [Fact]
+    public void The_rings_turn_amber_then_red_where_the_strip_starts_talking()
+    {
+        // Hydration 20% is under the strip's 30% watch, nutrition 10% under half of it.
+        var page = Shown(Telemetry("""
+            {"actor.state.locomotion":"ON_FOOT","actor.vitals.health.current":100,"actor.vitals.health.max":100,
+             "actor.vitals.thirst.current":20,"actor.vitals.thirst.max":100,"actor.vitals.hunger.current":10,"actor.vitals.hunger.max":100,
+             "actor.vitals.heart_rate":120,"actor.environment.breathable_atmosphere":false}
+            """));
+
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-you').byClass('you-gauge').find(g => g.className.includes('health')).className.includes('ok')"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-you').byClass('you-gauge').find(g => g.className.includes('hydration')).className.includes('warn')"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-you').byClass('you-gauge').find(g => g.className.includes('nutrition')).className.includes('danger')"));
+        Assert.Contains("Not breathable", page.NodeText("#telemetry-pane-you"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-you').byClass('you-tile').find(g => g.className.includes('air')).className.includes('danger')"));
+    }
+
+    [Fact]
+    public void The_pilot_picks_what_the_page_shows_and_it_is_remembered()
+    {
+        var page = Shown(Telemetry(Ship));
+        Assert.Equal(4, page.Count("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').length"));
+
+        // Untick Flight and Ship: their cards go, the others stay.
+        page.Do("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').find(b => b.dataset.part === 'fly').click();");
+        page.Do("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').find(b => b.dataset.part === 'ship').click();");
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-fly-card').hidden"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-ship-card').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-you-card').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-power-card').hidden"));
+        Assert.Equal("[\"fly\",\"ship\"]", page.Text("localStorage.getItem('qw-telemetry-pane-hidden')"));
+
+        // A new frame keeps the pick; Power still goes away on foot whatever the pick.
+        page.Serve("/api/telemetry", Telemetry(OnFoot));
+        page.Do("await refreshTelemetryPane();");
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-fly-card').hidden"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-power-card').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-you-card').hidden"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-none').hidden"));
+
+        // Ticked back on, it comes back.
+        page.Do("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').find(b => b.dataset.part === 'fly').click();");
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-fly-card').hidden"));
+    }
+
+    [Fact]
+    public void Switching_everything_off_says_how_to_get_it_back()
+    {
+        var page = Shown(Telemetry(Ship));
+        page.Do("for (const b of __dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part')) b.click();");
+
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-none').hidden"));
+        Assert.Contains("Pick what to show", page.NodeText("#telemetry-pane-none"));
     }
 
     [Fact]
