@@ -32,6 +32,16 @@
     brake: '<circle cx="12" cy="12" r="7"/><path d="M3 4a12 12 0 0 0 0 16M21 4a12 12 0 0 1 0 16M10 8v8m4-8v8"/>',
     cruise: '<path d="M3 18a10 10 0 1 1 18 0M12 14l6-6M5 12h2m10 5 2 1M12 4v2"/><circle cx="12" cy="14" r="2"/>',
     warning: '<path d="m12 2 10 19H2Z"/><path d="M12 8v6m0 3v1"/>',
+    // Shield faces (1.2.115): the ship seen from above, nose up, with the face
+    // the key raises drawn heavy; Top and Bottom see it side on. Balance draws
+    // every face light. On the deck they stand round Balance as on the ship.
+    shield_front: '<path d="m12 7 4.5 10-4.5-2.5L7.5 17Z"/><path d="M5 5q7-4.5 14 0" stroke-width="3.2"/>',
+    shield_back: '<path d="m12 7 4.5 10-4.5-2.5L7.5 17Z"/><path d="M5 19q7 4.5 14 0" stroke-width="3.2"/>',
+    shield_left: '<path d="m12 7 4.5 10-4.5-2.5L7.5 17Z"/><path d="M5 5q-4.5 7 0 14" stroke-width="3.2"/>',
+    shield_right: '<path d="m12 7 4.5 10-4.5-2.5L7.5 17Z"/><path d="M19 5q4.5 7 0 14" stroke-width="3.2"/>',
+    shield_top: '<path d="M4 13h12l4-1.5-3-1.5H7Z"/><path d="M4 7q8-5 16 0" stroke-width="3.2"/>',
+    shield_bottom: '<path d="M4 13h12l4-1.5-3-1.5H7Z"/><path d="M4 18q8 5 16 0" stroke-width="3.2"/>',
+    shield_balance: '<path d="m12 7 4.5 10-4.5-2.5L7.5 17Z"/><path d="M6 4q6-3.5 12 0M6 20q6 3.5 12 0M4 6q-3.5 6 0 12M20 6q3.5 6 0 12"/>',
     back: '<path d="m10 4-8 8 8 8M3 12h19"/>',
     next: '<path d="m5 4 8 8-8 8m9-16 8 8-8 8"/>'
   };

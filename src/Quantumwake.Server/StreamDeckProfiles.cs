@@ -13,10 +13,19 @@ namespace Quantumwake.Server;
 /// <param name="HoldFor">Seconds the game wants the key held before the action fires; 0 when a touch does it.</param>
 /// <param name="TapOrHold">A tap fires the action and holding for <paramref name="HoldFor"/> fires its hold version.</param>
 /// <param name="Since">For a preset added after choices were remembered, the version that added it.</param>
+/// <param name="Action">The game action a preset presses; a catalogue command's id already is one.</param>
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
-    double HoldFor = 0, bool TapOrHold = false, string? Since = null)
+    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null)
 {
     public DeckAppearance Appearance => StreamDeckProfiles.Appearance(Id, Group, Label);
+
+    /// <summary>
+    /// What telemetry knows the key by. A preset's own id is "preset/Flight/gear",
+    /// which no light is keyed on, so until 1.2.115 the presets - the keys
+    /// nearly every profile is made of - were built without lamps or figures.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string GameAction => Action ?? Id;
 }
 public sealed record DeckAppearance(string Icon, string Color);
 public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false);
@@ -28,7 +37,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.1.0";
+    public const string PluginVersion = "1.2.2.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -120,11 +129,40 @@ public static class StreamDeckProfiles
             // way whatever the finger does, so there is nothing left to tell.
             var settled = action is not null && (preset.Tap || preset.Hold >= action.HoldFor * 1000);
             commands.Add(action is null ? new DeckCommand("preset/" + preset.Id, preset.Group, preset.Label, "", "", "This command could not be matched to a supported game action.", true, Since: preset.Since)
-                : action with { Id = "preset/" + preset.Id, Group = preset.Group, Label = preset.Label, Preset = true, Hold = preset.Hold, Tap = preset.Tap,
+                : action with { Id = "preset/" + preset.Id, Action = action.Id, Group = preset.Group, Label = preset.Label, Preset = true, Hold = preset.Hold, Tap = preset.Tap,
                     HoldFor = settled ? 0 : action.HoldFor, TapOrHold = !settled && action.TapOrHold, Since = preset.Since });
         }
         return commands;
     }
+    /// <summary>
+    /// Folders laid out the way they act (1.2.115): the shield faces round the
+    /// ship, the pips in a column per system. Rows of preset ids per model,
+    /// "&lt;" for Back and "" for a blank key, from layouts.json.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string[][]>> Layouts = ReadLayouts();
+
+    private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string[][]>> ReadLayouts()
+    {
+        using var doc = JsonDocument.Parse(Resource("layouts"));
+        var layouts = new Dictionary<string, IReadOnlyDictionary<string, string[][]>>(StringComparer.Ordinal);
+        foreach (var folder in doc.RootElement.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Object))
+            layouts[folder.Name] = folder.Value.EnumerateObject().ToDictionary(m => m.Name,
+                m => m.Value.EnumerateArray().Select(row => row.EnumerateArray().Select(cell => cell.GetString() ?? "").ToArray()).ToArray());
+        return layouts;
+    }
+
+    /// <summary>
+    /// The grid a folder's page follows on this model, or null to fill it in
+    /// order. Only when every key picked for the folder has a place in it: a
+    /// key left over would otherwise vanish from the deck without a word.
+    /// </summary>
+    public static string[][]? LayoutFor(string group, string model, IEnumerable<DeckCommand> inGroup)
+    {
+        if (!Layouts.TryGetValue(group, out var models) || !models.TryGetValue(model, out var grid)) return null;
+        var placed = grid.SelectMany(row => row).Where(cell => cell is not ("" or "<")).Select(cell => "preset/" + cell).ToHashSet(StringComparer.Ordinal);
+        return inGroup.All(c => placed.Contains(c.Id)) ? grid : null;
+    }
+
     private sealed record PresetCommand(string Id, string Action, string Group, string Label, int Hold, bool Tap, int WheelDirection = 0, string? Since = null);
 
     private static ControlProfile? Profile(GameInstall? install)
@@ -148,7 +186,7 @@ public static class StreamDeckProfiles
                 // after it was saved can be ticked when it is restored (1.2.66).
                 return Results.Ok(new { ready = !lib.GameCommodities.Controls.Catalogue.IsEmpty, profileFound = profile is not null,
                     version = typeof(StreamDeckProfiles).Assembly.GetName().Version?.ToString(3),
-                    commands, groups = commands.Select(c => c.Group).Distinct().Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
+                    commands, layouts = Layouts, groups = commands.Select(c => c.Group).Distinct().Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
@@ -238,14 +276,15 @@ public static class StreamDeckProfiles
             var identity = SHA256.HashData(Encoding.UTF8.GetBytes("QuantumWake-StarCitizen-" + model));
             var root = new Guid(identity.AsSpan(0, 16)).ToString("D").ToUpperInvariant() + ".sdProfile/";
             string Id() => Guid.NewGuid().ToString("D").ToUpperInvariant();
+            var byId = commands.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             void Bytes(string path, byte[] bytes) { using var s = zip.CreateEntry(root + path).Open(); s.Write(bytes); }
             void Json(string path, object value) => Bytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
             object Command(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
                 Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
                 // action and stateUrl (1.2.73) only on keys the stream can light: a
                 // plugin before 1.2 ignores both, and the rest have nothing to ask.
-                Settings = StreamDeckState.CanLight(c.Id) && stateUrl is not null
-                    ? (object)new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon, action = c.Id, stateUrl }
+                Settings = StreamDeckState.CanLight(c.GameAction) && stateUrl is not null
+                    ? (object)new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon, action = c.GameAction, stateUrl }
                     : new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon },
                 State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.command" };
             // The art carries no words: the first folder.png had "Ship & Utilities"
@@ -271,14 +310,38 @@ public static class StreamDeckProfiles
                 if (items.Count > take) take--;
                 foreach (var item in items.Take(take)) actions[Slot(at++)] = item;
                 if (items.Count > take) { var next = Id(); actions[Slot(capacity - 1)] = Folder(next, "More", more: true); Page(next, title, items.Skip(take).ToList(), true); }
+                Write(id, title, actions);
+            }
+            void Write(string id, string title, Dictionary<string, object> actions)
+            {
                 Json($"Profiles/{id}/manifest.json", new { Controllers = new[] { new { Actions = actions, Type = "Keypad" } }, Icon = "", Name = title });
                 foreach (var image in new[] { "folder", "back", "next" })
                     Bytes($"Profiles/{id}/Images/{image}.png", Resource(image));
                 foreach (var icon in Palette.Groups.Select(g => g.Icon).Append(Palette.Fallback.Icon).Distinct())
                     Bytes($"Profiles/{id}/Images/{icon}.png", Resource("icon." + icon));
             }
+            // A laid-out folder puts each key in its own place and leaves the
+            // rest blank: the gap is what makes the shape read as one.
+            void LaidOut(string id, string title, string[][] grid)
+            {
+                var actions = new Dictionary<string, object>();
+                for (var row = 0; row < grid.Length; row++)
+                    for (var column = 0; column < grid[row].Length; column++)
+                    {
+                        var cell = grid[row][column];
+                        if (cell == "<") actions[$"{column},{row}"] = Folder("", "Back", true);
+                        else if (cell.Length > 0 && byId.TryGetValue("preset/" + cell, out var command)) actions[$"{column},{row}"] = Command(command);
+                    }
+                Write(id, title, actions);
+            }
             var home = Id(); var template = Id(); var folders = new List<object>();
-            foreach (var group in commands.GroupBy(c => c.Group)) { var page = Id(); Page(page, group.Key, group.Select(Command).ToList(), true); folders.Add(Folder(page, group.Key)); }
+            foreach (var group in commands.GroupBy(c => c.Group))
+            {
+                var page = Id();
+                if (LayoutFor(group.Key, model, group) is { } grid) LaidOut(page, group.Key, grid);
+                else Page(page, group.Key, group.Select(Command).ToList(), true);
+                folders.Add(Folder(page, group.Key));
+            }
             Page(home, "Star Citizen", folders, false); Page(template, "", [], false);
             Json("manifest.json", new { AppIdentifier = executable ?? "", Device = new { Model = device, UUID = "" }, Name = "Quantum Wake · Star Citizen", Pages = new { Current = home, Default = template, Pages = new[] { home } }, Version = "3.0" });
         }

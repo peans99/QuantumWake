@@ -88,7 +88,9 @@ public class StreamDeckTests
             .Append(new ActionInfo("spaceship_defensive", "v_shield_reset_level", "Shield reset levels", "", "", "", "", "", "press", "")).ToList();
         var shields = StreamDeckProfiles.Commands(new ControlCatalogue([], actions), null).Where(c => c.Group == "Shields").ToList();
         Assert.Equal(["Front", "Back", "Left", "Right", "Top", "Bottom", "Reset"], shields.Select(c => c.Label.Split('\n')[1]));
-        Assert.All(shields, c => { Assert.True(c.Preset); Assert.NotNull(c.Problem); Assert.Equal("1.2.68", c.Since); Assert.Equal("shield", c.Appearance.Icon); });
+        Assert.All(shields, c => { Assert.True(c.Preset); Assert.NotNull(c.Problem); Assert.Equal("1.2.68", c.Since); });
+        // Each face drawn as itself (1.2.115): seven identical shields read as a list.
+        Assert.Equal(["shield_front", "shield_back", "shield_left", "shield_right", "shield_top", "shield_bottom", "shield_balance"], shields.Select(c => c.Appearance.Icon));
         var bound = new ControlProfile("default", null, [], [new("spaceship_defensive", "v_shield_raise_level_forward", ControlInput.Parse("kb1_np_8"), null, null)]);
         var front = StreamDeckProfiles.Commands(new ControlCatalogue([], actions), bound).Single(c => c.Id == "preset/Shields/front");
         Assert.Null(front.Problem);
@@ -276,5 +278,92 @@ public class StreamDeckTests
             using var copy = new MemoryStream(); embedded.CopyTo(copy);
             Assert.Equal(Text(File.ReadAllBytes(Path.Combine(source, file))), Text(copy.ToArray()));
         }
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
+    /// <summary>
+    /// A laid-out folder (1.2.115) has to fill the device exactly, keep Back
+    /// where every other page has it, and give every preset of the folder a
+    /// place: one left out would make the builder fall back to a list.
+    /// </summary>
+    [Theory] [InlineData("15", 5, 3)] [InlineData("xl", 8, 4)]
+    public void Laid_out_folders_fit_the_device_and_place_every_preset_once(string model, int columns, int rows)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "integrations", "streamdeck", "presets.json")));
+        var presets = doc.RootElement.EnumerateArray().Select(p => (Id: p.GetProperty("id").GetString()!, Group: p.GetProperty("group").GetString()!)).ToList();
+        Assert.Equal(["Power", "Shields"], StreamDeckProfiles.Layouts.Keys.Order());
+        foreach (var (folder, models) in StreamDeckProfiles.Layouts)
+        {
+            var grid = models[model];
+            Assert.Equal(rows, grid.Length);
+            Assert.All(grid, row => Assert.Equal(columns, row.Length));
+            Assert.Equal("<", grid[0][0]);
+            var cells = grid.SelectMany(r => r).Where(c => c is not ("" or "<")).ToList();
+            Assert.Equal(cells.Count, cells.Distinct().Count());
+            Assert.All(cells, cell => Assert.Contains(cell, presets.Select(p => p.Id)));
+            Assert.All(presets.Where(p => p.Group == folder), p => Assert.Contains(p.Id, cells));
+        }
+    }
+
+    private static Dictionary<string, string> Slots(byte[] profile, string folder)
+    {
+        using var zip = new ZipArchive(new MemoryStream(profile));
+        foreach (var entry in zip.Entries.Where(e => e.FullName.Contains("/Profiles/") && e.FullName.EndsWith("/manifest.json")))
+        {
+            using var doc = JsonDocument.Parse(entry.Open());
+            if (doc.RootElement.GetProperty("Name").GetString() != folder) continue;
+            return doc.RootElement.GetProperty("Controllers")[0].GetProperty("Actions").EnumerateObject().ToDictionary(a => a.Name,
+                a => a.Value.GetProperty("UUID").GetString() == "com.nlebel.starcitizen.command"
+                    ? a.Value.GetProperty("Settings").GetProperty("label").GetString()! : a.Value.GetProperty("Name").GetString()!);
+        }
+        throw new InvalidOperationException(folder);
+    }
+
+    private static DeckCommand Preset(string id, string group, string label) => new("preset/" + id, group, label, "n", "", null, true);
+
+    [Fact]
+    public void Shield_faces_stand_round_balance_the_way_they_sit_on_the_ship()
+    {
+        var faces = new[] { "front", "back", "left", "right", "top", "bottom", "reset" }.Select(f => Preset("Shields/" + f, "Shields", f)).ToList();
+        var slots = Slots(StreamDeckProfiles.Build("15", faces, null), "Shields");
+
+        Assert.Equal("Back", slots["0,0"]);
+        Assert.Equal("front", slots["2,0"]);
+        Assert.Equal("left", slots["1,1"]);
+        Assert.Equal("reset", slots["2,1"]);
+        Assert.Equal("right", slots["3,1"]);
+        Assert.Equal("back", slots["2,2"]);
+        Assert.Equal("top", slots["4,0"]);
+        Assert.Equal("bottom", slots["4,2"]);
+        // The gaps are the shape: nothing is pulled forward to fill them.
+        Assert.Equal(8, slots.Count);
+    }
+
+    [Fact]
+    public void Pips_stand_in_a_column_per_system_and_shield_power_joins_the_shields_when_picked()
+    {
+        var picked = new[] { Preset("Power/pip_wpn_up", "Power", "WPN +"), Preset("Power/pip_wpn_max", "Power", "WPN MAX"), Preset("Power/pip_wpn_down", "Power", "WPN -"),
+            Preset("Power/pip_shd_up", "Power", "SHD +"), Preset("Shields/front", "Shields", "front"), Preset("Flight/power_shields", "Flight", "Shield Power") };
+        var profile = StreamDeckProfiles.Build("15", picked, null);
+
+        var power = Slots(profile, "Power");
+        Assert.Equal(["WPN +", "WPN MAX", "WPN -"], new[] { "1,0", "1,1", "1,2" }.Select(s => power[s]));
+        Assert.Equal("SHD +", power["3,0"]);
+        Assert.Equal("Shield Power", Slots(profile, "Shields")["0,2"]);
+        Assert.Equal("Shield Power", Slots(profile, "Flight")["1,0"]);
+    }
+
+    [Fact]
+    public void A_folder_with_a_key_its_layout_has_no_place_for_falls_back_to_a_list()
+    {
+        var picked = new[] { Preset("Shields/front", "Shields", "front"), new DeckCommand("x/other", "Shields", "Other", "n", "", null) };
+        var slots = Slots(StreamDeckProfiles.Build("15", picked, null), "Shields");
+        Assert.Equal(["Back", "front", "Other"], new[] { "0,0", "1,0", "2,0" }.Select(s => slots[s]));
     }
 }

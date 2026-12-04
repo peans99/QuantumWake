@@ -33,7 +33,8 @@ but one built yesterday does.
 - **Two models:** 15 keys (5 × 3) and XL (32 keys, 8 × 4).
 - **Folders by category.** The home page holds one folder per category; Back
   sits top left on every page, and a category with more commands than fit gets
-  More at the bottom right.
+  More at the bottom right. Shields and Power are laid out by where their keys
+  act rather than in list order (below).
 - **136 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
   Shields 7, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
   Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
@@ -84,6 +85,39 @@ Vehicles - Shields and Countermeasures). The key appears on the deck the next
 time the profile is built. What a face press does to a given shield generator
 has not been seen in a log or on screen here; the folder sends the key and
 nothing more.
+
+## Laid-out folders (1.2.115)
+
+Every page used to fill in list order, left to right. For most folders that
+is fine, but the six shield faces came out as a row with nothing to say which
+side of the ship each one was, and Nicolas found the deck "not very
+intuitive" for it. `integrations/streamdeck/layouts.json` now gives Shields
+and Power a grid per model:
+
+```
+Shields, 15 keys                         Power, 15 keys
+Back    .      Front   .      Top        Back   WPN +   ENG +   SHD +   Power +
+.       Left   Reset   Right  .          Reset  WPN MAX ENG MAX SHD MAX Power All
+Sh.Pwr  .      Back    .      Bottom     .      WPN −   ENG −   SHD −   Power −
+```
+
+The XL puts the same shapes in the middle of its 8 × 4 and adds a row of
+Weapon Power, Engines and Shield Power under the pip columns. The blank keys
+are deliberate: pulling the next key forward into a gap would break the shape.
+A cell may name a preset from another folder (Shield Power lives in Flight),
+which then appears in both when it is picked, and in neither layout when it
+is not.
+
+The rule the builder and the preview share (`LayoutFor` / `deckLayoutCells`):
+the grid is used only when every key picked for that folder has a place in
+it. A key added from *All game commands* can only land in a folder named
+after its game category, never "Shields" or "Power", but if one ever did, the
+folder falls back to a list rather than drop it. A test holds each grid to the
+device's size, Back at top left, and every preset of the folder placed once.
+
+Each face key has its own glyph, the ship seen from above with the face it
+raises drawn heavy (side on for Top and Bottom), and each pip column its own
+colour: weapons `#ffa08b`, engines `#f4cd65`, shields `#7fe3d8`.
 
 ## Holds and taps
 
@@ -145,6 +179,13 @@ Whether `enabled` follows the pilot's own toggle has not been seen yet. The
 MFD's FLIGHT and POWER pages box their legends from this same table, sent
 with `/api/telemetry` as `lit`, so the deck and the frames cannot disagree.
 
+**Preset keys were built dark until 1.2.115.** A preset's own id is
+`preset/Flight/gear`, and the builder looked lights up by that id rather than
+by the game action the preset presses, so only keys added from *All game
+commands* ever got a lamp. Every check above ran on catalogue ids, which is
+why it went unseen. `DeckCommand.GameAction` is now what the builder asks
+about, and a test builds a preset key and reads its settings back.
+
 How it works: a profile built by 1.2.73 or later gives those keys two more
 settings, their action id and this app's address
 (`http://127.0.0.1:<port>/api/streamdeck/state`). While one of them is on
@@ -177,6 +218,17 @@ though proto3 leaves the zero out. The figure goes with the lamp: none when
 there is no fresh frame. The real `plugin.js` was run again with the SDK
 stubbed: 48, nothing redrawn while it held, 3 in amber, gone with the app.
 Plugin **1.2.1.0**.
+
+**OFF on pip and face keys (1.2.115).** WPN/ENG/SHD +, − and MAX, the six
+shield faces and Shield Reset show OFF in amber while the system they act on
+reads unpowered (`vehicle.state.power.weapons`, `.engines`,
+`.shield_generators`). Only from a power message that arrived: a frame with
+no power section says nothing. That is all these keys can carry. The stream
+has no pip allocation and no per-face shield strength: not in the LIVE table
+(`TelemetrySchema.cs`), and the 5.0 PTU's extra messages are switched off
+along with the whole service. `shield_generators` has never been seen
+changing in a real stream (docs/telemetry.md), so OFF on the shield keys is
+taken at the field's name. Plugin **1.2.2.0**, for the face glyphs.
 
 The plugin went from 1.1.4.0 to **1.2.0.0**, so Open in Stream Deck installs
 it over the old one. The installer was rebuilt by swapping the three changed

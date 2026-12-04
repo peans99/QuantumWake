@@ -162,4 +162,41 @@ public class StreamDeckStateTests
         Assert.False(settings["Flight Ready"].TryGetProperty("action", out _));
         Assert.False(settings["Flight Ready"].TryGetProperty("stateUrl", out _));
     }
+
+    /// <summary>
+    /// The keys nearly every profile is made of are presets, whose own id is
+    /// "preset/Flight/gear". Until 1.2.115 the builder looked that id up, found
+    /// no light, and every preset key was built dark.
+    /// </summary>
+    [Fact]
+    public void A_preset_key_is_lit_by_the_game_action_it_presses()
+    {
+        var gear = new DeckCommand("preset/Flight/gear", "Flight", "Landing Gear", "n", "", null, true, Action: Gear);
+        using var zip = new ZipArchive(new MemoryStream(StreamDeckProfiles.Build("15", [gear], null, "http://127.0.0.1:31337/api/streamdeck/state")));
+        var settings = zip.Entries.Where(e => e.FullName.Contains("/Profiles/") && e.FullName.EndsWith("manifest.json"))
+            .Select(e => { using var doc = JsonDocument.Parse(e.Open()); return doc.RootElement.GetProperty("Controllers")[0].GetProperty("Actions").Clone(); })
+            .SelectMany(a => a.EnumerateObject()).Single(a => a.Value.GetProperty("UUID").GetString() == "com.nlebel.starcitizen.command").Value.GetProperty("Settings");
+        Assert.Equal(Gear, settings.GetProperty("action").GetString());
+    }
+
+    [Fact]
+    public void Pip_and_face_keys_say_off_while_their_system_has_no_power()
+    {
+        // Engines and weapons on; shield generators a false proto3 left out.
+        var values = StreamDeckState.Values(Frame(new() { ["vehicle.state.power.engines"] = true, ["vehicle.state.power.weapons"] = true }));
+
+        Assert.Equal(new StreamDeckState.KeyValue("OFF", true), values["spaceship_power/v_engineering_assignment_shields_increase"]);
+        Assert.Equal("OFF", values["spaceship_defensive/v_shield_raise_level_forward"].Text);
+        Assert.Equal("OFF", values["spaceship_defensive/v_shield_reset_level"].Text);
+        Assert.False(values.ContainsKey("spaceship_power/v_engineering_assignment_weapons_increase"));
+        Assert.False(values.ContainsKey("spaceship_power/v_engineering_assignment_engine_max"));
+        Assert.True(StreamDeckState.CanLight("spaceship_defensive/v_shield_raise_level_left"));
+    }
+
+    [Fact]
+    public void Without_a_power_message_no_key_claims_its_system_is_off()
+    {
+        var values = StreamDeckState.Values(Frame(new() { ["vehicle.state.lights_enabled"] = true }));
+        Assert.DoesNotContain(values.Keys, k => k.Contains("engineering_assignment") || k.Contains("v_shield_"));
+    }
 }

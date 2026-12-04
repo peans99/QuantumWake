@@ -112,13 +112,36 @@ public static class StreamDeckState
             var reserve = frame.Float("vehicle.state.flight.instruments.boost.reserves") ?? 0f;
             values["vehicle_driver/v_boost"] = new KeyValue($"{Math.Round(reserve * 100)}%", reserve < 0.2f);
         }
+        // A pip or a shield face put into a system that has no power does
+        // nothing the pilot can see, so those keys say OFF (1.2.115). The game
+        // sends no pip counts and no face strengths, on LIVE or in the 5.0 PTU
+        // table, so OFF is the one thing these keys can honestly carry.
+        if (frame.Sections.Contains(Power))
+            foreach (var (system, actions) in Unpowered)
+                if (!frame.Bool($"{Power}.{system}"))
+                    foreach (var action in actions)
+                        values[action] = new KeyValue("OFF", true);
         return values;
     }
+
+    private const string Pip = "spaceship_power/v_engineering_assignment_";
+    private const string Face = "spaceship_defensive/v_shield_";
+
+    /// <summary>Power-state field to the keys that only act while it is on.</summary>
+    private static readonly (string System, string[] Actions)[] Unpowered =
+    [
+        ("weapons", [Pip + "weapons_increase", Pip + "weapons_decrease", Pip + "weapons_max"]),
+        ("engines", [Pip + "engine_increase", Pip + "engine_decrease", Pip + "engine_max"]),
+        ("shield_generators", [Pip + "shields_increase", Pip + "shields_decrease", Pip + "shields_max",
+            Face + "raise_level_forward", Face + "raise_level_back", Face + "raise_level_left",
+            Face + "raise_level_right", Face + "raise_level_up", Face + "raise_level_down", Face + "reset_level"]),
+    ];
 
     /// <summary>The actions a key can be lit for or show a figure on.</summary>
     public static IEnumerable<string> Actions => Lights.Keys;
 
-    public static bool CanLight(string action) => Lights.ContainsKey(action) || ValueActions.Contains(action);
+    public static bool CanLight(string action) => Lights.ContainsKey(action) || ValueActions.Contains(action)
+        || Unpowered.Any(u => u.Actions.Contains(action));
 
     private static readonly HashSet<string> ValueActions =
     [
