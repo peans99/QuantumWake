@@ -5,7 +5,9 @@ namespace Quantumwake.WebTests;
 /// <summary>
 /// BODY (1.2.122): the pilot rather than the ship on the MFD - the overlay's
 /// You card on the glass - and the frame that follows the action turning to
-/// it when the pilot stands up. "If we are in telemetry on the Live, we should
+/// it when the pilot stands up. Since 1.2.124 it is what FLIGHT shows out of
+/// the seat rather than a page of its own: "when not flying the flying should
+/// become body" (Nicolas, 2026-12-04). "If we are in telemetry on the Live, we should
 /// also switch to on foot stats" (Nicolas, 2026-12-04).
 /// </summary>
 public class MfdBodyTests
@@ -56,11 +58,16 @@ public class MfdBodyTests
         var e = Engine();
 
         // Five seconds out of the seat first: a step to the hold is not a walk.
-        Assert.Null(Eval(e, "step('body', 'fly', t0)"));
-        Assert.Equal("body", Eval(e, "step('body', 'fly', t0 + 5000)"));
-        Assert.Null(Eval(e, "step('body', 'body', t0 + 6000)"));
-        // Seated again: back to FLIGHT at once, not twenty seconds later.
-        Assert.Equal("fly", Eval(e, "step(null, 'body', t0 + 7000)"));
+        Assert.Null(Eval(e, "step('body', 'nav', t0)"));
+        Assert.Equal("fly", Eval(e, "step('body', 'nav', t0 + 5000)"));
+        Assert.Null(Eval(e, "step('body', 'fly', t0 + 6000)"));
+        // Seated again: back to the pilot's page at once, not twenty seconds later.
+        Assert.Equal("nav", Eval(e, "step(null, 'fly', t0 + 7000)"));
+        // Already on FLIGHT, standing up moves nothing: the page changes face.
+        e.Execute("memory = QwMfd.followIdle();");
+        Assert.Null(Eval(e, "step('body', 'fly', t0 + 100000)"));
+        Assert.Null(Eval(e, "step('body', 'fly', t0 + 110000)"));
+        Assert.Null(Eval(e, "step(null, 'fly', t0 + 120000)"));
     }
 
     [Fact]
@@ -69,8 +76,8 @@ public class MfdBodyTests
         var e = Engine();
 
         Eval(e, "step('body', 'nav', t0 - 5000)");
-        Assert.Equal("body", Eval(e, "step('body', 'nav', t0)"));
-        Assert.Null(Eval(e, "step('body', 'body', t0 + 1000)"));
+        Assert.Equal("fly", Eval(e, "step('body', 'nav', t0)"));
+        Assert.Null(Eval(e, "step('body', 'fly', t0 + 1000)"));
         // Pressed over to the map, still on foot: the walk can be long, and
         // the frame is not taken back five seconds after every press.
         Assert.Null(Eval(e, "step('body', 'map', t0 + 2000, t0 + 1500)"));
@@ -79,7 +86,7 @@ public class MfdBodyTests
         // Sat down and stood up again: a new walk, so BODY again.
         Assert.Null(Eval(e, "step(null, 'map', t0 + 610000)"));
         Eval(e, "step('body', 'map', t0 + 620000)");
-        Assert.Equal("body", Eval(e, "step('body', 'map', t0 + 625000)"));
+        Assert.Equal("fly", Eval(e, "step('body', 'map', t0 + 625000)"));
     }
 
     [Fact]
@@ -87,7 +94,7 @@ public class MfdBodyTests
     {
         var e = Engine();
         e.Execute("""
-            var m = QwMfd.instrument('body', foot({
+            var m = QwMfd.instrument('fly', foot({
               'actor.state.crew_role': 'PILOT',
               'actor.vitals.health.current': 100, 'actor.vitals.health.max': 100,
               'actor.vitals.oxygen.current': 0.35, 'actor.vitals.oxygen.max': 1,
@@ -106,12 +113,14 @@ public class MfdBodyTests
         Assert.Equal("35.0", Eval(e, "m.temperature"));
         Assert.Equal(-45, e.Evaluate("m.outside").AsNumber());
         // The loading placeholder is not a temperature.
-        Assert.True(e.Evaluate("QwMfd.instrument('body', foot({ 'actor.environment.external_temperature': -273.15 })).outside === null").AsBoolean());
-        Assert.Contains("Settings", Eval(e, "QwMfd.instrument('body', { enabled: false }).message"));
+        Assert.True(e.Evaluate("QwMfd.instrument('fly', foot({ 'actor.environment.external_temperature': -273.15 })).outside === null").AsBoolean());
+        Assert.Contains("Settings", Eval(e, "QwMfd.instrument('fly', { enabled: false }).message"));
+        // In the seat FLIGHT is the ship again.
+        Assert.Equal("flight", Eval(e, "QwMfd.instrument('fly', seated({ 'vehicle.state.flight.state.gear': 'DEPLOYED' })).kind"));
     }
 
     [Fact]
-    public void The_panel_draws_body_with_its_rings_and_readouts()
+    public void Flight_turns_into_body_out_of_the_seat_with_its_button_and_switches()
     {
         var panel = new Panel();
         panel.Do("""
@@ -119,9 +128,14 @@ public class MfdBodyTests
               'actor.state.locomotion': 'ON_FOOT', 'actor.vitals.health.current': 90, 'actor.vitals.health.max': 100,
               'actor.vitals.oxygen.current': 1, 'actor.vitals.oxygen.max': 1, 'actor.vitals.heart_rate': 72,
               'actor.environment.breathable_atmosphere': true } } };
-            navigate('body');
+            navigate('fly');
             render();
             """);
+        Assert.Equal("Body", panel.Title.Split(" · ")[0]);
+        // The FLIGHT button says BODY, and the ship's switches around it are blank.
+        Assert.Contains("BODY", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
+        Assert.DoesNotContain("GEAR", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
+        Assert.DoesNotContain("FLIGHT", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
 
         var text = panel.Text("__dom.node('#instrument').textContent");
         Assert.Contains("ON FOOT", text);
@@ -130,5 +144,17 @@ public class MfdBodyTests
         Assert.Contains("72", text);
         Assert.Contains("BREATHABLE", text);
         Assert.Equal("body", panel.Text("__dom.node('#instrument').className"));
+
+        // Back in the seat: FLIGHT, its button and its switches again.
+        panel.Do("""
+            extra = { ...extra, telemetry: { enabled: true, link: 'streaming', values: {
+              'actor.state.locomotion': 'SEATED', 'vehicle.state.class_name': 'ANVL_Hornet_F7C_Mk2',
+              'vehicle.state.flight.state.gear': 'DEPLOYED' } } };
+            render();
+            """);
+        Assert.Equal("Flight systems", panel.Title.Split(" · ")[0]);
+        Assert.Contains("FLIGHT", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
+        Assert.Contains("GEAR", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
+        Assert.Equal("flight", panel.Text("__dom.node('#instrument').className"));
     }
 }

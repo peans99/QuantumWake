@@ -224,19 +224,24 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
   // A reason that does not turn the page lights the way to it (1.2.123).
   const cueOn = followCue && followCue.page !== screen && followsHere()
     ? QwMfd.cueCommand(followCue.page, osbs.map(n => QwMfd.resolveCommand(bindings[n], screen))) : null;
+  // Out of the seat FLIGHT is BODY (1.2.124), and its ship switches stand down.
+  const onFoot = QwMfd.flyIsBody(telemetry);
   for (const number of osbs) {
     // The pieces were made here, so they are held rather than looked up again
     // on every draw - twenty buttons times three queries, several times a press.
     const { button, glyph, path: shape, text } = face[number];
     const command = QwMfd.resolveCommand(bindings[number], screen);
-    const inactive = (command === 'confirm' && screen !== 'act') || (command === 'details' && !hasDetails);
+    const asBody = onFoot && command === 'fly';
+    const inactive = (command === 'confirm' && screen !== 'act') || (command === 'details' && !hasDetails)
+      || (onFoot && screen === 'fly' && typeof command === 'string' && command.startsWith('game:'));
     // The cycling button carries the level it is on, or pressing it would be
     // the only control on the frame with no idea where it had got to.
     const caption = inactive ? null
       : command === 'details' && details ? 'LESS'
       : command === 'bright' ? 'BRT ' + QwMfd.brightnessLevel(brightness)
+      : asBody ? say('BODY')
       : QwMfd.caption(command, compact);
-    const path = caption ? QwMfd.icon(command) : null;
+    const path = !caption ? null : asBody ? QwMfd.BODY_ICON : QwMfd.icon(command);
     // A page action on a button the game reads for itself is refused, and
     // the caption says why before the pilot presses it.
     const owned = typeof command === 'string' && command.startsWith('game:') && gameOwned.get(number);
@@ -458,7 +463,7 @@ function render() {
   drawCallout(spoken);
   drawFeedStatus(feeds);
   const where = QwMfd.pageLabel(screen, { extra, offset });
-  byId('title').textContent = say(QwMfd.title(screen))
+  byId('title').textContent = say(screen === 'fly' && QwMfd.flyIsBody(feeds.telemetry) ? 'Body' : QwMfd.title(screen))
     + (details ? ` · ${say('details')}` : '') + (where ? ' · ' + where : '');
   const showing = screen;
   byId('mfd').dataset.screen = screen;
@@ -892,7 +897,7 @@ async function pressGame(id, number) {
    and Fracture charge (1.2.98) and on Mission, Contract, Event, Money,
    Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
    only when what they say changes. */
-let lastInstrument = '', pictured = false;
+let lastInstrument = '', pictured = false, morphFrom = { screen: null, kind: null };
 /* The shield faces this frame raised, until Balance or another ship. Per
    frame, like the page it draws on: the other frame did not press them. */
 let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
@@ -917,6 +922,14 @@ function drawInstrument(showing, visibleExtra) {
   figure.replaceChildren();
   if (!model) return;
   figure.className = model.kind || 'message';
+  /* FLIGHT turning into BODY and back (1.2.124) is the same page changing
+     what it shows, so it fades across rather than cutting: the pilot should
+     see it happen, not wonder whether a button was pressed. */
+  const kind = model.kind || 'message';
+  const morph = morphFrom.screen === showing && morphFrom.kind && morphFrom.kind !== kind && [morphFrom.kind, kind].includes('body');
+  morphFrom = { screen: showing, kind };
+  if (morph && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+    figure.animate?.([{ opacity: 0, transform: 'scale(.96)', filter: 'blur(2px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 380, easing: 'ease-out' });
   const add = (parent, tag, cls, text) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -1433,6 +1446,8 @@ function press(number) {
      the face's ran, so DONE looked dead on Nav and still marked a task off -
      with the confirmation drawn on a page nobody was looking at. */
   if (isIdle(command)) return;
+  // FLIGHT's ship switches are blank out of the seat (1.2.124); a blank button presses nothing.
+  if (screen === 'fly' && action.game && QwMfd.flyIsBody(currentFeeds().telemetry)) return;
   // Anything but DONE stands a live confirmation down. A pilot reaching for
   // another page must not leave one armed behind them.
   if (!action.confirm && armed) standDown();

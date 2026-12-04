@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.123
+### 1.2.124
 
 - **The MFD changes page on its own far less.** Out of the box only a fight
   (a lock, a missile, taking hits) turns the page. Landing, the mining laser
@@ -462,12 +462,16 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   after giving your page back before taking it again for anything but a
   fight, and pressing away from a page it chose means you keep yours until
   that reason is over - in a fight too, where it used to pull you back.
-- **A BODY page on the MFD.** Health, oxygen, food and water as rings that go
-  amber and red where the overlay starts warning, with heart rate, body
-  temperature, gravity, the outside temperature and whether the air is
-  breathable. It is under Live on any frame; on foot or in EVA its button
-  lights on the frame that follows the action, or, with *On foot* ticked in
-  MFD setup, that frame turns to it and back to your page when you sit down.
+- **Out of the seat, the MFD's FLIGHT page becomes BODY.** Health, oxygen,
+  food and water as rings that go amber and red where the overlay starts
+  warning, with heart rate, body temperature, gravity, the outside
+  temperature and whether the air is breathable. The FLIGHT button reads
+  BODY while you are on foot or in EVA, the ship's switches around the page
+  go blank, and the picture fades across to the flight instruments when you
+  sit back down - one page that changes with you rather than a button of
+  its own. On foot the frame that follows the action lights that button, or,
+  with *On foot* ticked in MFD setup, turns to it and back to your page when
+  you sit down.
 
 - **The test bench can show on your own MFD screens.** `bench.ps1 -MyMfd`
   copies your MFD panels (which monitor, where, which Cougar), the overlay's
