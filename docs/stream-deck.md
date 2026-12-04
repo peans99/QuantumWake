@@ -159,7 +159,15 @@ The arrangement is kept per model with the rest of the choice, and the export
 sends the pages the preview shows, so the deck matches it key for key. The
 server checks them first: pages that would lose a picked key, or put one on
 Back or More, are ignored and the folder is laid out as before rather than
-coming out short. A key unticked later leaves its gap; one ticked later takes
+coming out short.
+
+Since 1.2.129 a command can also be dragged from the list straight onto a
+cell: it is ticked and placed there, and a key already in that cell moves to
+the first free one. The preview turns to the command's folder as the drag
+starts, because a key can only go in its own folder - the folder is the
+game's group for it. On the deck's first page, a command whose folder is new
+places the folder. A key dragged from the preview back onto the list comes
+off the deck. A key unticked later leaves its gap; one ticked later takes
 the first free cell.
 
 ## Holds and taps

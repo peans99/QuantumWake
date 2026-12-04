@@ -9060,6 +9060,9 @@ tr.landed { outline-offset: -2px; }
 .deck-key-dragging { opacity:.35; }
 .deck-key-drop { outline:2px dashed var(--cyan-hot); outline-offset:2px; }
 .deck-preview-tools { display:flex; gap:6px; }
+/* Commands dragged from the list onto the preview (1.2.129), and keys dragged back off it. */
+.deck-command[draggable="true"] { cursor:grab; }
+.deck-commands-drop { outline:2px dashed var(--amber, #ffbf3c); outline-offset:2px; }
 .deck-key:hover { filter:brightness(1.2); }
 .deck-key:focus-visible { outline:2px solid var(--cyan-hot); outline-offset:3px; }
 .deck-key-detail { display:flex; flex-wrap:wrap; gap:7px 10px; align-items:center; min-height:64px; padding:12px 0; font-size:12px; color:var(--muted); }
