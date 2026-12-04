@@ -367,6 +367,32 @@ public class StreamDeckTests
         Assert.Equal(["Back", "front", "Other"], new[] { "0,0", "1,0", "2,0" }.Select(s => slots[s]));
     }
 
+    /// <summary>
+    /// Pages arranged in the preview (1.2.127) are built as they were shown;
+    /// pages that would lose a key, or put one on Back or More, are not.
+    /// </summary>
+    [Fact]
+    public void Arranged_pages_are_built_as_shown_and_refused_when_they_would_lose_a_key()
+    {
+        var keys = new[] { "a", "b", "c" }.Select(k => new DeckCommand("x/" + k, "Seats", k.ToUpperInvariant(), "n", "", null)).ToList();
+        string[] Page(params (int At, string Id)[] cells) { var p = Enumerable.Repeat("", 15).ToArray(); p[0] = "<"; foreach (var (at, id) in cells) p[at] = id; return p; }
+
+        var pages = new Dictionary<string, string[][]> { ["Seats"] = [Page((5, "x/a"), (10, "x/b"), (3, "x/c"))] };
+        var slots = Slots(StreamDeckProfiles.Build("15", keys, null, null, pages), "Seats");
+        Assert.Equal(["A", "B", "C"], new[] { "0,1", "0,2", "3,0" }.Select(s => slots[s]));
+        Assert.Equal(4, slots.Count);
+
+        // Missing a key: the folder is laid out as before rather than dropping it.
+        var short_ = new Dictionary<string, string[][]> { ["Seats"] = [Page((5, "x/a"), (10, "x/b"))] };
+        Assert.Equal("A", Slots(StreamDeckProfiles.Build("15", keys, null, null, short_), "Seats")["1,0"]);
+        // A key on More of a page that has a next one is refused the same way.
+        var more = Page((5, "x/a")); more[14] = "x/b";
+        Assert.Null(StreamDeckProfiles.Arranged([more, Page((1, "x/c"))], ["x/a", "x/b", "x/c"], new HashSet<string> { "x/a", "x/b", "x/c" }, 15, true));
+        // The deck's first page has no Back: a folder may stand in its corner.
+        var home = Enumerable.Repeat("", 15).ToArray(); home[0] = "Seats";
+        Assert.NotNull(StreamDeckProfiles.Arranged([home], ["Seats"], new HashSet<string> { "Seats" }, 15, false));
+    }
+
     /// <summary>The Doors folder (1.2.117): the toggles in the middle, open and unlock left of them.</summary>
     [Fact]
     public void Doors_stand_with_their_toggles_between_the_two_ways()

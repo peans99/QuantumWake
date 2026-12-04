@@ -450,7 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.126
+### 1.2.127
+
+- **Stream Deck folders line up, and you can drag keys where you want them.**
+  Keys that differ only by their verb now stand in one column - Toggle Mining
+  above Set Mining, Increase above Decrease, Next above Previous - instead of
+  one after another along the row. In Settings → Stream Deck, drag any key or
+  folder in the profile preview to another cell; drop it on *More* to send it
+  to the next page. The profile you download or open is laid out exactly as
+  the preview shows it, the arrangement is remembered with your choice, and
+  *Arrange for me* puts a folder back.
 
 - **Free keys no longer run out at 44.** Commands without a key used to be
   offered Right Ctrl or Right Alt with a numpad key or F1-F12, and once
