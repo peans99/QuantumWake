@@ -58,6 +58,50 @@ public sealed class BenchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task My_mfd_copies_the_pilots_screens_in_on_every_start_and_keeps_the_benchs_telemetry()
+    {
+        var mine = Path.Combine(_root + "-mine");
+        Directory.CreateDirectory(Path.Combine(mine, "controls"));
+        File.WriteAllText(Path.Combine(mine, "mfd.json"), "{\"enabled\":true,\"panels\":[{\"id\":\"left\",\"cougar\":1}]}");
+        File.WriteAllText(Path.Combine(mine, "controls", "cougars-handed-over.json"), "{}");
+        File.WriteAllText(Path.Combine(mine, "telemetry.json"), "{\"Enabled\":true,\"Address\":\"http://127.0.0.1:2942\"}");
+        File.WriteAllText(Path.Combine(mine, "sessions-ABC.db"), "not a database");
+        var root = _root + "-mfd";
+        try
+        {
+            await using (var bench = new Bench(new BenchOptions
+            {
+                Root = root, NoApp = true, GameFiles = "none", Backups = 0, Story = "none",
+                AppPort = 0, BenchPort = 0, TelemetryPort = 0, MyMfdFrom = mine,
+            }))
+            {
+                await bench.StartAsync();
+                Assert.Contains("\"cougar\":1", File.ReadAllText(Path.Combine(root, "data", "mfd.json")));
+                Assert.True(File.Exists(Path.Combine(root, "data", "controls", "cougars-handed-over.json")));
+                Assert.Contains(bench.TelemetryEndpoint, File.ReadAllText(Path.Combine(root, "data", "telemetry.json")));
+                Assert.False(File.Exists(Path.Combine(root, "data", "sessions-ABC.db")));
+            }
+
+            // Moved in the real app: the next start brings the new place.
+            File.WriteAllText(Path.Combine(mine, "mfd.json"), "{\"enabled\":true,\"panels\":[{\"id\":\"left\",\"cougar\":2}]}");
+            await using (var again = new Bench(new BenchOptions
+            {
+                Root = root, NoApp = true, GameFiles = "none", Backups = 0, Story = "none",
+                AppPort = 0, BenchPort = 0, TelemetryPort = 0, MyMfdFrom = mine,
+            }))
+            {
+                await again.StartAsync();
+                Assert.Contains("\"cougar\":2", File.ReadAllText(Path.Combine(root, "data", "mfd.json")));
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(mine, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void The_first_session_ends_now_rather_than_running_into_the_future()
     {
         var stamps = Stamps();

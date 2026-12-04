@@ -30,6 +30,15 @@ into the fake install, so FLIGHT/POWER, the deck and voice show the pilot's
 keys. `-MyData` copies the data folder; it never points at it. The copy
 leaves out `WebView2`, `text-overlay-backup` and the `sessions*.db` files,
 which the app rebuilds anyway because the fake install has its own database.
+`-MyMfd` (1.2.121) copies only the settings that put the app on the pilot's
+own screens - `mfd.json` (each panel's monitor, place and Cougar),
+`overlay-layout.json`, `overlay.json`, `voice-commands.json`,
+`live-screen.json` and the Cougar hand-over under `controls` - and does it on
+every start, so a panel moved in the real app is where the bench puts it next
+time. Never `telemetry.json`, which keeps the bench's endpoint, and never a
+session. It is the switch for watching a run on the real MFDs: "I want you to
+use my mfd data so I can see it" (Nicolas, 2026-12-04).
+
 `-Fresh` deletes the bench folder only when it holds the
 `.quantumwake-bench` marker the bench writes, so a mistyped `--dir` cannot take
 anything else with it.

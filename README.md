@@ -450,7 +450,13 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.120
+### 1.2.121
+
+- **The test bench can show on your own MFD screens.** `bench.ps1 -MyMfd`
+  copies your MFD panels (which monitor, where, which Cougar), the overlay's
+  place and tabs and your voice settings into the bench every time it
+  starts, so a run plays on the MFDs you fly with. Your sessions and your
+  telemetry address are left alone.
 
 - **Four more test-bench runs to loop.** *Systems drill* works every switch
   the deck and the MFD light up, one after another, on the pad. *Bounty hunt*
