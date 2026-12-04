@@ -141,7 +141,9 @@ public class MfdPowerTests
         Assert.Equal("game:" + Engines, e.Evaluate("QwMfd.resolveCommand('right-1', 'power')").AsString());
         Assert.Equal("game:" + Decoy, e.Evaluate("QwMfd.resolveCommand('side-1', 'power')").AsString());
         Assert.True(e.Evaluate("QwMfd.resolveCommand('side-1', 'nav') === null").AsBoolean());
-        Assert.True(e.Evaluate("QwMfd.resolveCommand('side-5', 'power') === null").AsBoolean());
+        // DOORS on POWER's last left button (1.3.20); LOCKS beside it on WEAPONS.
+        Assert.Equal("game:spaceship_general/v_toggle_all_doors", e.Evaluate("QwMfd.resolveCommand('side-5', 'power')").AsString());
+        Assert.Equal("game:spaceship_general/v_toggle_all_doorlocks", e.Evaluate("QwMfd.resolveCommand('side-5', 'weapons')").AsString());
         // Where a page has no switch, the right column's third and fifth are
         // Done and More, which is what 8 and 10 always were.
         Assert.Equal("confirm", e.Evaluate("QwMfd.resolveCommand('right-3', 'act')").AsString());
@@ -159,7 +161,7 @@ public class MfdPowerTests
         Assert.True(e.Evaluate("QwMfd.gameActions.every(([a]) => ('game:' + a).length <= 96)").AsBoolean());
         // Every action the two pages press is a known command.
         Assert.True(e.Evaluate("QwMfd.pageGameActions().every(a => QwMfd.gameActions.some(([g]) => g === a))").AsBoolean());
-        Assert.Equal(26, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
+        Assert.Equal(28, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
     }
 
     [Fact]

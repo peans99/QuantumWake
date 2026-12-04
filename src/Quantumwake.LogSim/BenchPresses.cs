@@ -30,6 +30,7 @@ public sealed class BenchPresses(TelemetryMock mock)
 
     private const string Flight = "vehicle.state.flight.", Settings = Flight + "settings.";
     private const string Gear = Flight + "state.gear", Vtol = Flight + "state.vtol";
+    private const string DoorsOpen = "vehicle.state.doors.open_state", DoorsLock = "vehicle.state.doors.lock_state";
 
     private static readonly string[] PowerSystems =
         ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters"];
@@ -97,6 +98,18 @@ public sealed class BenchPresses(TelemetryMock mock)
                 return Launch(now, "DECOY");
             case "spaceship_defensive/v_weapon_countermeasure_noise_launch":
                 return Launch(now, "NOISE");
+            case "spaceship_general/v_toggle_all_doors":
+                return Put(DoorsOpen, Is(now, DoorsOpen, "OPENED") ? "CLOSED" : "OPENED", "doors");
+            case "spaceship_general/v_open_all_doors":
+                return Put(DoorsOpen, "OPENED", "doors");
+            case "spaceship_general/v_close_all_doors":
+                return Put(DoorsOpen, "CLOSED", "doors");
+            case "spaceship_general/v_toggle_all_doorlocks":
+                return Put(DoorsLock, Is(now, DoorsLock, "LOCKED") ? "UNLOCKED" : "LOCKED", "doors");
+            case "spaceship_general/v_lock_all_doors":
+                return Put(DoorsLock, "LOCKED", "doors");
+            case "spaceship_general/v_unlock_all_doors":
+                return Put(DoorsLock, "UNLOCKED", "doors");
         }
 
         if (!Switches.TryGetValue(action, out var path))
@@ -107,6 +120,14 @@ public sealed class BenchPresses(TelemetryMock mock)
     }
 
     private static bool Bool(IReadOnlyDictionary<string, object> now, string path) => now.TryGetValue(path, out var v) && v is true;
+
+    private static bool Is(IReadOnlyDictionary<string, object> now, string path, string value) => now.TryGetValue(path, out var v) && v as string == value;
+
+    private string Put(string path, string value, string what)
+    {
+        mock.Hold(new Dictionary<string, object> { [path] = value });
+        return $"{what} {value.ToLowerInvariant()}";
+    }
 
     /// <summary>Down or on its way down: a second press while it moves sends it back, as in the game.</summary>
     private static bool Deployed(IReadOnlyDictionary<string, object> now, string path) =>

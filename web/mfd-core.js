@@ -362,10 +362,14 @@ window.QwMfd = (() => {
     fly: [g('spaceship_movement/v_ifcs_toggle_gforce_safety'), g('spaceship_movement/v_ifcs_toggle_esp'), g('spaceship_movement/v_ifcs_speed_limiter_toggle'),
       g('spaceship_movement/v_ifcs_proximity_assist_toggle'), g('seat_general/v_light_amplification_toggle')],
     power: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
-      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), 'weapons', null],
-    // The same three as POWER, where a pilot already finds them.
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), 'weapons',
+      // The ship's doors (1.3.20), boxed while open. The fourth button is
+      // the way to WEAPONS, so LOCKS sits beside DOORS on that page instead.
+      g('spaceship_general/v_toggle_all_doors')],
+    // The same three as POWER, where a pilot already finds them, then the
+    // doors and their locks (1.3.20), boxed while open / locked.
     weapons: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
-      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), null, null],
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
     // Each face on the side it raises, front over back: left and right sit level.
     shields: [g('spaceship_defensive/v_shield_raise_level_forward'), g('spaceship_defensive/v_shield_raise_level_left'),
       g('spaceship_defensive/v_shield_raise_level_back'), null, null],

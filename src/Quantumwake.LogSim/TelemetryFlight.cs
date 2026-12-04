@@ -144,6 +144,9 @@ public sealed class TelemetryFlight : ITelemetryScript
         v[f + "settings.course_prediction"] = true;
         v[f + "settings.ifcs_spacebreak_enables_boost"] = true;
         v[s + "lights_enabled"] = powered && (t < Space || t >= Approach);
+        // Open while boarding, shut from power-on; made up, like the rest.
+        v[s + "doors.open_state"] = t < PowerOn ? "OPENED" : "CLOSED";
+        v[s + "doors.lock_state"] = "UNLOCKED";
 
         var speed = Speed(t);
         v[f + "instruments.speed"] = (float)speed;

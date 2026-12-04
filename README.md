@@ -450,7 +450,29 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.19
+### 1.3.20
+
+- **Door controls on the Stream Deck and the MFD.** A new *Doors* folder on
+  the Stream Deck has Open, Close and the Doors toggle in one row, and
+  Unlock, Door Locks and Lock below them. On the MFD the POWER page's last
+  left button is now DOORS, and the WEAPONS page has DOORS and LOCKS. With game telemetry on, the
+  door keys light while the doors stand open and the lock keys while they
+  are locked; the MFD boxes DOORS and LOCKS the same way. The game sends
+  one open state and one lock state for the whole ship, and neither has
+  yet been seen changing in a real stream, so treat the lamps as untested
+  until you have watched them follow a door.
+- **Give a key to a Stream Deck command that has none.** A Stream Deck key
+  presses a keyboard key, so a command with no key in Star Citizen made a
+  button that did nothing. The Stream Deck page now lists the commands in
+  the folders you picked that have no key, with a free key for each, and
+  binds them on a second, confirming click, the same way MFD setup does.
+  Your keybindings are backed up first; while the game is running it saves
+  an import file instead, loaded with `pp_rebindkeys`. Any other command
+  without a key has a *Give it a key* button beside it.
+- **The Instruments card shows in the overlay again.** A layout saved while
+  this build left telemetry out had the card switched off without ever
+  showing its tick. It is switched on once; switch it off in Settings →
+  Overlay and it stays off.
 
 - **Game telemetry is back in, and it is your choice.** It stays off until
   you turn it on, in Settings → Game telemetry, in the start question, or

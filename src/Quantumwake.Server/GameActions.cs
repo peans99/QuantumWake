@@ -109,7 +109,9 @@ public static class GameActions
         // so no two are offered the same chord. Only a preview, as for the
         // Cougars: setup shows it, and the pilot's yes posts the changes to
         // /api/controls/bindings.
-        app.MapGet("/api/mfd/free-keys", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
+        // The Stream Deck page asks the same question for its unbound keys
+        // (1.2.117), with source=deck so the import file and backup say so.
+        app.MapGet("/api/mfd/free-keys", (string? ids, string? source, LogLibrary lib, VoiceCommandService voice) =>
         {
             var commands = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Take(64)
@@ -133,7 +135,7 @@ public static class GameActions
             var changes = commands.Where(c => spares.ContainsKey(c.Id))
                 .Select(c => new { actionMap = c.ActionMap, action = c.Action, input = spares[c.Id].Input })
                 .ToArray();
-            return Results.Ok(new { moves, changes, name = "quantumwake-mfd" });
+            return Results.Ok(new { moves, changes, name = source == "deck" ? "quantumwake-deck" : "quantumwake-mfd" });
         });
 
         // The guns the telemetry lists, by the name the game gives them

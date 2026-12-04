@@ -297,7 +297,7 @@ public class StreamDeckTests
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "integrations", "streamdeck", "presets.json")));
         var presets = doc.RootElement.EnumerateArray().Select(p => (Id: p.GetProperty("id").GetString()!, Group: p.GetProperty("group").GetString()!)).ToList();
-        Assert.Equal(["Power", "Shields"], StreamDeckProfiles.Layouts.Keys.Order());
+        Assert.Equal(["Doors", "Power", "Shields"], StreamDeckProfiles.Layouts.Keys.Order());
         foreach (var (folder, models) in StreamDeckProfiles.Layouts)
         {
             var grid = models[model];
@@ -365,5 +365,19 @@ public class StreamDeckTests
         var picked = new[] { Preset("Shields/front", "Shields", "front"), new DeckCommand("x/other", "Shields", "Other", "n", "", null) };
         var slots = Slots(StreamDeckProfiles.Build("15", picked, null), "Shields");
         Assert.Equal(["Back", "front", "Other"], new[] { "0,0", "1,0", "2,0" }.Select(s => slots[s]));
+    }
+
+    /// <summary>The Doors folder (1.2.117): the toggles in the middle, open and unlock left of them.</summary>
+    [Fact]
+    public void Doors_stand_with_their_toggles_between_the_two_ways()
+    {
+        var keys = new[] { "toggle", "open", "close", "locks", "lock", "unlock" }.Select(k => Preset("Doors/" + k, "Doors", k)).ToList();
+        var slots = Slots(StreamDeckProfiles.Build("15", keys, null), "Doors");
+
+        Assert.Equal(["open", "toggle", "close"], new[] { "1,0", "2,0", "3,0" }.Select(s => slots[s]));
+        Assert.Equal(["unlock", "locks", "lock"], new[] { "1,1", "2,1", "3,1" }.Select(s => slots[s]));
+        Assert.Equal("door", StreamDeckProfiles.GroupAppearance("Doors").Icon);
+        Assert.Equal("lock", StreamDeckProfiles.Appearance("preset/Doors/locks", "Doors", "Door\nLocks").Icon);
+        Assert.Equal("door", StreamDeckProfiles.Appearance("preset/Doors/toggle", "Doors", "Doors").Icon);
     }
 }

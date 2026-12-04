@@ -13,6 +13,19 @@
       ["Flight/power_shields", "", "",             "",              "",              "", "",               ""]
     ]
   },
+  "Doors": {
+    "15": [
+      ["<", "Doors/open",   "Doors/toggle", "Doors/close", ""],
+      ["",  "Doors/unlock", "Doors/locks",  "Doors/lock",  ""],
+      ["",  "",             "",             "",            ""]
+    ],
+    "xl": [
+      ["<", "", "Doors/open",   "Doors/toggle", "Doors/close", "", "", ""],
+      ["",  "", "Doors/unlock", "Doors/locks",  "Doors/lock",  "", "", ""],
+      ["",  "", "",             "",             "",            "", "", ""],
+      ["",  "", "",             "",             "",            "", "", ""]
+    ]
+  },
   "Power": {
     "15": [
       ["<",               "Power/pip_wpn_up",   "Power/pip_eng_up",   "Power/pip_shd_up",   "Power/power_up"],

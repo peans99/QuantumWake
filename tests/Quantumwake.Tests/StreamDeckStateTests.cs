@@ -214,4 +214,25 @@ public class StreamDeckStateTests
         var values = StreamDeckState.Values(Frame(new() { ["vehicle.state.lights_enabled"] = true }));
         Assert.DoesNotContain(values.Keys, k => k.Contains("engineering_assignment") || k.Contains("v_shield_"));
     }
+
+    [Theory]
+    [InlineData("OPENED", "LOCKED", "on", "on")]
+    [InlineData("CLOSED", "UNLOCKED", "off", "off")]
+    public void Door_keys_light_while_open_and_lock_keys_while_locked(string open, string locked, string doorLamp, string lockLamp)
+    {
+        var read = StreamDeckState.Read(Frame(new() { ["vehicle.state.doors.open_state"] = open, ["vehicle.state.doors.lock_state"] = locked }));
+
+        Assert.Equal(doorLamp, read["spaceship_general/v_toggle_all_doors"]);
+        Assert.Equal(doorLamp, read["spaceship_general/v_close_all_doors"]);
+        Assert.Equal(lockLamp, read["spaceship_general/v_toggle_all_doorlocks"]);
+        Assert.Equal(lockLamp, read["spaceship_general/v_unlock_all_doors"]);
+    }
+
+    [Fact]
+    public void A_door_state_the_game_left_unset_lights_nothing()
+    {
+        var read = StreamDeckState.Read(Frame(new() { ["vehicle.state.doors.open_state"] = "OPENED" }));
+        Assert.Equal("on", read["spaceship_general/v_open_all_doors"]);
+        Assert.False(read.ContainsKey("spaceship_general/v_lock_all_doors"));
+    }
 }

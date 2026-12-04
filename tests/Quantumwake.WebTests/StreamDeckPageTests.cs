@@ -306,4 +306,55 @@ public class StreamDeckPageTests
         Assert.True(page.Truth("__dom.node('#deck-lamps-row').hidden"));
         Assert.False(page.Truth("deckLampsOn()"));
     }
+
+    private const string DoorsDeck = """
+        {"ready":true,"profileFound":true,"commands":[
+         {"id":"preset/Doors/toggle","action":"spaceship_general/v_toggle_all_doors","group":"Doors","label":"Doors","key":"ralt+f1","preset":true},
+         {"id":"preset/Doors/lock","action":"spaceship_general/v_lock_all_doors","group":"Doors","label":"Lock\nDoors","key":"","preset":true,"problem":"No supported keyboard or mouse binding."},
+         {"id":"preset/Mining/x","action":"spaceship_mining/v_x","group":"Mining","label":"X","key":"","preset":true,"problem":"No supported keyboard or mouse binding."},
+         {"id":"spaceship_general/v_unlock_all_doors","group":"Vehicles - General","label":"Unlock All Doors","key":"","problem":"No supported keyboard or mouse binding."}]}
+        """;
+
+    /// <summary>
+    /// A command with no key in a folder the pilot picked is offered a free one
+    /// (1.2.117), from the same finder MFD setup uses; a folder nobody picked is
+    /// left alone. Bound only on the second, confirming click.
+    /// </summary>
+    [Fact]
+    public void Unbound_commands_in_picked_folders_are_offered_free_keys_and_bound_on_confirm()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors",
+            "{\"moves\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\"}],\"changes\":[{\"actionMap\":\"spaceship_general\",\"action\":\"v_lock_all_doors\",\"input\":\"kb1_rctrl+np_1\"}],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+
+        Assert.False(page.Truth("__dom.node('#deck-keys').hidden"));
+        Assert.Contains("Lock All Doors → new key RCtrl + Numpad 1", page.NodeText("#deck-keys-list"));
+
+        page.Serve("/api/controls/bindings", "{\"how\":\"live\"}");
+        page.Do("await giveDeckKeys();");
+        Assert.DoesNotContain("POST /api/controls/bindings", page.Fetched());
+        page.Do("await giveDeckKeys();");
+        Assert.Contains("quantumwake-deck", page.BodyOf("/api/controls/bindings"));
+        Assert.Contains("kb1_rctrl+np_1", page.BodyOf("/api/controls/bindings"));
+        Assert.True(page.Truth("deckKeysPending.has('preset/Doors/lock') || deckSelection.has('preset/Doors/lock')"));
+    }
+
+    [Fact]
+    public void Any_unbound_command_can_be_asked_for_a_key_by_name()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Do("__dom.node('#deck-scope').value = 'all'; applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck();");
+
+        Assert.False(page.Truth("deckUnbound().some(c => c.id === 'spaceship_general/v_unlock_all_doors')"));
+        Assert.False(page.Truth("deckUnbound().some(c => c.id === 'preset/Mining/x')"));
+        Assert.Contains("Give it a key", page.NodeText("#deck-commands"));
+
+        page.Do("deckKeysWanted.add('spaceship_general/v_unlock_all_doors');");
+        Assert.True(page.Truth("deckUnbound().some(c => c.id === 'spaceship_general/v_unlock_all_doors')"));
+    }
 }

@@ -55,6 +55,8 @@ public static class AppKeys
         ("spaceship_weapons/v_weapon_preset_next", "WEAPONS"),
         ("spaceship_weapons/v_weapon_preset_prev", "WEAPONS"),
         ("spaceship_weapons/v_weapon_staggered_fire_toggle", "WEAPONS"),
+        ("spaceship_general/v_toggle_all_doors", "POWER"),
+        ("spaceship_general/v_toggle_all_doorlocks", "POWER"),
         ("spaceship_defensive/v_shield_raise_level_forward", "SHIELDS"),
         ("spaceship_defensive/v_shield_raise_level_back", "SHIELDS"),
         ("spaceship_defensive/v_shield_raise_level_left", "SHIELDS"),

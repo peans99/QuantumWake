@@ -667,7 +667,9 @@ dark, as a lost lock does.
 
 **Keys.** On this install (checked 2026-11-29 against the live profile) gear
 is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,
-weapons P, flight ready RAlt+R, decoy H, noise J, gimbals G. G-safe, ESP, the
+weapons P, flight ready RAlt+R, decoy H, noise J, gimbals G, doors RAlt+F1,
+door locks RAlt+F8 (DOORS on POWER's last left button, DOORS and LOCKS on
+WEAPONS, since 1.3.20). G-safe, ESP, the
 speed limiter and proximity assist have none. A button without a key is
 dimmed with a dashed frame, and a press says so and points at setup. Setup's
 **Ship functions with no key** lists each with a free chord, found in the

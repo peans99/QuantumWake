@@ -110,4 +110,23 @@ public class OverlayLayoutTests : IDisposable
             // A leftover temp directory is not worth failing a test run over.
         }
     }
+
+    /// <summary>
+    /// His layout on 2026-12-04: saved by a build that left telemetry out, so
+    /// the Instruments tick was hidden, yet the card was recorded as offered
+    /// and stayed off. It is switched on once (1.2.117).
+    /// </summary>
+    [Fact]
+    public void A_layout_saved_without_telemetry_gets_the_instruments_card_once()
+    {
+        WriteLayout("""{"Tabs":["now"],"Cards":["location","ship"],"Density":"compact","Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],"HighContrast":false,"PopTarget":true}""");
+
+        var store = new OverlayLayoutStore(_directory);
+        Assert.Equal(["location", "ship", "instruments"], store.Current.Cards);
+
+        // Switched off where the tick can be seen, it stays off.
+        var saved = store.Save(new OverlayLayout(["now"], ["location", "ship"], "compact"));
+        Assert.True(saved.TelemetryOffered);
+        Assert.Equal(["location", "ship"], new OverlayLayoutStore(_directory).Current.Cards);
+    }
 }

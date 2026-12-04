@@ -40808,6 +40808,75 @@ let deckLayouts = {};
 /* Whether the keys ask about telemetry (1.2.116): null until the pilot
    chooses, which follows the app's own telemetry switch. */
 let deckLamps = null, deckTelemetry = null;
+/* Keys for commands the game has no key for (1.2.117). The deck presses a
+   key, so an action with none is a dead button; MFD setup already offers
+   free chords for its pages, and this asks the same endpoint for the deck's.
+   Offered for the folders the pilot picked, plus any command they ask for
+   by name; bound only on a second, confirming click, through the same
+   backed-up write. */
+let deckKeysPlan = null, deckKeysArmed = false, deckKeysAsked = '';
+const deckKeysWanted = new Set(), deckKeysPending = new Set();
+const deckGameAction = (c) => (c.preset ? c.action : c.id) || null;
+function deckUnbound() {
+  const picked = new Set(deckCommands.filter(c => deckSelection.has(c.id)).map(c => c.group));
+  return deckCommands.filter(c => c.problem && !c.key && deckGameAction(c)
+    && ((c.preset && picked.has(c.group)) || deckKeysWanted.has(c.id)));
+}
+async function loadDeckKeys(force = false) {
+  const block = $('#deck-keys');
+  if (!block) return;
+  const unbound = deckUnbound();
+  const ids = [...new Set(unbound.map(deckGameAction))];
+  const asked = ids.join(',');
+  if (!force && asked === deckKeysAsked) return;
+  deckKeysAsked = asked;
+  if (!ids.length) { deckKeysPlan = null; block.hidden = true; return; }
+  try {
+    deckKeysPlan = await getJson('/api/mfd/free-keys?source=deck&ids=' + encodeURIComponent(asked));
+  } catch { deckKeysPlan = null; block.hidden = true; return; }
+  const moves = deckKeysPlan.moves || [];
+  block.hidden = !moves.length;
+  if (!moves.length) return;
+  $('#deck-keys-state').textContent = txn(moves.length, '{count} command in your folders has no key in Star Citizen, so its button would do nothing:',
+    '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing:', { count: moves.length });
+  $('#deck-keys-list').replaceChildren(...moves.map((m) => {
+    const item = el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')));
+    return item;
+  }));
+  deckKeysArmed = false;
+  $('#deck-keys-go').textContent = tx('Give them free keys');
+  $('#deck-keys-go').disabled = !(deckKeysPlan.changes || []).length;
+  $('#deck-keys-note').textContent = '';
+}
+async function giveDeckKeys() {
+  if (!deckKeysPlan?.changes?.length) return;
+  if (!deckKeysArmed) {
+    deckKeysArmed = true;
+    $('#deck-keys-go').textContent = tx('Confirm: change my keybindings');
+    $('#deck-keys-note').textContent = tx('Your keybinding profile is backed up first.');
+    return;
+  }
+  deckKeysArmed = false;
+  $('#deck-keys-go').disabled = true;
+  const bound = new Set(deckKeysPlan.changes.map(c => c.actionMap + '/' + c.action));
+  try {
+    const response = await fetch('/api/controls/bindings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: deckKeysPlan.name, changes: deckKeysPlan.changes }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { $('#deck-keys-note').textContent = result.message || tx('The keybindings could not be changed.'); return; }
+    // Ticked as soon as they have a key: they were asked for to be on the deck.
+    for (const c of deckCommands) if (bound.has(deckGameAction(c))) deckKeysPending.add(c.id);
+    const done = result.how === 'live'
+      ? tx('Bound. Star Citizen reads the new keys when it next starts.')
+      : tx('Saved as an import file: type {command} in the game console to load it, then Refresh bindings here.', { command: result.command || 'pp_rebindkeys' });
+    await loadStreamDeck();
+    $('#deck-keys-note').textContent = done + ' ' + tx('Your keybindings as they were are kept under Controls, Backups.');
+  } catch {
+    $('#deck-keys-note').textContent = tx('The app did not answer.');
+  } finally {
+    $('#deck-keys-go').disabled = false;
+  }
+}
 function deckLampsOn() {
   if (deckTelemetry?.available === false) return false;
   return deckLamps ?? Boolean(deckTelemetry?.enabled);
@@ -40968,7 +41037,9 @@ async function loadStreamDeck() {
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
     deckLayouts = data.layouts || {};
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && c.group !== 'Extended' && !c.problem).map(c => c.id)); deckInitialised = true; }
+    for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
+    deckKeysAsked = null;
     status.textContent = !data.ready ? tx('Game controls are not available yet. Wait for the game files to finish reading, then refresh.')
       : $('#deck-source').value === 'defaults' ? tx('Using the selected game installation’s default bindings.')
       : data.profileFound ? tx('Using current bindings, with game defaults for actions you have not changed.')
@@ -41012,7 +41083,16 @@ function renderStreamDeck() {
     check.addEventListener('change', () => { if (check.checked) deckSelection.add(command.id); else deckSelection.delete(command.id); renderStreamDeck(); });
     const copy = el('span', 'deck-command-copy'); copy.append(el('strong', '', command.label.replace(/\s+/g, ' ')));
     const timing = deckTiming(command);
-    if (command.problem) copy.append(el('small', 'deck-command-problem', tx(command.problem)));
+    if (command.problem) {
+      copy.append(el('small', 'deck-command-problem', tx(command.problem)));
+      // A command with no key at all can be given one from here (1.2.117).
+      if (!command.key && deckGameAction(command) && !deckUnbound().includes(command)) {
+        const map = el('button', 'ghost tiny deck-command-map', tx('Give it a key'));
+        map.type = 'button';
+        map.addEventListener('click', (event) => { event.preventDefault(); deckKeysWanted.add(command.id); renderStreamDeck(); $('#deck-keys')?.scrollIntoView?.({ block: 'nearest' }); });
+        copy.append(map);
+      }
+    }
     else {
       const binding = el('span', 'deck-command-binding'); binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
       if (timing) binding.append(el('small', 'deck-command-timing', timing));
@@ -41021,6 +41101,7 @@ function renderStreamDeck() {
     row.append(check, deckIcon(deckArt(command)), copy); list.append(row);
   }
   renderDeckPreview();
+  loadDeckKeys();
 }
 function deckPreviewGo(group, offset) {
   deckPreviewTrail.push({ group: deckPreviewGroup, offset: deckPreviewOffset });
@@ -41107,6 +41188,7 @@ $('#deck-saved')?.addEventListener('change', async () => {
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
 $('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });
 $('#deck-lamps-fix')?.addEventListener('click', () => setUpDeckLamps());
+$('#deck-keys-go')?.addEventListener('click', () => giveDeckKeys());
 $('#deck-refresh')?.addEventListener('click', loadStreamDeck);
 $('#deck-select')?.addEventListener('click', () => { for (const c of deckShown()) if (!c.problem) deckSelection.add(c.id); renderStreamDeck(); });
 $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); renderStreamDeck(); });
