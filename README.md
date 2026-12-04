@@ -450,7 +450,13 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.113
+### 1.2.114
+
+- **The Target page shows the whole locked ship.** The turning 3D model
+  stood so close that a nose, a tail or a wingtip ran off the frame for
+  part of every turn; a long hull such as the Drake Marauder lost both ends
+  at once. The camera now stands just far enough back for the ship to stay
+  whole all the way round, worked out for each hull and the frame's shape.
 
 - **The MFD's Flight and Power pictures on the Now page and in the overlay.**
   For pilots without a Cougar MFD, an Instruments card draws the same

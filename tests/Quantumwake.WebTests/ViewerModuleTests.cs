@@ -201,4 +201,80 @@ public sealed class ViewerModuleTests
         Assert.False(_viewer.Truth("__viewer.interiorSub(null)"));
         Assert.False(_viewer.Truth("__viewer.interiorSub(undefined)"));
     }
+    /// <summary>
+    /// A box's corners, and the widest any of them reaches across the frame
+    /// over a whole turn at a given distance, worked out here by plain
+    /// projection rather than with the function under test.
+    /// </summary>
+    private const string Framing = """
+        globalThis.hull = (l, w, h) => {
+          const pts = [];
+          for (const x of [-w / 2, w / 2]) for (const y of [-h / 2, h / 2]) for (const z of [-l / 2, l / 2]) pts.push([x, y, z]);
+          return pts;
+        };
+        globalThis.dir = [-0.72, 0.42, -0.95];
+        /* The largest share of the half-frame any corner reaches, over a turn
+           sampled finer than the function samples it. Over 1 is off the glass. */
+        globalThis.reach = (pts, d, fov, aspect) => {
+          const n = Math.hypot(...dir), u = dir.map(v => v / n);
+          const rl = Math.hypot(u[2], u[0]), r = [u[2] / rl, 0, -u[0] / rl];
+          const v = [u[1] * r[2] - u[2] * r[1], u[2] * r[0] - u[0] * r[2], u[0] * r[1] - u[1] * r[0]];
+          const tv = Math.tan(fov * Math.PI / 360), th = tv * aspect;
+          let most = 0;
+          for (let s = 0; s < 720; s++) {
+            const a = s * Math.PI / 360, c = Math.cos(a), sn = Math.sin(a);
+            for (const [x, y, z] of pts) {
+              const q = [x * c + z * sn, y, z * c - x * sn];
+              const depth = d - (q[0] * u[0] + q[1] * u[1] + q[2] * u[2]);
+              const across = Math.abs(q[0] * r[0] + q[2] * r[2]) / (depth * th);
+              const upward = Math.abs(q[0] * v[0] + q[1] * v[1] + q[2] * v[2]) / (depth * tv);
+              most = Math.max(most, across, upward);
+            }
+          }
+          return most;
+        };
+        """;
+
+    [Fact]
+    public void A_long_hull_stays_on_the_target_frame_for_a_whole_turn()
+    {
+        // The Marauder's complaint: a hull ten times as long as it is wide, on
+        // the Target frame's 1.9 shape with the viewer's 35-degree lens.
+        _viewer.Do(Framing);
+        _viewer.Do("globalThis.long = hull(80, 8, 10); globalThis.d = __viewer.turntableDistance(long, [0,0,0], dir, 35, 1.9);");
+
+        Assert.InRange(_viewer.Number("reach(long, d, 35, 1.9)"), 0.85, 1.0);
+        // And it is the closest that works, not merely a safe one.
+        Assert.True(_viewer.Number("reach(long, d * 0.9, 35, 1.9)") > 1.0);
+    }
+
+    [Fact]
+    public void The_old_half_distance_ran_a_long_hull_off_the_frame()
+    {
+        // What 1.2.31 to 1.2.113 did: the viewer's framing, halved.
+        _viewer.Do(Framing);
+        _viewer.Do("""
+            globalThis.long = hull(80, 8, 10);
+            const radius = 80 * 0.62;
+            globalThis.old = radius / Math.sin(35 * Math.PI / 360) * 0.95 * 0.5;
+            """);
+
+        Assert.True(_viewer.Number("reach(long, old, 35, 1.9)") > 1.0);
+    }
+
+    [Fact]
+    public void A_narrower_frame_stands_further_back_and_a_bigger_hull_in_proportion()
+    {
+        _viewer.Do(Framing);
+        _viewer.Do("globalThis.long = hull(80, 8, 10);");
+
+        var wide = _viewer.Number("__viewer.turntableDistance(long, [0,0,0], dir, 35, 1.9)");
+        var square = _viewer.Number("__viewer.turntableDistance(long, [0,0,0], dir, 35, 1)");
+        var twice = _viewer.Number("__viewer.turntableDistance(hull(160, 16, 20), [0,0,0], dir, 35, 1.9)");
+        var moved = _viewer.Number("__viewer.turntableDistance(long.map(([x,y,z]) => [x+5, y-3, z+100]), [5,-3,100], dir, 35, 1.9)");
+
+        Assert.True(square > wide);
+        Assert.Equal(wide * 2, twice, 6);
+        Assert.Equal(wide, moved, 6);
+    }
 }
