@@ -897,7 +897,7 @@ function drawInstrument(showing, visibleExtra) {
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
-  pictured = !!model && !['flight', 'power', 'shields'].includes(model.kind) && !model.message;
+  pictured = !!model && !['flight', 'power', 'shields', 'body'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
@@ -927,6 +927,13 @@ function drawInstrument(showing, visibleExtra) {
     return;
   }
   if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); return; }
+  if (model.kind === 'body') {
+    const head = add(figure, 'div', 'instrument-status');
+    add(head, 'span', 'state', model.status);
+    for (const w of model.warnings) add(head, 'span', 'warning', w);
+    drawBodyInstruments(figure, model);
+    return;
+  }
   if (model.kind === 'target') { drawTargetInstruments(figure, model); return; }
   if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
   if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
@@ -947,7 +954,7 @@ function drawInstrument(showing, visibleExtra) {
 
 /* The drawn instruments live in mfd-draw.js (1.2.113), shared with the
    dashboard's Instruments card. */
-const { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments } = QwMfdDraw;
+const { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments } = QwMfdDraw;
 
 /* Target's range, as the panel read it over the last few seconds, for the
    closing/opening figure (QwMfd.closure). Started again whenever the lock

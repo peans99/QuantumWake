@@ -172,13 +172,50 @@ window.QwMfdDraw = (() => {
     svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
   }
 
-  function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false }) {
+  function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false, danger = false }) {
+    const tone = danger ? ' danger' : warn ? ' warn' : '';
     svgPart(svg, 'circle', { cx, cy, r, class: 'track' });
     const turn = Math.max(0, Math.min(1, ratio));
-    if (turn >= .999) svgPart(svg, 'circle', { cx, cy, r, class: warn ? 'arc warn' : 'arc' });
-    else if (turn > .002) svgPart(svg, 'path', { d: dialArc(cx, cy, r, 0, 360 * turn), class: warn ? 'arc warn' : 'arc' });
-    svgPart(svg, 'text', { x: cx, y: cy + 6, class: warn ? 'mid warn' : 'mid', 'text-anchor': 'middle' }, value);
+    if (turn >= .999) svgPart(svg, 'circle', { cx, cy, r, class: 'arc' + tone });
+    else if (turn > .002) svgPart(svg, 'path', { d: dialArc(cx, cy, r, 0, 360 * turn), class: 'arc' + tone });
+    svgPart(svg, 'text', { x: cx, y: cy + 6, class: 'mid' + tone, 'text-anchor': 'middle' }, value);
     svgPart(svg, 'text', { x: cx, y: cy + r + 16, class: 'caption', 'text-anchor': 'middle' }, label);
+  }
+  /* BODY (1.2.122): the four gauges across the top as rings, then the
+     body's and the air's numbers in boxes, the heart beating at the rate it
+     reads. Only the cells the frame filled are drawn. */
+  function drawBodyInstruments(figure, model) {
+    const cells = [];
+    if (model.heart !== null) cells.push({ kind: 'heart', label: say('HEART'), value: String(model.heart), unit: say('BPM') });
+    if (model.temperature !== null) cells.push({ kind: 'temp', label: say('BODY TEMP'), value: model.temperature, unit: '°C' });
+    if (model.gravity !== null) cells.push({ kind: 'gravity', label: say('GRAVITY'), value: model.gravity, unit: 'G' });
+    if (model.outside !== null) cells.push({ kind: 'outside', label: say('OUTSIDE'), value: String(model.outside), unit: '°C' });
+    if (model.air !== null) cells.push({ kind: 'air', label: say('AIR'), value: model.air ? say('BREATHABLE') : say('NONE'), unit: '', tone: model.air ? 'ok' : 'danger' });
+    const rows = Math.ceil(cells.length / 3);
+    const height = 128 + rows * 50;
+    const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${height}`, class: 'instruments body', role: 'img',
+      'aria-label': [...model.rings.map(r => `${r.label} ${r.text}`), ...cells.map(c => `${c.label} ${c.value} ${c.unit}`.trim())].join(', ') });
+
+    const n = model.rings.length;
+    model.rings.forEach((ring, i) => drawRing(svg, {
+      cx: n === 1 ? 200 : 50 + i * (300 / Math.max(1, n - 1)), cy: 50, r: 34,
+      ratio: ring.ratio ?? 0, value: ring.text, label: ring.label,
+      warn: ring.level === 'warn', danger: ring.level === 'danger' }));
+
+    cells.forEach((c, i) => {
+      const col = i % 3, row = Math.floor(i / 3);
+      const x = 6 + col * 132, y = 116 + row * 50, w = 124, h = 44;
+      svgPart(svg, 'rect', { x, y, width: w, height: h, rx: 3, class: 'cell' + (c.tone ? ' ' + c.tone : '') });
+      svgPart(svg, 'text', { x: x + 8, y: y + 14, class: 'scale' }, c.label);
+      let tx = x + 8;
+      if (c.kind === 'heart') {
+        const beat = (60 / Math.min(220, Math.max(30, Number(c.value) || 60))).toFixed(2);
+        svgPart(svg, 'path', { d: `M${x + 16} ${y + 38}l-7 -7a4.2 4.2 0 0 1 7 -5a4.2 4.2 0 0 1 7 5z`, class: 'heart', style: `--beat:${beat}s` });
+        tx = x + 28;
+      }
+      const value = svgPart(svg, 'text', { x: tx, y: y + 36, class: 'mid' + (c.tone ? ' ' + c.tone : '') }, c.value);
+      if (c.unit) svgPart(value, 'tspan', { class: 'unit', dx: 4 }, c.unit);
+    });
   }
   function drawPowerInstruments(figure, model) {
     const s = model.ship;
@@ -214,5 +251,5 @@ window.QwMfdDraw = (() => {
     model.counts.slice(0, 2).forEach((c, i) => drawRing(svg, { cx: 354, cy: 52 + i * 82, r: 26, ratio: c.warn ? .15 : 1, value: c.value, label: c.label, warn: c.warn }));
   }
 
-  return { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments };
+  return { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments };
 })();

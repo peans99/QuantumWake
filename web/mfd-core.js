@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'body'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'BODY'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -134,6 +134,8 @@ window.QwMfd = (() => {
       icon: 'm13 2-8 12h6l-1 8 9-12h-7z' },
     { id: 'shields', label: 'Page · Shields', caption: 'SHIELDS', short: 'SHLD',
       icon: 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z' },
+    { id: 'body', label: 'Page · Body (you, on foot or seated)', caption: 'BODY', short: 'BODY',
+      icon: 'M12 3.2a2.6 2.6 0 1 0 .1 0M7 9.5h10l-1.6 6H13.4L14 21h-4l.6-5.5H8.6z' },
     { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
       icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
@@ -216,13 +218,16 @@ window.QwMfd = (() => {
        target panel is read off the screen, and landing comes from the game's
        telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
        so a button saved to this menu still opens it. */
-    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing and callouts, as they happen',
-      children: ['target', 'calls', 'fly', 'power', 'shields'] }
+    /* BODY (1.2.122) is the sixth: the top row has five, so it sits on the
+       side column of the Live pages without switches, and the frame that
+       follows the action turns to it by itself when the pilot stands up. */
+    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing, callouts and your body, as they happen',
+      children: ['target', 'calls', 'fly', 'power', 'shields', 'body'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', body: 'Body' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -782,8 +787,14 @@ window.QwMfd = (() => {
     }
     if (targetedWanted(telemetry)) return 'target';
     // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
-    return landingWanted(telemetry) ? 'fly' : null;
+    if (landingWanted(telemetry)) return 'fly';
+    // Out of the seat (1.2.122): the ship pages have nothing to say, the body does.
+    return bodyWanted(telemetry) ? 'body' : null;
   };
+  /* "If we are in telemetry on the Live, we should also switch to on foot
+     stats" (Nicolas, 2026-12-04): on foot or in EVA, by the game's own
+     locomotion state, never guessed from a missing ship. */
+  const bodyWanted = t => ['ON_FOOT', 'EVA'].includes(telemetryValues(t)?.['actor.state.locomotion']);
 
   /* Landing from the game's telemetry (1.2.77). The surface instruments are
      only there near a planet: in space radar altitude is float.MaxValue, the
@@ -799,7 +810,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', body: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -936,13 +947,18 @@ window.QwMfd = (() => {
       const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
       return { kind: 'shields', powered: power === true ? true : power === false ? false : null };
     }
-    if (screen !== 'fly' && screen !== 'power') return null;
+    if (screen !== 'fly' && screen !== 'power' && screen !== 'body') return null;
     // A build without telemetry (1.2.112) is a page of switches: no
     // instrument to wait for, and no Settings switch to send the pilot to.
-    if (t?.available === false) return { message: say('The buttons around this page press these switches in the game.') };
-    if (!t?.enabled) return { message: say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
+    if (t?.available === false) return { message: screen === 'body'
+      ? say('This build has no game telemetry, so there is nothing to read about you.')
+      : say('The buttons around this page press these switches in the game.') };
+    if (!t?.enabled) return { message: screen === 'body'
+      ? say('Turn on game telemetry in Settings to see yourself here.')
+      : say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
     if (t.link === 'stale') return { message: say('Ship telemetry is stale. Waiting for a fresh frame.') };
     if (t.link !== 'streaming') return { message: say('Waiting for the game’s telemetry.') };
+    if (screen === 'body') return bodyModel(telemetryValues(t));
     const v = inShip(t);
     if (!v) return { message: say('Not in a ship.') };
     const has = k => v[k] !== undefined;
@@ -1005,6 +1021,45 @@ window.QwMfd = (() => {
       off: off.length ? say('Off: {systems}', { systems: off.join(', ') }) : null,
       // What the ship picture lights (1.2.84).
       ship: { engines: on('engines'), shields: on('shield_generators'), weapons: on('weapons'), guns, ready },
+    };
+  }
+
+  /* BODY (1.2.122): the overlay's You card on the glass. The four gauges are
+     rings coloured with the strip's watch levels (SeatNow.cs: health 75%,
+     oxygen 50%, food and water 30%; red under half of each), so a ring turns
+     when the strip starts naming it. Food and water are the game's hunger
+     and thirst, which count down from 100 as the pilot gets hungry. Only
+     what the frame carried; a gauge without a max is the number as sent. */
+  const BODY_GAUGES = [['health', 'HEALTH', 'actor.vitals.health', .75], ['oxygen', 'OXYGEN', 'actor.vitals.oxygen', .5],
+    ['nutrition', 'FOOD', 'actor.vitals.hunger', .3], ['hydration', 'WATER', 'actor.vitals.thirst', .3]];
+  function bodyModel(v) {
+    const has = k => v[k] !== undefined && v[k] !== null;
+    const rings = [];
+    for (const [kind, label, path, watch] of BODY_GAUGES) {
+      const current = Number(v[path + '.current']), max = Number(v[path + '.max']);
+      if (!has(path + '.current') || !Number.isFinite(current)) continue;
+      if (!(max > 0)) { rings.push({ kind, label: say(label), ratio: null, text: String(Math.round(current)), level: 'plain' }); continue; }
+      const ratio = clamp(current / max, 0, 1);
+      rings.push({ kind, label: say(label), ratio: Math.round(ratio * 100) / 100, text: `${Math.round(ratio * 100)}%`,
+        level: ratio < watch / 2 ? 'danger' : ratio < watch ? 'warn' : 'ok' });
+    }
+    const where = { ON_FOOT: 'ON FOOT', EVA: 'EVA', SEATED: 'SEATED' }[v['actor.state.locomotion']];
+    const role = v['actor.state.crew_role'] ? String(v['actor.state.crew_role']).replace(/_/g, ' ') : null;
+    // -273.15 is the game's placeholder while the world loads (docs/telemetry.md).
+    const outside = Number(v['actor.environment.external_temperature']);
+    const air = v['actor.environment.breathable_atmosphere'];
+    const warnings = rings.filter(r => r.level === 'danger').map(r => say('{gauge} LOW', { gauge: r.label }));
+    if (air === false) warnings.push(say('NO AIR'));
+    return {
+      kind: 'body',
+      status: [where && say(where), role && say(role)].filter(Boolean).join(' · ') || say('YOU'),
+      warnings,
+      rings,
+      heart: has('actor.vitals.heart_rate') ? Math.round(Number(v['actor.vitals.heart_rate'])) : null,
+      temperature: has('actor.vitals.body_temperature.current') ? Number(v['actor.vitals.body_temperature.current']).toFixed(1) : null,
+      gravity: has('actor.vitals.gravity') ? Number(v['actor.vitals.gravity']).toFixed(2) : null,
+      outside: has('actor.environment.external_temperature') && outside > -273 ? Math.round(outside) : null,
+      air: air === true ? true : air === false ? false : null,
     };
   }
 
@@ -1264,13 +1319,24 @@ window.QwMfd = (() => {
   /* auto: the page the fight or the rock chose; back: where it came from;
      on: the page this memory is about; held: whether a lock was seen while
      Target was up, which is what makes an empty Target worth leaving. */
-  const followIdle = () => ({ auto: null, back: null, at: 0, lostAt: null, held: false, on: null });
+  /* declined (1.2.122): BODY lasts as long as the pilot is on foot, which can
+     be an hour in a station. A fight or a landing is over in a minute, so
+     turning back to it after a press is right; turning back to BODY five
+     seconds after every press would take the frame from the pilot for the
+     whole walk. A pilot who leaves BODY keeps the page they chose until
+     they next sit down and stand up again. */
+  const LASTING = ['body'];
+  const followIdle = () => ({ auto: null, back: null, at: 0, lostAt: null, held: false, on: null, declined: null });
   const followStep = (memory, { want, locked = false, screen, now, lastPress, previous = null, home = null }) => {
     let m = memory || followIdle();
+    // Only while the same reason lasts: sitting down forgets it.
+    const declined = m.declined && m.declined === want ? m.declined : null;
     // The page changed and not by this: the pilot went somewhere on purpose,
     // and nothing remembered about the old page applies to the new one.
-    if (m.on !== null && m.on !== screen) m = followIdle();
-    m = { ...m, on: screen };
+    if (m.on !== null && m.on !== screen)
+      m = { ...followIdle(), declined: m.on === m.auto && LASTING.includes(m.auto) && m.auto === want ? want : declined };
+    m = { ...m, on: screen, declined: m.declined === want ? m.declined : null };
+    if (want && want === m.declined) return { memory: m, go: null };
     if (want) {
       // Callouts is a combat page too; a pilot reading it is not moved off it.
       if (screen === want || (want === 'target' && screen === 'calls'))
@@ -1291,8 +1357,9 @@ window.QwMfd = (() => {
     }
     if (!m.auto) return { memory: m, go: null };
     // A rock between bursts of the laser is still the rock being worked.
+    // Sitting down is not a pause: BODY goes back at once.
     const lostAt = m.lostAt ?? now;
-    if (now - lostAt < FOLLOW_RETURN) return { memory: { ...m, lostAt }, go: null };
+    if (now - lostAt < (LASTING.includes(m.auto) ? 0 : FOLLOW_RETURN)) return { memory: { ...m, lostAt }, go: null };
     return { memory: followIdle(), go: backTo(m.back) };
   };
 
@@ -1953,7 +2020,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

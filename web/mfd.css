@@ -383,6 +383,9 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 /* High altitude (1.2.106): the column from the ground to the ship. */
 /* SHIELDS (1.2.106): a face steps heavier with each raise, the last one lit. */
 #instrument.shields svg.instruments { max-height: 42cqh; }
+/* BODY (1.2.122): rings and readout boxes, given most of the page. */
+#instrument.body svg.instruments { max-height: 56cqh; }
+#mfd[data-screen="body"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
 
 /* Target, Nav, Cargo and Fracture charge pictures (1.2.98). Same palette as
    FLIGHT and POWER: cyan a reading, amber a caution, red hostile, green a

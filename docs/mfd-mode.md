@@ -665,6 +665,23 @@ a lit MISL or HIT light in the game's telemetry turns it to Target too, so a
 fight is followed without screen reading; it goes back 6 s after the lights go
 dark, as a lost lock does.
 
+**BODY (1.2.122)** is the pilot on the glass, the overlay's You card for the
+MFD: "if we are in telemetry on the Live, we should also switch to on foot
+stats" (Nicolas, 2026-12-04). Health, oxygen, food and water are rings,
+coloured with the overlay strip's watch levels from `SeatNow.cs` (health 75%,
+oxygen 50%, food and water 30%; amber under, red under half), so a ring turns
+when the strip starts naming it; heart rate (the heart beats at that rate),
+body temperature, gravity, outside temperature and the air are boxes, and a
+red ring or no air goes up in the status line as `WATER LOW` or `NO AIR`. It
+is Live's sixth page: the top row holds five, so it sits on the left column
+of Target and Callouts, and the frame that follows the action goes to it by
+itself when the game's locomotion says `ON_FOOT` or `EVA` - never guessed
+from a missing ship. Sitting down sends it straight back to the page it came
+from, with no 20 s wait. Unlike a fight, a walk can last an hour, so a pilot
+who presses off BODY keeps the page they chose until they next sit down and
+stand up again; turning back five seconds after every press would take the
+frame away for the whole walk. Target and landing still come first.
+
 **Keys.** On this install (checked 2026-11-29 against the live profile) gear
 is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,
 weapons P, flight ready RAlt+R, decoy H, noise J, gimbals G, doors RAlt+F1,
