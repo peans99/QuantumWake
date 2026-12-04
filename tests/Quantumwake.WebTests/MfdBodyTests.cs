@@ -136,6 +136,10 @@ public class MfdBodyTests
         Assert.Contains("BODY", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
         Assert.DoesNotContain("GEAR", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
         Assert.DoesNotContain("FLIGHT", panel.Text("osbs.map(n => face[n].text.textContent).join('|')"));
+        // Blank switches are not called the game's, nor framed as keyless.
+        panel.Do("gameOwned = new Map(osbs.map(n => [n, { label: 'Landing gear' }])); noKey = new Set(['spaceship_movement/v_toggle_landing_system']); drawLabels(extra.telemetry); lastInstrument = ''; render();");
+        Assert.Equal(0, (double)panel.Eval("osbs.filter(n => face[n].button.classList.contains('game-owned') || face[n].button.classList.contains('no-key')).length")!);
+        Assert.DoesNotContain("Star Citizen", panel.Text("__dom.node('#instrument').textContent"));
 
         var text = panel.Text("__dom.node('#instrument').textContent");
         Assert.Contains("ON FOOT", text);
