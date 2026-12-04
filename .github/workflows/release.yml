@@ -407,10 +407,15 @@ jobs:
 
           Star Citizen must run in Borderless Windowed for the overlay to be visible.
           "@
+          # From a file, not --notes: v1.2.127 carried 34 KB of what changed
+          # since v1.2.69, past the 32 K a Windows command line can hold, and
+          # gh would not start - "The filename or extension is too long" -
+          # after every build, test and package had passed.
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
           gh release create '${{ steps.version.outputs.tag }}' `
             'QuantumWake.exe' '${{ steps.archive.outputs.installer }}' '${{ steps.archive.outputs.asset }}' '${{ steps.archive.outputs.linux }}' `
             --title 'Quantum Wake ${{ steps.version.outputs.version }}' `
-            --notes $notes
+            --notes-file release-notes.md
 
       # Told to the support Discord after the release exists, not before: an
       # announcement pointing at a release that failed to publish is worse than

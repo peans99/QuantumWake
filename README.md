@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.127
+### 1.2.128
 
 - **Stream Deck folders line up, and you can drag keys where you want them.**
   Keys that differ only by their verb now stand in one column - Toggle Mining
