@@ -243,6 +243,49 @@ public class StreamDeckPageTests
         Assert.Equal("Page 1 of 2", page.NodeText("#deck-preview-page"));
     }
 
+    /// <summary>
+    /// "drag and place the icon for the streamdeck" (1.2.129): a command
+    /// dragged from the list is ticked and put on the key it was dropped on,
+    /// and what was there moves to the first free key.
+    /// </summary>
+    [Fact]
+    public void A_command_dragged_from_the_list_lands_on_the_key_it_was_dropped_on()
+    {
+        var page = OperatorModes();
+        page.Do("deckCommands.push({id:'seat/9',group:'Seats',label:'Flight Ready',key:'r'}); renderStreamDeck();");
+        Assert.False(page.Truth("deckSelection.has('seat/9')"));
+        // Mining's toggle is on key 5; dropping there takes it, and the toggle moves to the first free key.
+        page.Do("deckPlaceKey('Seats', 'seat/9', 5);");
+        Assert.True(page.Truth("deckSelection.has('seat/9')"));
+        Assert.Equal("Flight Ready", Label(page, 5));
+        Assert.True(page.Truth("deckFolderPages('Seats', deckSelected(), '15')[0].includes('seat/0')"));
+        // Not into another folder's page, and not onto Back.
+        page.Do("deckCommands.push({id:'gear',group:'Flight',label:'Gear',key:'n'}); renderStreamDeck();");
+        Assert.False(page.Truth("deckPlaceKey('Seats', 'gear', 7)"));
+        Assert.False(page.Truth("deckSelection.has('gear')"));
+        // Dragging it back onto the list takes it off the deck.
+        page.Do("deckTakeOff('Seats', 5);");
+        Assert.False(page.Truth("deckSelection.has('seat/9')"));
+    }
+
+    [Fact]
+    public void A_command_whose_folder_is_new_places_its_folder_on_the_first_page()
+    {
+        var page = OperatorModes();
+        page.Do("""
+            deckCommands.push({id:'gear',group:'Flight',label:'Gear',key:'n'}); renderStreamDeck();
+            deckDragCommand(deckCommands.find(c => c.id === 'gear'));
+            """);
+        // The drag turns the preview home, since Flight is not on the deck yet.
+        Assert.True(page.Truth("deckPreviewGroup === null"));
+        page.Do("deckPlaceKey('', 'gear', 9);");
+        Assert.True(page.Truth("deckSelection.has('gear') && deckExportPages()[''][0][9] === 'Flight'"));
+        // Dragging the next Flight command turns the preview to that folder.
+        page.Do("deckCommands.push({id:'lights',group:'Flight',label:'Lights',key:'l'}); renderStreamDeck(); deckDragCommand(deckCommands.find(c => c.id === 'lights'));");
+        Assert.Equal("Flight", page.Text("deckPreviewGroup"));
+        Assert.True(page.Truth("[...__dom.node('#deck-commands').children].some(n => n.draggable === true)"));
+    }
+
     [Fact]
     public void Folders_on_the_first_page_can_be_dragged_too()
     {

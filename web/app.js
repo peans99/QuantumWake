@@ -40986,27 +40986,76 @@ function deckExportPages() {
  * Dropped on More it goes to the next page's first free cell (a new page if
  * there is none), on a later page's Back to the previous page's.
  */
+/** Where a drop on cell `to` lands: the cell itself, or for More and a later Back the first free cell of that page; -1 for none. */
+function deckDropCell(flat, to, capacity) {
+  const mark = flat[to];
+  if (mark !== '<' && mark !== '>') return to;
+  const page = Math.floor(to / capacity) + (mark === '>' ? 1 : -1);
+  if (page < 0) return -1;
+  while (flat.length < (page + 1) * capacity) flat.push('');
+  const cell = Array.from({ length: capacity }, (_, i) => page * capacity + i)
+    .find(i => !flat[i] && i % capacity !== 0 && i % capacity !== capacity - 1);
+  return cell === undefined ? -1 : cell;
+}
 function deckMoveKey(folder, from, to) {
   const chosen = deckSelected(), model = $('#deck-model')?.value || '15', { capacity } = deckGrid(model);
   const pages = deckFolderPages(folder, chosen, model);
-  const flat = pages.flat(), mark = flat[to];
+  const flat = pages.flat();
   if (from === to || !flat[from] || flat[from] === '<' || flat[from] === '>') return false;
-  let target = to;
-  if (mark === '<' || mark === '>') {
-    const page = Math.floor(to / capacity) + (mark === '>' ? 1 : -1);
-    if (page < 0) return false;
-    while (flat.length < (page + 1) * capacity) flat.push('');
-    const cell = Array.from({ length: capacity }, (_, i) => page * capacity + i)
-      .find(i => !flat[i] && i % capacity !== 0 && i % capacity !== capacity - 1);
-    if (cell === undefined) return false;
-    target = cell;
-  }
+  const target = deckDropCell(flat, to, capacity);
+  if (target < 0) return false;
   const clean = flat.map(c => (c === '<' || c === '>') ? '' : c);
   [clean[from], clean[target]] = [clean[target] || '', clean[from]];
   deckArrangement = { ...deckArrangement, [model]: { ...(deckArrangement[model] || {}), [folder]: clean } };
   rememberDeckChoice();
   renderDeckPreview();
   return true;
+}
+/**
+ * A command dragged from the list onto a cell (1.2.129): ticked, and put
+ * where it was dropped. A key already there moves to the first free cell.
+ * On the deck's first page it is its folder that is placed, when the folder
+ * is new. A command can only go in its own folder - the folder is what the
+ * game calls its group - so a drop on another folder's page does nothing.
+ */
+function deckPlaceKey(folder, id, to) {
+  const command = deckCommands.find(c => c.id === id);
+  if (!command || command.problem) return false;
+  if (folder !== DECK_HOME && folder !== command.group) return false;
+  const model = $('#deck-model')?.value || '15', { capacity } = deckGrid(model);
+  const item = folder === DECK_HOME ? command.group : id;
+  const flat = deckFolderPages(folder, deckSelected(), model).flat();
+  const at = flat.indexOf(item);
+  if (deckSelection.has(id) && at >= 0) return folder === DECK_HOME ? false : deckMoveKey(folder, at, to);
+  deckSelection.add(id);
+  if (at >= 0) { renderStreamDeck(); return true; }   // its folder is already on the deck
+  const target = deckDropCell(flat, to, capacity);
+  if (target < 0 || (target % capacity === 0 && (folder !== DECK_HOME || target > 0))) { renderStreamDeck(); return true; }
+  const clean = flat.map(c => (c === '<' || c === '>') ? '' : c);
+  // What was in the cell is left out here, and settling puts it in the first free one.
+  clean[target] = item;
+  deckArrangement = { ...deckArrangement, [model]: { ...(deckArrangement[model] || {}), [folder]: clean } };
+  renderStreamDeck();
+  return true;
+}
+/** A key dragged off the preview onto the list: off the deck. */
+function deckTakeOff(folder, from) {
+  const model = $('#deck-model')?.value || '15';
+  const cell = deckFolderPages(folder, deckSelected(), model).flat()[from];
+  if (!cell || cell === '<' || cell === '>') return false;
+  if (folder === DECK_HOME) { for (const c of deckSelected()) if (c.group === cell) deckSelection.delete(c.id); }
+  else deckSelection.delete(cell);
+  renderStreamDeck();
+  return true;
+}
+/** Starting to drag a command from the list: the preview turns to the folder it will go in. */
+function deckDragCommand(command) {
+  deckDragging = { place: command.id };
+  const groups = new Set(deckSelected().map(c => c.group));
+  if (groups.has(command.group)) {
+    if (deckPreviewGroup !== command.group) { deckPreviewTrail = [{ group: null, offset: 0 }]; deckPreviewGroup = command.group; deckPreviewOffset = 0; }
+  } else { deckPreviewTrail = []; deckPreviewGroup = null; deckPreviewOffset = 0; }
+  renderDeckPreview();
 }
 /** Back to the app's own arrangement for the folder on screen. */
 function deckArrangeForMe() {
@@ -41313,6 +41362,16 @@ function renderStreamDeck() {
       if (timing) binding.append(el('small', 'deck-command-timing', timing));
       copy.append(binding);
     }
+    if (!command.problem) {
+      row.draggable = true;
+      row.title = tx('Drag onto the preview to place it on a key');
+      row.addEventListener('dragstart', (event) => {
+        event.dataTransfer?.setData('text/plain', command.label);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove';
+        deckDragCommand(command);
+      });
+      row.addEventListener('dragend', () => { deckDragging = null; });
+    }
     row.append(check, deckIcon(deckArt(command)), copy); list.append(row);
   }
   renderDeckPreview();
@@ -41352,7 +41411,7 @@ function renderDeckPreview() {
   if (deckPreviewGroup && !groups.includes(deckPreviewGroup)) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
   $('#deck-preview-location').textContent = deckPreviewGroup || 'Star Citizen';
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
-  const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it.');
+  const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it, a command from the list to place it, or a key back onto the list to take it off.');
   const folder = deckPreviewGroup ?? DECK_HOME, model = $('#deck-model').value;
   const pages = deckFolderPages(folder, chosen, model);
   if (deckPreviewOffset >= pages.length) deckPreviewOffset = pages.length - 1;
@@ -41376,7 +41435,8 @@ function renderDeckPreview() {
     key.addEventListener('drop', (event) => {
       event.preventDefault(); key.classList.remove('deck-key-drop');
       const drag = deckDragging; deckDragging = null;
-      if (drag && drag.folder === folder) deckMoveKey(folder, drag.from, index);
+      if (drag?.place) deckPlaceKey(folder, drag.place, index);
+      else if (drag && drag.folder === folder) deckMoveKey(folder, drag.from, index);
     });
   };
   for (let i = 0; i < capacity; i++) {
@@ -41408,6 +41468,13 @@ function renderDeckPreview() {
 }
 $('#deck-preview-home')?.addEventListener('click', () => { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; renderDeckPreview(); });
 $('#deck-preview-arrange')?.addEventListener('click', deckArrangeForMe);
+$('#deck-commands')?.addEventListener('dragover', (event) => { if (!deckDragging?.place && deckDragging) { event.preventDefault(); $('#deck-commands').classList.add('deck-commands-drop'); } });
+$('#deck-commands')?.addEventListener('dragleave', () => $('#deck-commands').classList.remove('deck-commands-drop'));
+$('#deck-commands')?.addEventListener('drop', (event) => {
+  event.preventDefault(); $('#deck-commands').classList.remove('deck-commands-drop');
+  const drag = deckDragging; deckDragging = null;
+  if (drag && !drag.place) deckTakeOff(drag.folder, drag.from);
+});
 $('#deck-search')?.addEventListener('input', renderStreamDeck);
 $('#deck-scope')?.addEventListener('change', renderStreamDeck);
 $('#deck-model')?.addEventListener('change', () => {
