@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.23
+### 1.3.24
 
 - **Four more test-bench runs to loop.** *Systems drill* works every switch
   the deck and the MFD light up, one after another, on the pad. *Bounty hunt*

@@ -23,6 +23,10 @@
     Copy your data folder (jobs, settings, caches) into the new bench. Needs
     -Fresh unless the bench has never run.
 
+.PARAMETER MyMfd
+    Copy your MFD panels, overlay place and voice settings into the bench on
+    every start, so the pretend evening shows on your own MFD screens.
+
 .PARAMETER NoBuild
     Skip the build, for a second start of the same code.
 
@@ -35,6 +39,7 @@
 param(
     [switch]$Fresh,
     [switch]$MyData,
+    [switch]$MyMfd,
     [switch]$NoBuild,
     [int]$BenchPort = 31339,
     [Parameter(ValueFromRemainingArguments)]
@@ -88,6 +93,7 @@ if (-not $NoBuild) {
 $benchArgs = @('--bench', '--bench-port', "$BenchPort")
 if ($Fresh)  { $benchArgs += '--fresh' }
 if ($MyData) { $benchArgs += '--my-data' }
+if ($MyMfd)  { $benchArgs += '--my-mfd' }
 if ($More)   { $benchArgs += $More | Where-Object { $_ -ne '--' } }
 
 # Open the page once it answers, from a background job, so this window can

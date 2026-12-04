@@ -19,6 +19,11 @@ public sealed record BenchOptions
     public string Root { get; init; } = Path.Combine(Path.GetTempPath(), "QuantumwakeBench");
     public bool Fresh { get; init; }
     public bool MyData { get; init; }
+    /// <summary>
+    /// A data folder whose MFD, overlay and voice settings are copied in on
+    /// every start (1.2.121, <c>--my-mfd</c>), or null to leave the bench's own.
+    /// </summary>
+    public string? MyMfdFrom { get; init; }
     /// <summary>A channel folder holding Data.p4k, "none", or null to use the installed game if there is one.</summary>
     public string? GameFiles { get; init; }
     public int AppPort { get; init; } = 31338;
@@ -156,6 +161,8 @@ public sealed class Bench : IAsyncDisposable
         // Every start, not only the first: the ports may have changed, and the
         // point of the bench is that telemetry is already on when the app opens.
         Directory.CreateDirectory(Data);
+        if (_options.MyMfdFrom is { } mine)
+            CopyMyMfd(mine);
         File.WriteAllText(Path.Combine(Data, "telemetry.json"),
             JsonSerializer.Serialize(new { Enabled = true, Endpoint = TelemetryEndpoint }));
         if (!File.Exists(Path.Combine(Data, "setup-done")))
@@ -208,6 +215,39 @@ public sealed class Bench : IAsyncDisposable
             return top is not ("WebView2" or "text-overlay-backup")
                 && !(top.StartsWith("sessions", StringComparison.OrdinalIgnoreCase) && top.Contains(".db", StringComparison.OrdinalIgnoreCase));
         });
+    }
+
+    /// <summary>
+    /// The pilot's own screens on the bench (1.2.121): "I want you to use my
+    /// mfd data so I can see it". Which monitor each MFD panel sits on and
+    /// where, its Cougar, the overlay's place and tabs, voice and the screen
+    /// reader's switches, and the Cougar hand-over - settings only, so the
+    /// bench's pretend evening shows on the pilot's real MFDs. Copied on every
+    /// start, unlike <c>--my-data</c>, so a panel moved in the real app is
+    /// where the bench puts it next time. Never <c>telemetry.json</c> (the
+    /// bench's own endpoint) and never sessions.
+    /// </summary>
+    internal static readonly string[] MfdSetup =
+    [
+        "mfd.json", "overlay-layout.json", "overlay.json", "voice-commands.json", "live-screen.json",
+        Path.Combine("controls", "cougars-handed-over.json"), Path.Combine("controls", "templates.json"),
+    ];
+
+    private void CopyMyMfd(string from)
+    {
+        if (!Directory.Exists(from)) return;
+        foreach (var name in MfdSetup)
+        {
+            var source = Path.Combine(from, name);
+            if (!File.Exists(source)) continue;
+            var target = Path.Combine(Data, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            try { File.Copy(source, target, overwrite: true); }
+            catch (IOException) { /* the app holds it; last start's copy stays */ }
+        }
+        var templates = Path.Combine(from, "controls", "templates");
+        if (Directory.Exists(templates))
+            CopyTree(templates, Path.Combine(Data, "controls", "templates"), _ => true);
     }
 
     private static void CopyTree(string from, string to, Func<string, bool> keep)
@@ -663,6 +703,9 @@ internal static class BenchCommand
             Root = Option("--dir") is { } dir ? Path.GetFullPath(dir) : defaults.Root,
             Fresh = args.Contains("--fresh"),
             MyData = args.Contains("--my-data"),
+            MyMfdFrom = args.Contains("--my-mfd")
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Quantumwake")
+                : null,
             GameFiles = Option("--game-files"),
             AppPort = Port("--app-port", defaults.AppPort),
             BenchPort = Port("--bench-port", defaults.BenchPort),
@@ -711,6 +754,8 @@ internal static class BenchCommand
 
           --fresh             Start over: delete the bench folder (only if the bench made it)
           --my-data           Copy your data folder (jobs, settings, caches) into a new bench
+          --my-mfd            Copy your MFD, overlay and voice settings in on every start, so
+                              the bench shows on your own MFD screens (sessions never)
           --game-files <dir>  Channel folder whose Data.p4k gives real names (default: your
                               installed game, read only); "none" for raw ids
           --story <name>      What the first session holds (default: all; none; or a scenario)
