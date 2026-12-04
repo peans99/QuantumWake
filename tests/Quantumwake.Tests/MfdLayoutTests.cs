@@ -68,6 +68,16 @@ public class MfdLayoutTests
         Assert.Equal("right", MfdLayout.Default(Monitors).Follow);
         Assert.Equal("left", (MfdLayout.Default(Monitors) with { Follow = " LEFT " }).Validate(Monitors).Follow);
         Assert.Equal("off", (MfdLayout.Default(Monitors) with { Follow = "off" }).Validate(Monitors).Follow);
+
+        // Which reasons turn the page (1.2.123): not chosen stays null - the
+        // display's default, the fight alone - while unticking everything is a
+        // choice that is kept. Anything a tick could not send is dropped.
+        Assert.Null(MfdLayout.Default(Monitors).Validate(Monitors).FollowSwitch);
+        Assert.Empty((MfdLayout.Default(Monitors) with { FollowSwitch = [] }).Validate(Monitors).FollowSwitch!);
+        Assert.Equal(["fight", "foot"], (MfdLayout.Default(Monitors) with { FollowSwitch = ["FOOT", "warp", " fight "] }).Validate(Monitors).FollowSwitch!);
+        var saved = System.Text.Json.JsonSerializer.Serialize((MfdLayout.Default(Monitors) with { FollowSwitch = ["landing"] }).Validate(Monitors), MfdLayout.JsonOptions);
+        Assert.Contains("\"followSwitch\"", saved);
+        Assert.Equal(["landing"], System.Text.Json.JsonSerializer.Deserialize<MfdLayout>(saved, MfdLayout.JsonOptions)!.FollowSwitch!);
         Assert.Equal("right", (MfdLayout.Default(Monitors) with { Follow = "both" }).Validate(Monitors).Follow);
         Assert.Equal("right", (MfdLayout.Default(Monitors) with { Follow = null! }).Validate(Monitors).Follow);
         Assert.Equal("right", System.Text.Json.JsonSerializer.Deserialize<MfdLayout>("{\"panels\":[]}", MfdLayout.JsonOptions)!.Follow);

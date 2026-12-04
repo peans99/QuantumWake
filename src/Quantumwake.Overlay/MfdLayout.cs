@@ -143,6 +143,24 @@ internal sealed record MfdLayout
     /// </remarks>
     public string Follow { get; init; } = "right";
 
+    /// <summary>
+    /// The reasons the following frame may turn the page for - "fight",
+    /// "landing", "mining", "foot" - or null for the default, the fight alone.
+    /// </summary>
+    /// <remarks>
+    /// 1.2.123: a frame that moved for every landing, rock and walk to the
+    /// hold was a frame the pilot could not trust at a glance. A reason left
+    /// out lights the button that leads to its page instead. Null rather than
+    /// empty for "not chosen", because a pilot who unticks everything has
+    /// chosen, and a file saved before this existed has not.
+    /// </remarks>
+    public string[]? FollowSwitch { get; init; }
+
+    public static readonly string[] FollowReasons = ["fight", "landing", "mining", "foot"];
+
+    private static string[]? CleanFollowSwitch(string[]? value) => value is null ? null
+        : FollowReasons.Where(r => value.Any(v => string.Equals(v?.Trim(), r, StringComparison.OrdinalIgnoreCase))).ToArray();
+
     private static string CleanFollow(string? value) => value?.Trim().ToLowerInvariant() switch
     {
         "left" => "left",
@@ -201,6 +219,7 @@ internal sealed record MfdLayout
             TextScale = double.IsFinite(TextScale) ? Math.Clamp(TextScale, .8, 1.5) : 1,
             SleepAfterMinutes = Math.Clamp(SleepAfterMinutes, 0, 120),
             Follow = CleanFollow(Follow),
+            FollowSwitch = CleanFollowSwitch(FollowSwitch),
             Panels = Panels.Select(p =>
         {
             if (p.Cougar is < 1 or > 8 || string.IsNullOrWhiteSpace(p.Monitor))

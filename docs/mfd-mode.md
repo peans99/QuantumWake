@@ -652,7 +652,8 @@ The rest stay as words on purpose: Checklist, Activity, Crew, Log, Server,
 Here, Services and Callouts are lists of sentences, and a picture of a list
 of sentences is the list again with less room for the words.
 
-The frame that follows the action turns to FLIGHT by itself below 300 m when
+The frame that follows the action (with *Landing* ticked since 1.2.123; see
+*Fewer page changes* below) turns to FLIGHT by itself below 300 m when
 descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
 pad, a level pass with the gear up, or a take-off: from 1.2.107 a ship
 climbing faster than 0.5 m/s is not landing, gear or no gear, because the
@@ -676,11 +677,40 @@ red ring or no air goes up in the status line as `WATER LOW` or `NO AIR`. It
 is Live's seventh page, after WEAPONS: the top row holds five, so it sits
 on the left column of Target and Callouts, and the frame that follows the action goes to it by
 itself when the game's locomotion says `ON_FOOT` or `EVA` - never guessed
-from a missing ship. Sitting down sends it straight back to the page it came
+from a missing ship (since 1.2.123 only with *On foot* ticked; see below). Sitting down sends it straight back to the page it came
 from, with no 20 s wait. Unlike a fight, a walk can last an hour, so a pilot
 who presses off BODY keeps the page they chose until they next sit down and
 stand up again; turning back five seconds after every press would take the
 frame away for the whole walk. Target and landing still come first.
+
+**Fewer page changes (1.2.123).** "We keep changing the HUD screen, so I'm
+pondering if we should switch as much as we do" (Nicolas, 2026-12-04). Every
+rule above was right alone; together, a landing and a walk to the hold was
+four page changes in about a minute without a press, and a frame that moves
+on its own is a frame the pilot cannot trust at a glance. Real cockpits
+rarely page a display under the pilot; they light the option and let the
+pilot press. So, in `QwMfd.followStep`:
+
+- Each reason is a tick in MFD setup (`followSwitch` in `mfd.json`: `fight`,
+  `landing`, `mining`, `foot`). Missing means the default, the fight alone;
+  an empty list is a pilot who unticked everything, and is kept.
+- An unticked reason is a **cue**: the button for its page is boxed and
+  glows for 8 s, then stays boxed while the reason lasts. When the page is
+  not on the frame, the nearest menu on the way to it is lit instead
+  (`QwMfd.cueCommand`), down to HOME - always one press closer.
+- A ticked reason has to **last** before it moves the page: Charge 1 s,
+  FLIGHT 3 s, BODY 5 s, Target at once. Meanwhile a page the frame chose
+  earlier stays up rather than going back and coming out again.
+- After the frame gives the pilot's page back, only a fight takes it again
+  for 15 s. From one chosen page to the next is not held up.
+- **Pressing away** from a page the frame chose, while its reason lasts,
+  is a no to that reason until it has been over for longer than its own
+  grace (6 s for a fight, 20 s for landing and mining, at once for on
+  foot). In 1.2.122 only BODY worked this way; a fight used to pull the
+  pilot back five seconds after every press.
+
+No count of switches per evening was taken before or after; the change is
+judgement, not a measurement.
 
 **Keys.** On this install (checked 2026-11-29 against the live profile) gear
 is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,

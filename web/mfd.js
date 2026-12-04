@@ -27,6 +27,9 @@ let sleepAfterMinutes = 0, lastPress = Date.now(), dozing = false;
    until the host says otherwise, which is also what a frame opened in a
    browser does. */
 let follow = 'right', followMemory = QwMfd.followIdle();
+/* Which reasons may turn the page (1.2.123), from setup; the rest light the
+   button that leads to their page (followCue) and wait for a press. */
+let followSwitch = QwMfd.followSwitches(null), followCue = null;
 const followsHere = () => follow === panelId;
 let bindings = QwMfd.buttons(null);
 /* Body coordinates and the place gazetteer. Fetched once and kept: it is
@@ -218,6 +221,9 @@ for (const [edge, numbers] of Object.entries(edges)) {
    A blank position reads as blank, the way a real MFD's does; the number is
    still on the hover title, and the setup tester is where numbers matter. */
 function drawLabels(telemetry = currentFeeds().telemetry) {
+  // A reason that does not turn the page lights the way to it (1.2.123).
+  const cueOn = followCue && followCue.page !== screen && followsHere()
+    ? QwMfd.cueCommand(followCue.page, osbs.map(n => QwMfd.resolveCommand(bindings[n], screen))) : null;
   for (const number of osbs) {
     // The pieces were made here, so they are held rather than looked up again
     // on every draw - twenty buttons times three queries, several times a press.
@@ -255,6 +261,8 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
       : keyless ? say('Cougar button {number}: {caption} has no key in Star Citizen yet. MFD setup can give it one.', { number, caption })
       : caption ? say('Cougar button {number}: {caption}', { number, caption }) : say('Cougar button {number}: unassigned', { number });
     button.setAttribute('aria-label', caption ? say('{name} · Cougar button {number}', { name: QwMfd.title(command) === 'Cockpit' ? caption : say(QwMfd.title(command)), number }) : say('Unused button {number}', { number }));
+    button.classList.toggle('cue', !!cueOn && command === cueOn);
+    button.classList.toggle('cue-blink', !!cueOn && command === cueOn && followCue.blink);
     button.classList.toggle('selected', command === screen);
     button.setAttribute('aria-pressed', String(command === screen));
   }
@@ -299,9 +307,11 @@ function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
   const live = feeds.screenHealth === 'live' ? feeds.live : null;
   const want = followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null;
   const locked = !!(feeds.live?.enabled && feeds.live?.status?.combat?.target);
-  const { memory, go } = QwMfd.followStep(followMemory, {
-    want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen });
+  const { memory, go, cue } = QwMfd.followStep(followMemory, {
+    want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen, switches: followSwitch });
   followMemory = memory;
+  const nextCue = cue ? { page: cue, blink: QwMfd.cueBlinks(memory, now) } : null;
+  if (JSON.stringify(nextCue) !== JSON.stringify(followCue)) { followCue = nextCue; drawLabels(feeds.telemetry); }
   // Going to the fight is not saved; coming back is to a page the pilot chose.
   if (go && go !== screen) navigate(go, go === want);
 }
@@ -1559,8 +1569,9 @@ function hostMessage(data) {
     if (Number.isFinite(data.textScale)) textScale = QwMfd.clamp(data.textScale, .8, 1.5);
     if (typeof data.follow === 'string') {
       follow = data.follow;
-      if (!followsHere()) { followMemory = QwMfd.followIdle(); drawCallout(); }
+      if (!followsHere()) { followMemory = QwMfd.followIdle(); followCue = null; drawCallout(); }
     }
+    if (Array.isArray(data.followSwitch)) followSwitch = QwMfd.followSwitches(data.followSwitch);
     if (Number.isFinite(data.sleepAfterMinutes)) {
       sleepAfterMinutes = QwMfd.clamp(data.sleepAfterMinutes, 0, 120);
       lastPress = Date.now(); dozing = false;

@@ -19,12 +19,13 @@ public class MfdFollowTests
         // A wanted Target is a lock unless a test says otherwise (a missile).
         engine.Execute("""
             var t0 = 1000000;
+            var switches = ['fight'];
             var live = (status) => ({ available: true, enabled: true, status });
             var memory = QwMfd.followIdle();
             var previous = null;
             var step = (want, screen, now, lastPress, locked) => {
               const r = QwMfd.followStep(memory, { want, screen, now, lastPress: lastPress ?? t0 - 60000,
-                locked: locked ?? want === 'target', previous, home: 'task' });
+                locked: locked ?? want === 'target', previous, home: 'task', switches });
               memory = r.memory;
               return r.go;
             };
@@ -260,9 +261,14 @@ public class MfdFollowTests
     public void A_fight_at_the_rock_goes_to_target_then_charge_then_home()
     {
         var e = Engine();
-        Assert.Equal("charge", e.Evaluate("step('charge', 'task', t0)").AsString());
+        // Mining turns the page only when ticked (1.2.123), and after a second.
+        e.Execute("var switches = ['fight', 'mining'];");
+        Assert.True(True(e, "step('charge', 'task', t0) === null"));
+        Assert.Equal("charge", e.Evaluate("step('charge', 'task', t0 + 1000)").AsString());
         Assert.Equal("target", e.Evaluate("step('target', 'charge', t0 + 5000)").AsString());
-        Assert.Equal("charge", e.Evaluate("step('charge', 'target', t0 + 60000)").AsString());
+        // The fight's page stays up while the rock's second runs.
+        Assert.True(True(e, "step('charge', 'target', t0 + 60000) === null"));
+        Assert.Equal("charge", e.Evaluate("step('charge', 'target', t0 + 61000)").AsString());
         Assert.True(True(e, "memory.back === 'task'"));
         e.Evaluate("step(null, 'charge', t0 + 70000)");
         // A rock between bursts keeps its twenty seconds.
