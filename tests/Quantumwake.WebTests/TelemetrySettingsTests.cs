@@ -8,13 +8,15 @@ namespace Quantumwake.WebTests;
 public sealed class TelemetrySettingsTests
 {
     private static string State(bool enabled = true, string link = "streaming", bool? cfgOn = true, bool running = true,
-        string values = "{}", bool defaultEndpoint = true) => $$$"""
+        string values = "{}", bool defaultEndpoint = true, bool? mentions = null) => $$$"""
         {"enabled":{{{(enabled ? "true" : "false")}}},"endpoint":"http://127.0.0.1:{{{(defaultEndpoint ? "2942" : "2952")}}}",
          "defaultEndpoint":{{{(defaultEndpoint ? "true" : "false")}}},"link":"{{{link}}}","message":null,"since":null,
          "connects":1,"frames":40,"rate":15.9,"ageMs":30,"sections":[],"values":{{{values}}},"unknown":[],
          "game":{"running":{{{(running ? "true" : "false")}}}},
-         "userCfg":{"found":true,"path":"C:\\SC\\LIVE\\user.cfg","on":{{{(cfgOn is null ? "null" : cfgOn.Value ? "true" : "false")}}},"line":"grpc.client.server.enabled = 1"}}
+         "userCfg":{"found":true,"path":"C:\\SC\\LIVE\\user.cfg","on":{{{Json(cfgOn)}}},"serves":{{{Json(cfgOn)}}},"mentions":{{{Json(mentions ?? cfgOn == true)}}},"line":"grpc.client.server.enabled = 1\nserver.game.telemetry.enabled = 1"}}
         """;
+
+    private static string Json(bool? value) => value is null ? "null" : value.Value ? "true" : "false";
 
     private const string Flying = """
         {"vehicle.state.class_name":"ANVL_Hornet_F7C_Mk2","actor.state.crew_role":"PILOT","actor.state.locomotion":"SEATED",
@@ -54,7 +56,7 @@ public sealed class TelemetrySettingsTests
     [Fact]
     public void Off_says_so_and_shows_neither_the_line_nor_values()
     {
-        var page = Load(State(enabled: false, link: "off", values: Flying));
+        var page = Load(State(enabled: false, link: "off", values: Flying, cfgOn: false));
 
         Assert.False(page.Truth("__dom.node('#telemetry-enabled').checked"));
         Assert.True(page.Truth("__dom.node('#telemetry-cfg').hidden"));
@@ -69,8 +71,8 @@ public sealed class TelemetrySettingsTests
 
         Assert.False(page.Truth("__dom.node('#telemetry-cfg').hidden"));
         Assert.False(page.Truth("__dom.node('#telemetry-cfg-add').hidden"));
-        Assert.Equal("grpc.client.server.enabled = 1", page.NodeText("#telemetry-cfg-line"));
-        Assert.Contains("Add the line above", page.NodeText("#telemetry-state"));
+        Assert.Equal("grpc.client.server.enabled = 1\nserver.game.telemetry.enabled = 1", page.NodeText("#telemetry-cfg-line"));
+        Assert.Contains("Add the lines above", page.NodeText("#telemetry-state"));
     }
 
     [Fact]
@@ -161,5 +163,38 @@ public sealed class TelemetrySettingsTests
         page.Do("await __dom.node('#telemetry-cfg-add').fire('click', {});");
         Assert.Equal("{}", page.BodyOf("/api/telemetry/user-cfg"));
         Assert.True(page.Truth("__dom.node('#telemetry-cfg-add').hidden"));
+    }
+
+    /// <summary>
+    /// The lines can come out again (1.2.116), from the same place they went
+    /// in, and the page says which file the buttons change.
+    /// </summary>
+    [Fact]
+    public void The_lines_can_be_taken_out_and_the_file_is_named()
+    {
+        var page = Load(State());
+
+        Assert.False(page.Truth("__dom.node('#telemetry-cfg-remove').hidden"));
+        Assert.Contains("LIVE", page.NodeText("#telemetry-cfg-path"));
+        page.Serve("/api/telemetry/user-cfg", State(cfgOn: false, mentions: false));
+        page.Do("await __dom.node('#telemetry-cfg-remove').fire('click', {});");
+
+        Assert.Contains("DELETE /api/telemetry/user-cfg", page.Fetched());
+        Assert.True(page.Truth("__dom.node('#telemetry-cfg-remove').hidden"));
+    }
+
+    /// <summary>
+    /// Turning Quantum Wake's switch off leaves the game serving it; the lines
+    /// stay in view, with the button to take them out, until they are gone.
+    /// </summary>
+    [Fact]
+    public void Off_with_the_lines_still_in_the_file_offers_to_take_them_out()
+    {
+        var page = Load(State(enabled: false, link: "off", cfgOn: true));
+
+        Assert.False(page.Truth("__dom.node('#telemetry-cfg').hidden"));
+        Assert.Contains("still serves", page.NodeText("#telemetry-cfg-state"));
+        Assert.True(page.Truth("__dom.node('#telemetry-cfg-add').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-cfg-remove').hidden"));
     }
 }

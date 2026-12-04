@@ -219,6 +219,12 @@ there is no fresh frame. The real `plugin.js` was run again with the SDK
 stubbed: 48, nothing redrawn while it held, 3 in amber, gone with the app.
 Plugin **1.2.1.0**.
 
+**The pilot's choice (1.2.116).** The Stream Deck page has *Light keys from
+the game's telemetry*. Unticked, the export sends `lamps: false` and the
+builder gives no key an action or address, so the plugin never polls. Ticked
+without telemetry set up, the page offers one *Set it up* button: the app's
+switch and the `user.cfg` lines (docs/telemetry.md).
+
 **OFF on pip and face keys (1.2.115).** WPN/ENG/SHD +, − and MAX, the six
 shield faces and Shield Reset show OFF in amber while the system they act on
 reads unpowered (`vehicle.state.power.weapons`, `.engines`,

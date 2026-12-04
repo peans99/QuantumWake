@@ -450,8 +450,26 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.18
+### 1.3.19
 
+- **Game telemetry is back in, and it is your choice.** It stays off until
+  you turn it on, in Settings → Game telemetry, in the start question, or
+  from the Stream Deck page. Star Citizen sends it only when its `user.cfg`
+  says so, and Quantum Wake can now do both halves of that for you: add the
+  lines, or take them out again. It adds two, `grpc.client.server.enabled = 1`
+  that the live game reads today and `server.game.telemetry.enabled = 1` that
+  Star Citizen 5.0 reads, so the same file keeps working when 5.0 arrives.
+  The page names the file it changes, and the file as it was is kept beside
+  it. Restart the game after a change. With Quantum Wake's switch off but
+  the lines still in the file, Settings says the game is still sending and
+  offers to take them out.
+- **Choose whether your Stream Deck keys use telemetry.** A new tick on the
+  Stream Deck page, *Light keys from the game's telemetry*, starts where your
+  telemetry setting is. Left unticked, the profile has no lamps or counts and
+  the keys never ask Quantum Wake anything; they only press. Ticked while
+  telemetry is not set up, the page says what is missing and one *Set it up*
+  button turns it on and adds the `user.cfg` lines. The choice is remembered
+  with the rest of your deck.
 - **The Stream Deck's Shields and Power folders are laid out like the ship.**
   The keys used to fill each page in list order, so the six shield faces came
   out as a row and the pips as a jumble. Now the faces stand round *Shield
@@ -472,8 +490,8 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   amber in the corner, so you can see when a press would do nothing. The
   game sends whether shields, weapons and engines are powered, but not how
   many pips each has or how strong each shield face is, so the keys can't
-  show those numbers. Like the other lamps, this needs game telemetry,
-  which is left out of versions without it.
+  show those numbers. Like the other lamps, this needs game telemetry
+  turned on.
 
 - **The Target page shows the whole locked ship.** The turning 3D model
   stood so close that a nose, a tail or a wingtip ran off the frame for
@@ -487,9 +505,9 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   it. Gimbals, staggered fire and your decoys and noise sit underneath. The
   buttons switch weapons power, step through weapon groups, and toggle
   staggered fire, gimbals, decoys and noise. Everything on it comes from the
-  game's telemetry, which this version leaves out until Star Citizen 5.0 is
-  confirmed to serve it again (see below); until then the page is its
-  buttons. Nothing is estimated: the game does not send heat, ammunition or
+  game's telemetry, once you have turned it on; while the 5.0 test server
+  does not serve it (see below), the page is its buttons. Nothing is
+  estimated: the game does not send heat, ammunition or
   damage for a gun, so the page does not show them.
 - **Who you meet on Nyx I, beside where the loot is (Star Citizen 5.0).** In
   an item's Places list, a place in a faction's land now says how the game
@@ -585,15 +603,13 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   from the game's telemetry. Pick Flight, Power or Weapons on the card. On an approach it turns to Flight by itself
   and comes to the front, as Target does on a lock. It shows only while
   you sit in a ship and the game is sending, and like everything else from
-  telemetry it is left out of versions without it.
-- **Game telemetry can be left out of a build, and is left out for now.**
-  Star Citizen 5.0 on the test server no longer serves the telemetry stream,
-  and there is no word yet of it coming back. A version that offered it
-  would bring a switch, a start question and MFD instruments that go blank
-  the day 5.0 reaches the live servers. Without it, nothing about telemetry
-  is shown or connected, and the MFD's Flight and Power pages stay pages of
-  switches that still press them in the game. Your telemetry setting is
-  kept, ready for a version that offers it again.
+  telemetry only once you have turned it on.
+- **Telemetry and Star Citizen 5.0.** On the 5.0 test server the game does
+  not serve the telemetry stream at the moment, and there is no word yet of
+  when it comes back. Everything that reads it says so rather than showing
+  stale or empty figures: with nothing arriving, the MFD's Flight and Power
+  pages stay pages of switches that still press them in the game, and deck
+  keys look as they always did.
 - **Three MFD drawings no longer run into themselves.** On Target, a
   hostile ship close in filled its range dial with a solid amber wedge that
   sat under the distance figure; now only the arc is drawn. On Shields, the

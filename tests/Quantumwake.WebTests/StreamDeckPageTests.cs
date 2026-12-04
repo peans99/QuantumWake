@@ -236,4 +236,74 @@ public class StreamDeckPageTests
         Assert.DoesNotContain("name === 'streamdeck' ? 'settings'", script);
         Assert.DoesNotContain("name === 'streamdeck') return name", script);
     }
+
+    private static string Telemetry(bool enabled, bool cfgOn, bool available = true) =>
+        "{\"available\":" + (available ? "true" : "false") + ",\"enabled\":" + (enabled ? "true" : "false")
+        + ",\"userCfg\":{\"found\":true,\"on\":" + (cfgOn ? "true" : "false") + ",\"serves\":" + (cfgOn ? "true" : "false") + "}}";
+
+    private static Page DeckWithTelemetry(string telemetry)
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", telemetry);
+        page.Serve("/api/streamdeck?defaults=false", "{\"ready\":true,\"profileFound\":true,\"commands\":[{\"id\":\"preset/Flight/gear\",\"group\":\"Flight\",\"label\":\"Gear\",\"key\":\"n\",\"preset\":true}]}");
+        page.Do("await loadStreamDeck();");
+        return page;
+    }
+
+    /// <summary>
+    /// Telemetry on the keys is the pilot's choice (1.2.116). It starts where
+    /// the app's own switch is, and a profile built with it unticked says so,
+    /// so the server leaves the plugin nothing to ask.
+    /// </summary>
+    [Fact]
+    public void The_lamp_choice_follows_the_telemetry_switch_and_goes_with_the_export()
+    {
+        var off = DeckWithTelemetry(Telemetry(enabled: false, cfgOn: false));
+        Assert.False(off.Truth("__dom.node('#deck-lamps-row').hidden"));
+        Assert.False(off.Truth("__dom.node('#deck-lamps').checked"));
+
+        var on = DeckWithTelemetry(Telemetry(enabled: true, cfgOn: true));
+        Assert.True(on.Truth("__dom.node('#deck-lamps').checked"));
+        Assert.Contains("Ready", on.NodeText("#deck-lamps-state"));
+        on.Serve("/api/streamdeck/open", "{\"message\":\"ok\"}");
+        on.Do("""
+            __dom.node('#deck-lamps').checked = false;
+            await __dom.node('#deck-lamps').fire('change', { target: __dom.node('#deck-lamps') });
+            await __dom.node('#deck-open').fire('click', { currentTarget: __dom.node('#deck-open') });
+            """);
+        Assert.Contains("\"lamps\":false", on.BodyOf("/api/streamdeck/open"));
+        Assert.Equal("false", on.Text("String(deckChoice().lamps)"));
+    }
+
+    /// <summary>
+    /// Ticked with nothing set up, one button does both halves: the app's
+    /// switch and the game's user.cfg lines. Nothing changes before it.
+    /// </summary>
+    [Fact]
+    public void Wanting_lamps_with_telemetry_off_offers_one_button_that_sets_it_up()
+    {
+        var page = DeckWithTelemetry(Telemetry(enabled: false, cfgOn: false));
+        page.Do("""
+            __dom.node('#deck-lamps').checked = true;
+            await __dom.node('#deck-lamps').fire('change', { target: __dom.node('#deck-lamps') });
+            """);
+        Assert.Contains("user.cfg", page.NodeText("#deck-lamps-state"));
+        Assert.DoesNotContain("POST /api/telemetry", string.Join(" ", page.Fetched()));
+
+        page.Serve("/api/telemetry", Telemetry(enabled: true, cfgOn: false));
+        page.Serve("/api/telemetry/user-cfg", Telemetry(enabled: true, cfgOn: true));
+        page.Do("await setUpDeckLamps();");
+
+        Assert.Equal("""{"enabled":true}""", page.BodyOf("/api/telemetry"));
+        Assert.Contains("POST /api/telemetry/user-cfg", page.Fetched());
+        Assert.Contains("Ready", page.NodeText("#deck-lamps-state"));
+    }
+
+    [Fact]
+    public void A_build_without_telemetry_has_no_lamp_choice_and_exports_none()
+    {
+        var page = DeckWithTelemetry(Telemetry(enabled: false, cfgOn: false, available: false));
+        Assert.True(page.Truth("__dom.node('#deck-lamps-row').hidden"));
+        Assert.False(page.Truth("deckLampsOn()"));
+    }
 }

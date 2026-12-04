@@ -22075,15 +22075,26 @@ function renderTelemetry() {
   const on = Boolean(state?.enabled);
   $('#telemetry-enabled').checked = on;
 
+  // The game's side (1.2.116): shown while the switch is on, and while the
+  // lines are still in the file after it was turned off, so they can be taken
+  // out again. Which file is said, since the buttons change it.
   const cfg = state?.userCfg;
-  $('#telemetry-cfg').hidden = !on || !cfg?.found;
+  $('#telemetry-cfg').hidden = !cfg?.found || (!on && !cfg?.mentions);
   $('#telemetry-cfg-line').textContent = cfg?.line || '';
-  $('#telemetry-cfg-add').hidden = cfg?.on !== false;
-  $('#telemetry-cfg-state').textContent = cfg?.on
-    ? tx('Your user.cfg has the line that makes the game serve it:')
-    : cfg?.on === false
-      ? tx('The game serves it only when its user.cfg has this line, and reads the file when it starts:')
-      : tx('Your user.cfg could not be read. The game serves it only with this line:');
+  $('#telemetry-cfg-add').hidden = !on || cfg?.on !== false;
+  $('#telemetry-cfg-remove').hidden = !cfg?.mentions;
+  $('#telemetry-cfg-state').textContent = !on && cfg?.mentions
+    ? tx('Quantum Wake is not listening, but the game still serves it while its user.cfg has these lines:')
+    : cfg?.on
+      ? tx('Your user.cfg has the lines that make the game serve it:')
+      : cfg?.serves
+        ? tx('Your user.cfg has the line the live game reads. Star Citizen 5.0 reads the second one:')
+        : cfg?.on === false
+          ? tx('The game serves it only when its user.cfg has these lines, and reads the file when it starts:')
+          : tx('Your user.cfg could not be read. The game serves it only with these lines:');
+  $('#telemetry-cfg-path').textContent = cfg?.path
+    ? tx('{path}. Restart the game after a change. The file as it was is kept beside it, ending .before-quantumwake.', { path: cfg.path })
+    : '';
 
   $('#telemetry-state').textContent = telemetryLine(state);
   renderTelemetryNow(state);
@@ -22101,7 +22112,7 @@ function telemetryLine(state) {
     case 'stalled':
       return tx('Connected, but nothing for a while: back at the menu? Connecting again.') + at;
     case 'not-listening':
-      if (state.userCfg?.on === false) return tx('Nothing is listening. Add the line above, then start the game.') + at;
+      if (state.userCfg?.serves === false) return tx('Nothing is listening. Add the lines above, then start the game.') + at;
       if (state.game?.running) return tx('Star Citizen is running but nothing is listening. If the line went in while it ran, restart the game.') + at;
       return tx('Waiting for Star Citizen to start.') + at;
     case 'connecting':
@@ -22155,10 +22166,10 @@ function renderTelemetryNow(state) {
   for (const [k, value] of rows) box.append(el('dt', null, k), el('dd', null, value));
 }
 
-async function postTelemetry(path, change, box) {
+async function postTelemetry(path, change, box, method = 'POST') {
   try {
     const response = await fetch(path, {
-      method: 'POST',
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(change || {}),
     });
@@ -22174,6 +22185,7 @@ async function postTelemetry(path, change, box) {
 
 $('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
 $('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
+$('#telemetry-cfg-remove')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg', null, null, 'DELETE'));
 
 // Only while it can be seen: Settings open, the group unfolded, the switch on.
 setInterval(() => {
@@ -40793,6 +40805,56 @@ let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckP
 /* Folders whose keys stand where they act (1.2.115), as the server lays them
    out: the shield faces round Balance, the pips a column per system. */
 let deckLayouts = {};
+/* Whether the keys ask about telemetry (1.2.116): null until the pilot
+   chooses, which follows the app's own telemetry switch. */
+let deckLamps = null, deckTelemetry = null;
+function deckLampsOn() {
+  if (deckTelemetry?.available === false) return false;
+  return deckLamps ?? Boolean(deckTelemetry?.enabled);
+}
+/**
+ * What the keys would need before they can light, said beside the choice,
+ * with one button that does all of it: the app's switch and the game's
+ * user.cfg lines. Nothing is changed until the button is pressed.
+ */
+function renderDeckLamps() {
+  const row = $('#deck-lamps-row');
+  if (!row) return;
+  row.hidden = !deckTelemetry || deckTelemetry.available === false;
+  const on = deckLampsOn();
+  $('#deck-lamps').checked = on;
+  const cfg = deckTelemetry?.userCfg;
+  const appOff = !deckTelemetry?.enabled, cfgOff = Boolean(cfg?.found) && cfg?.serves === false;
+  const setup = $('#deck-lamps-setup');
+  setup.hidden = !on;
+  $('#deck-lamps-fix').hidden = !appOff && !cfgOff;
+  $('#deck-lamps-state').textContent = appOff && cfgOff
+    ? tx('Telemetry is off in Quantum Wake, and Star Citizen needs two lines in its user.cfg to send it. Set it up, then restart the game.')
+    : appOff
+      ? tx('Telemetry is off in Quantum Wake, so the keys would stay dark.')
+      : cfgOff
+        ? tx('Star Citizen needs two lines in its user.cfg to send telemetry. Set it up, then restart the game.')
+        : tx('Ready: keys light while the game is sending, and look as they always did when it is not.');
+}
+async function setUpDeckLamps() {
+  const button = $('#deck-lamps-fix'); button.disabled = true;
+  try {
+    if (!deckTelemetry?.enabled) {
+      const response = await fetch('/api/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
+      if (!response.ok) throw new Error('telemetry ' + response.status);
+      deckTelemetry = await response.json();
+    }
+    if (deckTelemetry?.userCfg?.found && deckTelemetry.userCfg.on === false) {
+      const response = await fetch('/api/telemetry/user-cfg', { method: 'POST' });
+      if (!response.ok) throw new Error('user.cfg ' + response.status);
+      deckTelemetry = await response.json();
+    }
+    telemetryState = deckTelemetry;
+    renderDeckLamps();
+  } catch {
+    $('#deck-lamps-state').textContent = tx('That did not work. Settings, Game telemetry has the same switch and buttons.');
+  } finally { button.disabled = false; }
+}
 function deckShown() {
   const query = ($('#deck-search')?.value || '').trim().toLowerCase();
   return deckCommands.filter(c => ($('#deck-scope')?.value !== 'presets' || c.preset) && (!query || (c.label + ' ' + c.group + ' ' + c.key).toLowerCase().replace(/\s+/g, ' ').includes(query)));
@@ -40819,6 +40881,7 @@ let deckSetups = [], deckRestored = null, deckSaveTimer = 0, deckSavedJson = '';
 let deckVersion = null, deckRestoredFrom = null;
 function deckChoice() {
   const choice = { model: $('#deck-model')?.value || '15', source: $('#deck-source')?.value || 'current', actions: [...deckSelection] };
+  if (deckLamps !== null) choice.lamps = deckLamps;
   if (deckVersion) choice.version = deckVersion;
   return choice;
 }
@@ -40859,6 +40922,7 @@ function applyDeckChoice(data) {
   if ($('#deck-model') && ['15', 'xl'].includes(data.model)) $('#deck-model').value = data.model;
   if ($('#deck-source') && ['current', 'defaults'].includes(data.source)) $('#deck-source').value = data.source;
   deckSelection = new Set(Array.isArray(data.actions) ? data.actions : []);
+  deckLamps = typeof data.lamps === 'boolean' ? data.lamps : null;
   deckRestoredFrom = typeof data.version === 'string' ? data.version : '0';
   deckInitialised = true;
 }
@@ -40896,6 +40960,7 @@ async function loadStreamDeck() {
   status.textContent = tx('Reading control mappings…');
   $('#deck-download').disabled = true;
   try {
+    deckTelemetry = await getJson('/api/telemetry').catch(() => null);
     const data = await getJson('/api/streamdeck?defaults=' + ($('#deck-source').value === 'defaults'));
     deckCommands = data.commands || [];
     deckVersion = data.version || deckVersion;
@@ -40926,6 +40991,7 @@ function deckIcon(appearance) {
 }
 function renderStreamDeck() {
   rememberDeckChoice();
+  renderDeckLamps();
   const categories = $('#deck-categories'); categories.textContent = '';
   for (const group of [...new Set(deckCommands.filter(c => c.preset).map(c => c.group))]) {
     const commands = deckCommands.filter(c => c.preset && c.group === group && !c.problem);
@@ -41039,13 +41105,15 @@ $('#deck-saved')?.addEventListener('change', async () => {
   else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); renderStreamDeck(); }
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
+$('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });
+$('#deck-lamps-fix')?.addEventListener('click', () => setUpDeckLamps());
 $('#deck-refresh')?.addEventListener('click', loadStreamDeck);
 $('#deck-select')?.addEventListener('click', () => { for (const c of deckShown()) if (!c.problem) deckSelection.add(c.id); renderStreamDeck(); });
 $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); renderStreamDeck(); });
 $('#deck-download')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id) }) });
+    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn() }) });
     if (!response.ok) { const problem = await response.json(); throw new Error(problem.message || tx('Could not generate the profile.')); }
     const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
     link.href = url; link.download = 'QuantumWake-StarCitizen-' + $('#deck-model').value + '.streamDeckProfile'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -41057,7 +41125,7 @@ $('#deck-download')?.addEventListener('click', async event => {
 $('#deck-open')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id) }) });
+    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn() }) });
     const result = await response.json(); $('#deck-status').textContent = tx(result.message);
   } catch (error) { $('#deck-status').textContent = error.message; }
   finally { button.disabled = !deckSelected().length; }

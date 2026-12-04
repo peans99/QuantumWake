@@ -4419,6 +4419,13 @@
       <div id="deck-commands" class="deck-commands"></div>
     </div><div class="option-block deck-summary"><div class="deck-preview-head"><h3>Profile preview</h3><button class="ghost tiny" id="deck-preview-home">Profile home</button></div><p id="deck-count" class="muted"></p><div class="deck-preview-path"><strong id="deck-preview-location">Star Citizen</strong><span class="muted" id="deck-preview-page"></span></div><div class="deck-preview-scroll"><div id="deck-preview" class="deck-preview"></div></div><div id="deck-key-detail" class="deck-key-detail" aria-live="polite"></div>
       <p class="muted">Commands are grouped into folders. Back stays at the top left; More opens additional commands. Hold actions follow your finger: keep the button pressed.</p>
+      <!-- Telemetry on the keys is the pilot's choice (1.2.116): unticked, the
+           profile carries no address and the plugin never asks the app. -->
+      <div class="deck-lamps" id="deck-lamps-row" hidden>
+        <label class="toggle"><input type="checkbox" id="deck-lamps"><span>Light keys from the game&rsquo;s telemetry
+          <em class="muted">Lamps on gear, lights, power and the flight assists, decoys and noise left, and OFF on pips and shield faces while that system has no power. The keys press the same either way.</em></span></label>
+        <p class="muted deck-lamps-setup" id="deck-lamps-setup" hidden><span id="deck-lamps-state"></span> <button type="button" class="ghost tiny" id="deck-lamps-fix">Set it up</button></p>
+      </div>
       <div class="controls"><button id="deck-open" disabled>Open in Stream Deck</button><button class="ghost" id="deck-download" disabled>Download profile</button></div><p class="muted">Open in Stream Deck sends the profile to the app on this PC. On first use it opens the plugin installer; finish installing, then click again to import your profile.</p>
       <details class="deck-install"><summary>Install in Stream Deck</summary><ol><li><a href="/api/streamdeck/plugin" download>Download Star Citizen Commands plugin</a> and open it once.</li><li>Open the downloaded profile and select the matching device in Stream Deck.</li><li>Focus Star Citizen to use the buttons. Start with Landing Gear to check your setup.</li></ol>
       <p class="muted">The plugin requires Stream Deck 7.1 or later on Windows x64. It sends physical keyboard positions and mouse input. Star Citizen and Stream Deck need the same privilege level.</p></details>
@@ -5022,8 +5029,10 @@
         <p class="muted" id="telemetry-cfg-state"></p>
         <div class="mcp-line">
           <code id="telemetry-cfg-line"></code>
-          <button type="button" class="ghost tiny" id="telemetry-cfg-add" hidden>Add the line</button>
+          <button type="button" class="ghost tiny" id="telemetry-cfg-add" hidden>Add the lines</button>
+          <button type="button" class="ghost tiny" id="telemetry-cfg-remove" hidden>Take them out</button>
         </div>
+        <p class="muted" id="telemetry-cfg-path"></p>
       </div>
       <p class="muted" id="telemetry-state" aria-live="polite"></p>
       <dl class="telemetry-now" id="telemetry-now" hidden></dl>
@@ -5473,7 +5482,7 @@
         </label>
         <label class="setup-feed" id="live-ask-cfg-row">
           <input type="checkbox" id="live-ask-cfg">
-          <div><b>Add the line the game needs to user.cfg</b><span>The game sends it only when its <code>user.cfg</code> has <code>grpc.client.server.enabled = 1</code>. The line is added and a copy of the file as it was is kept beside it; the game picks it up at its next start.</span></div>
+          <div><b>Add the lines the game needs to user.cfg</b><span>The game sends it only when its <code>user.cfg</code> has <code>grpc.client.server.enabled = 1</code>, and Star Citizen 5.0 also wants <code>server.game.telemetry.enabled = 1</code>. Both are added and a copy of the file as it was is kept beside it; the game picks them up at its next start. Settings, Game telemetry can take them out again.</span></div>
         </label>
       </div>
       <p class="muted">Change any of these at any time in Settings: Voice &amp; callouts<span id="live-ask-telemetry-where">, and Game telemetry</span>.</p>
