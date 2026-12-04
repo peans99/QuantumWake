@@ -53,6 +53,7 @@
     <div class="tab-group">
       <button type="button" class="group-btn" data-glyph="↗">Flight<span class="caret">▾</span></button>
       <div class="group-menu">
+        <button data-view="telemetry">Telemetry</button>
         <button data-view="logbook">Logbook</button>
         <button data-view="sessions">Sessions</button>
         <button data-view="servers">Servers</button>
@@ -1039,6 +1040,29 @@
   </section>
 
   <!-- CASUALTIES -->
+  <section id="view-telemetry" class="view">
+    <div class="section-bar">
+      <div class="page-title">
+        <span class="page-kicker">Flight</span>
+        <h2>Telemetry</h2>
+      </div>
+    </div>
+    <p class="muted caption">
+      What Star Citizen's telemetry stream says about your ship and yourself,
+      as it arrives: the same pictures as the MFD's FLIGHT and POWER pages, and
+      the readings beside them. Only what the game sends is shown; a line it
+      leaves out is not guessed.
+    </p>
+    <p class="telemetry-pane-state" id="telemetry-pane-state" aria-live="polite"></p>
+    <div class="telemetry-pane" id="telemetry-pane" hidden>
+      <article class="card telemetry-pane-card" id="telemetry-pane-fly-card"><h3>Flight</h3><div class="now-instruments-figure" id="telemetry-pane-fly"></div></article>
+      <article class="card telemetry-pane-card" id="telemetry-pane-power-card"><h3>Power</h3><div class="now-instruments-figure" id="telemetry-pane-power"></div></article>
+      <article class="card telemetry-pane-card" id="telemetry-pane-weapons-card"><h3>Weapons</h3><div class="now-instruments-figure" id="telemetry-pane-weapons"></div></article>
+      <article class="card telemetry-pane-card" id="telemetry-pane-ship-card"><h3>Ship</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-ship"></dl></article>
+      <article class="card telemetry-pane-card" id="telemetry-pane-you-card"><h3>You</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-you"></dl></article>
+    </div>
+  </section>
+
   <section id="view-crew" class="view" data-voice="own">
     <div class="section-bar">
       <div class="page-title">

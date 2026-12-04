@@ -32,26 +32,32 @@ public sealed record OverlayLayout(
     IReadOnlyList<string>? Known = null,
     bool HighContrast = false,
     bool PopTarget = true,
-    bool TelemetryOffered = false)
+    bool TelemetryOffered = false,
+    IReadOnlyList<string>? KnownTabs = null)
 {
     /// <summary>Cards that exist only with game telemetry, and so are offered only with it.</summary>
     public static readonly IReadOnlyList<string> TelemetryCards = ["instruments"];
 
+    /// <summary>Views that exist only with game telemetry (1.2.118).</summary>
+    public static readonly IReadOnlyList<string> TelemetryTabs = ["telemetry"];
+
     /// <summary>The views worth having over a game, and the order they sit in.</summary>
     public static readonly IReadOnlyList<string> SelectableTabs =
-        ["now", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
+        ["now", "telemetry", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
 
     /// <summary>The Now page's cards, by their data-card name.</summary>
     public static readonly IReadOnlyList<string> SelectableCards =
         ["location", "briefing", "ship", "session", "handle", "feed", "stats", "party", "respawn", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture", "instruments"];
 
     public static OverlayLayout Default => new(
-        ["now", "map", "commodities", "market", "loadout", "stash"],
+        ["now", "telemetry", "map", "commodities", "market", "loadout", "stash"],
         [.. SelectableCards],
         "normal",
         [.. SelectableCards],
         false,
-        true);
+        true,
+        false,
+        [.. SelectableTabs]);
 }
 
 /// <summary>
@@ -71,6 +77,14 @@ public sealed class OverlayLayoutStore
     /// </summary>
     private static readonly IReadOnlyList<string> CardsBeforeKnownWasRecorded =
         ["location", "ship", "session", "handle", "feed", "stats", "respawn", "job", "trade"];
+
+    /// <summary>
+    /// The views offered before <see cref="OverlayLayout.KnownTabs"/> was
+    /// recorded (1.2.118): the Telemetry view is the first tab added since,
+    /// and without the list it would arrive switched off, like a card did.
+    /// </summary>
+    private static readonly IReadOnlyList<string> TabsBeforeKnownWasRecorded =
+        ["now", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
 
     private readonly string _path;
     private readonly Lock _gate = new();
@@ -115,19 +129,27 @@ public sealed class OverlayLayoutStore
     private static OverlayLayout WithNewCards(OverlayLayout saved)
     {
         var offered = (saved.Known ?? CardsBeforeKnownWasRecorded).ToHashSet(StringComparer.Ordinal);
+        var offeredTabs = (saved.KnownTabs ?? TabsBeforeKnownWasRecorded).ToHashSet(StringComparer.Ordinal);
         if (!saved.TelemetryOffered)
+        {
             offered.ExceptWith(OverlayLayout.TelemetryCards);
+            offeredTabs.ExceptWith(OverlayLayout.TelemetryTabs);
+        }
         var added = OverlayLayout.SelectableCards.Where(c => !offered.Contains(c)).ToList();
+        var addedTabs = OverlayLayout.SelectableTabs.Where(t => !offeredTabs.Contains(t)).ToList();
 
-        if (added.Count == 0)
+        if (added.Count == 0 && addedTabs.Count == 0)
             return saved;
 
         var wanted = saved.Cards.Concat(added).ToHashSet(StringComparer.Ordinal);
+        var wantedTabs = saved.Tabs.Concat(addedTabs).ToHashSet(StringComparer.Ordinal);
 
         return saved with
         {
+            Tabs = [.. OverlayLayout.SelectableTabs.Where(wantedTabs.Contains)],
             Cards = [.. OverlayLayout.SelectableCards.Where(wanted.Contains)],
             Known = [.. OverlayLayout.SelectableCards],
+            KnownTabs = [.. OverlayLayout.SelectableTabs],
         };
     }
 
@@ -169,7 +191,7 @@ public sealed class OverlayLayoutStore
         var density = layout.Density is "compact" or "tiny" ? layout.Density : "normal";
         var cleaned = new OverlayLayout(
             tabs, cards, density, [.. OverlayLayout.SelectableCards], layout.HighContrast, layout.PopTarget,
-            Quantumwake.Core.Telemetry.TelemetryFeature.Available);
+            Quantumwake.Core.Telemetry.TelemetryFeature.Available, [.. OverlayLayout.SelectableTabs]);
 
         lock (_gate)
         {

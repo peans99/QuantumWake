@@ -129,4 +129,22 @@ public class OverlayLayoutTests : IDisposable
         Assert.True(saved.TelemetryOffered);
         Assert.Equal(["location", "ship"], new OverlayLayoutStore(_directory).Current.Cards);
     }
+
+    /// <summary>
+    /// The Telemetry view (1.2.118) is the first tab added since tabs were
+    /// recorded, so a saved layout gets it once, and keeps it off once it
+    /// has been switched off where its tick could be seen.
+    /// </summary>
+    [Fact]
+    public void The_telemetry_view_arrives_once_and_stays_off_when_switched_off()
+    {
+        WriteLayout("""{"Tabs":["now","map","commodities","market"],"Cards":["location"],"Density":"compact","Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],"HighContrast":false,"PopTarget":true,"TelemetryOffered":true}""");
+
+        var store = new OverlayLayoutStore(_directory);
+        Assert.Equal(["now", "telemetry", "map", "commodities", "market"], store.Current.Tabs);
+
+        var saved = store.Save(new OverlayLayout(["now", "map"], ["location"], "compact"));
+        Assert.Equal(OverlayLayout.SelectableTabs, saved.KnownTabs);
+        Assert.Equal(["now", "map"], new OverlayLayoutStore(_directory).Current.Tabs);
+    }
 }

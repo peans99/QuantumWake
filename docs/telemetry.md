@@ -47,6 +47,27 @@ drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
   hidden (not dropped, so a save keeps the choice) and the card never
   shows.
 
+## The Telemetry view (1.2.118)
+
+Flight → Telemetry is the whole reading on a page of its own, and the
+overlay offers it as a tab: Nicolas, 2026-12-04, "add dedicated pane call
+telemetry". FLIGHT and POWER (and WEAPONS on 1.3) are drawn together from the
+same `mfd-draw.js` as the card and the MFD, then two lists: the ship (gear, coupled, lights,
+doors, hydrogen, quantum fuel, boost, guns ready of fitted) and the pilot
+(where and role, health, oxygen, nutrition and hydration as a share of their
+max, body temperature, heart rate, gravity, outside temperature, breathable
+air, balance). Only paths that arrived are listed, and the -273.15 °C
+loading placeholder is not an outside temperature. Pressure is left out: its
+unit has not been established.
+
+It asks `/api/telemetry` twice a second, only while it is the view on
+screen. The overlay layout records the tabs it offered (`KnownTabs`), so the
+view arrives switched on once in a layout saved before it existed, and a
+layout saved by a build without telemetry is not counted as having offered
+it. Rendered at 1700 px and inside a 360 px frame (headless Chrome will not
+make a window narrower than 500 px, so a 380 px window shot is a crop of a
+500 px layout, not the overlay).
+
 ## Builds without it (1.2.112, back on in 1.2.116)
 
 **On again from 1.2.116.** Nicolas, 2026-12-04: "lets push telemetry but I

@@ -9300,6 +9300,19 @@ body:not(.overlay) #view-now #now-focus[data-urgency="attention"] .now-focus-mar
 /* Instruments card (1.2.113): the MFD's FLIGHT and POWER pictures, drawn by
    mfd-draw.js in the panel's own colours, set here for the card alone. */
 .now-instruments { --glow: #59cee0; --hot: #b6f0f5; --muted: #9ab5bf; }
+/* The Telemetry view (1.2.118): the Instruments card's pictures, both at once,
+   with the readings beside them. One column in the overlay's narrow window. */
+.telemetry-pane { --glow: #59cee0; --hot: #b6f0f5; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.telemetry-pane svg.instruments text { display: inline; }
+.telemetry-pane .now-instruments-figure svg.instruments { width: 100%; height: auto; max-height: 300px; display: block; overflow: visible; }
+/* minmax(0, ...) and min-width: 0, or a drawing's own width widens the column past the overlay's window. */
+.telemetry-pane-card { min-width: 0; }
+body.overlay .telemetry-pane { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+body.overlay .telemetry-pane .now-instruments-figure svg.instruments { max-height: 200px; }
+.telemetry-pane-card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--glow); }
+.telemetry-pane-list { margin: 0; }
+.telemetry-pane-state { margin: 0 0 10px; font-size: 12px; }
+.telemetry-pane-note { margin: 0; font-size: 12px; color: var(--muted); }
 .now-instruments-pick { display: flex; gap: .4em; margin: 2px 0 6px; }
 .now-instruments-pick button { padding: 2px 10px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .now-instruments-pick button.active { color: var(--hot); border-color: var(--glow); }
