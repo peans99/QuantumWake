@@ -450,8 +450,20 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.24
+### 1.3.25
 
+- **A BODY page on the MFD, and the MFD turns to it when you stand up.**
+  Health, oxygen, food and water as rings that go amber and red where the
+  overlay starts warning, with heart rate, body temperature, gravity, the
+  outside temperature and whether the air is breathable. The MFD that follows
+  the action switches to it on foot or in EVA and back to your page when you
+  sit down; press away from it and it leaves you alone until you next stand
+  up. It is also under Live on any frame.
+- **The test bench can show on your own MFD screens.** `bench.ps1 -MyMfd`
+  copies your MFD panels (which monitor, where, which Cougar), the overlay's
+  place and tabs and your voice settings into the bench every time it
+  starts, so a run plays on the MFDs you fly with. Your sessions and your
+  telemetry address are left alone.
 - **Four more test-bench runs to loop.** *Systems drill* works every switch
   the deck and the MFD light up, one after another, on the pad. *Bounty hunt*
   plays a real Bounty Hunters Guild contract from accept to pay. *Survival

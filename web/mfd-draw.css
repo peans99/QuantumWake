@@ -7,6 +7,17 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments .track { stroke: #12303c; stroke-width: 7; }
 .instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 2px rgb(89 206 224 / .4)); }
 .instruments .arc.warn { stroke: #ffb054; fill: none; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
+.instruments .arc.danger { stroke: #ff5a4d; fill: none; filter: drop-shadow(0 0 3px rgba(255, 90, 77, .6)); }
+.instruments text.danger { fill: #ff5a4d; }
+.instruments text.ok { fill: #4fd48a; }
+/* BODY (1.2.122): the readout boxes, and a heart that beats at the rate read. */
+.instruments .cell { stroke: #1e4763; stroke-width: 1; fill: rgba(8, 24, 32, .55); }
+.instruments .cell.ok { stroke: #2f7a55; }
+.instruments .cell.danger { stroke: #ff5a4d; }
+.instruments tspan.unit { font-size: 10px; font-weight: 400; fill: var(--muted); }
+.instruments .heart { fill: #ff5a4d; stroke: none; transform-box: fill-box; transform-origin: center; animation: qw-beat var(--beat, 1s) ease-in-out infinite; }
+@keyframes qw-beat { 0%, 50%, 100% { transform: scale(1); } 12% { transform: scale(1.3); } 26% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .instruments .heart { animation: none; } }
 .instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
 .instruments .tick { stroke: #3f6b7d; stroke-width: 1.5; }
 .instruments .max { stroke: #ff5a4d; stroke-width: 2.5; }
