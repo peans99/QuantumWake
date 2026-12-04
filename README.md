@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.117
+### 1.2.118
 
+- **A Telemetry page, and an overlay tab for it.** Flight → Telemetry shows
+  the whole reading at once: the MFD's FLIGHT and POWER pictures side by
+  side, then your ship (gear, flight mode, lights, doors, fuel, boost, how
+  many guns are ready) and yourself (health, oxygen, nutrition, hydration,
+  body temperature, heart rate, gravity, the air outside, your balance).
+  Only what the game sends is shown. In the overlay it is a tab of its own,
+  switched on once for layouts saved before it existed and drawn in one
+  column to fit the window; untick it in Settings → Overlay to hide it.
+  Like the Instruments card, it needs game telemetry turned on.
 - **Door controls on the Stream Deck and the MFD.** A new *Doors* folder on
   the Stream Deck has Open, Close and the Doors toggle in one row, and
   Unlock, Door Locks and Lock below them. On the MFD the POWER page's two

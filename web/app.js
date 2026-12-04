@@ -32,7 +32,7 @@ const isSnapshot = params.has('snapshot');
 const PAGE_GLYPHS = Object.freeze({
   now: '◉', map: '◎', itinerary: '◇', log: '▤',
   jobs: '◆', routes: '↝', contracts: '◈', reputation: '▲', checklists: '☑', blueprints: '▧', wikelo: '✦', events: '✧',
-  logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
+  telemetry: '∿', logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
   spending: '¤', ledger: '▥', commodities: '▰', market: '◫',
   ships: '◁', components: '⊛', parts: '⊞', mining: '⬡', crafting: '⌬', encounters: '⊗', missions: '❖', models: '⬗',
   fleet: '◍', hangar: '⌂', loadout: '⊠', stash: '▣', loot: '✪', garage: '⌁', armoury: '✛',
@@ -526,6 +526,7 @@ function showView(name) {
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
+  if (name === 'telemetry') refreshTelemetryPane();
   if (name === 'servers') loadServers().catch(() => {});
   if (name === 'garage') loadGarage().catch(() => {});
   if (name === 'armoury') loadArmoury().catch(() => {});
@@ -12589,6 +12590,7 @@ const OVERLAY_LABELS = {
   feed: 'Live feed', stats: 'This session', job: 'Job in hand', trade: 'Trade from here',
   checklist: 'Checklist', refinery: 'Refinery', event: 'Event', target: 'Target', fracture: 'Fracture',
   instruments: 'Instruments (game telemetry)',
+  telemetry: 'Telemetry',
   // Named as the Now page titles them, so the tick and the card read alike.
   briefing: 'What to do next', trip: 'Flight plan', respawn: 'Respawn', status: 'Current status',
 };
@@ -19255,7 +19257,7 @@ async function renderOverlayLayout() {
       label.append(el('span', null, tx(OVERLAY_LABELS[name] || name)));
       // Hidden rather than left out in a build without telemetry (1.2.113):
       // a save reads every box, and one left out would save it as switched off.
-      if (name === 'instruments') label.hidden = !telemetryOffered();
+      if (name === 'instruments' || name === 'telemetry') label.hidden = !telemetryOffered();
       node.append(label);
     }
   };
@@ -19758,7 +19760,8 @@ async function applyOverlayLayout() {
   const expanded = document.body.classList.contains('expanded');
 
   for (const button of $$('#tabs button[data-view]'))
-    button.hidden = !expanded && !layout.tabs.includes(button.dataset.view);
+    button.hidden = (!expanded && !layout.tabs.includes(button.dataset.view))
+      || (button.dataset.view === 'telemetry' && !telemetryOffered());
 
   for (const card of $$('#view-now [data-card]')) {
     const wanted = expanded || layout.cards.includes(card.dataset.card)
@@ -21834,6 +21837,8 @@ function showTelemetryOffer() {
   if (seat) seat.hidden = !offered;
   const where = $('#live-ask-telemetry-where');
   if (where) where.hidden = !offered;
+  const view = $('#tabs button[data-view="telemetry"]');
+  if (view && !offered) view.hidden = true;
 }
 
 async function loadTelemetry() {
@@ -39684,6 +39689,134 @@ function renderNowInstruments(now = Date.now()) {
  * was once the ship is down. The dashboard only reorders: a second screen
  * someone is reading is not taken anywhere.
  */
+/* ---------- the Telemetry view (1.2.118) ----------
+   The Instruments card shows one picture at a time on Now; this is the whole
+   reading on a page of its own, asked for in the overlay as a tab: FLIGHT and
+   POWER together, then the ship's and the pilot's lines. Only what arrived is
+   drawn - proto3 leaves a value out at its default, so a missing line is
+   left out rather than shown as zero. Asked twice a second, only while the
+   view is the one on screen. */
+let telemetryPaneReading = null, telemetryPaneAt = null, telemetryPaneBusy = false, telemetryPaneDrawn = null;
+
+function telemetryPaneWanted() {
+  return shownView === 'telemetry' && telemetryOffered() && document.visibilityState !== 'hidden';
+}
+
+async function refreshTelemetryPane() {
+  if (telemetryPaneBusy || !telemetryPaneWanted()) return;
+  telemetryPaneBusy = true;
+  try {
+    telemetryPaneReading = await getJson('/api/telemetry');
+    telemetryPaneAt = Date.now();
+  } catch {
+    telemetryPaneReading = null;
+  } finally {
+    telemetryPaneBusy = false;
+  }
+  renderTelemetryPane();
+}
+
+/** The ship's and the pilot's lines, from what the frame carried. */
+function telemetryPaneRows(v) {
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const share = (path) => {
+    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
+    return Number.isFinite(current) && max > 0 ? `${Math.round((current / max) * 100)}%` : null;
+  };
+  const ship = [], you = [];
+  const name = v['vehicle.state.class_name'];
+  if (name) {
+    ship.push([tx('Ship'), String(name).replace(/_/g, ' ')]);
+    const gear = v['vehicle.state.flight.state.gear'];
+    if (gear) ship.push([tx('Gear'), String(gear).toLowerCase()]);
+    if (v['vehicle.state.flight.settings.ifcs_coupled.active'] !== undefined)
+      ship.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
+    if (v['vehicle.state.lights_enabled'] !== undefined) ship.push([tx('Lights'), v['vehicle.state.lights_enabled'] ? tx('on') : tx('off')]);
+    const open = v['vehicle.state.doors.open_state'], lock = v['vehicle.state.doors.lock_state'];
+    const doors = [{ OPENED: tx('open'), CLOSED: tx('closed') }[open], { LOCKED: tx('locked'), UNLOCKED: tx('unlocked') }[lock]].filter(Boolean);
+    if (doors.length) ship.push([tx('Doors'), doors.join(', ')]);
+    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) ship.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
+    if (v['vehicle.state.flight.instruments.quantum_fuel'] != null) ship.push([tx('Quantum fuel'), pct(v['vehicle.state.flight.instruments.quantum_fuel'])]);
+    if (v['vehicle.state.flight.instruments.boost.reserves'] != null) ship.push([tx('Boost'), pct(v['vehicle.state.flight.instruments.boost.reserves'])]);
+    const guns = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.name$/.test(k)).length;
+    if (guns) {
+      const ready = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.ready_to_fire$/.test(k) && v[k] === true).length;
+      ship.push([tx('Weapons'), tx('{ready} of {count} ready', { ready, count: guns })]);
+    }
+  }
+  const where = { ON_FOOT: tx('on foot'), EVA: tx('in EVA'), SEATED: tx('seated') }[v['actor.state.locomotion']];
+  if (where) you.push([tx('Where'), `${where}${v['actor.state.crew_role'] ? ` · ${String(v['actor.state.crew_role']).toLowerCase()}` : ''}`]);
+  if (v['actor.vitals.health.current'] != null) you.push([tx('Health'), `${Math.round(v['actor.vitals.health.current'])}`]);
+  if (share('actor.vitals.oxygen')) you.push([tx('Oxygen'), share('actor.vitals.oxygen')]);
+  if (share('actor.vitals.hunger')) you.push([tx('Nutrition'), share('actor.vitals.hunger')]);
+  if (share('actor.vitals.thirst')) you.push([tx('Hydration'), share('actor.vitals.thirst')]);
+  if (v['actor.vitals.body_temperature.current'] != null) you.push([tx('Body temperature'), `${Number(v['actor.vitals.body_temperature.current']).toFixed(1)} °C`]);
+  if (v['actor.vitals.heart_rate'] != null) you.push([tx('Heart rate'), `${Math.round(v['actor.vitals.heart_rate'])} bpm`]);
+  if (v['actor.vitals.gravity'] != null) you.push([tx('Gravity'), `${Number(v['actor.vitals.gravity']).toFixed(2)} g`]);
+  // -273.15 is the game's placeholder while the world loads (docs/telemetry.md), not air.
+  const outside = Number(v['actor.environment.external_temperature']);
+  if (v['actor.environment.external_temperature'] != null && outside > -273) you.push([tx('Outside'), `${Math.round(outside)} °C`]);
+  if (v['actor.environment.breathable_atmosphere'] !== undefined) you.push([tx('Air'), v['actor.environment.breathable_atmosphere'] ? tx('breathable') : tx('not breathable')]);
+  if (v['actor.state.uec_balance'] != null) you.push([tx('Balance'), `${Number(v['actor.state.uec_balance']).toLocaleString('en-US')} aUEC`]);
+  return { ship, you };
+}
+
+function renderTelemetryPane(now = Date.now()) {
+  const pane = $('#telemetry-pane'), state = $('#telemetry-pane-state');
+  if (!pane || !state) return;
+  const r = telemetryPaneReading;
+  const live = Boolean(r && typeof QwMfd !== 'undefined' && QwMfd.feedHealth('telemetry', r, telemetryPaneAt, now) === 'live');
+  state.textContent = !r ? tx('Waiting for the app.')
+    : !r.enabled ? tx('Game telemetry is off. Turn it on in Settings → Game telemetry, and Quantum Wake can add the lines Star Citizen needs.')
+      : telemetryLine(r);
+  pane.hidden = !live;
+  if (!live) { telemetryPaneDrawn = null; return; }
+  const v = r.values || {};
+  const fly = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
+  const rows = telemetryPaneRows(v);
+  // Fifteen frames a second of the same reading are not fifteen redraws.
+  const key = JSON.stringify([fly, power, rows]);
+  if (key === telemetryPaneDrawn) return;
+  telemetryPaneDrawn = key;
+
+  const drawn = (id, model, draw) => {
+    const figure = $(id);
+    figure.replaceChildren();
+    if (!model || model.message) {
+      figure.append(el('p', 'telemetry-pane-note', model?.message || tx('Nothing to draw.')));
+      return;
+    }
+    draw(figure, model);
+  };
+  drawn('#telemetry-pane-fly', fly, (figure, model) => {
+    const head = el('div', 'now-instruments-status');
+    head.append(el('span', 'state', model.status));
+    for (const w of model.warnings) head.append(el('span', 'warning', w));
+    figure.append(head);
+    QwMfdDraw.drawFlightInstruments(figure, model);
+  });
+  drawn('#telemetry-pane-power', power, (figure, model) => {
+    QwMfdDraw.drawPowerInstruments(figure, model);
+    const lamps = el('div', 'now-instruments-lamps');
+    for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
+    figure.append(lamps);
+    if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
+  });
+  const inShip = Boolean(v['vehicle.state.class_name']);
+  // Off a ship the pictures have nothing to say beyond "not in a ship": one card says it.
+  $('#telemetry-pane-power-card').hidden = !inShip;
+  const list = (id, lines, empty) => {
+    const box = $(id);
+    box.replaceChildren();
+    if (!lines.length) { box.append(el('dt', null, empty), el('dd', null, '')); return; }
+    for (const [k, value] of lines) box.append(el('dt', null, k), el('dd', null, value));
+  };
+  list('#telemetry-pane-ship', rows.ship, tx('Not in a ship.'));
+  list('#telemetry-pane-you', rows.you, tx('Nothing about you in this frame.'));
+}
+
+setInterval(() => { if (telemetryPaneWanted()) refreshTelemetryPane(); }, 500);
+
 function popInstrumentsCard(landing, now) {
   const card = $('#now-instruments-card');
   if (!card) return;
