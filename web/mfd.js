@@ -244,7 +244,8 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
     const path = !caption ? null : asBody ? QwMfd.BODY_ICON : QwMfd.icon(command);
     // A page action on a button the game reads for itself is refused, and
     // the caption says why before the pilot presses it.
-    const owned = typeof command === 'string' && command.startsWith('game:') && gameOwned.get(number);
+    // A blank switch (FLIGHT on foot, 1.2.125) is no one's: no amber frame, no dashed one.
+    const owned = !inactive && typeof command === 'string' && command.startsWith('game:') && gameOwned.get(number);
     button.classList.toggle('game-owned', !!owned);
     /* FLIGHT and POWER (1.2.83): a switch's legend is boxed while the game
        says it is on, and blinks while gear or VTOL is on its way - an F/A-18
@@ -254,7 +255,7 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
     button.classList.toggle('on', lamp === 'on');
     button.classList.toggle('moving', lamp === 'moving');
     button.classList.toggle('low', !!figure?.warn);
-    const keyless = !owned && typeof command === 'string' && command.startsWith('game:') && noKey.has(command.slice(5));
+    const keyless = !inactive && !owned && typeof command === 'string' && command.startsWith('game:') && noKey.has(command.slice(5));
     button.classList.toggle('no-key', keyless);
     // An owned button keeps its own name, in amber: eight "IN GAME"s on one
     // page said nothing about what the page was for (1.2.83).
@@ -937,7 +938,8 @@ function drawInstrument(showing, visibleExtra) {
   pictured = !!model && !['flight', 'power', 'shields', 'weapons', 'body'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
-  const owned = model ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
+  // BODY's switches are blank, so none of them is the game's to mention (1.2.125).
+  const owned = model && model.kind !== 'body' ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
   const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null]);
   if (key === lastInstrument) return;
   lastInstrument = key;

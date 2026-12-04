@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.27
+### 1.3.28
 
 - **The MFD changes page on its own far less.** Out of the box only a fight
   (a lock, a missile, taking hits) turns the page. Landing, the mining laser
