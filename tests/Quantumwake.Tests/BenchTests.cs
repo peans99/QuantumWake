@@ -264,6 +264,22 @@ public sealed class BenchTests : IAsyncLifetime
         Assert.Equal("New Babbage", _bench.Here);
     }
 
+    [Theory]
+    [InlineData("systems-drill", "Location[Stanton4_NewBabbage]", "New Babbage")]
+    [InlineData("bounty-hunt", "Contract Complete: Verified Bounty: Hank Marlow", "New Babbage")]
+    [InlineData("survival-trek", "Hunger & Thirst", "Shubin SM0-22")]
+    [InlineData("trade-loop", "Location[RR_CRU_LEO]", "New Babbage")]
+    public async Task The_1_2_120_loops_play_every_step_without_a_refused_value(string name, string logged, string endsAt)
+    {
+        (await _http.PostAsync($"run/start?name={name}&speed=100", null)).EnsureSuccessStatusCode();
+        var run = await UntilFinished();
+
+        Assert.True(run.GetProperty("problem").ValueKind == JsonValueKind.Null, run.GetProperty("problem").ToString());
+        Assert.Equal(run.GetProperty("steps").GetInt32(), run.GetProperty("step").GetInt32());
+        Assert.Contains(logged, File.ReadAllText(_bench.GameLog));
+        Assert.Equal(endsAt, _bench.Here);
+    }
+
     [Fact]
     public async Task A_looping_run_starts_again_with_a_new_contract_and_nothing_held_from_the_last_lap()
     {
