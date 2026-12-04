@@ -448,6 +448,8 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 ## Release notes
 
+Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
+
 ### 1.3.31
 
 - **Place Stream Deck keys by dragging them from the list.** In Settings →
@@ -456,8 +458,6 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
   moves to the first free one. The preview turns to the right folder as you
   start dragging. Drag a key from the preview back onto the list to take it
   off the deck.
-
-Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
 - **Stream Deck folders line up, and you can drag keys where you want them.**
   Keys that differ only by their verb now stand in one column - Toggle Mining
