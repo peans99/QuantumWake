@@ -7,6 +7,8 @@ namespace Quantumwake.Data;
 /// <param name="Balance">The figure as it was on the screen.</param>
 /// <param name="MovedSince">Every movement the ledger recorded after the shot, netted. Zero when nothing has.</param>
 /// <param name="MovementsSince">How many lines that was, so the estimate can say what it rests on.</param>
+/// <param name="Source">Where the figure came from: a screen read, or the game's telemetry (1.2.75).</param>
+/// <param name="Live">The game confirmed it within the last few seconds: the balance now, not then.</param>
 /// <param name="Estimate">
 /// The balance plus the movement - what the wallet holds now if every aUEC
 /// that moved left a line in the log. It is an estimate and is labelled one
@@ -19,7 +21,13 @@ public sealed record WalletStanding(
     long Balance,
     decimal MovedSince,
     int MovementsSince,
-    long Estimate);
+    long Estimate,
+    string Source = WalletStanding.Screen,
+    bool Live = false)
+{
+    public const string Screen = "screen";
+    public const string Telemetry = "telemetry";
+}
 
 public static class WalletStandings
 {
@@ -30,20 +38,40 @@ public static class WalletStandings
     /// sum is what carries it forward from there. The whole ledger rather than
     /// a period, because the shot may be older than any period the page offers.
     /// </remarks>
-    public static WalletStanding? Now(ScreenReadingStore readings, LogLibrary library)
+    public static WalletStanding? Now(ScreenReadingStore readings, LogLibrary library,
+        TelemetryWalletStore? telemetry = null, DateTimeOffset? asOf = null)
     {
-        if (readings.LastWallet() is not { } last) return null;
+        // The game's own figure (1.2.75), when it is newer than any screen
+        // read: exact to the aUEC, and as of the last frame rather than the
+        // last screenshot.
+        var screen = readings.LastWallet();
+        if (telemetry?.Last is { } game && (screen is null || game.SeenAt > screen.At))
+        {
+            var (gameMoved, gameLines) = Since(library.Ledger(), game.SeenAt);
+            var live = (asOf ?? DateTimeOffset.UtcNow) - game.SeenAt <= LiveFor;
+            return new WalletStanding(null, game.SeenAt, game.Point.Balance, gameMoved, gameLines,
+                game.Point.Balance + (long)Math.Round(gameMoved), WalletStanding.Telemetry, live);
+        }
 
-        var ledger = library.Ledger();
+        if (screen is not { } last) return null;
 
-        // Newest first: the head carries the total to date, and the first
-        // entry at or before the shot carries the total as it stood then.
-        var now = ledger.FirstOrDefault()?.Running ?? 0m;
-        var then = ledger.FirstOrDefault(e => e.At <= last.At)?.Running ?? 0m;
-        var moved = now - then;
-        var lines = ledger.Count(e => e.At > last.At);
-
+        var (moved, lines) = Since(library.Ledger(), last.At);
         return new WalletStanding(last.Shot, last.At, last.Balance, moved, lines,
             last.Balance + (long)Math.Round(moved));
+    }
+
+    /// <summary>How recently the game must have confirmed the balance for it to be "live".</summary>
+    public static readonly TimeSpan LiveFor = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// What the ledger moved after a moment. Newest first: the head carries the
+    /// total to date, and the first entry at or before the moment carries the
+    /// total as it stood then.
+    /// </summary>
+    private static (decimal Moved, int Lines) Since(IReadOnlyList<LedgerEntry> ledger, DateTimeOffset at)
+    {
+        var now = ledger.FirstOrDefault()?.Running ?? 0m;
+        var then = ledger.FirstOrDefault(e => e.At <= at)?.Running ?? 0m;
+        return (now - then, ledger.Count(e => e.At > at));
     }
 }

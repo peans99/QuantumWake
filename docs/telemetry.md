@@ -1,0 +1,592 @@
+# The game's local telemetry stream
+
+Star Citizen carries a small gRPC service, `sc.game.telemetry.v1`, meant for
+tools on the same machine: a stream of ship, weapon and player state. CIG has
+not documented it. Everything below was read out of the installed exe or
+measured on this install, unless it says otherwise.
+
+Status in 1.2.79: **the app reads it when switched on** (Settings → Game
+telemetry), and shows what arrives on that card. Voice "gear down", "gear
+up", "shields on" and "shields off" check through it before pressing
+(docs/voice-commands.md), and
+Stream Deck keys for the gear, VTOL, decouple, lights, gimbal, power and night
+vision, G-safe, ESP, speed limiter and proximity assist light up from it (docs/stream-deck.md). Missile, hits, low hydrogen and low
+oxygen are spoken callouts (below). The Ledger's cash on hand is the game's
+balance, and moves the logs missed are listed. The ship on Now, the MFD and the overlay is
+the one you sit in. The MFD has FLIGHT and POWER pages whose buttons show each switch's state, and FLIGHT turns up by
+itself on an approach (docs/mfd-mode.md). The Now page sets the outside temperature
+against your suit, and says when you step out of its range. It has been seen working on this install, on foot and in a ship (below).
+A mock stands in for the game when it is not running.
+
+## Without a Cougar: the Instruments card (1.2.113)
+
+Nicolas, 2026-12-03: the MFD's telemetry pages should have an equivalent in
+the overlay for pilots who have no MFD. The Now page, and so the overlay
+widget, has an **Instruments** card with the MFD's FLIGHT and POWER
+pictures. They come from the same model (`QwMfd.instrument`) and the same
+drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
+`web/mfd-draw.css` so the two cannot drift apart.
+
+- The card shows only while the stream has a ship and its frame is current
+  (`seat.where` is `ship` on `/api/now`; feed health `live`). On foot, in
+  menus or with the switch off, it is hidden and the game is not asked.
+- It reads `/api/telemetry` every 500 ms, as the MFD does, and only while
+  the card can be seen: the Now view on the dashboard, or anywhere in the
+  overlay.
+- Flight or Power is the pilot's choice, kept in the browser. On an approach
+  (`QwMfd.landingWanted`) it turns to Flight and comes first in the grid. In
+  the overlay it also goes to Now and back afterwards, as the Target card
+  does on a lock.
+- It has no buttons: the overlay is not clicked in flight, and the MFD's
+  switches are already voice commands and Stream Deck keys.
+- It is a card in Settings → Overlay layout, switched on for existing
+  layouts as every new card is. In a build without telemetry its tick is
+  hidden (not dropped, so a save keeps the choice) and the card never
+  shows.
+
+## The Telemetry view (1.2.118)
+
+Flight → Telemetry is the whole reading on a page of its own, and the
+overlay offers it as a tab: Nicolas, 2026-12-04, "add dedicated pane call
+telemetry". FLIGHT and POWER are drawn together from the same `mfd-draw.js`
+as the card and the MFD, then two lists: the ship (gear, coupled, lights,
+doors, hydrogen, quantum fuel, boost, guns ready of fitted) and the pilot
+(where and role, health, oxygen, nutrition and hydration as a share of their
+max, body temperature, heart rate, gravity, outside temperature, breathable
+air, balance). Only paths that arrived are listed, and the -273.15 °C
+loading placeholder is not an outside temperature. Pressure is left out: its
+unit has not been established.
+
+The You card (1.2.119) draws the four body gauges as rings, coloured with the
+overlay strip's watch levels from `SeatNow.cs` (health 75%, oxygen 50%,
+nutrition and hydration 30%; red under half of each), so a ring changes
+colour when the strip starts naming it. A gauge sent without a max is shown as
+the number the game sent, with an empty ring, rather than a guessed share.
+
+Which parts the page shows is the pilot's pick (1.2.119), from the row of
+switches at its top. It is kept in `localStorage` under
+`qw-telemetry-pane-hidden`, not in the overlay layout, so the overlay's
+WebView and the dashboard's browser each keep their own; what is stored is
+the list of hidden parts, so a part added later arrives shown. POWER still
+goes away on foot whatever the pick.
+
+It asks `/api/telemetry` twice a second, only while it is the view on
+screen. The overlay layout records the tabs it offered (`KnownTabs`), so the
+view arrives switched on once in a layout saved before it existed, and a
+layout saved by a build without telemetry is not counted as having offered
+it. Rendered at 1700 px and inside a 360 px frame (headless Chrome will not
+make a window narrower than 500 px, so a 380 px window shot is a crop of a
+500 px layout, not the overlay).
+
+## Builds without it (1.2.112, back on in 1.2.116)
+
+**On again from 1.2.116.** Nicolas, 2026-12-04: "lets push telemetry but I
+want the user to be able to enable or disable it". It was opt-in all along,
+so the property is `on` again and the switch stays for a build that needs it
+out. What it was for, and what such a build still does:
+
+CIG switched the service off on the 5.0 PTU (13273298, 25 Nov 2026), and on
+3 Dec 2026 there was still no word of it returning. Nicolas, the same day:
+no release carries telemetry until that is confirmed. So it is a build
+switch, `QuantumwakeTelemetry` in `Directory.Build.props`, set to `off`.
+
+A build with it off:
+
+- has no Settings → Game telemetry group, no start-question row, no user.cfg
+  line offered, and no "In the seat" choice on Now;
+- never connects, so callouts, the voice check, deck lamps and the Ledger
+  balance fall back to what they do with the switch off;
+- refuses the switch and the user.cfg button (409), so nothing in the game's
+  folder is touched;
+- keeps MFD FLIGHT and POWER as pages of switches, with one line saying the
+  buttons press them, and no TELEM badge or lamp.
+
+`telemetry.json` is left as the pilot set it, so a build with it on again
+reads their old answer. The stamp is read from the started app only. A test
+host carries none, so the suites cover telemetry either way, and
+`QUANTUMWAKE_TELEMETRY=on|off` overrides it for a running app. The bench sets
+`on` for its copy. To bring it back, set the property to `on`, or build with
+`-p:QuantumwakeTelemetry=on`.
+
+## What the exe holds
+
+LIVE 4.10.3, `Bin64\StarCitizen.exe` dated 2026-11-19, changelist 13220821:
+
+- Two embedded descriptors, `sc/game/telemetry/v1/types.proto` (7,390 bytes)
+  and `api.proto` (626 bytes): 28 messages, 9 enums.
+- One call, `GameTelemetryService.TelemetryStream(TelemetryStreamRequest)
+  returns (stream TelemetryStreamResponse)`. The request is empty.
+- No actions. `ListTriggerableActions` and `TriggerGameAction` are in the 5.0
+  PTU exe only (8 references there, 0 on LIVE), so on 4.10.3 the stream is
+  display-only. Voice and Stream Deck still have to press keys.
+- Three settings in an `SGameTelemetryConfig`:
+  `server.game.telemetry.stream.interval.ms`, `.test.data` and
+  `.generate.without.clients`. None of them switches anything on. The
+  `server.game.telemetry.enabled` that community guides tell people to put in
+  `user.cfg` exists only in the 5.0 exe. On LIVE the line is ignored.
+
+## Switching it on (LIVE 4.10.3)
+
+`127.0.0.1:2942` is not a telemetry setting. It is the default address of the
+game's general local gRPC host, `SServiceConfigGrpcClientServer`, whose switch
+is described in the exe as "Boolean telling whether grpc services are hosted"
+and is off by default. One line in `StarCitizen\LIVE\user.cfg` turns it on:
+
+```
+grpc.client.server.enabled = 1
+```
+
+Measured on this install, 2026-11-29. Without the line, a session that spawned
+the player at Rough & Ready opened nothing on 2942, although the log said
+`Initializing game telemetry component of local player`. Typing the setting
+into the console mid-session did not open the port either. After a restart
+with the line in `user.cfg`, the log shows:
+
+```
+[User CFG ] grpc.client.server.enabled=true
+<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered
+   [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:2942 [Insecure]
+<GameTelemetry> Client connected (id=1 total=1)
+```
+
+It takes about 14 s from the process starting to the service registering. The
+same group also exists as `--grpc-client-server-enabled` on the command line
+and `GRPC_CLIENT_SERVER_ENABLED` in the environment. Neither was tried, because
+`user.cfg` is enough.
+
+A connection made from the main menu is accepted and nothing is sent: in 35 s
+of probing before the player spawned, not one frame came.
+
+`--telemetry-schema` finds the descriptors in whichever exe is installed and
+compares them field by field with the decoder's table. On the exe above it
+reports 0 differences. Run it after every patch: a renumbered field decodes
+without an error, as the wrong reading.
+
+## What the stream carries
+
+One `TelemetryStreamResponse` per tick, each part optional:
+
+| Part | What is in it |
+| --- | --- |
+| `vehicle` | Name, class name, maker, kind (ship, ground, gravlev, boat), lights; doors open and locked; ten annunciators (PWR WPN THR SHLD COOL QDRV RADR PROX HIT MISL, each off, nominal, minor or major, steady or flashing); landed, gear, VTOL, transformation; speed, hydrogen and quantum fuel, G meter, boost, altitude, radar altitude, vertical speed, air density, heading; the IFCS switches (coupled, cruise, G-safe, ESP, speed limiter, proximity assist and others); power to each system group |
+| `weapons` | Firing preset by index and name, each weapon's name, powered and ready to fire, countermeasures by type and count, gimbal lock and the pip settings |
+| `events` | Spawn, death, downed, respawn, entering and leaving a seat |
+| `actor` | Health, oxygen, hunger, thirst and body temperature as current and max; heart rate, gravity, pressure, intoxication; on foot, EVA or seated; pilot, gunner or crew; seat name; **aUEC balance**; outside temperature, radiation, breathable air |
+| `force_feedback` | Stick resistance and damping per axis, gunfire and stick shaker |
+| `turret` | Light amplification |
+
+No position, no location, no target, no cargo, no contract. It does not replace
+the log for where the pilot is or what they are doing. Next to the log and the
+screen readers it would give exact values: the aUEC balance a wallet reading
+now takes OCR for, the ship the pilot sits in, fuel, and hull and missile
+warnings for callouts.
+
+The schema is proto3, so a value at its default (0, false, empty) is not sent.
+A missing speed means zero or not sent, and the two look the same. Whether a
+whole part is present does tell: no `vehicle.state.flight` means not flying.
+
+## What a real stream sent
+
+**On foot**, 2026-11-29 at 21:14 UTC, 60 s from 10 s after spawning:
+
+- 907 frames, 15.1 a second, 86,838 bytes, so about 96 bytes each. The first
+  frame came 176 ms after connecting.
+- Every frame carried `actor` and nothing else. 17 paths had a value, and none
+  were outside the table.
+- `oxygen` is a fraction: current 1 of max 1. `health`, `thirst` and
+  `body_temperature` run out of 100.
+- `hunger.current` fell steadily (84.4 at the end) and changed in 746 frames.
+  `heart_rate` changed 55 times and ended at 111.4.
+- `uec_balance` read 10,477,490. The app's last screen reading of the wallet,
+  at 06:54 UTC the same day, said 10,500,376, and the log recorded no money
+  moving between the two. They agree to 22,886 aUEC (0.2%). The gap is not
+  explained, so this is close but not yet a confirmed match.
+
+**In a ship**, the same session at 21:18:49 UTC, 120 s in a MISC Hull B, from
+the pilot's seat through take-off from the hangar and out into space:
+
+- 1,903 frames, 15.9 a second, 859,448 bytes, about 452 bytes each. Every
+  frame carried `vehicle`, `weapons` and `actor`, 89 paths in all, and none
+  were outside the table.
+- **Identity.** `class_name` is the record name (`MISC_Hull_B`), not the
+  display name. `name` is the entity, `MISC_Hull_B_961684292478`, and its id is
+  the same vehicle entity `Game.log` shows being spawned at 21:16:40
+  (`SetVehicleSpawningInformations - VehicleEntityId: [961684292478]`). The
+  seat comes as `MISC_Hull_B_Pilot_Seat_961684292529` and the role as
+  `PILOT`. `manufacturer` was never sent.
+- **Take-off**, frame by frame (the recording keeps no clock, so times are
+  frames ÷ 15.9): `vtol` went DEPLOYED, RETRACTING (frame 151), RETRACTED
+  (181). `is_landed` stopped arriving at frame 193, which is how a false
+  shows on the wire. The gear went RETRACTING at 606 and RETRACTED at 710,
+  about 6.5 s later.
+- **Altitude.** `altitude` read 3.4×10³⁸, `float.MaxValue`, in all 1,903
+  frames: a marker for "no reading", not a height. `radar_altitude` read
+  7.0 m on the pad, climbed to 59.4 m and turned into the same marker at frame
+  451. At that frame `heading` froze at 91.1° and `vertical_speed_indicator`
+  stopped arriving, so these are surface instruments that stop in space.
+  `atmospheric_density` was 1.2 inside and 0 outside.
+- **Speed** went from 0 to 615.3 m/s. `hydrogen_fuel` is a fraction (1 down
+  to 0.999). `quantum_fuel` was never sent, so it read zero for the whole run,
+  which cannot be right for a Hull B: treat it as missing on 4.10.3.
+- **Annunciators.** `prox` flashed MAJOR_ON 8 times between frames 212 and 466,
+  while clearing the hangar and station. `thr` went MAJOR_ON for a frame as the
+  VTOL started to retract (151) and just after the gear finished (720), then
+  stayed on from 1,090 to 1,629.
+  In frame 723, `qdrv` went OFF→NOMINAL and `shld` MINOR_ON→OFF together. The
+  log has nothing at that moment. Leaving the armistice zone would fit, but
+  that is a guess, not something checked. `hit` and `misl` stayed NOMINAL, as
+  nothing shot at the ship.
+- **Weapons**: two `AMRS_LaserCannon_S3_<entity>`, powered, ready and in the
+  preset. Countermeasures were 48 decoys and 5 noise. `preset_name` was never
+  sent. `uec_balance` did not move.
+
+**A whole evening**, 2026-11-29 from 21:19 to 23:30 local (02:19 to 04:30
+UTC): 130 pieces of 60 s each, recorded by the CLI while he played four Hull B
+hauling contracts around Pyro (Starlight Service Station, Ruin Station,
+Orbituary). The game closed during the last piece, which got no frames.
+
+- **The balance follows the contracts.** `uec_balance` moved four times:
+  11,268,840 to 12,064,590, then 12,860,340, then 13,656,090 (three times
+  +795,750), then 13,651,829 (−4,261). Each +795,750 landed within about ten
+  seconds after a `Contract Complete` notification in `Game.log` for an
+  "Experienced Hauler Needed for Direct Large Shipment" contract, at 03:00:56,
+  03:20:43 and 03:57:55 UTC. The −4,261 came at frame 820 of the piece that
+  started at 04:07:32, so about 04:08:22 UTC: some 20 s after he took the
+  pilot's seat (frame 494), 8 s after `Hangar Request Completed` and 3 s
+  after `OnRequestFetchVehicles`. No log line names a charge. Four earlier
+  departures from the same pads (03:04, 03:10, 03:40, 03:46) cost nothing, so
+  a service paid on leaving, a refuel, repair or restock, would fit; which one
+  is not in the log. A fourth contract
+  completed at 04:29:54, nine seconds into the empty last piece, so its
+  payout was not seen. The ledger had no entry for any of the four.
+- **Flight assists: `active` moves on its own, `enabled` does not.** Across
+  the evening `ifcs_g_safe.active` changed 29 times and `ifcs_esp.active` 21
+  times, while every `.enabled` changed only 8 times, which is the `vehicle`
+  section coming and going as he got in and out of seats. So `active` is the
+  assist acting at that moment, and a switch's lamp has to follow `enabled`
+  (as the MFD and the deck do since 1.2.83). Whether `enabled` follows the
+  pilot's toggle is still unseen: nothing says he pressed one.
+- **Warning lights seen**: `prox` MAJOR_ON (114 changes, around pads and
+  stations), `thr` MINOR_ON and MAJOR_ON, `wpn` MINOR_ON and MAJOR_ON, `shld`
+  MINOR_ON, `qdrv` and `radr` going OFF and NOMINAL. `hit` and `misl` never
+  left NOMINAL: nothing shot at him.
+- **Boost** sent `boost.engaged`, `boost.output` and `boost.critical` in two
+  pieces only (112 and 123), and `boost.reserves` fell as low as 0.336.
+- **Unchanged all evening**: `altitude` stayed `float.MaxValue`, the
+  countermeasures stayed 48 decoys and 5 noise, `gimbals_locked` stayed true,
+  and the outside temperature stayed 21 °C, as every seat was in a hangar or
+  a station's air. Health dipped once to 98.954.
+
+**Connections**: each probe shows up in the log as `Client connected (id=N)`.
+A client that goes away is only noticed when there is a frame to send: both
+menu-time probes were logged as disconnected at the moment the player spawned,
+a minute after they had ended. A reader should therefore reconnect whenever
+the stream ends, and should not take a silent connection as a sign of anything.
+
+## Reading it
+
+```powershell
+dotnet run --project src\Quantumwake.Cli -c Release -- --telemetry 30 --out stream.bin
+```
+
+This connects for 30 seconds and prints when the game accepted the call, the
+first frames, how many frames carried each part, and every path with its last
+value and how often it changed (`-` means it stopped arriving). It also lists
+any field the table does not know, by number. `--out` keeps the raw messages,
+each behind a four-byte little-endian length, so a real stream can become a
+test fixture. `--telemetry-replay stream.bin [--only text]` decodes a kept
+recording again and lists every change of every path by frame.
+
+The failures are told apart because each means something else to do:
+
+- **NotListening**: nothing on the port. The game is not running, or the API is
+  off for this build.
+- **GrpcStatus**: the service is there and refused the call.
+- **NotGrpc**: something else holds the port.
+- **BadFrame**: a bug here.
+
+The client is about 150 lines over `HttpClient` (HTTP/2 with prior knowledge,
+five-byte gRPC message prefix, `grpc-status` trailer). It uses no gRPC package
+and no generated code, so a new build's extra fields come out by number
+instead of vanishing into an unknown-field set.
+
+## In the app
+
+`TelemetryService` holds one connection while Settings → Game telemetry is on,
+and none while it is off. The switch is stored in `telemetry.json` in the
+app's folder, and nothing else turns it on. Turning it off drops the connection
+at once rather than at the next frame. `GET /api/telemetry` gives the state of
+the link, the newest frame's values and whether `user.cfg` has the line.
+`POST /api/telemetry` takes `{enabled, endpoint}`, and an endpoint that is not
+an http address on this machine is refused.
+
+The link is said for what it means rather than as an error:
+
+| `link` | Meaning |
+| --- | --- |
+| `not-listening` | Nothing on the port. The card says why: the line is missing, the game is not running, or it runs and was started before the line went in. |
+| `quiet` | Connected and nothing sent: the main menu. |
+| `streaming` | Frames arriving; the card shows the ship, gear, coupled, speed, hydrogen, warning lights (worst first), countermeasures, health, oxygen and balance. |
+| `stalled` | A stream that had frames went 10 s without one. It is dropped and made again, since the game only notices a dead client when it next sends. |
+
+A frame is offered as the game's state for 2 s only. After that a reader gets
+nothing, so a gear state from before the game went back to the menu is never
+acted on.
+
+**Asked once at start (1.2.94).** The start question that offers screen
+reading and voice offers telemetry too, off unless ticked, with "Add the line
+the game needs to user.cfg" under it, ticked with it and shown only when the
+file is found and lacks the line. On a new install the setup wizard reloads
+the page when it is done and the question comes then. Any answer, there or
+in Settings, sets `Asked` in `telemetry.json`; a pilot who already turned it
+on is never asked. The switch alone was in Settings only, and on 2026-11-29
+his running copy had it off, so the MFD pages had nothing to show all night.
+
+**Add the lines** appends what is missing of `grpc.client.server.enabled = 1`
+and `server.game.telemetry.enabled = 1` to the install's `user.cfg`, only when
+pressed. The file as it was is kept beside it as `user.cfg.before-quantumwake`
+the first time. Nothing else in the file is touched. The game reads the file
+when it starts, so it takes effect at the next launch.
+
+Both lines since 1.2.116. LIVE reads only the first: this install's file has
+carried both since 2026-11-29, and LIVE's Game.log on 2026-12-04 has
+`[User CFG ] grpc.client.server.enabled=true` and nothing for the second, with
+the service registered. The second is the 5.0 exe's own switch, logged as true
+on the 5.0 PTU. A file with only the first still counts as serving (`serves`
+in `/api/telemetry`), and is offered the second, not told it is broken.
+
+**Take them out** (1.2.116, `DELETE /api/telemetry/user-cfg`) removes every
+line for either setting, the pilot's own included, and leaves the rest byte
+for byte, with the same backup. It is offered whenever the file has a line,
+even with the app's switch off: turning the app off does not stop the game
+serving the stream, and Settings says so while the lines are there. The page
+shows the file's path, so the pilot knows which install the buttons change.
+
+**From the Stream Deck page (1.2.116).** *Light keys from the game's
+telemetry* decides whether the exported keys carry the state address at all
+(`lamps` in the export; false builds keys that never ask). It starts at the
+app's switch and is kept with the deck choice. Ticked while the switch is off
+or the file lacks the LIVE line, it says which, and *Set it up* turns the
+switch on and adds the lines in one press; nothing changes before it.
+
+## Callouts (1.2.74)
+
+`TelemetryWatch` turns frames into four spoken callouts, through the same
+switches as every other one: the voice, the group's switch, and the kind's own
+row in Settings → Callouts.
+
+| Kind | Said | When | Said again |
+| --- | --- | --- | --- |
+| `missile` | "Missile inbound" | `annunciators.misl` lit at any level | after 5 s dark |
+| `hit` (combat) | "Taking hits" | `annunciators.hit` lit at any level | after 15 s dark |
+| `fuel` (ship) | "Hydrogen low" | `hydrogen_fuel` below 0.20 | after it goes back above 0.30, or in another ship |
+| `oxygen` (ship) | "Oxygen low. …" (three lines in turn since 1.2.95) | oxygen below 0.25 of its max | after it goes back above 0.50 |
+| `suit` (ship, 1.2.78) | "Too cold for this suit. …" or "Too hot for this suit. …" (three lines each, in turn, since 1.2.96) | the outside reading beyond the worn suit's range | after 20 s back within range |
+| `hydration` (ship, 1.2.95) | one of three lines, in turn | `thirst` below 0.25 of its max | after it goes back above 0.50 |
+| `nutrition` (ship, 1.2.95) | one of three lines, in turn | `hunger` below 0.25 of its max | after it goes back above 0.50 |
+
+- **Any lit level counts.** Which level the game shows for a real lock or a
+  real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
+  flight.
+- **Hydrogen needs a value that arrived.** A missing one may be an empty tank,
+  but it is as likely a vehicle the game sends no tank for. An empty tank was
+  called at 20% on its way down anyway.
+- **The voice needs no screen reading.** With telemetry on, the voice switch
+  can be turned on while reading the screen is off. Then these four are the
+  only callouts said.
+- **"Missile inbound" is not said twice.** While a ship is in the stream, the
+  screen reader's missile callout is kept for the page but not spoken.
+- **The clips are recorded.** "Taking hits", "Hydrogen low" and "Oxygen low"
+  were added to the af_bella pack by `make-pack.mjs` with an empty names list,
+  so only those three were recorded: 0.81, 0.94 and 0.90 s, beside "Missile
+  inbound" at 0.94. A test fails if a telemetry callout has no clip.
+
+Checked against the mock: through its missile, "Missile inbound" was said
+exactly once, and with the missile row switched off it was noticed but not
+said.
+
+**Hydration, nutrition and oxygen, with jokes (1.2.95).** Asked for witty,
+so each has three lines said in turn (`TelemetryWatch.HydrationLines`,
+`NutritionLines`, `OxygenLines`), e.g. "Hydration low. Even your sweat is
+thirsty.", "Glucose low. Eat something before you start chewing the
+controls.", "Oxygen low. Did you forget your helmet again?". Every oxygen
+line opens with "Oxygen low." so the warning is in the first two words. The
+nine clips were recorded with `make-pack.mjs`, 2.2 to 3.7 s each, and a test
+fails if any line has no clip.
+
+What the gauges do, from the 130 minutes recorded on 2026-11-29 (one
+reading per minute of recording, first and last frame of each piece):
+
+- `hunger` and `thirst` count **down** from a max of 100: they are how fed
+  and how watered, not how hungry. The page calls them nutrition and
+  hydration for that reason.
+- After eating, `hunger` went from 67.3 to 100 within one piece (21:21) and
+  then held at exactly 100 for 72 minutes, until 22:33. After that it fell
+  about 0.5 a minute, to 71.6 at 23:30.
+- `thirst` held at 100 until 21:32, then fell about 0.7 a minute to 61.3,
+  went back to 100 at 22:25 (a drink), and held there for the hour left.
+- So a quarter left is roughly an hour and three quarters after the full
+  plateau ends for hydration, longer for nutrition. 0.25 is our threshold,
+  not the game's: where its own effects start was not in anything read.
+
+**Absolute zero is not air (1.2.96).** A second after spawning on
+2026-11-29 the stream sent `external_temperature` = -273.15 for 185 frames
+(about 12 s) with no `breathable_atmosphere`, then 21. That is the game's
+placeholder while the world loads, and read as a temperature it made the
+suit callout fire on every load. `SuitCheck` now treats anything at or below
+-273 °C as no reading: no verdict, no callout, and no "Outside" line on the
+Now page until a real value arrives.
+
+## In the seat (1.2.95)
+
+`SeatNow.From(frame)` turns a fresh frame into the Now page's **In the
+seat** reading (part of the Current status card, `seat` in the live
+snapshot) and the overlay strip's fourth line. It is null without a fresh
+frame, so it hides itself when nothing streams.
+
+- **In a ship**: speed, hydrogen, boost reserve, flying or landed, coupled
+  (the same `ifcs_coupled.active` the Stream Deck lamp reads), gear, guns
+  ready of guns listed, decoys and noise left, and every lit warning light,
+  worst first. Quantum fuel is left out: 4.10.3 never sends it.
+- **Always**: health, oxygen, hydration and nutrition as fractions of their
+  max; on foot, the heart rate.
+- **Only what arrived.** A part the frame did not send is null, not zero. A
+  speed is 0 only when the instruments came without one, and a ship with no
+  hydrogen value has no hydrogen line rather than an empty tank.
+
+The strip line (`Attention`) is kept short on purpose:
+
+| Raised | When | Red when |
+| --- | --- | --- |
+| HIT, MISL | lit at any level | always |
+| any other light except PROX and THR | MAJOR | always |
+| decoys and noise left | while HIT or MISL is lit | — |
+| hydrogen | below 0.50 | below 0.25 |
+| health | below 0.75 | below 0.375 |
+| oxygen | below 0.50 | below 0.25 |
+| hydration, nutrition | below 0.30 | below 0.15 |
+
+PROX and THR are left out of the strip because they light up in ordinary
+flying: on the evening of 2026-11-29 PROX changed 114 times around pads and
+stations, and THR stayed MAJOR for about half a minute of normal flight. A
+strip that is always amber is one nobody reads. The Now page still lists
+them.
+
+## The wallet (1.2.75)
+
+The game sends the aUEC balance in every frame. `TelemetryWalletService`
+reads it once a second into `telemetry-wallet.json` (`TelemetryWalletStore`),
+keeping only the changes, up to 5,000, plus when it was last seen at all.
+
+- **Cash on hand** (Ledger and the Now page) takes the game's figure whenever
+  it is newer than the last screen reading. It is "Live from the game" while
+  it was confirmed in the last 10 s, and "Last read from the game's telemetry
+  <when>" otherwise. As with a screenshot, ledger lines after it carry it
+  forward as an estimate.
+- **Money the logs did not record.** Each change in the game's balance is
+  matched to ledger lines of the same amount within 20 s, one, two or three
+  of them, nearest first, so a payout and a purchase a second apart are not
+  mixed up. What no combination explains is set against the lines inside the
+  interval, and the remainder is listed under Cash on hand as moved without a
+  line in the logs. A remainder across a gap of more than five minutes (stream
+  off, app closed) is said as "between <from> and <to>", because only the sum
+  is known.
+- A balance of exactly 0 never arrives (proto3 leaves zeros out), so it is
+  not recorded.
+
+The first check this is for: on 2026-11-29 telemetry read 10,477,490 while
+the morning's screen reading was 10,500,376, with no log line between. That
+22,886 is the kind of move this lists. What it was is still unknown.
+
+## The ship you are in (1.2.76)
+
+The log knows the ship last retrieved, which is not always the one flown: a
+second ship claimed, or a friend's ship crewed. While a fresh frame has a
+vehicle, the live snapshot's ship is the seat's own: `vehicle.state.class_name`
+with underscores as spaces. That is the same "MISC Hull B" the log's maker and
+model make, so the Reference link and the maker's logo behave the same.
+
+The Now card adds the seat's role ("MISC Hull B · pilot"), and the header's
+ship says where the name came from on hover. On foot the frame has no
+vehicle, so the log's last ship retrieved stands, as before. The MFD and the
+overlay strip read the same field.
+
+## Your suit against the air (1.2.78)
+
+The stream sends the outside temperature, radiation and whether the air is
+breathable, plus your body temperature. `SuitCheck` sets the outside reading
+against the worn suit:
+
+- **What is worn**: the newest log sighting in each of the five armour ports
+  (`Armor_Helmet`, `Armor_Torso`, `Armor_Arms`, `Armor_Legs`,
+  `Armor_Undersuit`), looked up by class in the install's armour. The classes
+  in the log's attachment lines match the armour records exactly; checked for
+  every piece worn on 2026-11-29.
+- **Its range** is the narrowest of the worn pieces, the Climate tab's rule
+  (docs/armoury.md). How the game combines different sets is not in the
+  files, so a mixed outfit is judged the same way and labelled a guess.
+  Without a core or an undersuit the body is unprotected: 4 to 35 °C.
+- **Worked example**, the outfit worn on 2026-11-29: Arden-SL helmet, arms and
+  legs (−38 to 68 °C), Arden-SL core (−35 to 65) and an Odyssey II undersuit
+  (−30 to 60). That makes −30 to 60 °C, set by the undersuit, named Arden-SL
+  after the core, and marked mixed.
+
+The Now page shows it under the ship: "Outside 22 °C · Arden-SL copes (−30 °C
+to 60 °C) · mixed outfit: a guess from its narrowest piece · body 36.5 °C",
+in amber with how far out when the air is outside the range. "Outside suit
+range" is a callout (ship group, its own row), said once and again only
+after 20 s back within range, so a doorway is one call. It needs a fresh
+frame and a known suit; it says nothing otherwise.
+
+Not checked in game: what the outside reading does on a planet, and how the
+body temperature moves when the suit is outmatched. Only 21-22 °C inside a
+station has been seen.
+
+## The mock
+
+For when Star Citizen is not running. The [test bench](test-bench.md) starts it
+together with a sandboxed app and gives it a page of switches and gauges;
+on its own:
+
+```powershell
+dotnet run --project src\Quantumwake.LogSim -c Release -- --telemetry-mock
+dotnet run --project src\Quantumwake.LogSim -c Release -- --telemetry-mock --replay stream.bin
+```
+
+It serves the same HTTP/2 gRPC stream on the game's own port, 2942, so the app
+needs no change of address. It cannot start while the game holds the port;
+`--port 2952` picks another, and the address then goes in the endpoint
+setting. Without `--replay` it plays `TelemetryFlight`, a 130 s loop:
+
+- 8 s of menu, sending nothing;
+- on foot, then seated and powered up on a planet pad;
+- lift-off at 42 s, gear up at 50 s, space at 62 s;
+- a missile warning at 75 s with two decoys fired, hits at 82 s, decoupled
+  from 90 to 96 s;
+- landing at 118 s, out of the seat at 124 s and 45,000 aUEC paid at 126 s.
+
+The values follow what the real stream did: a surface instrument turns into
+the "no reading" marker or stops arriving in space, quantum fuel is never
+sent, and a value at its default is left out. The ship is a Hornet with
+made-up entity numbers. Its shape is plausible, but nothing in it was measured
+on a Hornet.
+
+The control page on the next port (2943 by default) seeks the script,
+pauses it, holds any value over it (gear down, decoupled, missile warning,
+hydrogen at 8%), fires an event or sends the stream back to the menu. Its
+`POST /set` takes `{"path": value}` with the same paths the decoder prints.
+
+Checked on this machine, 2026-11-29: with the mock on 2952 and a second
+server pointed at it, the Settings card read 15.8 frames a second and showed
+the Hornet, the flashing missile warning and the decoy count falling to 47.
+An endpoint of `http://192.168.1.5:2942` was refused. Pressing "Add the line"
+twice on a LogSim install added one line and kept one copy.
+
+## History
+
+- **5.0 PTU, 2026-11-25 onward:** the server stopped answering from build
+  13273298 (GitHub issue ROBdk97/star-citizen-local-telemetry#1). On this
+  install, build 13284307 with `server.game.telemetry.enabled=1` in `user.cfg`
+  logged the setting as true, but nothing listened on 2942. A
+  `<CVar Config loaded> /cvars/environment:PTU/...` loads from CIG at start-up,
+  which is the likely kill switch.

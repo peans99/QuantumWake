@@ -13,3 +13,5 @@ After changing folder symbols or colours, run `node tools/render-streamdeck-art.
 Open in Stream Deck uses the Windows file association to hand off a generated .streamDeckProfile. It does not edit live ProfilesV3 files. Hardware input and import still need testing with both target devices.
 
 The default category presets are transcribed from D:\streamdeck/tools/gen-profile.mjs into presets.json. Each command is linked to a specific action-map/action id; its original tap/hold behavior is retained. The two mining-power presets turn the current mouse-wheel axis into positive/negative pulses only while that axis is still bound to maxis_z. Extended is unselected by default. Other actions can be added through All game commands.
+
+Folders whose keys stand where they act rather than in list order (Shields, Power) are laid out in `layouts.json`, one grid of preset ids per model; see docs/stream-deck.md.

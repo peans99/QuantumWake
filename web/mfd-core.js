@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -128,6 +128,12 @@ window.QwMfd = (() => {
       icon: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0M12 11.2v1.6' },
     { id: 'charge', label: 'Page · Fracture charge', caption: 'CHARGE', short: 'CHRG',
       icon: 'M5 19a10 10 0 0 1 14-14M7.5 19a7.5 7.5 0 0 1 10-10M14 4h6v3h-6zM3 21h4' },
+    { id: 'fly', label: 'Page · Flight systems', caption: 'FLIGHT', short: 'FLT',
+      icon: 'M12 2.5c1 0 1.6 1.4 1.6 3v4.2l7.4 4.4v2l-7.4-2.2v4l2.4 1.8v1.8L12 20.4l-4 1.1v-1.8l2.4-1.8v-4L3 16.1v-2l7.4-4.4V5.5c0-1.6.6-3 1.6-3z' },
+    { id: 'power', label: 'Page · Power', caption: 'POWER', short: 'PWR',
+      icon: 'm13 2-8 12h6l-1 8 9-12h-7z' },
+    { id: 'shields', label: 'Page · Shields', caption: 'SHIELDS', short: 'SHLD',
+      icon: 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z' },
     { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
       icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
@@ -206,15 +212,17 @@ window.QwMfd = (() => {
       children: ['cargo', 'ledger', 'mine', 'charge', 'money'] },
     { id: 'pilot', title: 'Pilot', short: 'PLT', icon: 'status', hint: 'Session, server, activity, crew and log',
       children: ['status', 'server', 'feed', 'crew', 'log'] },
-    /* Only says anything with live reading on: the target panel is read off
-       the screen, and the logs know nothing of a lock. */
-    { id: 'combat', title: 'Combat', short: 'CMBT', icon: 'target', hint: 'The ship targeted and what was called out',
-      children: ['target', 'calls'] }
+    /* What is happening right now, each page needing a live source: the
+       target panel is read off the screen, and landing comes from the game's
+       telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
+       so a button saved to this menu still opens it. */
+    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing, callouts and your body, as they happen',
+      children: ['target', 'calls', 'fly', 'power', 'shields'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -238,8 +246,90 @@ window.QwMfd = (() => {
     caption: 'OPT ' + slot, short: 'M' + slot,
     icon: 'M4 6h16M4 12h16M4 18h16' });
 
+  /* The left column follows the page as the top row does (1.2.80): an
+     F/A-18 page puts its actions around the edge, and five were not enough
+     for power - three systems up and down, max and reset. Top to bottom,
+     which on the Cougar's numbering is 20 down to 16. */
+  for (let slot = 1; slot <= 5; slot++) commands.push({ id: 'side-' + slot,
+    label: 'Side position ' + slot + ' · follows the screen',
+    caption: 'SIDE ' + slot, short: 'S' + slot,
+    icon: 'M4 6h16M4 12h16M4 18h16' });
+  /* The right column the same way (1.2.106), top to bottom 6 to 10, so the
+     Live pages have both sides for their switches and the top row for the
+     Live menu. Where a page has no action in that slot, the third is Done
+     and the fifth More, which is what 8 and 10 were before. */
+  for (let slot = 1; slot <= 5; slot++) commands.push({ id: 'right-' + slot,
+    label: 'Right position ' + slot + ' · follows the screen' + (slot === 3 ? ' (Done elsewhere)' : slot === 5 ? ' (More elsewhere)' : ''),
+    caption: 'RIGHT ' + slot, short: 'R' + slot,
+    icon: 'M4 6h16M4 12h16M4 18h16' });
+
+  /* Game actions a page can press (1.2.80), by the same actionmap/action id
+     as the Controls page and the Stream Deck. Commands like any other, so
+     setup can also put one on any button. The server resolves the key and
+     presses it only while Star Citizen is the window in front. */
+  const gameActions = [
+    ['spaceship_power/v_engineering_assignment_shields_increase', 'Power · shields up one pip', 'SHLD +', 'SH+', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM18 9l2-2 2 2'],
+    ['spaceship_power/v_engineering_assignment_shields_decrease', 'Power · shields down one pip', 'SHLD −', 'SH−', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM18 17l2 2 2-2'],
+    ['spaceship_power/v_engineering_assignment_shields_max', 'Power · shields to max', 'SHLD MAX', 'SHMX', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z'],
+    ['spaceship_power/v_engineering_assignment_weapons_increase', 'Power · weapons up one pip', 'WPN +', 'WP+', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0M18 9l2-2 2 2'],
+    ['spaceship_power/v_engineering_assignment_weapons_decrease', 'Power · weapons down one pip', 'WPN −', 'WP−', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0M18 17l2 2 2-2'],
+    ['spaceship_power/v_engineering_assignment_weapons_max', 'Power · weapons to max', 'WPN MAX', 'WPMX', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0'],
+    ['spaceship_power/v_engineering_assignment_engine_increase', 'Power · engines up one pip', 'ENG +', 'EN+', 'M7 3h10v10l-3 3h-4l-3-3zM10 19l2 3 2-3M18 9l2-2 2 2'],
+    ['spaceship_power/v_engineering_assignment_engine_decrease', 'Power · engines down one pip', 'ENG −', 'EN−', 'M7 3h10v10l-3 3h-4l-3-3zM10 19l2 3 2-3M18 17l2 2 2-2'],
+    ['spaceship_power/v_engineering_assignment_engine_max', 'Power · engines to max', 'ENG MAX', 'ENMX', 'M7 3h10v10l-3 3h-4l-3-3zM10 19l2 3 2-3'],
+    ['spaceship_power/v_engineering_assignment_reset', 'Power · balance the pips', 'RESET', 'RST', 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4'],
+    ['spaceship_power/v_power_toggle_shields', 'Power · shields on or off', 'SHLD', 'SHLD', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z'],
+    ['spaceship_power/v_power_toggle_thrusters', 'Power · engines on or off', 'ENG', 'ENG', 'M7 3h10v10l-3 3h-4l-3-3zM10 19l2 3 2-3'],
+    ['spaceship_power/v_power_toggle_weapons', 'Power · weapons on or off', 'WPN', 'WPN', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0'],
+    ['spaceship_general/v_flightready', 'Ship · flight ready', 'FLT RDY', 'RDY', 'M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0'],
+    ['spaceship_movement/v_toggle_landing_system', 'Flight · landing gear up or down', 'GEAR', 'GEAR', 'M12 3v9M8 8l4 4 4-4M7 16.5a2.5 2.5 0 1 0 .1 0M17 16.5a2.5 2.5 0 1 0 .1 0'],
+    ['spaceship_movement/v_vtol_toggle', 'Flight · VTOL on or off', 'VTOL', 'VTOL', 'M12 4v16M5 9l7-5 7 5M5 15l7 5 7-5'],
+    ['lights_controller/v_lights', 'Flight · ship lights on or off', 'LIGHTS', 'LGT', 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'],
+    ['spaceship_movement/v_ifcs_vector_decoupling_toggle', 'Flight · decoupled mode on or off', 'DCPL', 'DCPL', 'M4 12h6M14 12h6M10 8l-4 4 4 4M14 8l4 4-4 4'],
+    ['spaceship_movement/v_ifcs_toggle_gforce_safety', 'Flight · G-force safety on or off', 'G-SAFE', 'GSAF', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM14.5 9.5a3.5 3.5 0 1 0 0 5h-2'],
+    ['spaceship_movement/v_ifcs_toggle_esp', 'Flight · ESP on or off', 'ESP', 'ESP', 'M12 6.5a5.5 5.5 0 1 0 .1 0M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4'],
+    ['spaceship_movement/v_ifcs_speed_limiter_toggle', 'Flight · speed limiter on or off', 'LIMIT', 'LIM', 'M4 17a8 8 0 1 1 16 0M12 17l4-6'],
+    ['spaceship_movement/v_ifcs_proximity_assist_toggle', 'Flight · proximity assist on or off', 'PROX', 'PROX', 'M3 20h18M7 16a5 5 0 0 1 10 0M10 16a2 2 0 0 1 4 0'],
+    ['spaceship_defensive/v_weapon_countermeasure_decoy_launch', 'Defence · launch decoys', 'DECOY', 'DCOY', 'M12 3v6M8 5l4 4 4-4M6 15a2 2 0 1 0 .1 0M12 18a2 2 0 1 0 .1 0M18 15a2 2 0 1 0 .1 0'],
+    ['spaceship_defensive/v_weapon_countermeasure_noise_launch', 'Defence · deploy noise', 'NOISE', 'NOIS', 'M3 12h3l2-5 3 10 3-10 3 10 2-5h2'],
+    ['spaceship_weapons/v_weapon_gimbals_state_toggle', 'Weapons · gimbals locked or free', 'GIMBAL', 'GMBL', 'M12 6.5a5.5 5.5 0 1 0 .1 0M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M12 11.2v1.6'],
+    ['spaceship_defensive/v_shield_raise_level_forward', 'Shields · raise the front face', 'FRONT', 'FRNT', 'M12 4v16M6 10l6-6 6 6'],
+    ['spaceship_defensive/v_shield_raise_level_back', 'Shields · raise the rear face', 'REAR', 'REAR', 'M12 4v16M6 14l6 6 6-6'],
+    ['spaceship_defensive/v_shield_raise_level_left', 'Shields · raise the left face', 'LEFT', 'LEFT', 'M4 12h16M10 6l-6 6 6 6'],
+    ['spaceship_defensive/v_shield_raise_level_right', 'Shields · raise the right face', 'RIGHT', 'RGHT', 'M4 12h16M14 6l6 6-6 6'],
+    ['spaceship_defensive/v_shield_raise_level_up', 'Shields · raise the top face', 'TOP', 'TOP', 'M4 20h16M12 16V4M6 10l6-6 6 6'],
+    ['spaceship_defensive/v_shield_raise_level_down', 'Shields · raise the bottom face', 'BOTTOM', 'BTM', 'M4 4h16M12 8v12M6 14l6 6 6-6'],
+    ['spaceship_general/v_toggle_all_doors', 'Ship · open or close all doors', 'DOORS', 'DOOR', 'M4 22V3h16v19M9 22V7l11-4M13 14v3'],
+    ['spaceship_general/v_toggle_all_doorlocks', 'Ship · lock or unlock all doors', 'LOCKS', 'LOCK', 'M4 10h16v12H4zM8 10V6a4 4 0 0 1 8 0v4'],
+    ['spaceship_general/v_open_all_doors', 'Ship · open all doors', 'OPEN', 'OPEN', 'M4 22V3h16v19M9 22V7l11-4'],
+    ['spaceship_general/v_close_all_doors', 'Ship · close all doors', 'CLOSE', 'CLSE', 'M4 22V3h16v19M8 12h8'],
+    ['spaceship_docking/v_dock_toggle_view', 'Ship · docking camera', 'DOCK CAM', 'DCAM', 'M3 7h5l2-3h5l2 3h4v14H3zM12 9a4 4 0 1 0 .1 0'],
+    ['spaceship_target_hailing/v_target_hail', 'Ship · hail the target', 'HAIL', 'HAIL', 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6'],
+    ['spaceship_movement/v_master_mode_cycle_long', 'Ship · cycle master mode (NAV / SCM)', 'MASTER', 'MSTR', 'M4 12a8 8 0 1 0 16 0M12 4v8'],
+    ['spaceship_movement/v_toggle_jump_request', 'Ship · request a jump', 'JUMP', 'JUMP', 'M3 12h13M12 6l6 6-6 6M20 4v16'],
+    ['seat_general/v_light_amplification_toggle', 'Ship · night vision', 'NIGHT VIS', 'NV', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 .1 0'],
+    ['spaceship_movement/v_transform_deploy', 'Ship · expand configuration', 'EXPAND', 'EXPD', 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4'],
+    ['spaceship_movement/v_transform_retract', 'Ship · retract configuration', 'RETRACT', 'RTRC', 'M4 12h16M8 8l4 4-4 4M16 8l-4 4 4 4'],
+    ['seat_general/v_eject', 'Ship · eject (the game\'s hold applies)', 'EJECT', 'EJCT', 'M12 3l7 9H5zM5 17h14v3H5z'],
+    ['spaceship_general/v_self_destruct', 'Ship · self destruct (the game\'s hold applies)', 'SELF DESTR', 'SD', 'M12 3.4 21 19.4H3zM12 9.6v4.2M12 16.4v.4'],
+    ['spaceship_mining/v_mining_use_consumable1', 'Mining · module 1', 'MOD 1', 'M1', 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3'],
+    ['spaceship_mining/v_mining_use_consumable2', 'Mining · module 2', 'MOD 2', 'M2', 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3'],
+    ['spaceship_mining/v_mining_use_consumable3', 'Mining · module 3', 'MOD 3', 'M3', 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3'],
+    ['spaceship_power/v_power_set_shields_on', 'Power · shields on', 'SHLD ON', 'SHON', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z'],
+    ['spaceship_power/v_power_set_shields_off', 'Power · shields off', 'SHLD OFF', 'SHOF', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM5 5l14 14'],
+    ['spaceship_power/v_power_set_weapons_on', 'Power · weapons on', 'WPN ON', 'WPON', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5'],
+    ['spaceship_power/v_power_set_weapons_off', 'Power · weapons off', 'WPN OFF', 'WPOF', 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5 5l14 14'],
+    ['spaceship_power/v_power_set_thrusters_on', 'Power · engines on', 'ENG ON', 'ENON', 'M7 3h10v10l-3 3h-4l-3-3z'],
+    ['spaceship_power/v_power_set_thrusters_off', 'Power · engines off', 'ENG OFF', 'ENOF', 'M7 3h10v10l-3 3h-4l-3-3zM5 5l14 14'],
+    ['spaceship_defensive/v_shield_reset_level', 'Shields · balance the faces', 'BALANCE', 'BAL', 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4'],
+  ];
+  for (const [action, label, caption, short, icon] of gameActions)
+    commands.push({ id: 'game:' + action, label, caption, short, icon, game: action });
+
+  const sideDefaults = { 20: 'side-1', 19: 'side-2', 18: 'side-3', 17: 'side-4', 16: 'side-5' };
+  const rightDefaults = { 6: 'right-1', 7: 'right-2', 8: 'right-3', 9: 'right-4', 10: 'right-5' };
   const defaults = { 1: 'menu-1', 2: 'menu-2', 3: 'menu-3', 4: 'menu-4', 5: 'menu-5',
-    8: 'confirm', 10: 'details', 12: 'down', 13: 'home', 14: 'up', 15: 'back' };
+    12: 'down', 13: 'home', 14: 'up', 15: 'back', ...rightDefaults, ...sideDefaults };
   const menuNode = id => menuNodes[id] || null;
   const parent = id => menuNodes[id]?.parent || leafParents[id] || 'home';
   const title = id => menuNodes[id]?.title || titles[id] || titles.home;
@@ -254,11 +344,52 @@ window.QwMfd = (() => {
   /* The map is an instrument rather than a sibling-picker. Its five top
      buttons name the things the pilot can do to the radar now; Home still
      reaches every flight page through the normal Flight menu. */
+  const g = action => 'game:' + action;
+  /* The Live pages (1.2.83, laid out the standard way since 1.2.106): the
+     top row is the Live menu, as on every other page, and the switches go
+     down both sides. Every edge button is one switch of the ship, its legend
+     boxed while the game says it is on, and a press flips it. Left is top to
+     bottom 20 to 16, right 6 to 10. */
+  const pageSides = {
+    fly: [g('spaceship_movement/v_ifcs_toggle_gforce_safety'), g('spaceship_movement/v_ifcs_toggle_esp'), g('spaceship_movement/v_ifcs_speed_limiter_toggle'),
+      g('spaceship_movement/v_ifcs_proximity_assist_toggle'), g('seat_general/v_light_amplification_toggle')],
+    power: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'),
+      // The ship's doors and their locks (1.2.117), boxed while open / locked.
+      g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+    // Each face on the side it raises, front over back: left and right sit level.
+    shields: [g('spaceship_defensive/v_shield_raise_level_forward'), g('spaceship_defensive/v_shield_raise_level_left'),
+      g('spaceship_defensive/v_shield_raise_level_back'), null, null],
+  };
+  const pageRights = {
+    fly: [g('spaceship_movement/v_toggle_landing_system'), g('spaceship_movement/v_vtol_toggle'), g('lights_controller/v_lights'),
+      g('spaceship_movement/v_ifcs_vector_decoupling_toggle'), null],
+    power: [g('spaceship_power/v_power_toggle_thrusters'), g('spaceship_power/v_power_toggle_shields'), g('spaceship_power/v_power_toggle_weapons'),
+      g('spaceship_general/v_flightready'), null],
+    shields: [g('spaceship_defensive/v_shield_raise_level_up'), g('spaceship_defensive/v_shield_raise_level_right'),
+      g('spaceship_defensive/v_shield_raise_level_down'), g('spaceship_defensive/v_shield_reset_level'), null],
+  };
+  /* The game actions the two pages press, for setup to find the ones with
+     no key and offer them free ones in one go. */
+  const pageGameActions = () => [...new Set(Object.values(pageRights).concat(Object.values(pageSides)).flat()
+    .filter(c => typeof c === 'string' && c.startsWith('game:')).map(c => c.slice(5)))];
+  /* Pages that were retired, to where a button or a frame saved on them now
+     goes: Landing became FLIGHT, Shields and Ship systems folded into POWER. */
+  /* Shields came back as a page of its own in 1.2.106, so it is no longer
+     an alias for POWER. */
+  /* body: BODY had a page of its own in 1.2.122-1.2.123; since 1.2.124 it is
+     what FLIGHT shows out of the seat, so a frame left on it opens FLIGHT. */
+  const pageAlias = { land: 'fly', systems: 'power', body: 'fly' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
       ? ['mission-map', 'mission-done', 'mission-contract', 'mission-list', 'home']
       : menuItems(screen);
+  /* A page with its own side actions uses them; anywhere else the side
+     column carries the menu's sixth to tenth entries (1.2.81), so a category
+     can hold ten screens with a button each, as an F/A-18 page would. */
+  const contextualSide = screen => pageSides[screen] || menuItems(screen).slice(5, 10);
+  const contextualRight = screen => pageRights[screen] || [];
   function previewPage(id) {
     if (pageIds.includes(id)) return id;
     const next = menuItems(id)[0];
@@ -271,6 +402,12 @@ window.QwMfd = (() => {
   }
   // The label and the press resolve through the same menu, including unused slots.
   function resolveCommand(id, screen) {
+    if (pageAlias[id]) return pageAlias[id];
+    if (/^side-[1-5]$/.test(id || '')) return contextualSide(screen)[Number(id.slice(-1)) - 1] || null;
+    if (/^right-[1-5]$/.test(id || '')) {
+      const slot = Number(id.slice(-1));
+      return contextualRight(screen)[slot - 1] || (slot === 3 ? 'confirm' : slot === 5 ? 'details' : null);
+    }
     if (!/^menu-[1-5]$/.test(id || '')) return id;
     return contextualItems(screen)[Number(id.slice(-1)) - 1] || null;
   }
@@ -278,15 +415,27 @@ window.QwMfd = (() => {
      the menu. Two frames both starting at Home showed the same list twice and
      wasted the second one - which is the whole reason there are two. */
   function restoreScreen(preferences, fallback = 'home') {
+    if (pageAlias[preferences?.screen]) return pageAlias[preferences.screen];
     if (validScreen(preferences?.screen)) return preferences.screen;
     if (Number.isInteger(preferences?.page) && pageIds[preferences.page]) return pageIds[preferences.page];
     return validScreen(fallback) ? fallback : 'home';
   }
   const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'calls'];
-  function readingView(id, rows, details) {
+  /* Pages whose picture is the whole of what the rows list - a bar per
+     place, a bar per list - so the overview is the picture alone. */
+  const pictureOnly = ['mine', 'list'];
+  function readingView(id, rows, details, pictured = false) {
     // The cargo qualifier must travel with both views, never disappear behind More.
     const qualifier = rows.filter(r => r[0] === 'NOT A MANIFEST');
     const body = rows.filter(r => r[0] !== 'NOT A MANIFEST');
+    /* A page showing a picture keeps its headline under it and the rest
+       behind More details: the picture is the overview. Only when one is
+       drawn - a page with nothing to draw says why in its rows, as before. */
+    if (pictured) {
+      const head = pictureOnly.includes(id) ? 0 : 1;
+      const rest = body.slice(head);
+      return { rows: [...(details ? rest : body.slice(0, head)), ...qualifier], more: rest.length > 0 };
+    }
     const limit = qualifier.length ? 2 : 3;
     const split = !longPages.includes(id) && body.length > limit;
     return { rows: [...(split ? (details ? body.slice(limit) : body.slice(0, limit)) : body), ...qualifier], more: split };
@@ -349,12 +498,28 @@ window.QwMfd = (() => {
      cleared. Only a missing or unreadable map falls back to the defaults -
      otherwise unassigning a button would quietly reassign it on the next
      reload, which is the one way a custom profile could not be trusted. */
+  /* A cleared button is kept as null (1.2.80) rather than dropped, because
+     dropped is also what every button looked like before the side column
+     existed: a profile saved before 1.2.80 gets the side slots on 16-20, and
+     one where the pilot cleared them keeps them clear. */
   function buttons(stored) {
     if (!stored || typeof stored !== 'object') return { ...defaults };
     const map = {};
+    const has = n => Object.prototype.hasOwnProperty.call(stored, n) || Object.prototype.hasOwnProperty.call(stored, String(n));
     for (let n = 1; n <= BUTTONS; n++) {
       const id = stored[n] ?? stored[String(n)];
       if (typeof id === 'string' && commands.some(c => c.id === id)) map[n] = id;
+      else if (has(n) && (id === null || id === '')) map[n] = null;
+      else if (!has(n) && (sideDefaults[n] || rightDefaults[n])) map[n] = sideDefaults[n] || rightDefaults[n];
+    }
+    /* A profile saved before the right column (1.2.106) has nothing on 6, 7
+       or 9, and Done and More on 8 and 10, which were the defaults. Those two
+       become the right slots, which are still Done and More on every page
+       that has no switch there; a profile that ever had the column keeps
+       whatever the pilot chose. */
+    if (![6, 7, 9].some(has)) {
+      if (map[8] === 'confirm') map[8] = 'right-3';
+      if (map[10] === 'details') map[10] = 'right-5';
     }
     return map;
   }
@@ -381,6 +546,13 @@ window.QwMfd = (() => {
     [/SCREEN|NO SCREENSHOT/, 'M3.5 5h17v11h-17zM9 20h6M12 16v4'],
     [/DEATH|INCAPACIT|THIS SESSION/, 'M12 3.4 21 19.4H3zM12 9.6v4.2M12 16.4v.4'],
     [/MINE|ROCK|RANKED|NEARBY/, 'M4 20.5 12 12.5M6.2 8.2c3-3 8.2-4.1 12.2-3-1 4-2.1 9.2-5.1 12.2M14.2 6.2l4 4'],
+    [/WARNINGS/, 'M12 3.4 21 19.4H3zM12 9.6v4.2M12 16.4v.4'],
+    [/SHIELD|FACES/, 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z'],
+    [/SYSTEMS|PIPS|POWER/, 'm13 2-8 12h6l-1 8 9-12h-7z'],
+    [/LAST SENT/, 'M3 12h13M12 6l6 6-6 6'],
+    [/RADAR ALTITUDE|VERTICAL SPEED|LANDING/, 'M12 3v11M8 10l4 4 4-4M4 20.5h16'],
+    [/GEAR|LANDED|VTOL|PROXIMITY/, 'M12 3v9m-7-4 7 4 7-4M5 8v9m14-9v9M5 19.5h.01M19 19.5h.01M12 15.5h.01'],
+    [/SPEED/, 'M4 17a8 8 0 1 1 16 0M12 17l4.5-5.5'],
   ];
   const rowIcon = label => (glyphs.find(([test]) => test.test(String(label || '')))
     || [, 'M6.5 12h11'])[1];
@@ -435,6 +607,7 @@ window.QwMfd = (() => {
   }
 
   function effect(id) {
+    if (typeof id === 'string' && id.startsWith('game:')) return { game: id.slice(5) };
     const page = pageIds.indexOf(id);
     if (page >= 0) return { page };
     if (menuNodes[id] || id === 'home' || id === 'back') return { menu: id };
@@ -601,49 +774,655 @@ window.QwMfd = (() => {
      frame that saw the lock: to the page the fight took it from, the page
      the pilot came from, or the frame's own default page. */
   const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, FOLLOW_MISSILE = 15000, TARGET_GONE = 6000;
-  const followWant = (live, now) => {
-    if (!live?.available || !live.enabled) return null;
-    const combat = live.status?.combat;
-    // A missile can come from a ship nobody locked.
-    const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
-    if (combat?.target || missile) return 'target';
-    if (live.status?.fracture?.active) return 'charge';
-    return null;
+  const followWant = (live, now, telemetry = null) => {
+    if (live?.available && live.enabled) {
+      const combat = live.status?.combat;
+      // A missile can come from a ship nobody locked.
+      const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
+      if (combat?.target || missile) return 'target';
+      if (live.status?.fracture?.active) return 'charge';
+    }
+    if (targetedWanted(telemetry)) return 'target';
+    // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
+    if (landingWanted(telemetry)) return 'fly';
+    // Out of the seat (1.2.122): the ship pages have nothing to say, the body does.
+    return bodyWanted(telemetry) ? 'body' : null;
   };
+  /* "If we are in telemetry on the Live, we should also switch to on foot
+     stats" (Nicolas, 2026-12-04): on foot or in EVA, by the game's own
+     locomotion state, never guessed from a missing ship. */
+  const bodyWanted = t => ['ON_FOOT', 'EVA'].includes(telemetryValues(t)?.['actor.state.locomotion']);
+  /* FLIGHT's button and title say BODY while it shows the pilot, and the
+     ship's switches around it stand down: gear and VTOL mean nothing on foot. */
+  const BODY_ICON = 'M12 3.2a2.6 2.6 0 1 0 .1 0M7 9.5h10l-1.6 6H13.4L14 21h-4l.6-5.5H8.6z';
+  const flyIsBody = t => bodyWanted(t);
+
+  /* Landing from the game's telemetry (1.2.77). The surface instruments are
+     only there near a planet: in space radar altitude is float.MaxValue, the
+     stream's "no reading", and heading and vertical speed stop arriving
+     (docs/telemetry.md). So a radar altitude that is a real number is what
+     says the ground is close. */
+  const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38;
+  const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
+  /* Which live feed a menu legend depends on, and whether it is coming in:
+     'on', 'off', or null for a page that reads the logs and has no feed to
+     be on or off. A lamp on every legend that lit for any text at all was lit
+     beside "No ship identified"; a lamp is only worth having where dark means
+     something the pilot can fix in Settings. A menu has one only when every
+     page in it is live (Live, not Resources for its one Fracture charge
+     page), and is lit when any of them is. */
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  function feedHealth(kind, reading, receivedAt, now) {
+    if (!reading) return 'waiting';
+    const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
+    if (kind === 'screen') {
+      if (!reading.available) return 'unavailable';
+      if (!reading.enabled) return 'off';
+      const frame = Date.parse(reading.status?.lastFrameAt);
+      // Allow several whole-screen capture attempts before expiring a reading.
+      if (elapsed >= 6000) return 'stale';
+      if (reading.status?.state === 'waiting' || reading.status?.state === 'unavailable') return reading.status.state;
+      if (Number.isFinite(frame) && now - frame >= 8000) return 'stale';
+      return 'live';
+    }
+    if (!reading.enabled) return 'off';
+    // The server only offers values from frames up to two seconds old.
+    if (reading.link === 'stalled' || elapsed + (reading.ageMs ?? 0) >= 2000) return 'stale';
+    if (reading.link !== 'streaming' || reading.ageMs === null) return 'waiting';
+    return 'live';
+  }
+
+  function liveFeed(id, { telemetry, live } = {}) {
+    // A build without telemetry (1.2.112) has no switch to fix a dark lamp with.
+    if (feedPages[id] === 'telemetry') return telemetry?.available === false ? null : telemetryValues(telemetry) ? 'on' : 'off';
+    if (feedPages[id] === 'screen') return live?.available && live.enabled && (!live.health || live.health === 'live') ? 'on' : 'off';
+    const states = (menuNodes[id]?.children || []).map(child => liveFeed(child, { telemetry, live })).filter(Boolean);
+    const children = menuNodes[id]?.children || [];
+    return !states.length || states.length < children.length ? null : states.includes('on') ? 'on' : 'off';
+  }
+  const landing = t => {
+    const v = telemetryValues(t);
+    if (!v || !v['vehicle.state.class_name']) return null;
+    const radar = v['vehicle.state.flight.instruments.radar_altitude'];
+    const altitude = v['vehicle.state.flight.instruments.altitude'];
+    return {
+      radar: typeof radar === 'number' && radar < NO_READING ? radar : null,
+      // Height above sea level: every recording so far sent "no reading"
+      // here, so it is drawn only when the radar has none and this has one.
+      altitude: typeof altitude === 'number' && altitude < NO_READING ? altitude : null,
+      // proto3 leaves a zero out: a missing climb rate near the ground is level.
+      climb: Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']) || 0,
+      speed: Number(v['vehicle.state.flight.instruments.speed']) || 0,
+      landed: v['vehicle.state.flight.state.is_landed'] === true,
+      gear: v['vehicle.state.flight.state.gear'] || null,
+      vtol: v['vehicle.state.flight.state.vtol'] || null,
+      prox: v['vehicle.state.annunciators.prox'] || null,
+    };
+  };
+  /* Near the ground and coming down, or near it with the gear out and not
+     climbing: the approach and a hover over the pad. Landing only (1.2.107):
+     until then the gear still down just after lift-off counted too, and the
+     frame turned to FLIGHT on every take-off, which the pilot did not want -
+     a ship climbing away has nothing to land on. A ship sitting on a pad, or
+     skimming at height with the gear up, is left alone as before. */
+  const landingWanted = t => {
+    const l = landing(t);
+    if (!l || l.landed || l.radar === null || l.radar > LAND_BELOW) return false;
+    if (l.climb > 0.5) return false;
+    return l.climb < -0.5 || l.gear === 'DEPLOYED' || l.gear === 'DEPLOYING';
+  };
+  /* Being targeted, from the game's own warning lights (1.2.107): a missile
+     lock lights MISL and taking fire lights HIT. That is the stream saying a
+     fight has started, so the frame turns to Target without screen reading,
+     which the bench and a pilot who never ticked it do not have. */
+  const targetedWanted = t => {
+    const v = inShip(t);
+    return !!v && (lit(v['vehicle.state.annunciators.misl']) || lit(v['vehicle.state.annunciators.hit']));
+  };
+  const lit = state => typeof state === 'string' && /^(MINOR|MAJOR)/.test(state);
+  const inShip = t => telemetryValues(t)?.['vehicle.state.class_name'] ? telemetryValues(t) : null;
+
+  /* How an edge button's switch stands (1.2.83): "on", "off" or "moving",
+     read by the server from the same frame the deck's lamps use, or null
+     when the game has not said - no ship, no telemetry, a value not sent.
+     Null draws the legend plain, exactly as without telemetry. */
+  function switchState(command, t) {
+    if (typeof command !== 'string' || !command.startsWith('game:') || !inShip(t)) return null;
+    return t.lit?.[command.slice(5)] || null;
+  }
+  /* A count a button carries on its legend: decoys and noise left. */
+  function switchFigure(command, t) {
+    if (typeof command !== 'string' || !command.startsWith('game:') || !inShip(t)) return null;
+    const f = t.figures?.[command.slice(5)];
+    return f?.text ? { text: f.text, warn: !!f.warn } : null;
+  }
+
+  /* The centre of FLIGHT and POWER (1.2.83): big figures, a caution panel,
+     gauges - only what the game sends, nothing to read twice. Without a
+     ship the centre is one line saying why, and the buttons still press. */
+  const lampState = state => /^MAJOR/.test(state || '') ? 'major' : /^MINOR/.test(state || '') ? 'minor'
+    : state === 'NOMINAL' ? 'nominal' : 'off';
+  /* The speed dial's full scale: the first round figure the speed sits
+     comfortably under, so a hover reads on a 50 m/s dial and a NAV-mode
+     cruise on a 1500 one rather than both on one useless scale. */
+  const SPEED_SCALES = [50, 100, 250, 500, 1000, 1500, 2500];
+  const speedScale = speed => SPEED_SCALES.find(s => Math.abs(Number(speed) || 0) <= s * .92) || SPEED_SCALES[SPEED_SCALES.length - 1];
+  /* Radar altitude on the tape: logarithmic from 0 to 1000 m, so the last
+     30 m of a landing get as much room as the 300 m above them. */
+  const ALT_TOP = 1000;
+  const altitudeAt = metres => Math.log10(1 + Math.max(0, Math.min(ALT_TOP, metres))) / Math.log10(1 + ALT_TOP);
+  /* Above the tape (1.2.106) it turns into a height in kilometres on a
+     linear scale, picked the way the speed dial's is: 18 km reads on a 25 km
+     tape, a descent from orbit on a 100 km one. The landing tape only means
+     something near the ground; up there the question is how high. */
+  const HIGH_SCALES = [5, 10, 25, 50, 100, 250];
+  const highScale = metres => HIGH_SCALES.find(km => metres / 1000 <= km * .92) || HIGH_SCALES[HIGH_SCALES.length - 1];
+  const heightText = metres => metres >= 1000 ? `${(metres / 1000).toFixed(metres < 10000 ? 2 : 1)}` : String(Math.round(metres));
+  const LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
+  // Systems with no button of their own: an off one is news worth a line.
+  const QUIET_SYSTEMS = [['powerplants', 'Power plant'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors']];
+  /* The shield faces as this page raised them (1.2.106). The game sends no
+     face levels, so this is the record of what was pressed since the last
+     Balance: each raise counts one step on its face, up to three, which is as
+     far as the picture can show a difference. It is never a reading, and the
+     page says so in its caption. */
+  const SHIELD_RAISE = 'spaceship_defensive/v_shield_raise_level_';
+  const SHIELD_FACE = { forward: 'front', back: 'back', left: 'left', right: 'right', up: 'top', down: 'bottom' };
+  const shieldFaces = () => ({ front: 0, back: 0, left: 0, right: 0, top: 0, bottom: 0, last: null });
+  function shieldStep(memory, action) {
+    if (action === 'spaceship_defensive/v_shield_reset_level') return shieldFaces();
+    const face = typeof action === 'string' && action.startsWith(SHIELD_RAISE) ? SHIELD_FACE[action.slice(SHIELD_RAISE.length)] : null;
+    if (!face) return memory || shieldFaces();
+    const next = { ...(memory || shieldFaces()) };
+    next[face] = Math.min(3, next[face] + 1);
+    next.last = face;
+    return next;
+  }
+  function instrument(screen, t) {
+    /* SHIELDS (1.2.106) is the ship with its six faces, drawn from what the
+       page pressed: the game sends whether the shields have power, never how
+       the faces stand. Its buttons work without telemetry, so the picture
+       does too, with the shields' power left unsaid. */
+    if (screen === 'shields') {
+      const v = t?.enabled && t.link === 'streaming' ? inShip(t) : null;
+      const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
+      return { kind: 'shields', powered: power === true ? true : power === false ? false : null };
+    }
+    if (screen !== 'fly' && screen !== 'power') return null;
+    // A build without telemetry (1.2.112) is a page of switches: no
+    // instrument to wait for, and no Settings switch to send the pilot to.
+    if (t?.available === false) return { message: say('The buttons around this page press these switches in the game.') };
+    if (!t?.enabled) return { message: say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
+    if (t.link === 'stale') return { message: say('Ship telemetry is stale. Waiting for a fresh frame.') };
+    if (t.link !== 'streaming') return { message: say('Waiting for the game’s telemetry.') };
+    // Out of the seat FLIGHT is the pilot (1.2.124): "when not flying the
+    // flying should become body" (Nicolas, 2026-12-04).
+    if (screen === 'fly' && bodyWanted(t)) return bodyModel(telemetryValues(t));
+    const v = inShip(t);
+    if (!v) return { message: say('Not in a ship.') };
+    const has = k => v[k] !== undefined;
+    if (screen === 'fly') {
+      const l = landing(t);
+      const gearUpLow = !l.landed && l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
+      const warnings = [];
+      if (gearUpLow) warnings.push(say('GEAR UP'));
+      if (lit(l.prox)) warnings.push(say('PROXIMITY'));
+      return {
+        kind: 'flight',
+        status: l.landed ? say('LANDED') : say('FLYING'),
+        tiles: [
+          { label: say('SPEED'), value: String(Math.round(l.speed)), unit: 'm/s' },
+          { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : l.radar >= 1000 ? 'km' : 'm' },
+          { label: say('V/S'), value: l.radar === null ? '—' : `${l.climb > 0 ? '+' : ''}${l.climb.toFixed(1)}`, unit: l.radar === null ? '' : 'm/s' },
+          { label: 'G', value: (Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0).toFixed(1), unit: '' },
+        ],
+        warnings,
+        // The same readings as numbers, for the drawn instruments (1.2.84).
+        gauge: {
+          speed: l.speed, radar: l.radar, climb: l.climb, landed: l.landed, gear: l.gear,
+          g: Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0,
+          gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
+          gearUpLow,
+          speedScale: speedScale(l.speed),
+          /* High above the landing tape: by radar, else by the height above
+             sea level when the radar has nothing. */
+          high: l.radar !== null && l.radar > ALT_TOP ? { metres: l.radar, radar: true, scale: highScale(l.radar) }
+            : l.radar === null && l.altitude !== null && l.altitude > ALT_TOP ? { metres: l.altitude, radar: false, scale: highScale(l.altitude) }
+            : null,
+        },
+      };
+    }
+    const bar = (label, key, low) => {
+      if (!has(key)) return null;
+      const ratio = Math.max(0, Math.min(1, Number(v[key]) || 0));
+      return { label, ratio, text: `${Math.round(ratio * 100)}%`, warn: ratio < low };
+    };
+    const counts = [];
+    for (let i = 0; has(`weapons.countermeasures[${i}].type`); i++) {
+      const amount = Number(v[`weapons.countermeasures[${i}].amount`]) || 0;
+      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= 3 });
+    }
+    // Weapons: how many guns are ready of how many the frame lists.
+    let guns = 0, ready = 0;
+    for (let i = 0; has(`weapons.weapons[${i}].name`); i++) {
+      guns++;
+      if (v[`weapons.weapons[${i}].ready_to_fire`] === true) ready++;
+    }
+    const on = k => v['vehicle.state.power.' + k] === true;
+    const off = QUIET_SYSTEMS.filter(([k]) => v['vehicle.state.power.' + k] !== true).map(([, name]) => say(name));
+    return {
+      kind: 'power',
+      lamps: LAMPS.map(k => ({ label: k.toUpperCase(), state: lampState(v['vehicle.state.annunciators.' + k]) })),
+      bars: [bar(say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', .2),
+        bar(say('QUANTUM'), 'vehicle.state.flight.instruments.quantum_fuel', .2),
+        bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2)].filter(Boolean),
+      counts,
+      off: off.length ? say('Off: {systems}', { systems: off.join(', ') }) : null,
+      // What the ship picture lights (1.2.84).
+      ship: { engines: on('engines'), shields: on('shield_generators'), weapons: on('weapons'), guns, ready },
+    };
+  }
+
+  /* BODY (1.2.122): the overlay's You card on the glass. The four gauges are
+     rings coloured with the strip's watch levels (SeatNow.cs: health 75%,
+     oxygen 50%, food and water 30%; red under half of each), so a ring turns
+     when the strip starts naming it. Food and water are the game's hunger
+     and thirst, which count down from 100 as the pilot gets hungry. Only
+     what the frame carried; a gauge without a max is the number as sent. */
+  const BODY_GAUGES = [['health', 'HEALTH', 'actor.vitals.health', .75], ['oxygen', 'OXYGEN', 'actor.vitals.oxygen', .5],
+    ['nutrition', 'FOOD', 'actor.vitals.hunger', .3], ['hydration', 'WATER', 'actor.vitals.thirst', .3]];
+  function bodyModel(v) {
+    const has = k => v[k] !== undefined && v[k] !== null;
+    const rings = [];
+    for (const [kind, label, path, watch] of BODY_GAUGES) {
+      const current = Number(v[path + '.current']), max = Number(v[path + '.max']);
+      if (!has(path + '.current') || !Number.isFinite(current)) continue;
+      if (!(max > 0)) { rings.push({ kind, label: say(label), ratio: null, text: String(Math.round(current)), level: 'plain' }); continue; }
+      const ratio = clamp(current / max, 0, 1);
+      rings.push({ kind, label: say(label), ratio: Math.round(ratio * 100) / 100, text: `${Math.round(ratio * 100)}%`,
+        level: ratio < watch / 2 ? 'danger' : ratio < watch ? 'warn' : 'ok' });
+    }
+    const where = { ON_FOOT: 'ON FOOT', EVA: 'EVA', SEATED: 'SEATED' }[v['actor.state.locomotion']];
+    const role = v['actor.state.crew_role'] ? String(v['actor.state.crew_role']).replace(/_/g, ' ') : null;
+    // -273.15 is the game's placeholder while the world loads (docs/telemetry.md).
+    const outside = Number(v['actor.environment.external_temperature']);
+    const air = v['actor.environment.breathable_atmosphere'];
+    const warnings = rings.filter(r => r.level === 'danger').map(r => say('{gauge} LOW', { gauge: r.label }));
+    if (air === false) warnings.push(say('NO AIR'));
+    return {
+      kind: 'body',
+      status: [where && say(where), role && say(role)].filter(Boolean).join(' · ') || say('YOU'),
+      warnings,
+      rings,
+      heart: has('actor.vitals.heart_rate') ? Math.round(Number(v['actor.vitals.heart_rate'])) : null,
+      temperature: has('actor.vitals.body_temperature.current') ? Number(v['actor.vitals.body_temperature.current']).toFixed(1) : null,
+      gravity: has('actor.vitals.gravity') ? Number(v['actor.vitals.gravity']).toFixed(2) : null,
+      outside: has('actor.environment.external_temperature') && outside > -273 ? Math.round(outside) : null,
+      air: air === true ? true : air === false ? false : null,
+    };
+  }
+
+  /* Pictures for the pages read from the logs and the screen (1.2.98): the
+     same idea as FLIGHT and POWER - read at a glance rather than line by
+     line - for Target, Nav, Cargo and Fracture charge. Each draws only what
+     the page's own rows already know; the rows stay, behind More details,
+     and the first of them stays under the picture as the headline. Null
+     when there is nothing to draw, and the rows then say why. */
+  /* Range on Target's dial: logarithmic to 10 km, so the last kilometre of
+     a merge gets as much of the dial as the nine before it. */
+  const RANGE_TOP = 10;
+  const rangeAt = km => Math.log10(1 + Math.max(0, Math.min(RANGE_TOP, km)) * 9) / Math.log10(1 + RANGE_TOP * 9);
+  /* Closing or opening, from the range the panel read a few seconds apart.
+     The screen gives range and nothing about direction, so this is the one
+     thing about the merge that can be worked out rather than read: a
+     difference of two readings at least CLOSURE_SPAN apart. A drift under
+     CLOSURE_STILL is called holding, because two OCR reads of one range
+     can differ in the last digit. */
+  const CLOSURE_SPAN = 2500, CLOSURE_STILL = 5;
+  function closure(trail) {
+    const list = (trail || []).filter(p => Number.isFinite(p?.km) && Number.isFinite(p?.at));
+    if (list.length < 2) return null;
+    const newest = list[list.length - 1];
+    const older = [...list].reverse().find(p => newest.at - p.at >= CLOSURE_SPAN);
+    if (!older) return null;
+    const rate = (newest.km - older.km) * 1000 / ((newest.at - older.at) / 1000);
+    return { rate: Math.round(Math.abs(rate)), dir: Math.abs(rate) < CLOSURE_STILL ? 'holding' : rate < 0 ? 'closing' : 'opening' };
+  }
+  const kilo = n => `${(n / 1000).toFixed(1)}K`;
+  function pageInstrument(screen, { state, briefing, live, map, now, trail, extra } = {}) {
+    const s = state || {};
+    if (screen === 'target') {
+      const target = live?.enabled ? live?.status?.combat?.target : null;
+      if (!target) return null;
+      return {
+        kind: 'target',
+        stance: ['hostile', 'friendly', 'neutral'].includes(target.stance) ? target.stance : null,
+        hull: ['sound', 'damaged', 'critical'].includes(target.hull) ? target.hull : null,
+        rangeKm: Number.isFinite(target.rangeKm) ? target.rangeKm : null,
+        speedMs: target.disabled ? null : Number.isFinite(target.speedMs) ? target.speedMs : null,
+        disabled: !!target.disabled,
+        closure: Number.isFinite(target.rangeKm) ? closure(trail) : null,
+        signature: [['EM', target.em], ['IR', target.ir], ['CS', target.crossSection]]
+          .map(([label, value]) => ({ label, value: Number.isFinite(value) ? kilo(value) : '—' })),
+      };
+    }
+    if (screen === 'nav') {
+      /* Bodies along the plan, spaced by the straight-line gigametres
+         between them that the System map already draws. The legs are body
+         centre to body centre, never the route flown, and the strip's
+         caption says so as the map's does. */
+      const legs = map?.legs || [];
+      const stop = (briefing?.stops || []).find(item => !item.done) || null;
+      const nodes = legs.length
+        ? [{ name: map.here, gm: 0 }, ...legs.map(leg => ({ name: leg.to, gm: leg.gm }))]
+        : [{ name: s.location || null, gm: null }, ...(stop?.place ? [{ name: stop.place, gm: null }] : [])];
+      if (!nodes[0].name && nodes.length < 2 && !s.travelling) return null;
+      const confidence = { High: 3, Medium: 2, Low: 1 }[s.confidence] || 0;
+      return {
+        kind: 'route',
+        travelling: !!s.travelling,
+        destination: s.travelling ? s.travellingTo || null : stop?.place || null,
+        here: s.location || null,
+        nodes: nodes.slice(0, 5),
+        more: Math.max(0, nodes.length - 5),
+        gm: legs.length ? map.gm : null,
+        direct: legs.length > 0,
+        confidence,
+        elsewhere: map?.elsewhere || 0,
+      };
+    }
+    if (screen === 'cargo') {
+      // What is planned to go aboard at each stop still to come, and what
+      // the counters took and paid out this session - never the hold.
+      const stops = [];
+      for (const stop of briefing?.stops || []) {
+        const open = (stop.actions || []).filter(a => !a.done && (a.kind === 'load' || a.kind === 'buy'));
+        if (!open.length) continue;
+        let scu = 0, unmeasured = 0;
+        for (const a of open) {
+          if (a.unit === 'SCU' && Number.isFinite(Number(a.quantity))) scu += Number(a.quantity);
+          else unmeasured++;
+        }
+        stops.push({ place: stop.place || say('Stop'), scu, unmeasured });
+      }
+      const cargo = s.cargo;
+      if (!stops.length && !cargo) return null;
+      return {
+        kind: 'cargo',
+        stops: stops.slice(0, 5),
+        more: Math.max(0, stops.length - 5),
+        bought: cargo?.boughtScu ?? null,
+        sold: cargo?.soldScu ?? null,
+      };
+    }
+    if (screen === 'charge') {
+      const fracture = live?.enabled ? live?.status?.fracture : null;
+      if (!fracture?.active) return null;
+      return {
+        kind: 'charge',
+        zone: fracture.state === 'in' ? 'in' : fracture.state === 'above' ? 'above' : 'below',
+        fill: Math.max(0, Math.min(1, Number(fracture.fill) || 0)),
+        belowBy: Number.isFinite(fracture.belowBy) ? fracture.belowBy : null,
+        cracked: Number(fracture.cracked) || 0,
+      };
+    }
+    if (screen === 'task') {
+      /* The job in hand as two pictures: how far through the contract the
+         journal says you are, and where you are along the plan's stops. */
+      const mission = missionCard(s, briefing, { extra, now });
+      const all = briefing?.stops || [];
+      if (!mission.contract && !all.length) return null;
+      const next = all.findIndex(stop => !stop.done);
+      return {
+        kind: 'mission',
+        objectives: mission.contract?.steps > 0 ? { done: mission.contract.stepsDone || 0, count: mission.contract.steps } : null,
+        stops: all.slice(0, 8).map((stop, i) => ({ place: stop.place || say('Stop'), done: !!stop.done, next: i === next })),
+        more: Math.max(0, all.length - 8),
+        stopAt: next < 0 ? all.length : next + 1,
+        stopCount: all.length,
+        stopsDone: all.filter(stop => stop.done).length,
+        reward: mission.reward,
+        activeFor: mission.activeFor,
+      };
+    }
+    if (screen === 'contract') {
+      const open = s.contracts || [];
+      if (!open.length) return null;
+      const c = open[0];
+      return {
+        kind: 'contract',
+        done: c.steps > 0 ? c.stepsDone || 0 : null,
+        count: c.steps > 0 ? c.steps : null,
+        taken: elapsed(c.since, now),
+        open: open.length,
+      };
+    }
+    if (screen === 'event') {
+      /* Each bar of the campaign, filled to the points the logbook's
+         completed contracts reach and ticked at every tier. A floor, since
+         contracts finished before the logs on this PC are not in it. */
+      const events = extra?.events;
+      const event = events?.available ? currentEvent(events) : null;
+      const main = eventTrack(event);
+      if (!main) return null;
+      const bar = track => {
+        const tiers = (track.tiers || []).map(t => Number(t.minPoints) || 0).filter(p => p > 0).sort((a, b) => a - b);
+        const top = Math.max(1, tiers[tiers.length - 1] || 0, Number(track.points) || 0);
+        return { name: String(track.name || say('Progress')).toUpperCase(), points: Number(track.points) || 0, top, tiers,
+          next: track.nextTier != null ? Number(track.nextTier) : null,
+          reached: tiers.filter(p => p <= (Number(track.points) || 0)).length };
+      };
+      return {
+        kind: 'event',
+        title: event.title,
+        bars: [main, ...(event.tracks || []).filter(t => t !== main)].slice(0, 3).map(bar),
+      };
+    }
+    if (screen === 'money') {
+      /* Cash on hand as the screen last showed it (or carried forward and
+         called an estimate), the rate the page quotes, and the last fourteen
+         days of money the logs priced: in above the line, out below. */
+      const money = extra?.earnings, wallet = extra?.wallet, ledger = extra?.ledger;
+      if (!money && !Array.isArray(ledger)) return null;
+      const rate = money ? (money.basis === 'recent' ? money.window : money.lifetime) : null;
+      const day = at => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+      const today = new Date(now ?? Date.now());
+      const days = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        days.push({ key: day(d), label: String(d.getDate()), in: 0, out: 0 });
+      }
+      const byKey = new Map(days.map(d => [d.key, d]));
+      for (const entry of Array.isArray(ledger) ? ledger : []) {
+        const slot = entry?.at && byKey.get(day(entry.at));
+        const amount = Number(entry?.amount);
+        if (!slot || !Number.isFinite(amount)) continue;
+        if (amount > 0) slot.in += amount; else slot.out -= amount;
+      }
+      return {
+        kind: 'money',
+        cash: wallet?.read ? { amount: wallet.read.movementsSince > 0 ? wallet.read.estimate : wallet.read.balance, estimate: wallet.read.movementsSince > 0 } : null,
+        perHour: rate?.perHour > 0 ? rate.perHour : null,
+        days: days.map(({ label, in: got, out }) => ({ label, in: got, out })),
+        priced: Array.isArray(ledger),
+      };
+    }
+    if (screen === 'mine') {
+      const mining = briefing?.mining || [];
+      if (!mining.length) return null;
+      return {
+        kind: 'mine',
+        places: mining.slice(0, 5).map(place => ({ name: String(place.place), here: !!place.here,
+          system: place.here ? null : place.system || null, perRock: Number(place.perRock) || 0, best: place.best || null })),
+      };
+    }
+    if (screen === 'ship') {
+      /* The ship you are in, out of the Garage's own list of the ships the
+         logs saw you fly: its class gives the silhouette, the install gives
+         its size, the logs its sorties and hours. Matched by name, loosely,
+         since the log writes "MISC_Hull_B" where telemetry says "MISC Hull B". */
+      if (!s.ship) return null;
+      const loose = name => String(name || '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
+      const ships = extra?.hangar?.ships || [];
+      const own = ships.find(x => loose(x.name) === loose(s.ship) || loose(x.className) === loose(s.ship)) || null;
+      const claim = briefing?.claim, focus = briefing?.focus;
+      return {
+        kind: 'ship',
+        name: s.ship,
+        cls: own?.className || null,
+        icon: !!own?.icon,
+        size: own?.length ? { length: own.length, beam: own.beam, height: own.height } : null,
+        sorties: own?.sorties ?? null,
+        hours: own?.hours ?? null,
+        // The tables often give the same word as label and career.
+        role: [...new Set([focus?.label, focus?.career, focus?.role, s.shipFromGame ? s.shipRole : null]
+          .filter(Boolean).map(word => String(word).toUpperCase()))],
+        claim: claim && (claim.expeditedMinutes || claim.standardMinutes)
+          ? { fast: Number(claim.expeditedMinutes) || null, cost: Number(claim.expeditedCost) || null, slow: Number(claim.standardMinutes) || null } : null,
+      };
+    }
+    if (screen === 'status') {
+      /* The session on a clock face: where the hour hand was when the logs
+         saw it start, and where it is now, so the arc between is the
+         evening. Then what it cost - deaths and incapacitations - and where
+         the next wake-up is likely to be. */
+      if (!s.sessionStarted) return null;
+      const start = new Date(s.sessionStarted).getTime(), until = now ?? Date.now();
+      if (!Number.isFinite(start) || until < start) return null;
+      const wake = wakeUpAt(extra?.respawn);
+      return {
+        kind: 'session',
+        inGame: !!s.inGame,
+        rules: s.gameRules || null,
+        start, now: until,
+        minutes: Math.floor((until - start) / 60000),
+        deaths: Number(s.deaths) || 0,
+        downs: Number(s.incapacitations) || 0,
+        wake: wake ? wake.place : null,
+      };
+    }
+    if (screen === 'list') {
+      const jobs = extra?.jobs;
+      const open = Array.isArray(jobs) ? jobs.filter(job => !job.done) : [];
+      if (!open.length) return null;
+      return {
+        kind: 'lists',
+        lists: open.slice(0, 5).map(job => ({ title: String(job.title), pinned: !!job.pinned, have: Number(job.haveCount) || 0,
+          count: Number(job.totalCount) || 0, where: job.destination || null })),
+        more: Math.max(0, open.length - 5),
+      };
+    }
+    return null;
+  }
+
+  /* Fewer page changes (1.2.123). "We keep changing the HUD screen, so I'm
+     pondering if we should switch as much as we do" (Nicolas, 2026-12-04):
+     a landing and a walk to the hold was four page changes in a minute
+     without a press, and a frame that moves on its own is a frame the pilot
+     cannot trust at a glance. Real cockpits rarely page a display under the
+     pilot; they light the option and let the pilot press it. So:
+     - Each reason is a tick in MFD setup. Only the fight (a lock, a missile,
+       a hit) turns the page out of the box; landing, mining and on foot
+       light the button that leads there instead (cue), one press away.
+     - A reason has to last (arm) before it moves the page: a step out of
+       the seat to the hold is not a walk.
+     - Once the frame has gone back to the pilot's page, nothing but the
+       fight takes it again for FOLLOW_SETTLE.
+     - A pilot who presses off a page the frame chose keeps the page they
+       chose for as long as that reason lasts (declined), through gaps
+       shorter than the reason's own grace: a lock dropped in a turn is the
+       same fight. Before this only BODY worked that way.
+     gone is how long the reason may lapse before the frame goes back (and
+     before a declined reason counts as over); a fight's return is the
+     lock's own rule below. */
+  const FOLLOW_SETTLE = 15000, CUE_BLINK = 8000;
+  const FOLLOW_REASONS = {
+    target: { tick: 'fight', arm: 0, gone: TARGET_GONE },
+    charge: { tick: 'mining', arm: 1000, gone: FOLLOW_RETURN },
+    fly: { tick: 'landing', arm: 3000, gone: FOLLOW_RETURN },
+    // On foot is its own reason with its own tick, but FLIGHT is its page (1.2.124).
+    body: { tick: 'foot', arm: 5000, gone: 0, page: 'fly' },
+  };
+  const reasonPage = want => FOLLOW_REASONS[want]?.page || want;
+  const FOLLOW_TICKS = ['fight', 'landing', 'mining', 'foot'];
+  const FOLLOW_SWITCH_DEFAULT = ['fight'];
+  const followSwitches = list => Array.isArray(list) ? FOLLOW_TICKS.filter(t => list.includes(t)) : FOLLOW_SWITCH_DEFAULT.slice();
+
   /* auto: the page the fight or the rock chose; back: where it came from;
      on: the page this memory is about; held: whether a lock was seen while
-     Target was up, which is what makes an empty Target worth leaving. */
-  const followIdle = () => ({ auto: null, back: null, at: 0, lostAt: null, held: false, on: null });
-  const followStep = (memory, { want, locked = false, screen, now, lastPress, previous = null, home = null }) => {
-    let m = memory || followIdle();
+     Target was up, which is what makes an empty Target worth leaving. The
+     rest outlives a trip: wanting/wantSince how long the reason has lasted,
+     declined the reason the pilot pressed away from, movedAt the frame's
+     last move of its own. */
+  const followIdle = () => ({ auto: null, back: null, at: 0, lostAt: null, held: false, on: null,
+    wanting: null, wantSince: null, declined: null, declinedLostAt: null, movedAt: -Infinity });
+  const tripOver = (m, extra = {}) => ({ ...followIdle(), wanting: m.wanting, wantSince: m.wantSince,
+    declined: m.declined, declinedLostAt: m.declinedLostAt, movedAt: m.movedAt, ...extra });
+  const followStep = (memory, { want, locked = false, screen, now, lastPress, previous = null, home = null, switches = FOLLOW_SWITCH_DEFAULT }) => {
+    let m = { ...followIdle(), ...(memory || {}) };
+    if (want !== m.wanting) m = { ...m, wanting: want, wantSince: want ? now : null };
+    // A declined reason lasts through a short lapse, then is over.
+    if (m.declined) {
+      if (want === m.declined) m = { ...m, declinedLostAt: null };
+      else {
+        const lost = m.declinedLostAt ?? now;
+        m = now - lost >= (FOLLOW_REASONS[m.declined]?.gone ?? 0) ? { ...m, declined: null, declinedLostAt: null } : { ...m, declinedLostAt: lost };
+      }
+    }
     // The page changed and not by this: the pilot went somewhere on purpose,
-    // and nothing remembered about the old page applies to the new one.
-    if (m.on !== null && m.on !== screen) m = followIdle();
+    // and nothing remembered about the old page applies to the new one. Off
+    // a page the frame chose, while its reason lasts, is a no to that reason.
+    if (m.on !== null && m.on !== screen) {
+      const no = m.auto && m.on === reasonPage(m.auto) && want === m.auto;
+      m = tripOver(m, no ? { declined: want, declinedLostAt: null } : {});
+    }
     m = { ...m, on: screen };
-    if (want) {
+    let cue = null;
+    if (want && want !== m.declined) {
       // Callouts is a combat page too; a pilot reading it is not moved off it.
-      if (screen === want || (want === 'target' && screen === 'calls'))
-        return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null };
-      // Mid-press is no time to move the page under the thumb.
-      if (now - lastPress < FOLLOW_HANDS_OFF) return { memory: { ...m, lostAt: null }, go: null };
-      return { memory: { auto: want, back: m.auto ? m.back : screen, at: now, lostAt: null, held: want === 'target' && locked, on: want }, go: want };
+      if (screen === reasonPage(want) || (want === 'target' && screen === 'calls'))
+        return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null, cue: null };
+      const reason = FOLLOW_REASONS[want] || { tick: want, arm: 0, gone: 0 };
+      if (switches.includes(reason.tick)) {
+        const danger = want === 'target';
+        // From one page the frame chose to the next is no surprise; leaving
+        // the pilot's own page again just after giving it back is.
+        const settled = danger || m.auto || now - m.movedAt >= FOLLOW_SETTLE;
+        // Mid-press is no time to move the page under the thumb.
+        if (now - m.wantSince >= reason.arm && settled && now - lastPress >= FOLLOW_HANDS_OFF)
+          return { memory: { ...m, auto: want, back: m.auto ? m.back : screen, at: now, lostAt: null,
+            held: want === 'target' && locked, on: reasonPage(want), movedAt: now }, go: reasonPage(want), cue: null };
+        // Coming: whatever the frame chose before stays up meanwhile.
+        return { memory: { ...m, lostAt: null }, go: null, cue: null };
+      }
+      cue = reasonPage(want);
     }
     const backTo = page => page && page !== screen && validScreen(page) ? page : home;
     if (screen === 'target') {
-      if (locked) return { memory: { ...m, held: true, lostAt: null }, go: null };
+      if (locked) return { memory: { ...m, held: true, lostAt: null }, go: null, cue };
       // Opened by hand onto nothing: the pilot is looking, not fighting.
-      if (!m.held && m.auto !== 'target') return { memory: m, go: null };
+      if (!m.held && m.auto !== 'target') return { memory: m, go: null, cue };
       // A lock dropped for a second in a turn is not the end of a fight.
       const lostAt = m.lostAt ?? now;
-      if (now - lostAt < TARGET_GONE || now - lastPress < FOLLOW_HANDS_OFF) return { memory: { ...m, lostAt }, go: null };
-      return { memory: followIdle(), go: backTo(m.auto === 'target' ? m.back : previous) };
+      if (now - lostAt < TARGET_GONE || now - lastPress < FOLLOW_HANDS_OFF) return { memory: { ...m, lostAt }, go: null, cue };
+      return { memory: tripOver(m, { movedAt: now }), go: backTo(m.auto === 'target' ? m.back : previous), cue };
     }
-    if (!m.auto) return { memory: m, go: null };
+    if (!m.auto) return { memory: m, go: null, cue };
     // A rock between bursts of the laser is still the rock being worked.
+    // Sitting down is not a pause: BODY goes back at once.
     const lostAt = m.lostAt ?? now;
-    if (now - lostAt < FOLLOW_RETURN) return { memory: { ...m, lostAt }, go: null };
-    return { memory: followIdle(), go: backTo(m.back) };
+    if (now - lostAt < (FOLLOW_REASONS[m.auto]?.gone ?? FOLLOW_RETURN)) return { memory: { ...m, lostAt }, go: null, cue };
+    return { memory: tripOver(m, { movedAt: now }), go: backTo(m.back), cue };
   };
+  /* The button a cue lights: the page's own if it is on the frame, else the
+     nearest menu on the way to it, else Home - always one press closer. */
+  const cueCommand = (page, commands) => {
+    if (!page || !pageIds.includes(page)) return null;
+    const path = trail(page);
+    for (let i = path.length - 1; i >= 0; i--) if (commands.includes(path[i])) return path[i];
+    return null;
+  };
+  const cueBlinks = (memory, now) => !!memory?.wantSince && now - memory.wantSince < CUE_BLINK;
 
   /* Callouts on the glass (1.2.28): every line the voice says - a callout, a
      copilot reply - is put up on the frame that follows the action for a few
@@ -670,7 +1449,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge'];
+  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'fly', 'power', 'shields'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -752,6 +1531,8 @@ window.QwMfd = (() => {
       ? [['PLAN UNAVAILABLE', say('Cannot read the flight plan. Check the dashboard connection.')]]
       : !briefing ? [['FLIGHT PLAN', say('Loading your tracked plan…')]] : null;
     switch (pageIds[page]) {
+      // Drawn as an instrument instead (instrument() above).
+      case 'fly': case 'power': case 'shields': return [];
       /* Where you are going, then where you are. A nav page exists for the
          first of those and it had been sitting third - below the plan, under
          the map, off the bottom of a 480 px panel that left 53 pixels of
@@ -1104,6 +1885,8 @@ window.QwMfd = (() => {
         if (!live) return [['TARGET', say('Asking the app what the screen shows…')]];
         if (!live.available) return [['TARGET', say('Only the Windows app can read the target panel.')]];
         if (!live.enabled) return [['TARGET', say('Live reading is off. Turn it on under Settings → Voice & callouts.')]];
+        if (live.health === 'stale') return [['TARGET', say('Screen reading is stale. Waiting for a fresh frame.')]];
+        if (live.health === 'waiting') return [['TARGET', live.status?.why || say('Waiting for a live frame.')]];
         const combat = live.status?.combat;
         const target = combat?.target;
         if (!target) return [['NO TARGET', combat?.locks
@@ -1139,6 +1922,8 @@ window.QwMfd = (() => {
         if (!live) return [['CHARGE', say('Asking the app what the screen shows…')]];
         if (!live.available) return [['CHARGE', say('Only the Windows app can read the fracture HUD.')]];
         if (!live.enabled) return [['CHARGE', say('Live reading is off. Turn it on under Settings → Voice & callouts.')]];
+        if (live.health === 'stale') return [['CHARGE', say('Screen reading is stale. Waiting for a fresh frame.')]];
+        if (live.health === 'waiting') return [['CHARGE', live.status?.why || say('Waiting for a live frame.')]];
         const fracture = live.status?.fracture;
         // A ping read in the last two minutes leads while no rock is being cracked.
         const ping = fracture?.ping && fracture.pingAt && (view.now ?? Date.now()) - new Date(fracture.pingAt).getTime() < 120000 ? fracture.ping : null;
@@ -1296,7 +2081,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

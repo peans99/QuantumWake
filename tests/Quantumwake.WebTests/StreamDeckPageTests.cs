@@ -114,6 +114,37 @@ public class StreamDeckPageTests
         Assert.Contains("R Ctrl + N", page.NodeText("#deck-key-detail"));
     }
 
+    /// <summary>
+    /// The preview follows the same layout as the profile (1.2.115), so what
+    /// the page shows is where the keys land on the device.
+    /// </summary>
+    [Fact]
+    public void A_laid_out_folder_previews_its_keys_in_place_with_the_gaps_kept()
+    {
+        var page = new Page();
+        page.Do("""
+            deckLayouts = { Shields: { '15': [['<','','Shields/front','','Shields/top'],['','Shields/left','Shields/reset','Shields/right',''],['Flight/power_shields','','Shields/back','','Shields/bottom']] } };
+            deckCommands = ['front','back','left','right','top','bottom','reset'].map(f => ({id:'preset/Shields/'+f,group:'Shields',label:f,key:'n',preset:true}))
+              .concat([{id:'preset/Flight/power_shields',group:'Flight',label:'Shield Power',key:'o',preset:true}]);
+            deckSelection = new Set(deckCommands.map(c => c.id));
+            __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Shields'; renderDeckPreview();
+            """);
+        string Label(int i) => page.Text($"__dom.node('#deck-preview').children[{i}].getAttribute('aria-label') || ''");
+
+        Assert.Equal("Back", Label(0));
+        Assert.StartsWith("front ·", Label(2));
+        Assert.StartsWith("left ·", Label(6));
+        Assert.StartsWith("reset ·", Label(7));
+        Assert.StartsWith("right ·", Label(8));
+        Assert.StartsWith("Shield Power ·", Label(10));
+        Assert.StartsWith("back ·", Label(12));
+        Assert.True(page.Truth("__dom.node('#deck-preview').children[1].className.includes('deck-key-empty')"));
+
+        // A key the layout has no place for: the folder goes back to a list.
+        page.Do("deckCommands.push({id:'x/other',group:'Shields',label:'Other',key:'p'}); deckSelection.add('x/other'); renderDeckPreview();");
+        Assert.StartsWith("front ·", Label(1));
+    }
+
     [Fact]
     public void More_and_back_return_to_the_previous_page_of_the_same_folder()
     {
@@ -124,10 +155,104 @@ public class StreamDeckPageTests
             __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Flight'; renderDeckPreview();
             __dom.node('#deck-preview').children[14].click();
             """);
-        Assert.Equal("13", page.Text("String(deckPreviewOffset)"));
+        // The offset counts pages since 1.2.127, which the preview draws from.
+        Assert.Equal("1", page.Text("String(deckPreviewOffset)"));
         page.Do("__dom.node('#deck-preview').children[0].click();");
         Assert.Equal("Flight", page.Text("deckPreviewGroup"));
         Assert.Equal("0", page.Text("String(deckPreviewOffset)"));
+    }
+
+    private static Page OperatorModes()
+    {
+        var page = new Page();
+        page.Do("""
+            deckCommands = ['Toggle Mining Operator Mode','Toggle Salvage Operator Mode','Set Mining Operator Mode','Set Salvage Operator Mode',
+              'Cycle Industrial Operator Modes','Next Operator Mode','Previous Operator Mode']
+              .map((label, i) => ({id:'seat/' + i, group:'Seats', label, key:'n'}));
+            deckSelection = new Set(deckCommands.map(c => c.id));
+            __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Seats'; renderDeckPreview();
+            """);
+        return page;
+    }
+
+    private static string Label(Page page, int i) => page.Text($"(__dom.node('#deck-preview').children[{i}].getAttribute('aria-label') || '').split(' · ')[0]");
+
+    /// <summary>
+    /// "a better alignment and grid, or it gets confusing with each key there
+    /// one by one" (1.2.127): keys that differ only by their verb stand in a
+    /// column, the first verb above the second.
+    /// </summary>
+    [Fact]
+    public void Keys_that_differ_only_by_their_verb_stand_in_one_column()
+    {
+        var page = OperatorModes();
+        // Back takes the first column's top, so Mining starts below it.
+        Assert.Equal("Back", Label(page, 0));
+        Assert.Equal("Toggle Mining Operator Mode", Label(page, 5));
+        Assert.Equal("Set Mining Operator Mode", Label(page, 10));
+        Assert.Equal("Toggle Salvage Operator Mode", Label(page, 1));
+        Assert.Equal("Set Salvage Operator Mode", Label(page, 6));
+        // Next above Previous, whatever order they came in.
+        var next = page.Text("String(deckFolderPages('Seats', deckSelected(), '15')[0].indexOf('seat/5'))");
+        var previous = page.Text("String(deckFolderPages('Seats', deckSelected(), '15')[0].indexOf('seat/6'))");
+        Assert.Equal(int.Parse(next) + 5, int.Parse(previous));
+    }
+
+    [Fact]
+    public void A_key_dragged_onto_another_swaps_with_it_and_is_remembered_and_exported()
+    {
+        var page = OperatorModes();
+        page.Do("deckMoveKey('Seats', 5, 1);");
+        Assert.Equal("Toggle Mining Operator Mode", Label(page, 1));
+        Assert.Equal("Toggle Salvage Operator Mode", Label(page, 5));
+        Assert.True(page.Truth("deckChoice().arrangement['15'].Seats[1] === 'seat/0'"));
+        Assert.True(page.Truth("deckExportPages().Seats[0][1] === 'seat/0' && deckExportPages().Seats[0][0] === '<'"));
+        Assert.False(page.Truth("__dom.node('#deck-preview-arrange').hidden"));
+
+        // Onto an empty cell: it moves and leaves a gap where it was.
+        page.Do("deckMoveKey('Seats', 1, 14);");
+        Assert.Equal("Toggle Mining Operator Mode", Label(page, 14));
+        Assert.True(page.Truth("__dom.node('#deck-preview').children[1].className.includes('deck-key-empty')"));
+
+        // A key unticked leaves its gap; one ticked takes the first free cell.
+        page.Do("deckSelection.delete('seat/0'); deckCommands.push({id:'seat/9',group:'Seats',label:'Flight Ready',key:'r'}); deckSelection.add('seat/9'); renderDeckPreview();");
+        Assert.Equal("Flight Ready", Label(page, 1));
+        Assert.True(page.Truth("__dom.node('#deck-preview').children[14].className.includes('deck-key-empty')"));
+
+        // Arrange for me puts the app's layout back.
+        page.Do("deckArrangeForMe();");
+        Assert.True(page.Truth("!deckArrangement['15'].Seats && __dom.node('#deck-preview-arrange').hidden"));
+    }
+
+    [Fact]
+    public void Dropped_on_More_a_key_goes_to_the_next_page_and_Back_and_More_stay_put()
+    {
+        var page = new Page();
+        page.Do("""
+            deckCommands = Array.from({length:20}, (_,i) => ({id:'action'+i,group:'Flight',label:'Action '+i,key:'n'}));
+            deckSelection = new Set(deckCommands.map(c => c.id));
+            __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Flight'; renderDeckPreview();
+            """);
+        Assert.Equal("Action 0", Label(page, 1));
+        page.Do("deckMoveKey('Flight', 1, 14);");
+        Assert.True(page.Truth("deckFolderPages('Flight', deckSelected(), '15')[1].includes('action0')"));
+        Assert.True(page.Truth("deckFolderPages('Flight', deckSelected(), '15')[0][0] === '<' && deckFolderPages('Flight', deckSelected(), '15')[0][14] === '>'"));
+        // Back and More are the app's: they cannot be picked up.
+        Assert.False(page.Truth("deckMoveKey('Flight', 14, 2)"));
+        Assert.False(page.Truth("deckMoveKey('Flight', 0, 2)"));
+        Assert.Equal("Page 1 of 2", page.NodeText("#deck-preview-page"));
+    }
+
+    [Fact]
+    public void Folders_on_the_first_page_can_be_dragged_too()
+    {
+        var page = new Page();
+        page.Do("""
+            deckCommands = [{id:'a',group:'Flight',label:'A',key:'n'},{id:'b',group:'Mining',label:'B',key:'m'}];
+            deckSelection = new Set(['a','b']); __dom.node('#deck-model').value = '15'; deckPreviewGroup = null; renderDeckPreview();
+            deckMoveKey('', 1, 7);
+            """);
+        Assert.True(page.Truth("deckExportPages()[''][0][0] === 'Flight' && deckExportPages()[''][0][7] === 'Mining'"));
     }
 
     [Fact]
@@ -204,5 +329,126 @@ public class StreamDeckPageTests
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "app.js"));
         Assert.DoesNotContain("name === 'streamdeck' ? 'settings'", script);
         Assert.DoesNotContain("name === 'streamdeck') return name", script);
+    }
+
+    private static string Telemetry(bool enabled, bool cfgOn, bool available = true) =>
+        "{\"available\":" + (available ? "true" : "false") + ",\"enabled\":" + (enabled ? "true" : "false")
+        + ",\"userCfg\":{\"found\":true,\"on\":" + (cfgOn ? "true" : "false") + ",\"serves\":" + (cfgOn ? "true" : "false") + "}}";
+
+    private static Page DeckWithTelemetry(string telemetry)
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", telemetry);
+        page.Serve("/api/streamdeck?defaults=false", "{\"ready\":true,\"profileFound\":true,\"commands\":[{\"id\":\"preset/Flight/gear\",\"group\":\"Flight\",\"label\":\"Gear\",\"key\":\"n\",\"preset\":true}]}");
+        page.Do("await loadStreamDeck();");
+        return page;
+    }
+
+    /// <summary>
+    /// Telemetry on the keys is the pilot's choice (1.2.116). It starts where
+    /// the app's own switch is, and a profile built with it unticked says so,
+    /// so the server leaves the plugin nothing to ask.
+    /// </summary>
+    [Fact]
+    public void The_lamp_choice_follows_the_telemetry_switch_and_goes_with_the_export()
+    {
+        var off = DeckWithTelemetry(Telemetry(enabled: false, cfgOn: false));
+        Assert.False(off.Truth("__dom.node('#deck-lamps-row').hidden"));
+        Assert.False(off.Truth("__dom.node('#deck-lamps').checked"));
+
+        var on = DeckWithTelemetry(Telemetry(enabled: true, cfgOn: true));
+        Assert.True(on.Truth("__dom.node('#deck-lamps').checked"));
+        Assert.Contains("Ready", on.NodeText("#deck-lamps-state"));
+        on.Serve("/api/streamdeck/open", "{\"message\":\"ok\"}");
+        on.Do("""
+            __dom.node('#deck-lamps').checked = false;
+            await __dom.node('#deck-lamps').fire('change', { target: __dom.node('#deck-lamps') });
+            await __dom.node('#deck-open').fire('click', { currentTarget: __dom.node('#deck-open') });
+            """);
+        Assert.Contains("\"lamps\":false", on.BodyOf("/api/streamdeck/open"));
+        Assert.Equal("false", on.Text("String(deckChoice().lamps)"));
+    }
+
+    /// <summary>
+    /// Ticked with nothing set up, one button does both halves: the app's
+    /// switch and the game's user.cfg lines. Nothing changes before it.
+    /// </summary>
+    [Fact]
+    public void Wanting_lamps_with_telemetry_off_offers_one_button_that_sets_it_up()
+    {
+        var page = DeckWithTelemetry(Telemetry(enabled: false, cfgOn: false));
+        page.Do("""
+            __dom.node('#deck-lamps').checked = true;
+            await __dom.node('#deck-lamps').fire('change', { target: __dom.node('#deck-lamps') });
+            """);
+        Assert.Contains("user.cfg", page.NodeText("#deck-lamps-state"));
+        Assert.DoesNotContain("POST /api/telemetry", string.Join(" ", page.Fetched()));
+
+        page.Serve("/api/telemetry", Telemetry(enabled: true, cfgOn: false));
+        page.Serve("/api/telemetry/user-cfg", Telemetry(enabled: true, cfgOn: true));
+        page.Do("await setUpDeckLamps();");
+
+        Assert.Equal("""{"enabled":true}""", page.BodyOf("/api/telemetry"));
+        Assert.Contains("POST /api/telemetry/user-cfg", page.Fetched());
+        Assert.Contains("Ready", page.NodeText("#deck-lamps-state"));
+    }
+
+    [Fact]
+    public void A_build_without_telemetry_has_no_lamp_choice_and_exports_none()
+    {
+        var page = DeckWithTelemetry(Telemetry(enabled: false, cfgOn: false, available: false));
+        Assert.True(page.Truth("__dom.node('#deck-lamps-row').hidden"));
+        Assert.False(page.Truth("deckLampsOn()"));
+    }
+
+    private const string DoorsDeck = """
+        {"ready":true,"profileFound":true,"commands":[
+         {"id":"preset/Doors/toggle","action":"spaceship_general/v_toggle_all_doors","group":"Doors","label":"Doors","key":"ralt+f1","preset":true},
+         {"id":"preset/Doors/lock","action":"spaceship_general/v_lock_all_doors","group":"Doors","label":"Lock\nDoors","key":"","preset":true,"problem":"No supported keyboard or mouse binding."},
+         {"id":"preset/Mining/x","action":"spaceship_mining/v_x","group":"Mining","label":"X","key":"","preset":true,"problem":"No supported keyboard or mouse binding."},
+         {"id":"spaceship_general/v_unlock_all_doors","group":"Vehicles - General","label":"Unlock All Doors","key":"","problem":"No supported keyboard or mouse binding."}]}
+        """;
+
+    /// <summary>
+    /// A command with no key in a folder the pilot picked is offered a free one
+    /// (1.2.117), from the same finder MFD setup uses; a folder nobody picked is
+    /// left alone. Bound only on the second, confirming click.
+    /// </summary>
+    [Fact]
+    public void Unbound_commands_in_picked_folders_are_offered_free_keys_and_bound_on_confirm()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors",
+            "{\"moves\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\"}],\"changes\":[{\"actionMap\":\"spaceship_general\",\"action\":\"v_lock_all_doors\",\"input\":\"kb1_rctrl+np_1\"}],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+
+        Assert.False(page.Truth("__dom.node('#deck-keys').hidden"));
+        Assert.Contains("Lock All Doors → new key RCtrl + Numpad 1", page.NodeText("#deck-keys-list"));
+
+        page.Serve("/api/controls/bindings", "{\"how\":\"live\"}");
+        page.Do("await giveDeckKeys();");
+        Assert.DoesNotContain("POST /api/controls/bindings", page.Fetched());
+        page.Do("await giveDeckKeys();");
+        Assert.Contains("quantumwake-deck", page.BodyOf("/api/controls/bindings"));
+        Assert.Contains("kb1_rctrl+np_1", page.BodyOf("/api/controls/bindings"));
+        Assert.True(page.Truth("deckKeysPending.has('preset/Doors/lock') || deckSelection.has('preset/Doors/lock')"));
+    }
+
+    [Fact]
+    public void Any_unbound_command_can_be_asked_for_a_key_by_name()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Do("__dom.node('#deck-scope').value = 'all'; applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck();");
+
+        Assert.False(page.Truth("deckUnbound().some(c => c.id === 'spaceship_general/v_unlock_all_doors')"));
+        Assert.False(page.Truth("deckUnbound().some(c => c.id === 'preset/Mining/x')"));
+        Assert.Contains("Give it a key", page.NodeText("#deck-commands"));
+
+        page.Do("deckKeysWanted.add('spaceship_general/v_unlock_all_doors');");
+        Assert.True(page.Truth("deckUnbound().some(c => c.id === 'spaceship_general/v_unlock_all_doors')"));
     }
 }

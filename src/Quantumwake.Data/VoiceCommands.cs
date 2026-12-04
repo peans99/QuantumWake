@@ -243,6 +243,19 @@ public sealed record KeyPlan(
 {
     public bool CanPress => Why is null && Keys.Count > 0;
 
+    /// <summary>
+    /// The game action pressed, <c>actionmap/action</c> (1.2.108): only the
+    /// test bench reads it, to move its made-up ship the way the game would.
+    /// </summary>
+    public string? Action { get; init; }
+
+    /// <summary>
+    /// Pressed only through the game's own default mouse button (1.2.104):
+    /// Request Jump falls back to the left button, which in a pilot seat fires
+    /// the guns, so a button that presses it needs a key of its own.
+    /// </summary>
+    public bool OnDefaultMouse => CanPress && !FromProfile && Keys.Any(GameKeys.IsMouse);
+
     public static KeyPlan Not(string why, string shown = "", bool needsKey = false) => new([], 0, 0, shown, false, why, needsKey);
 }
 
@@ -277,6 +290,7 @@ public static class VoiceBinding
             .Where(b => b.Action == command.Action && (b.ActionMap == command.ActionMap || b.ActionMap == action.ActionMap))
             .ToList();
         var keyboard = mine.Where(b => DeviceOf(b.Input) == "kb").ToList();
+        var mouse = mine.Where(b => DeviceOf(b.Input) == "mo").ToList();
 
         ControlInput input;
         string? bindingMode = null;
@@ -287,17 +301,32 @@ public static class VoiceBinding
             bindingMode = bound.ActivationMode;
             fromProfile = true;
         }
-        else if (keyboard.Count > 0)
-        {
-            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys." + StickNote(mine), needsKey: true);
-        }
-        else if (action.Keyboard.Length > 0)
+        else if (keyboard.Count == 0 && action.Keyboard.Length > 0)
         {
             input = ControlInput.Parse(action.Keyboard);
         }
+        // A mouse button only after the keyboard (1.2.89): the sender has
+        // pressed mouse buttons since 1.2.5, but the plan never looked, so an
+        // action the pilot keeps on Mouse 4 read as having no key at all.
+        // The keyboard still wins, so nothing that pressed a key before
+        // presses a button now.
+        else if (mouse.FirstOrDefault(b => b.Input.Kind != InputKind.None && IsMouseButton(b.Input)) is { } clicked)
+        {
+            input = clicked.Input;
+            bindingMode = clicked.ActivationMode;
+            fromProfile = true;
+        }
+        else if (mouse.Count == 0 && action.Mouse.Length > 0 && IsMouseButton(ControlInput.Parse(action.Mouse)))
+        {
+            input = ControlInput.Parse(action.Mouse);
+        }
+        else if (keyboard.Count > 0)
+        {
+            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys and mouse buttons." + StickNote(mine), needsKey: true);
+        }
         else
         {
-            return KeyPlan.Not("It has no keyboard key, and voice can only press keys." + StickNote(mine), needsKey: true);
+            return KeyPlan.Not("It has no keyboard key or mouse button, and voice can only press those." + StickNote(mine), needsKey: true);
         }
 
         // The game writes some chords modifier last - Shields Decrease is
@@ -337,6 +366,11 @@ public static class VoiceBinding
     /// game's own defaults, for any action - is skipped, because binding it
     /// would take it off that action. A modifier bound on its own anywhere is
     /// not used at all, since holding it would fire that action too.
+    /// Past those 44 (1.2.126) come the rest of the numpad and the navigation
+    /// block with the same two modifiers, then RShift with a function key: a
+    /// pilot who had given out all 44 was told "no free key left" for every
+    /// operator mode still without one. RShift never takes the numpad, because
+    /// with Num Lock on Windows turns Shift + Numpad 1 into End.
     /// </summary>
     public static IReadOnlyList<SpareKey> SpareKeys(IEnumerable<VoiceCommand> commands, ControlCatalogue catalogue, ControlProfile? profile)
     {
@@ -355,8 +389,14 @@ public static class VoiceBinding
 
         string[] tails = ["np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9", "np_0",
             "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
+        string[] more = ["np_add", "np_subtract", "np_multiply", "np_divide", "np_period",
+            "insert", "delete", "home", "end", "pgup", "pgdn"];
+        string[] fkeys = tails[10..];
+        // The first 44 keep their order, so a key given before is still the one offered first.
         var pool = new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m))
             .SelectMany(m => tails.Select(t => new[] { m, t }))
+            .Concat(new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m)).SelectMany(m => more.Select(t => new[] { m, t })))
+            .Concat(new[] { "rshift" }.Where(m => !lone.Contains(m)).SelectMany(m => fkeys.Select(t => new[] { m, t })))
             .Where(c => c.All(GameKeys.CanPress) && !used.Contains(Chord(c)))
             .GetEnumerator();
 
@@ -365,13 +405,18 @@ public static class VoiceBinding
         foreach (var command in commands)
         {
             if (!given.Add((command.ActionMap, command.Action))) continue;
-            if (!Plan(command, catalogue, profile).NeedsKey) continue;
+            var plan = Plan(command, catalogue, profile);
+            if (!plan.NeedsKey && !plan.OnDefaultMouse) continue;
             if (!pool.MoveNext()) break;
             var chord = pool.Current;
             spare.Add(new SpareKey(command, $"kb1_{string.Join('+', chord)}", string.Join(" + ", chord.Select(GameKeys.Label))));
         }
         return spare;
     }
+
+    /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>
+    private static bool IsMouseButton(ControlInput input) =>
+        GameKeys.IsMouse(input.Name) && input.Modifiers.All(m => GameKeys.CanPress(m.Name.Length > 0 ? m.Name : m.Raw));
 
     private static string Chord(IEnumerable<string> keys) =>
         string.Join('+', keys.Select(k => k.ToLowerInvariant()).OrderBy(k => k, StringComparer.Ordinal));

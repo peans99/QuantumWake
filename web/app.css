@@ -3818,6 +3818,10 @@ body.overlay .checklist-attachments, body.overlay .checklist-due { display: none
   margin-bottom: 8px;
 }
 .setup-feed { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+/* display: flex outranks the [hidden] attribute, so the start question showed
+   options it meant to leave out: listening where nothing can listen, and the
+   user.cfg line where the file already has it (1.2.94). */
+.setup-feed[hidden] { display: none; }
 .setup-feed input { margin-top: 3px; accent-color: var(--cyan); }
 .setup-feed b { font-size: 12px; }
 .setup-feed .cost { color: var(--dim); font-size: 10px; letter-spacing: .08em; }
@@ -4942,6 +4946,8 @@ body.overlay.glance .overlay-strip {
 .overlay-strip .strip-alert[data-tone="target"], .overlay-strip .strip-alert[data-tone="fracture"] { color: var(--text, #e6f4ff); }
 .overlay-strip .strip-alert[data-tone="fracture"] .strip-mark { color: #ffb347; }
 .overlay-strip .strip-alert[data-tone="event"] .strip-mark { color: #b48cff; }
+.overlay-strip .strip-seat, .overlay-strip .strip-seat .strip-mark { color: var(--amber, #ffbf3c); }
+.overlay-strip .strip-seat[data-tone="danger"], .overlay-strip .strip-seat[data-tone="danger"] .strip-mark { color: #ff5a4d; }
 body.overlay .briefing-head { margin-bottom: 6px; }
 body.overlay .briefing-title { font-size: 13px; }
 body.overlay .briefing-sub, body.overlay .briefing-detail { font-size: 9px; }
@@ -9042,12 +9048,23 @@ tr.landed { outline-offset: -2px; }
 .deck-key { aspect-ratio:1; min-width:0; border:0; background:transparent; border-radius:7px; padding:0; display:block; }
 .deck-key img { width:100%; height:100%; display:block; pointer-events:none; }
 .deck-key-empty { border:1px solid #15202d; background:#080c12; }
+/* Dragging keys into place (1.2.127): the key being moved dims, the cell it would land on lights. */
+.deck-key[draggable="true"] { cursor:grab; }
+.deck-key-dragging { opacity:.35; }
+.deck-key-drop { outline:2px dashed var(--cyan-hot); outline-offset:2px; }
+.deck-preview-tools { display:flex; gap:6px; }
 .deck-key:hover { filter:brightness(1.2); }
 .deck-key:focus-visible { outline:2px solid var(--cyan-hot); outline-offset:3px; }
 .deck-key-detail { display:flex; flex-wrap:wrap; gap:7px 10px; align-items:center; min-height:64px; padding:12px 0; font-size:12px; color:var(--muted); }
 .deck-key-detail strong { color:var(--text); font-size:14px; overflow-wrap:anywhere; }
 .deck-key-detail .deck-command-timing { flex-basis:100%; font-size:12px; }
 .deck-install { border-top:1px solid var(--rule); margin-top:16px; padding-top:12px; }
+/* Commands with no key, and the free ones offered for them (1.2.117). */
+.deck-keys { border:1px solid var(--rule); border-radius:8px; padding:10px 12px; margin:10px 0 4px; }
+.deck-keys p { margin:0 0 6px; font-size:12px; }
+.deck-keys-list { margin:0 0 8px; padding-left:18px; font-size:12px; }
+.deck-keys-list li.error { color:var(--amber, #ffbf3c); }
+.deck-command-map { margin-left:8px; }
 .deck-install summary { cursor:pointer; color:var(--text); font-size:13px; font-weight:600; }
 @media(max-width:1200px) { .deck-workspace { grid-template-columns:1fr; } .deck-summary { position:static; } .deck-commands { max-height:420px; } }
 
@@ -9103,7 +9120,257 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .mcp-call { display: flex; gap: 10px; padding: 3px 0; font-size: 12px; border-bottom: 1px solid rgba(53, 200, 240, .06); }
 .mcp-call:last-child { border-bottom: 0; }
 .mcp-call.wrote span:nth-child(2) { color: var(--green); }
+/* The air and the worn suit against it (1.2.78). */
+.now-env { margin-top: 4px; }
+/* In the seat (1.2.95): the game's own figures for ship and body, a row of
+   small readings across the status card. Amber and red match the strip. */
+.now-status-seat { grid-column: 1 / -1; }
+.now-seat { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px 14px; margin: 3px 0 0; }
+.now-seat-item { min-width: 0; }
+.now-seat-item.wide { grid-column: span 2; }
+.now-seat dt { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #8aa4b8); }
+.now-seat dd { margin: 0; font-size: 14px; color: var(--text, #e6f4ff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-seat dd.seat-warn, .now-seat-lamps.warn { color: var(--amber, #ffbf3c); }
+.now-seat dd.seat-danger { color: #ff5a4d; }
+.now-seat-lamps { margin-top: 4px; }
+.now-env.warn { color: var(--amber, #ffbf3c); }
+/* Money the game moved without a log line (1.2.75). */
+.wallet-unlogged { margin-top: 8px; }
+.wallet-unlogged-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.wallet-unlogged-list li.out { color: var(--amber, #ffbf3c); }
+.wallet-unlogged-list li.in { color: var(--green); }
+/* Game telemetry (1.2.71): what the game sends now, as label and value. */
+#settings-telemetry .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
+#settings-telemetry .toggle input { margin-top: 3px; }
+.telemetry-cfg { margin: 8px 0 4px 26px; }
+.telemetry-cfg p { margin: 0; font-size: 12px; }
+.telemetry-cfg code { white-space: pre; }
+.telemetry-cfg .mcp-line { align-items: center; gap: 8px; }
+#telemetry-cfg-path { margin-top: 4px; word-break: break-all; }
+/* The deck's telemetry choice (1.2.116), above the export buttons. */
+.deck-lamps { margin: 12px 0 4px; }
+.deck-lamps .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; }
+.deck-lamps .toggle input { margin-top: 3px; }
+.deck-lamps-setup { margin: 6px 0 0 26px; font-size: 12px; }
+.telemetry-now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0 26px; font-size: 12px; }
+.telemetry-now dt { color: var(--muted); }
+.telemetry-now dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .telemetry-cfg, .telemetry-now { margin-left: 0; } }
 @media (max-width: 700px) { .mcp-snippet { margin-left: 0; } }
 /* .toggle does not wrap on its own, and these notes are sentences. */
 #settings-mcp .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
 #settings-mcp .toggle input { margin-top: 3px; }
+
+/* Keyboard & mouse (1.2.89): the capture box takes the next key pressed in it. */
+.controls-key-capture { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.controls-key-box { display: inline-block; min-width: 14em; padding: 3px 8px; border: 1px dashed var(--rule-hot); border-radius: 3px; font: 11px var(--mono); color: var(--muted); cursor: default; }
+.controls-key-box:focus { outline: none; border-style: solid; color: var(--text); }
+.controls-key-box.caught { border-style: solid; color: var(--cyan-hot); }
+.controls-key-clash { color: var(--amber); font-size: 11px; white-space: normal; }
+.controls-key-none { color: var(--amber); font-weight: 600; }
+.controls-key-staged { color: var(--cyan-hot); }
+
+/* The flight record on Now and the mixed-case page headings (1.2.105, from
+   codex/wake-identity). Here rather than in console.css, which restyles the
+   header only: page styles live with the pages. */
+body:not(.overlay) {
+  --record-paper: #f1e8d9;
+  --record-rule: #37444c;
+  --record-title: Cambria, Georgia, serif;
+}
+/* Keep the chart grid in the chart. A repeating grid above controls and
+   tables made rendered data and the decoration compete for the same space. */
+body:not(.overlay)::before { background: none; }
+body:not(.overlay) .view > .section-bar:not(.mining-title),
+body:not(.overlay) .view[data-voice="own"] > .section-bar:not(.mining-title),
+body:not(.overlay) .mining-view > .section-bar {
+  border: 0;
+  border-bottom: 1px solid var(--record-rule);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+body:not(.overlay) .view > .section-bar h2 {
+  font-family: var(--record-title);
+  font-size: clamp(28px, 3.1vw, 42px);
+  font-weight: 400;
+  letter-spacing: -.03em;
+  text-transform: none;
+  color: var(--record-paper);
+}
+body:not(.overlay) .view > .section-bar h2 .page-glyph { vertical-align: .26em; }
+
+.wake-record {
+  --wake-ink: #f1e8d9;
+  --wake-tick: #d5a564;
+  display: grid;
+  grid-template-columns: minmax(240px, 3fr) minmax(280px, 4fr);
+  align-items: center;
+  gap: clamp(18px, 4vw, 72px);
+  margin: 0 0 12px;
+  padding: clamp(16px, 2.1vw, 26px);
+  border-block: 1px solid #5a5144;
+  background: linear-gradient(108deg, #23221e, #111b22 65%);
+}
+body.overlay .wake-record { display: none; }
+.wake-record h1 {
+  margin: 0;
+  color: var(--wake-ink);
+  font: 400 clamp(36px, 5vw, 68px)/.97 var(--record-title);
+  letter-spacing: -.045em;
+  text-transform: none;
+}
+.wake-record p { margin: 10px 0 14px; color: #c9c4b9; font-size: 13px; }
+.wake-record-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5em;
+  padding-block: .3em;
+  color: var(--wake-ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--wake-tick);
+  font-weight: 600;
+  font-size: 13px;
+}
+.wake-record-link span { color: var(--wake-tick); }
+.wake-record-link:hover { color: #fff; }
+.wake-record-link:focus-visible { outline: 2px solid var(--wake-tick); outline-offset: 4px; }
+.wake-record-chart { margin: 0; min-width: 0; }
+.wake-record-chart figcaption, .wake-record-axis {
+  color: #c4b9a6;
+  font: 11px/1.25 var(--mono);
+}
+.wake-record-bars {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: clamp(3px, .7vw, 12px);
+  height: clamp(48px, 7vw, 96px);
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid #706758;
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #d5a56426 calc(25% - 1px) 25%);
+}
+.wake-record-day { position: relative; }
+.wake-record-day::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: #9b886a;
+}
+.wake-record-day.flew::after {
+  height: var(--flight-time);
+  min-height: 3px;
+  background: linear-gradient(to top, #654638, #cea768);
+  border-top: 1px solid #f1ce90;
+}
+.wake-record-axis { display: flex; justify-content: space-between; margin-top: 6px; }
+
+body:not(.overlay) #view-now :is(.now-status-card, .card[data-card="feed"], .card.now-briefing) {
+  background: #10191f;
+  border-color: var(--record-rule);
+  box-shadow: none;
+}
+body:not(.overlay) #view-now #now-focus {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--record-rule);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px 16px;
+}
+body:not(.overlay) #view-now #now-focus[data-urgency="attention"] .now-focus-mark {
+  color: var(--amber);
+}
+
+@media (max-width: 760px) {
+  .wake-record { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+}
+@media (max-width: 780px) {
+  /* One fractional track still has an intrinsic minimum unless it is explicit.
+     A long status reading must wrap instead of widening every card in Now. */
+  body:not(.overlay) #view-now :is(.now-grid, .now-status-readings) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Instruments card (1.2.113): the MFD's FLIGHT and POWER pictures, drawn by
+   mfd-draw.js in the panel's own colours, set here for the card alone. */
+.now-instruments { --glow: #59cee0; --hot: #b6f0f5; --muted: #9ab5bf; }
+/* The Telemetry view (1.2.118): the Instruments card's pictures, both at once,
+   with the readings beside them. One column in the overlay's narrow window. */
+.telemetry-pane { --glow: #59cee0; --hot: #b6f0f5; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.telemetry-pane svg.instruments text { display: inline; }
+.telemetry-pane .now-instruments-figure svg.instruments { width: 100%; height: auto; max-height: 300px; display: block; overflow: visible; }
+/* minmax(0, ...) and min-width: 0, or a drawing's own width widens the column past the overlay's window. */
+.telemetry-pane-card { min-width: 0; }
+body.overlay .telemetry-pane { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+body.overlay .telemetry-pane .now-instruments-figure svg.instruments { max-height: 200px; }
+.telemetry-pane-card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--glow); }
+.telemetry-pane-list { margin: 0; }
+.telemetry-pane-state { margin: 0 0 10px; font-size: 12px; }
+.telemetry-pane-note { margin: 0; font-size: 12px; color: var(--muted); }
+/* The pilot's pick of parts (1.2.119), across the whole grid. */
+.telemetry-pane-pick, .telemetry-pane-none { grid-column: 1 / -1; }
+.telemetry-pane-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.telemetry-pane-pick-label { margin-right: 4px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.telemetry-pane-pick-part { padding: 2px 10px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); background: transparent; border: 1px solid var(--rule); border-radius: 999px; cursor: pointer; }
+.telemetry-pane-pick-part:hover { color: var(--text); border-color: var(--rule-hot); }
+.telemetry-pane-pick-part.active { color: var(--cyan-hot); border-color: var(--cyan-deep); background: rgba(53, 200, 240, .10); }
+/* You (1.2.119): a suit readout rather than a list. */
+.telemetry-you { display: grid; gap: 12px; container-type: inline-size; }
+.you-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.you-tag { padding: 2px 9px; border: 1px solid var(--rule-hot); border-radius: 999px; background: rgba(53, 200, 240, .07); color: var(--cyan-hot); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; }
+.you-balance { margin-left: auto; font: 600 15px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.you-balance small { font: 500 10.5px var(--display); letter-spacing: .1em; color: var(--muted); }
+/* Four across at any width: three and a lone fourth read as a broken row. */
+.you-gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 6px; justify-items: center; }
+/* Stretched to its column, so the ring's 100% is the column and all four rings are one size. */
+.you-gauge { --tone: var(--cyan); display: grid; justify-self: stretch; justify-items: center; gap: 6px; min-width: 0; }
+.you-gauge.warn { --tone: var(--amber); }
+.you-gauge.danger { --tone: var(--red); }
+.you-gauge.plain { --tone: var(--dim); }
+.you-ring { --share: 0; position: relative; display: grid; place-items: center; width: min(74px, 100%); aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(var(--tone) calc(var(--share) * 1turn), rgba(53, 200, 240, .10) 0);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 45%, transparent)); }
+.you-ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, var(--panel-2), var(--deep)); box-shadow: inset 0 0 0 1px var(--rule); }
+.you-ring b { position: relative; font: 600 16px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.you-gauge.danger .you-ring b { color: var(--red); }
+.you-gauge.warn .you-ring b { color: var(--amber); }
+.you-gauge-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+/* A dashboard column is narrower than the overlay: NUTRITION and HYDRATION must still not touch. */
+@container (max-width: 300px) { .you-gauge-label { font-size: 9.5px; letter-spacing: .04em; } .you-ring b { font-size: 14px; } }
+.you-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
+.you-tile { display: grid; gap: 3px; min-width: 0; padding: 7px 10px; background: var(--panel-2); border: 1px solid var(--rule); border-left: 2px solid var(--cyan-deep); }
+.you-tile-label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.you-tile b { font: 600 17px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.you-tile b small { font: 500 11px var(--display); color: var(--muted); }
+.you-tile.air b { font: 600 13px var(--display); letter-spacing: .04em; }
+.you-tile.ok { border-left-color: var(--green); }
+.you-tile.ok b { color: var(--green); }
+.you-tile.danger { border-left-color: var(--red); }
+.you-tile.danger b { color: var(--red); }
+.you-heart { --beat: 1s; display: inline-block; margin-right: 5px; font-style: normal; color: var(--red); animation: you-beat var(--beat) ease-in-out infinite; }
+@keyframes you-beat { 0%, 50%, 100% { transform: scale(1); } 12% { transform: scale(1.28); } 26% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .you-heart { animation: none; } }
+body.overlay .you-ring b { font-size: 14px; }
+body.overlay .you-tiles { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.now-instruments-pick { display: flex; gap: .4em; margin: 2px 0 6px; }
+.now-instruments-pick button { padding: 2px 10px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.now-instruments-pick button.active { color: var(--hot); border-color: var(--glow); }
+.now-instruments-figure { display: flex; flex-direction: column; gap: 6px; }
+/* The dashboard has a .caption of its own, hidden in the overlay: the
+   pictures' captions are SVG text and must not go with it. */
+.now-instruments svg.instruments text { display: inline; }
+.now-instruments-figure svg.instruments { width: 100%; height: auto; max-height: 260px; display: block; overflow: visible; }
+body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
+.now-instruments-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.now-instruments-status .state { color: var(--hot); }
+.now-instruments-status .warning { color: #041018; background: #ffb054; padding: .1em .38em; border-radius: .2em; }
+.now-instruments-lamps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35em; font-size: 11px; font-weight: 700; }
+.now-instruments-lamp { text-align: center; padding: .25em 0; border-radius: .25em; letter-spacing: .04em; border: 1px solid #21343d; color: #5d7480; background: #050a0c; }
+.now-instruments-lamp.nominal { color: #5fbf8a; border-color: #1f4a35; }
+.now-instruments-lamp.minor { color: #1a1000; background: #ffb054; border-color: #ffb054; }
+.now-instruments-lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
+.now-instruments-off { color: #ffb054; letter-spacing: .08em; font-size: 11px; margin: 0; }

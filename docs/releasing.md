@@ -76,6 +76,10 @@ A release is tested as one thing, in the place it will be used.
    under `## Release notes`. The workflow lifts that section into the GitHub
    release, so the words exist once. No section means the release page carries
    only the standing copy, and the build log says so.
+5. **Check `QuantumwakeTelemetry` in `Directory.Build.props`.** It is `off`
+   while CIG has the game's telemetry service switched off on 5.0
+   (docs/telemetry.md, "Builds without it"). Turn it `on` only once the service
+   is confirmed to return.
 
 ## The steps
 

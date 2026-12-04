@@ -127,6 +127,19 @@ file into `controls\mappings\` for the game to import, never over the
 live profile while the game runs - the game rewrites that file itself,
 and a write under it is lost or worse.
 
+**Every write keeps a copy first (1.2.94).** Restore, curves and bindings
+written into the live profile kept it before and after. The import file
+written while the game runs (`controls\mappings\`, loaded with
+`pp_rebindkeys`) kept nothing, so a change loaded in game could be undone
+only if the watcher had caught that version earlier, and the watcher runs
+only while the app does. `ControlsEndpoints.KeepBeforeImport` now keeps
+the profile as it is before each import file and before an export is put
+where the game imports. A copy that matches one already kept is not kept twice.
+The Keyboard & mouse tab, MFD setup and voice spare keys all say where the
+copy is, and the Keyboard & mouse tab links to Backups, which lists every
+kept version: download it as a file, add one from a file, restore one with
+the game closed, or export one for the game to import.
+
 **The swap fix.** When a device's instance changes - the throttle that
 was js2 is now js3 - the profile's `<options>` block says what each
 instance was, the live enumeration says what it is, and rewriting the
@@ -290,3 +303,58 @@ and the throttle's latched switches came through at rest.
 Not built yet: the pilot-taught picture - a stick with no community
 template whose boxes the pilot places once, the way the inventory tile
 portfolio is meant to work.
+
+## Built: Keyboard & mouse (1.2.89-1.2.90)
+
+Nicolas, 2026-11-30: "we need a better centralised place where we can just
+map all needed control on the control page for keyboard and mouse". Until
+then each part of the app found its missing keys separately: voice in its
+settings, the MFD in its setup, the Stream Deck by marking a key it could not
+send. Found apart, two of them could offer the same free chord.
+
+- **One list.** `GET /api/controls/app-keys` (`AppKeys`) returns every action
+  the app presses: the voice commands that are switched on, plus the toggle
+  that gear and shields fall back on; the 16 actions on the MFD's FLIGHT and
+  POWER pages; and the Stream Deck choice the deck page keeps as "Last used",
+  with each preset resolved to its action. Each action appears once, with
+  everything that presses it. The MFD pages are defined in `web/mfd-core.js`,
+  which the dashboard does not load, so the server keeps a copy of the list.
+  `AppKeysTests` checks that copy against the file.
+- **Which key is shown.** Each row's key comes from `VoiceBinding.Plan`, the
+  same rule the presses follow, so the tab cannot show one key and press
+  another. Free keys are found in a single pass over every row, so no chord is
+  offered twice.
+- **Setting a key by pressing it.** The capture box reads
+  `KeyboardEvent.code`, which names the physical key. The game binds by
+  position too, so an AZERTY Q becomes the game's `a`.
+  - Modifiers are held until another key comes with them. A modifier let go
+    on its own becomes the binding.
+  - AltGr arrives as LCtrl followed by RAlt and is taken as RAlt.
+  - Escape cancels.
+  - Right, middle, and side mouse buttons are taken as `mo1_mouse2-5`. The
+    left button is not taken, because it would click the page.
+  - Only keys the sender can press are accepted.
+- **Clash warning.** Before a key is staged, the tab lists which actions
+  already answer to it: the pilot's binding where there is one, otherwise the
+  game's default, plus anything already staged. A move through
+  `/api/controls/bindings` takes the input off another action only when that
+  action has it in the profile. A game default stays, so both would fire
+  wherever both are live. The button then reads "Use it anyway".
+- **Actions tab.** Every action now has a **Key…** button that uses the same
+  capture. The Keyboard column also lists keyboard chords and mouse bindings.
+  It used to miss chords, because a chord carries its device prefix only on
+  its first part (`kb1_rctrl+np_1`), so the last part had none.
+- **Mouse buttons count.** `VoiceBinding.Plan` now falls back to a mouse
+  binding, then to the game's default mouse button, after the keyboard. The
+  sender has pressed mouse buttons 1-5 since 1.2.5, but the plan never
+  looked at them. The keyboard still wins, so no action that used to press a
+  key now clicks instead. The wheel is still refused.
+- **On his files** (a bench copy of his `actionmaps.xml`, game data 4.10.3,
+  2026-11-30):
+  - The tab lists 61 actions. No Stream Deck choice had been saved there.
+  - 25 have no key. Free keys are offered for 24 of them, all distinct:
+    RCtrl + Numpad 1-0, RCtrl + F1-F12, and RAlt + Numpad 1-2.
+  - The 25th, Increase Mining Laser Power, is on the mouse wheel.
+  - Three actions are now pressed with the left mouse button by default, since
+    the game binds them there: Activate Scanning, Fire Mining Laser, and
+    Switch Mining Laser (LAlt + left mouse).

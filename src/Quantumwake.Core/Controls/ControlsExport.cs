@@ -28,7 +28,8 @@ namespace Quantumwake.Core.Controls;
 /// <param name="Input">The input as the game writes it - <c>js4_button7</c>; for a removal, the one to take off.</param>
 /// <param name="Remove">True to take the binding off; the action then falls back to the game's default for that device kind.</param>
 /// <param name="ActivationMode">A mode to write on the binding - <c>hold</c>, <c>double_tap</c> - or null for the action's own.</param>
-public sealed record BindingChange(string ActionMap, string Action, string Input, bool Remove = false, string? ActivationMode = null);
+/// <param name="Alongside">Add the binding next to whatever else uses that input or that device, as the game itself wrote it: for putting back bindings exactly as they were.</param>
+public sealed record BindingChange(string ActionMap, string Action, string Input, bool Remove = false, string? ActivationMode = null, bool Alongside = false);
 
 /// <summary>A curve for one option group on one stick: the exponent, and whether the axis is inverted.</summary>
 /// <param name="Exponent">1 is linear; above it the centre is flatter; null leaves the game's default.</param>
@@ -216,8 +217,26 @@ public static class ControlsExport
 
             if (change.Remove)
             {
+                var removed = false;
                 foreach (var rebind in action.Elements("rebind").Where(r => string.Equals((string?)r.Attribute("input"), change.Input, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
                     rebind.Remove();
+                    removed = true;
+                }
+                if (removed) ClearStick(action, input);
+            }
+            else if (change.Alongside)
+            {
+                // A cleared line on this stick would sit beside the binding
+                // coming back and contradict it.
+                foreach (var blank in action.Elements("rebind").Where(r => IsClearedOn(r, input.DeviceKey)).ToList())
+                    blank.Remove();
+                if (!action.Elements("rebind").Any(r => string.Equals((string?)r.Attribute("input"), change.Input, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var made = new XElement("rebind", new XAttribute("input", change.Input));
+                    if (!string.IsNullOrWhiteSpace(change.ActivationMode)) made.SetAttributeValue("activationMode", change.ActivationMode);
+                    action.Add(made);
+                }
             }
             else
             {
@@ -250,6 +269,41 @@ public static class ControlsExport
         }
 
         return document;
+    }
+
+    /// <summary>
+    /// Leaves a joystick binding taken off an action as the game's own
+    /// "cleared" line, <c>js6_ </c>, rather than no line at all (1.2.110).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A missing line is enough in the live profile, but the game lays an
+    /// import file over the profile instead of putting it in its place. On
+    /// 2026-12-03 it loaded <c>layout_quantumwake-bindings_exported.xml</c> and
+    /// kept 9 of the 10 bindings that were in the profile but not in the file.
+    /// So a Cougar handed to Quantum Wake through an import file kept every
+    /// game action it had, and the switch stayed on Star Citizen whatever was
+    /// clicked. The game writes a cleared stick binding this way itself (57
+    /// <c>js6_ </c> lines in the same profile), so an import that carries one
+    /// clears the button, and the live profile reads the same either way.
+    /// </para>
+    /// <para>
+    /// Joysticks only: no keyboard binding is ever written cleared in this
+    /// install's files, so that form is not one to guess at.
+    /// </para>
+    /// </remarks>
+    private static void ClearStick(XElement action, ControlInput removed)
+    {
+        if (!removed.IsJoystick || removed.Instance <= 0) return;
+        var key = removed.DeviceKey;
+        if (action.Elements("rebind").Any(r => ControlInput.Parse((string?)r.Attribute("input") ?? "").DeviceKey == key)) return;
+        action.Add(new XElement("rebind", new XAttribute("input", key + "_ ")));
+    }
+
+    private static bool IsClearedOn(XElement rebind, string deviceKey)
+    {
+        var input = ControlInput.Parse((string?)rebind.Attribute("input") ?? "");
+        return input.Kind == InputKind.None && input.DeviceKey == deviceKey;
     }
 
     /// <summary>One input string with its joystick instances moved; anything not a joystick is left alone.</summary>

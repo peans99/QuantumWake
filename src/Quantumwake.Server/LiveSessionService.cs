@@ -28,6 +28,27 @@ public sealed record NowState
     public string? TravellingToId { get; init; }
 
     public string? Ship { get; init; }
+
+    /// <summary>
+    /// The ship came from the game's telemetry (1.2.76): the one the pilot is
+    /// sitting in now, rather than the log's last one retrieved.
+    /// </summary>
+    public bool ShipFromGame { get; init; }
+
+    /// <summary>The seat's role from telemetry - "pilot", "gunner", "crew" - or null.</summary>
+    public string? ShipRole { get; init; }
+
+    /// <summary>
+    /// The air the game reports around the pilot and whether the worn suit
+    /// copes (1.2.78); null without fresh telemetry.
+    /// </summary>
+    public EnvironmentNow? Environment { get; init; }
+
+    /// <summary>
+    /// The ship and body the pilot is in, from fresh telemetry (1.2.95):
+    /// fuel, warning lights, guns, health, nutrition. Null without a frame.
+    /// </summary>
+    public SeatNow? Seat { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -156,7 +177,7 @@ public sealed record NowContract(
     /// a log carrying 24 acceptance toasts.
     /// </para>
     /// </remarks>
-    public static IReadOnlyList<NowContract> OpenIn(SessionSummary summary, EventPay? events = null) =>
+    public static IReadOnlyList<NowContract> OpenIn(SessionSummary summary, EventPay? events = null, Func<ContractRecord, string>? issuer = null) =>
         [.. summary.Contracts
             .Where(c => c.CompletedAt is null
                 && c.Outcome is ContractOutcome.Unknown or ContractOutcome.InProgress)
@@ -172,7 +193,7 @@ public sealed record NowContract(
                 // The annotations come off the title here for the same reason
                 // the logbook takes them off: a contract reads as its own name.
                 ContractTags.Clean(c.Name),
-                c.Issuer,
+                issuer?.Invoke(c) ?? c.Issuer,
                 c.Type,
                 c.Difficulty,
                 c.Steps,
@@ -316,6 +337,9 @@ public sealed partial class LiveSessionService : BackgroundService
     }
 
     private readonly ScreenReadingStore? _screen;
+
+    /// <summary>The game's telemetry, for the ship the pilot sits in; null on a server without it.</summary>
+    private readonly TelemetryService? _telemetry;
     private readonly ScreenSettingsStore? _screenSettings;
 
     /// <summary>The pilot's server notes. Optional like the rest; absent means the Now card names the shard and nothing more.</summary>
@@ -396,8 +420,10 @@ public sealed partial class LiveSessionService : BackgroundService
         ShardNoteStore? shards = null,
         NearbyHulls? nearby = null,
         LiveScreenStore? liveScreen = null,
-        ICalloutVoice? voice = null)
+        ICalloutVoice? voice = null,
+        TelemetryService? telemetry = null)
     {
+        _telemetry = telemetry;
         _liveScreen = liveScreen;
         _voice = voice;
         _hub = hub;
@@ -598,6 +624,8 @@ public sealed partial class LiveSessionService : BackgroundService
     {
         var summary = _builder.Build();
         var location = _builder.Location;
+        var frame = _telemetry?.Fresh();
+        var game = GameShip(frame);
 
         _openMissions = summary.Contracts
             .Where(c => c.MissionId is { Length: > 0 } && c.CompletedAt is null
@@ -656,14 +684,20 @@ public sealed partial class LiveSessionService : BackgroundService
             Travelling = location.IsTravelling,
             TravellingTo = location.TravellingTo?.DisplayName,
             TravellingToId = location.TravellingTo?.RawId,
-            Ship = _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
+            Ship = game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
+            ShipFromGame = game is not null,
+            ShipRole = game?.Role,
+            Environment = frame is null ? null : SuitCheck.Now(frame, SuitCheck.Worn(summary.Loadout,
+                _library.GameCommodities.Armoury.Armour,
+                _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
+            Seat = SeatNow.From(frame),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,
             Kills = summary.Kills,
             RecentEvents = Feed(),
             Screen = screen,
-            Contracts = NowContract.OpenIn(summary, EventsPaid()),
+            Contracts = NowContract.OpenIn(summary, EventsPaid(), _library.IssuerOf),
             Cargo = NowCargo.From(summary, _library.CommodityName),
             Party = ReadParty(summary.PartyNotes),
             PartyDisbanded = summary.PartyNotes.Count > 0
@@ -671,6 +705,26 @@ public sealed partial class LiveSessionService : BackgroundService
             GameRunning = GameRunningNow(summary.EndedAt),
             LastSeen = summary.EndedAt == default ? null : summary.EndedAt
         };
+    }
+
+    /// <summary>
+    /// The ship the pilot sits in, from a fresh telemetry frame (1.2.76).
+    /// </summary>
+    /// <remarks>
+    /// The log knows the ship last retrieved, which is not always the one
+    /// flown: a second ship claimed, a friend's ship crewed. Telemetry names
+    /// the seat's own vehicle. Its class name is the record name,
+    /// <c>MISC_Hull_B</c>, which with underscores as spaces is the same
+    /// "MISC Hull B" the log's maker-and-model makes, so the Reference link
+    /// and the maker's logo work the same. On foot there is no vehicle in the
+    /// frame, and the log's answer stands.
+    /// </remarks>
+    internal static (string Name, string? Role)? GameShip(Quantumwake.Core.Telemetry.TelemetryFrame? frame)
+    {
+        if (frame?.Text("vehicle.state.class_name") is not { Length: > 0 } className)
+            return null;
+        var role = frame.Text("actor.state.crew_role") is { } r && r != "UNSPECIFIED" ? r.ToLowerInvariant() : null;
+        return (className.Replace('_', ' '), role);
     }
 
     /// <summary>The game's process, or a log written to in the last two minutes.</summary>
@@ -716,6 +770,7 @@ public sealed partial class LiveSessionService : BackgroundService
     private TimelineEntry Named(TimelineEntry entry)
     {
         entry = ShopNamed(entry, _library.ShopLabel);
+        entry = VehicleNamed(entry, ShipName);
 
         if (entry.Subject is not { Length: > 0 } itemClass) return entry;
 
@@ -724,6 +779,44 @@ public sealed partial class LiveSessionService : BackgroundService
         return name == itemClass
             ? entry
             : entry with { Text = entry.Text.Replace(itemClass, name, StringComparison.Ordinal) };
+    }
+
+    /// <summary>A ship's name for its class, the way the Reference pages find it; null when nothing knows it.</summary>
+    private string? ShipName(string vehicleClass) => ShipName(_library, vehicleClass);
+
+    /// <inheritdoc cref="ShipName(string)"/>
+    internal static string? ShipName(LogLibrary library, string vehicleClass) =>
+        library.GameCommodities.Vehicle(vehicleClass)?.Name is { Length: > 0 } name && !name.StartsWith('@') ? name
+        : library.Community.Ships.TryGetValue(vehicleClass, out var ship) ? ship.Name
+        : null;
+
+    /// <summary>The vehicle's entity number the game appends to its class - <c>_9000000001</c>.</summary>
+    [GeneratedRegex(@"_\d{6,}$")]
+    private static partial Regex EntityNumberRegex();
+
+    /// <summary>
+    /// Puts a ship's name where a destruction line has the game's entity name
+    /// (1.2.91): "ANVL_Hornet_F7C_Mk2_9000000001 destroyed" becomes "Hornet
+    /// F7C Mk II destroyed".
+    /// </summary>
+    /// <remarks>
+    /// The log names the vehicle entity - class and instance number - and the
+    /// builder wrote it into the sentence as it came, so the Now page's recent
+    /// events read like a parser leaking. Named here, at serving, for the same
+    /// reason as items: the catalogue is the install's, not the parser's. A
+    /// class nothing names still loses its number and underscores.
+    /// </remarks>
+    internal static TimelineEntry VehicleNamed(TimelineEntry entry, Func<string, string?> shipName)
+    {
+        if (entry.Kind != "vehicle-destroyed") return entry;
+        var cut = entry.Text.LastIndexOf(' ');
+        if (cut <= 0) return entry;
+        var (entity, verb) = (entry.Text[..cut], entry.Text[cut..]);
+        if (!entity.Contains('_')) return entry;
+
+        var vehicleClass = EntityNumberRegex().Replace(entity, "");
+        var name = shipName(vehicleClass) ?? vehicleClass.Replace('_', ' ');
+        return entry with { Text = name + verb };
     }
 
     /// <summary>Puts the shop's name where a purchase or trade line has its id.</summary>

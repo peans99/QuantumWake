@@ -131,8 +131,11 @@ public sealed class ControlsStoreTests : IDisposable
 
         var afterburner = profile.Bindings.Where(b => b.Action == "v_afterburner").Select(b => b.Input.Raw).Order().ToList();
         Assert.Equal(["js2_button3", "kb1_lshift"], afterburner);
-        Assert.DoesNotContain(profile.Bindings, b => b.Action == "v_eject");
-        Assert.Null(changed.Root!.Element("ActionProfiles")!.Elements("actionmap").FirstOrDefault(m => (string?)m.Attribute("name") == "seat_general"));
+        // Removed, a stick binding is left as the game's own cleared line
+        // (1.2.110), not dropped: an import file is laid over the profile, so
+        // a line it leaves out would keep the binding.
+        Assert.Equal(["js2_ "], profile.Bindings.Where(b => b.Action == "v_eject").Select(b => b.Input.Raw));
+        Assert.Equal(InputKind.None, profile.Bindings.Single(b => b.Action == "v_eject").Input.Kind);
         var cycle = Assert.Single(profile.Bindings, b => b.Action == "v_target_cycle_all_fwd");
         Assert.Equal("js3_button1", cycle.Input.Raw);
         Assert.Equal("hold", cycle.ActivationMode);

@@ -364,6 +364,60 @@
     "since": "1.2.68"
   },
   {
+    "id": "Doors/toggle",
+    "action": "spaceship_general/v_toggle_all_doors",
+    "group": "Doors",
+    "label": "Doors",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.117"
+  },
+  {
+    "id": "Doors/open",
+    "action": "spaceship_general/v_open_all_doors",
+    "group": "Doors",
+    "label": "Open\nDoors",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.117"
+  },
+  {
+    "id": "Doors/close",
+    "action": "spaceship_general/v_close_all_doors",
+    "group": "Doors",
+    "label": "Close\nDoors",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.117"
+  },
+  {
+    "id": "Doors/locks",
+    "action": "spaceship_general/v_toggle_all_doorlocks",
+    "group": "Doors",
+    "label": "Door\nLocks",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.117"
+  },
+  {
+    "id": "Doors/lock",
+    "action": "spaceship_general/v_lock_all_doors",
+    "group": "Doors",
+    "label": "Lock\nDoors",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.117"
+  },
+  {
+    "id": "Doors/unlock",
+    "action": "spaceship_general/v_unlock_all_doors",
+    "group": "Doors",
+    "label": "Unlock\nDoors",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.117"
+  },
+  {
     "id": "Mining/mining_mode",
     "action": "seat_general/v_toggle_mining_mode",
     "group": "Mining",
@@ -1091,5 +1145,41 @@
     "label": "Wipe Helmet Visor",
     "hold": 0,
     "tap": false
+  },
+  {
+    "id": "Extended/gsafe",
+    "action": "spaceship_movement/v_ifcs_toggle_gforce_safety",
+    "group": "Extended",
+    "label": "G-Safe",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.83"
+  },
+  {
+    "id": "Extended/esp",
+    "action": "spaceship_movement/v_ifcs_toggle_esp",
+    "group": "Extended",
+    "label": "ESP",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.83"
+  },
+  {
+    "id": "Extended/speed_limiter",
+    "action": "spaceship_movement/v_ifcs_speed_limiter_toggle",
+    "group": "Extended",
+    "label": "Speed\nLimiter",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.83"
+  },
+  {
+    "id": "Extended/proximity_assist",
+    "action": "spaceship_movement/v_ifcs_proximity_assist_toggle",
+    "group": "Extended",
+    "label": "Proximity\nAssist",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.83"
   }
 ]

@@ -19,12 +19,13 @@ public class MfdFollowTests
         // A wanted Target is a lock unless a test says otherwise (a missile).
         engine.Execute("""
             var t0 = 1000000;
+            var switches = ['fight'];
             var live = (status) => ({ available: true, enabled: true, status });
             var memory = QwMfd.followIdle();
             var previous = null;
             var step = (want, screen, now, lastPress, locked) => {
               const r = QwMfd.followStep(memory, { want, screen, now, lastPress: lastPress ?? t0 - 60000,
-                locked: locked ?? want === 'target', previous, home: 'task' });
+                locked: locked ?? want === 'target', previous, home: 'task', switches });
               memory = r.memory;
               return r.go;
             };
@@ -41,6 +42,74 @@ public class MfdFollowTests
     private static bool True(Engine e, string script) => e.Evaluate(script).AsBoolean();
 
     private static void Hear(Engine e, string list, string now) => e.Evaluate($"hear({list}, {now})");
+
+    [Fact]
+    public void An_expired_screen_reading_cannot_take_over_or_keep_showing_a_target()
+    {
+        var panel = new Panel();
+        panel.Do("""
+            const stamp = Date.now();
+            extra.live = { available: true, enabled: true, status: { state: 'reading',
+              lastFrameAt: new Date(stamp).toISOString(), combat: { target: { name: 'Gladius', rangeKm: 2 },
+                callouts: [{ kind: 'missile', at: new Date(stamp).toISOString(), text: 'Missile inbound' }] } } };
+            feedPolls.live.receivedAt = stamp - 7000;
+            follow = 'left'; lastPress = stamp - 10000;
+            navigate('nav'); followTheAction(stamp);
+            """);
+        Assert.Equal("nav", panel.Eval("screen"));
+
+        panel.Do("navigate('target');");
+        Assert.Equal(true, panel.Eval("__dom.node('#instrument').hidden"));
+        Assert.Contains("stale", panel.Text("__dom.node('#readings').children[0].children[2].children[0].textContent"));
+        Assert.Equal("stale", panel.Eval("__dom.node('#screen-feed').dataset.health"));
+
+        panel.Do("feedPolls.live.receivedAt = Date.now(); followTheAction(); render();");
+        Assert.Equal(false, panel.Eval("__dom.node('#instrument').hidden"));
+        Assert.Equal("live", panel.Eval("__dom.node('#screen-feed').dataset.health"));
+    }
+
+    [Fact]
+    public void A_menu_previewing_a_live_page_keeps_its_feed_coming()
+    {
+        // Resources holds Fracture charge; left unpolled there, its legend
+        // expired to stale while screen reading was working. The other frame
+        // follows the action, so only what this one draws decides.
+        var panel = new Panel();
+        panel.Do("follow = 'right'; navigate('resources');");
+        Assert.Equal(true, panel.Eval("wantsFeed('live')"));
+        Assert.Equal(false, panel.Eval("wantsFeed('telemetry')"));
+
+        panel.Do("navigate('flight');");
+        Assert.Equal(false, panel.Eval("wantsFeed('live')"));
+        Assert.Equal(false, panel.Eval("wantsFeed('telemetry')"));
+
+        panel.Do("navigate('home');");
+        Assert.Equal(true, panel.Eval("wantsFeed('live')"));
+        Assert.Equal(true, panel.Eval("wantsFeed('telemetry')"));
+
+        panel.Do("follow = 'left'; navigate('flight');");
+        Assert.Equal(true, panel.Eval("wantsFeed('live')"));
+    }
+
+    [Fact]
+    public void A_fresh_http_answer_does_not_make_an_old_game_frame_current()
+    {
+        var e = Engine();
+        Assert.Equal("stale", e.Evaluate("""
+            QwMfd.feedHealth('screen', live({ state: 'reading',
+              lastFrameAt: new Date(t0 - 9000).toISOString() }), t0, t0)
+            """).AsString());
+        Assert.Equal("waiting", e.Evaluate("""
+            QwMfd.feedHealth('screen', live({ state: 'waiting',
+              lastFrameAt: new Date(t0 - 9000).toISOString() }), t0, t0)
+            """).AsString());
+        Assert.Equal("stale", e.Evaluate("""
+            QwMfd.feedHealth('telemetry', { enabled: true, link: 'streaming', ageMs: 1600 }, t0, t0 + 450)
+            """).AsString());
+        Assert.Equal("live", e.Evaluate("""
+            QwMfd.feedHealth('telemetry', { enabled: true, link: 'streaming', ageMs: 100 }, t0 + 450, t0 + 450)
+            """).AsString());
+    }
 
     [Fact]
     public void A_lock_or_a_missile_wants_the_target_page()
@@ -192,9 +261,14 @@ public class MfdFollowTests
     public void A_fight_at_the_rock_goes_to_target_then_charge_then_home()
     {
         var e = Engine();
-        Assert.Equal("charge", e.Evaluate("step('charge', 'task', t0)").AsString());
+        // Mining turns the page only when ticked (1.2.123), and after a second.
+        e.Execute("var switches = ['fight', 'mining'];");
+        Assert.True(True(e, "step('charge', 'task', t0) === null"));
+        Assert.Equal("charge", e.Evaluate("step('charge', 'task', t0 + 1000)").AsString());
         Assert.Equal("target", e.Evaluate("step('target', 'charge', t0 + 5000)").AsString());
-        Assert.Equal("charge", e.Evaluate("step('charge', 'target', t0 + 60000)").AsString());
+        // The fight's page stays up while the rock's second runs.
+        Assert.True(True(e, "step('charge', 'target', t0 + 60000) === null"));
+        Assert.Equal("charge", e.Evaluate("step('charge', 'target', t0 + 61000)").AsString());
         Assert.True(True(e, "memory.back === 'task'"));
         e.Evaluate("step(null, 'charge', t0 + 70000)");
         // A rock between bursts keeps its twenty seconds.

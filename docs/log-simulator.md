@@ -7,6 +7,11 @@ contain no combat events.
 
 ## Use it
 
+To try a change in the app rather than generate logs, start with the
+[test bench](test-bench.md): `.ench.ps1` sets up an install from this
+generator, the telemetry stand-in and a sandboxed app, and appends stories to
+the live log from a page.
+
 ```powershell
 # A fake install with 12 historical sessions and a finished Game.log
 dotnet run --project src\Quantumwake.LogSim -c Release -- --backups 12

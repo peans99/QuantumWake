@@ -32,7 +32,7 @@ const isSnapshot = params.has('snapshot');
 const PAGE_GLYPHS = Object.freeze({
   now: '◉', map: '◎', itinerary: '◇', log: '▤',
   jobs: '◆', routes: '↝', contracts: '◈', reputation: '▲', checklists: '☑', blueprints: '▧', wikelo: '✦', events: '✧',
-  logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
+  telemetry: '∿', logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
   spending: '¤', ledger: '▥', commodities: '▰', market: '◫',
   ships: '◁', components: '⊛', parts: '⊞', mining: '⬡', crafting: '⌬', encounters: '⊗', missions: '❖', models: '⬗',
   fleet: '◍', hangar: '⌂', loadout: '⊠', stash: '▣', loot: '✪', garage: '⌁', armoury: '✛',
@@ -495,6 +495,7 @@ function showView(name) {
     loadGameData().catch(() => {});
     loadVoice().catch(() => {});
     loadMcp().catch(() => {});
+    loadTelemetry().catch(() => {});
   }
 
   // A log is a live reference, not an Overlay setting. Read it when the pilot
@@ -525,6 +526,7 @@ function showView(name) {
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
+  if (name === 'telemetry') refreshTelemetryPane();
   if (name === 'servers') loadServers().catch(() => {});
   if (name === 'garage') loadGarage().catch(() => {});
   if (name === 'armoury') loadArmoury().catch(() => {});
@@ -794,7 +796,12 @@ const NOW_COLLAPSED_KEY = 'qw-now-collapsed-cards';
 const NOW_HIDDEN_KEY = 'qw-now-hidden-cards';
 const NOW_ORDER_KEY = 'qw-now-card-order';
 const NOW_STATUS_FIELDS_KEY = 'qw-now-status-fields';
-const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn'];
+const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn', 'seat'];
+// Which readings existed when the choice was saved, so a reading added since
+// is shown by default and one the pilot turned off stays off (1.2.95). Before
+// this every load turned "Wake up at" back on, whatever the pilot chose.
+const NOW_STATUS_KNOWN_KEY = 'qw-now-status-known';
+const NOW_STATUS_FIELDS_BEFORE_KNOWN = ['location', 'ship', 'session', 'handle', 'health'];
 let collapsedNowCards = new Set();
 let hiddenNowCards = new Set();
 let nowCardOrder = [];
@@ -816,18 +823,27 @@ try {
   if (Array.isArray(saved)) nowCardOrder = saved.filter((n) => typeof n === 'string');
 } catch { /* a bad preference must not scramble the dashboard */ }
 
-try {
-  const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
-  if (raw !== null) {
-    const saved = JSON.parse(raw);
-    if (Array.isArray(saved)) {
-      visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
-      // A new reading belongs in a status card by default, even for pilots who
-      // configured it before that reading existed.
-      visibleStatusFields.add('respawn');
+/** The readings the pilot chose to show, from storage; a function so a test can run it again. */
+function readVisibleStatusFields() {
+  try {
+    const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved)) {
+        visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
+        // A new reading belongs in a status card by default, even for pilots who
+        // configured it before that reading existed.
+        let known = NOW_STATUS_FIELDS_BEFORE_KNOWN;
+        try {
+          const k = JSON.parse(localStorage.getItem(NOW_STATUS_KNOWN_KEY) || 'null');
+          if (Array.isArray(k)) known = k;
+        } catch { /* treated as the oldest list */ }
+        for (const name of NOW_STATUS_FIELDS) if (!known.includes(name)) visibleStatusFields.add(name);
+      }
     }
-  }
-} catch { /* a bad preference must not empty the status card */ }
+  } catch { /* a bad preference must not empty the status card */ }
+}
+readVisibleStatusFields();
 
 function saveCollapsedNowCards() {
   try { localStorage.setItem(NOW_COLLAPSED_KEY, JSON.stringify([...collapsedNowCards])); } catch { /* optional */ }
@@ -842,7 +858,10 @@ function saveNowCardOrder() {
 }
 
 function saveVisibleStatusFields() {
-  try { localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields])); } catch { /* optional */ }
+  try {
+    localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields]));
+    localStorage.setItem(NOW_STATUS_KNOWN_KEY, JSON.stringify(NOW_STATUS_FIELDS));
+  } catch { /* optional */ }
 }
 
 function applyVisibleStatusFields() {
@@ -1318,7 +1337,13 @@ function overlayStripLines(state, briefing, live, event, cash) {
   } else if (cash) {
     alert = { tone: 'cash', text: Number(cash.movementsSince) ? tx('about {money}', { money: money(cash.estimate) }) : money(cash.balance) };
   }
-  return { where, ship, next, alert };
+  // What the game's telemetry says wants the eye (1.2.95): low fuel, hits,
+  // thirst. The server keeps it short; the strip only joins it.
+  const attention = !closed && Array.isArray(state?.seat?.attention) ? state.seat.attention : [];
+  const seat = attention.length
+    ? { tone: attention.some((a) => a.tone === 'danger') ? 'danger' : 'warn', text: attention.map((a) => seatAttentionText(a)).join(' · ') }
+    : null;
+  return { where, ship, next, alert, seat };
 }
 
 let nowCashRead = null;
@@ -1343,6 +1368,12 @@ function renderOverlayStrip(state = nowState, briefing = pilotBriefing) {
   $('#strip-alert').textContent = lines.alert?.text || '';
   $('#strip-alert-line').hidden = !lines.alert;
   $('#strip-alert-line').dataset.tone = lines.alert?.tone || '';
+  const seatLine = $('#strip-seat-line');
+  if (seatLine) {
+    $('#strip-seat').textContent = lines.seat?.text || '';
+    seatLine.hidden = !lines.seat;
+    seatLine.dataset.tone = lines.seat?.tone || '';
+  }
   postOverlayStripHeight();
 }
 
@@ -1379,6 +1410,11 @@ function renderFlightTelemetry(state) {
     ? (state.travellingTo || tx('In quantum'))
     : (state.location || tx('No current fix'));
   ship.textContent = state.ship || '—';
+  // Said where it came from (1.2.76): the seat the game reports, or the log's
+  // last ship retrieved, which is not always the one being flown.
+  ship.title = state.shipFromGame
+    ? tx('The ship you are sitting in, from the game’s telemetry')
+    : state.ship ? tx('The ship last retrieved, from the game log') : '';
   // Following a log is not the same as the game running: the log outlives it.
   const closed = gameClosed(state);
   link.textContent = closed ? tx('Game closed') : state.connected ? tx('Live') : tx('Standing by');
@@ -1453,7 +1489,9 @@ function renderNow(state) {
   travel.hidden = !state.travelling || closed;
   if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || '';
 
-  renderNowShip(state.ship);
+  renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
+  renderNowEnvironment(state.environment);
+  renderNowSeat(state.seat);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
   $('#now-mode').textContent = closed ? tx('game closed')
@@ -1815,6 +1853,17 @@ function renderNowCash(read) {
   line.hidden = false;
   note.hidden = false;
   $('#now-cash-value').textContent = moved ? tx('about {money}', { money: money(read.estimate) }) : money(read.balance);
+  // The game's own figure (1.2.75): exact, and live while the stream is.
+  if (read.source === 'telemetry') {
+    note.textContent = read.live && !moved
+      ? tx('Live from the game.')
+      : moved
+        ? txn(moved, 'Estimate: {money} from the game {date}, carried by {count} movement logged since.',
+          'Estimate: {money} from the game {date}, carried by {count} movements logged since.',
+          { money: money(read.balance), date: dateOf(read.shotAt) })
+        : tx('From the game {date}; nothing has moved in the logs since.', { date: dateOf(read.shotAt) });
+    return;
+  }
   note.textContent = moved
     ? txn(moved, 'Estimate: {money} on a screenshot {date}, carried by {count} movement logged since.',
       'Estimate: {money} on a screenshot {date}, carried by {count} movements logged since.',
@@ -2942,6 +2991,7 @@ async function loadHistory() {
   allSessions = sessions;
   sessionPage = 0;
   safeRender('Wake', () => drawWakes());
+  safeRender('Flight record', () => renderWakeRecord(sessions));
 
   // A Points page opened straight from the URL drew its cards before the
   // sessions were known, and said no session spanned any of them.
@@ -3304,6 +3354,63 @@ const sessionDetails = new Map();
 
 function latestSession(sessions) {
   return [...sessions].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0] || null;
+}
+
+const WAKE_RECORD_DAYS = 14;
+
+function wakeRecordDays(sessions, now = new Date()) {
+  const dayKey = (day) => `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
+  const days = Array.from({ length: WAKE_RECORD_DAYS }, (_, i) => {
+    // Step through local calendar days so a clock change cannot skip a day on the chart.
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - WAKE_RECORD_DAYS + i + 1);
+    return { date, count: 0, seconds: 0 };
+  });
+  const byDate = new Map(days.map((day) => [dayKey(day.date), day]));
+  for (const session of sessions) {
+    if (!session.startedAt) continue;
+    const started = new Date(session.startedAt);
+    if (started > now) continue;
+    const day = byDate.get(dayKey(started));
+    if (!day) continue;
+    day.count++;
+    if (Number.isFinite(session.inGame) && session.inGame > 0) day.seconds += session.inGame;
+  }
+  return days;
+}
+
+function renderWakeRecord(sessions) {
+  const summary = $('#wake-record-summary');
+  const chart = $('#wake-record-chart');
+  if (!summary || !chart || document.body.classList.contains('overlay')) return;
+  const days = wakeRecordDays(sessions);
+  const count = days.reduce((sum, day) => sum + day.count, 0);
+  const seconds = days.reduce((sum, day) => sum + day.seconds, 0);
+  const peak = Math.max(...days.map((day) => day.seconds));
+  chart.hidden = peak === 0;
+  if (!count) {
+    summary.textContent = sessions.length ? tx('No sessions in the last 14 days.') : tx('Your flight record will appear after your first recorded session.');
+    return;
+  }
+  const total = txn(count, '{count} session', '{count} sessions');
+  summary.textContent = seconds
+    ? tx('{sessions} · {time} in game over the last 14 days', { sessions: total, time: duration(seconds) })
+    : tx('{sessions} in the last 14 days · no in-game time recorded', { sessions: total });
+  if (!peak) return;
+
+  const shortDate = (date) => date.toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' });
+  const values = days.map((day) => {
+    const value = el('li', 'wake-record-day');
+    const label = day.seconds ? duration(day.seconds) : day.count ? tx('No in-game time recorded') : tx('No session recorded');
+    const description = `${shortDate(day.date)} · ${label}`;
+    value.title = description;
+    value.setAttribute('aria-label', description);
+    value.style.setProperty('--flight-time', `${100 * day.seconds / peak}%`);
+    if (day.seconds) value.classList.add('flew');
+    return value;
+  });
+  $('#wake-record-bars').replaceChildren(...values);
+  $('#wake-record-first').textContent = shortDate(days[0].date);
+  $('#wake-record-last').textContent = shortDate(days.at(-1).date);
 }
 
 /** Gives the history page one useful answer before its dense evidence table. */
@@ -4036,10 +4143,10 @@ async function loadLedgerWallet() {
     return;
   }
 
-  renderLedgerWallet(got.read);
+  renderLedgerWallet(got.read, got.unlogged);
 }
 
-function renderLedgerWallet(read) {
+function renderLedgerWallet(read, unlogged = []) {
   renderNowCash(read);
 
   const card = $('#ledger-wallet');
@@ -4066,9 +4173,13 @@ function renderLedgerWallet(read) {
 
   const body = el('div', 'wallet-body');
   const when = new Date(read.shotAt).toLocaleString(QW_DATE_LOCALES);
-  body.append(el('div', null, read.shot
-    ? tx('Last updated {when}, from {shot}.', { when, shot: read.shot })
-    : tx('Last updated {when}, from a screenshot.', { when })));
+  body.append(el('div', null, read.source === 'telemetry'
+    ? read.live
+      ? tx('Live from the game’s telemetry, to the aUEC.')
+      : tx('Last read from the game’s telemetry {when}.', { when })
+    : read.shot
+      ? tx('Last updated {when}, from {shot}.', { when, shot: read.shot })
+      : tx('Last updated {when}, from a screenshot.', { when })));
 
   const moved = Number(read.movedSince) || 0;
   const lines = Number(read.movementsSince) || 0;
@@ -4083,7 +4194,37 @@ function renderLedgerWallet(read) {
       { net: `${sign}${money(Math.abs(moved))}`, estimate: money(read.estimate) })));
   }
 
+  renderUnlogged(body, unlogged || []);
   card.append(body);
+}
+
+/**
+ * Money the game's balance moved that no log line explains (1.2.75): fees,
+ * fines, insurance, trades the parser does not know. A move across a gap in
+ * the readings - the stream off, or the app closed - is said as a span,
+ * because what happened in between is not known, only the sum.
+ */
+function renderUnlogged(body, unlogged) {
+  if (!unlogged.length) return;
+  const net = unlogged.reduce((total, m) => total + Number(m.amount), 0);
+  const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+  const block = el('div', 'wallet-unlogged');
+  block.append(el('div', 'muted', txn(unlogged.length,
+    'The game’s balance moved {count} time without a line in the logs, netting {net}:',
+    'The game’s balance moved {count} times without a line in the logs, netting {net}:',
+    { net: `${sign(net)}${money(Math.abs(net))}` })));
+  const list = el('ul', 'wallet-unlogged-list');
+  for (const move of unlogged.slice(0, 5)) {
+    const from = new Date(move.from);
+    const to = new Date(move.to);
+    const amount = `${sign(move.amount)}${money(Math.abs(move.amount))}`;
+    const when = to - from > 5 * 60 * 1000
+      ? tx('between {from} and {to}', { from: from.toLocaleString(QW_DATE_LOCALES), to: to.toLocaleString(QW_DATE_LOCALES) })
+      : to.toLocaleString(QW_DATE_LOCALES);
+    list.append(el('li', move.amount < 0 ? 'out' : 'in', `${amount} · ${when}`));
+  }
+  block.append(list);
+  body.append(block);
 }
 
 function renderLedger() {
@@ -12448,6 +12589,8 @@ const OVERLAY_LABELS = {
   location: 'Location', ship: 'Ship', session: 'Session', handle: 'Handle',
   feed: 'Live feed', stats: 'This session', job: 'Job in hand', trade: 'Trade from here',
   checklist: 'Checklist', refinery: 'Refinery', event: 'Event', target: 'Target', fracture: 'Fracture',
+  instruments: 'Instruments (game telemetry)',
+  telemetry: 'Telemetry',
   // Named as the Now page titles them, so the tick and the card read alike.
   briefing: 'What to do next', trip: 'Flight plan', respawn: 'Respawn', status: 'Current status',
 };
@@ -16379,7 +16522,7 @@ try { controlsDevice = localStorage.getItem('qw-controls-stick') || null; } catc
 let controlsBackups = [];
 let controlsDiffPick = [];
 let controlsExportSource = null;
-const CONTROLS_PANES = ['devices', 'actions', 'backups', 'pictures', 'check'];
+const CONTROLS_PANES = ['devices', 'keys', 'actions', 'backups', 'pictures', 'check'];
 let controlsChecklistPins = [];
 
 try {
@@ -16406,6 +16549,7 @@ function showControlsPane(name) {
     button.classList.toggle('active', button.dataset.pane === name);
   if (name === 'backups') loadControlsBackups().catch(() => {});
   if (name === 'check') loadControlsCheck().catch(() => {});
+  if (name === 'keys') loadControlsKeys().catch(() => {});
   if (name === 'devices' && controlsModel?.ready) controlsLiveStart(); else controlsLiveStop();
 }
 
@@ -17692,7 +17836,7 @@ function renderControlsPending() {
   const box = $('#controls-pending');
   if (!box) return;
   box.hidden = !controlsPending.length;
-  if (!controlsPending.length) return;
+  if (!controlsPending.length) { if (controlsKeys) renderControlsKeys(); return; }
   $('#controls-pending-title').textContent = txn(controlsPending.length, '{count} change to apply', '{count} changes to apply');
   const list = $('#controls-pending-list');
   list.textContent = '';
@@ -17700,8 +17844,10 @@ function renderControlsPending() {
   controlsPending.forEach((c, i) => {
     const li = el('li');
     const stick = sticks.get(ControlInput_deviceKey(c.input));
-    const where = `${stick ? stick.product : ControlInput_deviceKey(c.input)} ${c.input.replace(/^[a-z]{2}\d+_/, '').replace('_', ' ')}`;
-    li.append(el('span', null, c.remove ? tx('{action}: unbind from {where}', { action: c.label, where }) : `${where} → ${c.label}${c.activationMode ? ` (${controlsModeWord(c.activationMode)})` : ''}`));
+    const where = controlsKeyDevice(c.input)
+      ? `${controlsKeyDevice(c.input) === 'mo' ? tx('Mouse') : tx('Keyboard')} ${controlsKeyWords(c.input)}`
+      : `${stick ? stick.product : ControlInput_deviceKey(c.input)} ${c.input.replace(/^[a-z]{2}\d+_/, '').replace('_', ' ')}`;
+    li.append(el('span', null, c.remove && controlsKeyDevice(c.input) ? tx("{action}: take {where} off, back to the game's default", { action: c.label, where }) : c.remove ? tx('{action}: unbind from {where}', { action: c.label, where }) : `${where} → ${c.label}${c.activationMode ? ` (${controlsModeWord(c.activationMode)})` : ''}`));
     if (!c.remove) {
       // A staged change replaces the exact input's current assignment. A
       // second action is never left sharing the same plain button to be
@@ -17716,9 +17862,10 @@ function renderControlsPending() {
     list.append(li);
   });
   $('#controls-pending-apply').textContent = controlsModel?.gameRunning ? tx('Apply as an import file') : tx('Apply to the profile');
+  if (controlsKeys) renderControlsKeys();
   $('#controls-pending-note').textContent = controlsModel?.gameRunning
-    ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports.')
-    : tx('Written into the game\'s profile, after keeping it as it is; the game reads it at its next start.');
+    ? tx('Star Citizen is running: the changes are written as a file the keybinding screen imports, after keeping your profile as it is under Backups.')
+    : tx('Written into the game\'s profile, after keeping it as it is under Backups; the game reads it at its next start.');
 }
 
 async function controlsApplyBindings(button) {
@@ -17742,7 +17889,8 @@ async function controlsApplyBindings(button) {
       $('#controls-status').textContent += ` ${tx('Bindings written; the profile as it was is kept under Backups.')}`;
     } else {
       renderControlsPending();
-      $('#controls-status').textContent = tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command });
+      $('#controls-status').textContent = tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command })
+        + (result.keptBefore ? ` ${tx('Your profile as it was is kept under Backups.')}` : '');
     }
   } catch (err) {
     note.textContent = tx('Could not apply: {problem}', { problem: err.message });
@@ -17752,6 +17900,7 @@ async function controlsApplyBindings(button) {
 }
 
 $('#controls-pending-apply')?.addEventListener('click', (e) => controlsApplyBindings(e.currentTarget));
+$('#controls-keys-to-backups')?.addEventListener('click', () => showControlsPane('backups'));
 $('#controls-pending-discard')?.addEventListener('click', () => { controlsPending = []; renderControlsPending(); });
 
 /** The modes a binding can be given; blank keeps the action's own. */
@@ -17896,6 +18045,354 @@ function controlsInputPicker() {
   return wrap;
 }
 
+/* ---------- keyboard and mouse (1.2.89) ---------- */
+
+/*
+ * Every action the app presses, from /api/controls/app-keys, and a way to
+ * give each a key by pressing it. Voice, the MFD pages and the Stream Deck
+ * used to find their missing keys on three pages, each on its own; the
+ * server now finds them in one pass and this tab sets them in one place,
+ * through the same pending list and write as a stick binding.
+ */
+let controlsKeys = null;
+
+/**
+ * The game's key names by KeyboardEvent.code - the physical key, which is
+ * what the game binds too: its "a" is the key in the A position whatever is
+ * printed on it, so an AZERTY board's Q gives KeyA and the right binding.
+ * Only keys the app's sender can press are here; anything else is refused at
+ * capture rather than bound to something voice could never press.
+ */
+const CONTROLS_CODE_KEYS = (() => {
+  const keys = {};
+  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') keys[`Key${c}`] = c.toLowerCase();
+  for (let d = 0; d <= 9; d++) { keys[`Digit${d}`] = String(d); keys[`Numpad${d}`] = `np_${d}`; }
+  for (let f = 1; f <= 12; f++) keys[`F${f}`] = `f${f}`;
+  return Object.assign(keys, {
+    Minus: 'minus', Equal: 'equals', BracketLeft: 'lbracket', BracketRight: 'rbracket', Semicolon: 'semicolon',
+    Quote: 'apostrophe', Backquote: 'grave', Backslash: 'backslash', Comma: 'comma', Period: 'period', Slash: 'slash',
+    Space: 'space', Tab: 'tab', Enter: 'enter', Backspace: 'backspace', CapsLock: 'capslock', ScrollLock: 'scrolllock',
+    Insert: 'insert', Delete: 'delete', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn',
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    NumpadAdd: 'np_add', NumpadSubtract: 'np_subtract', NumpadMultiply: 'np_multiply', NumpadDivide: 'np_divide',
+    NumpadDecimal: 'np_period', NumpadEnter: 'np_enter',
+    ControlLeft: 'lctrl', ControlRight: 'rctrl', AltLeft: 'lalt', AltRight: 'ralt', ShiftLeft: 'lshift', ShiftRight: 'rshift',
+  });
+})();
+
+const CONTROLS_MODIFIER_KEYS = ['lctrl', 'rctrl', 'lalt', 'ralt', 'lshift', 'rshift'];
+
+/** MouseEvent.button to the game's name. The left button is left out: it fires and it clicks this page. */
+const CONTROLS_MOUSE_BUTTONS = { 1: 'mouse3', 2: 'mouse2', 3: 'mouse4', 4: 'mouse5' };
+
+const CONTROLS_KEY_NAMES = {
+  lalt: 'LAlt', ralt: 'RAlt', lctrl: 'LCtrl', rctrl: 'RCtrl', lshift: 'LShift', rshift: 'RShift',
+  space: 'Space', tab: 'Tab', enter: 'Enter', backspace: 'Backspace', escape: 'Esc', capslock: 'Caps Lock', scrolllock: 'Scroll Lock',
+  pgup: 'Page Up', pgdn: 'Page Down', home: 'Home', end: 'End', insert: 'Insert', delete: 'Delete',
+  up: 'Up', down: 'Down', left: 'Left', right: 'Right',
+  minus: '-', equals: '=', lbracket: '[', rbracket: ']', semicolon: ';', apostrophe: "'", grave: '`', backslash: '\\',
+  comma: ',', period: '.', slash: '/',
+  mouse1: 'Left mouse', mouse2: 'Right mouse', mouse3: 'Middle mouse', mouse4: 'Mouse 4', mouse5: 'Mouse 5',
+  np_add: 'Numpad +', np_subtract: 'Numpad -', np_multiply: 'Numpad *', np_divide: 'Numpad /', np_period: 'Numpad .', np_enter: 'Numpad Enter',
+};
+
+/** One key the way the keybinding screen writes it: "RCtrl", "Numpad 1", "F7". */
+function controlsKeyLabel(name) {
+  const key = String(name || '').toLowerCase();
+  if (CONTROLS_KEY_NAMES[key]) return CONTROLS_KEY_NAMES[key];
+  if (/^np_\d$/.test(key)) return `Numpad ${key.slice(3)}`;
+  if (/^f\d{1,2}$/.test(key) || key.length === 1) return key.toUpperCase();
+  return key;
+}
+
+/** kb or mo for a keyboard or mouse input (a chord carries its prefix once, at the front); '' for anything else. */
+function controlsKeyDevice(raw) {
+  const m = /^(kb|mo)\d+_/i.exec(raw || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+/** The keys of an input in the order they are held, without the device: ['rctrl', 'np_1']. */
+function controlsKeyParts(raw) {
+  return String(raw || '').trim().replace(/^[a-z]{2}\d+_/i, '').split('+').map((k) => k.trim().toLowerCase()).filter(Boolean);
+}
+
+/** An input as words: "RCtrl + Numpad 1". */
+function controlsKeyWords(raw) {
+  return controlsKeyParts(raw).map(controlsKeyLabel).join(' + ');
+}
+
+/** A chord the same whichever order its keys are written in - the game writes some modifier last. */
+function controlsChord(raw) {
+  return controlsKeyParts(raw).sort().join('+');
+}
+
+/**
+ * Which actions already answer an input, as the game will see it: the
+ * pilot's binding on that device where there is one, else the game's
+ * default. Binding a key the game gives to something else by default
+ * does not take it off that action - both would fire wherever both are
+ * live - so the page says so before anything is staged.
+ */
+function controlsKeyUsers(input, except) {
+  const device = controlsKeyDevice(input);
+  const chord = controlsChord(input);
+  if (!device || !chord || !controlsModel?.catalogue) return [];
+  const rebound = new Map();
+  for (const b of controlsModel.profile?.bindings || []) {
+    if (controlsKeyDevice(b.input.raw) !== device) continue;
+    const id = `${b.actionMap}/${b.action}`;
+    if (!rebound.has(id)) rebound.set(id, []);
+    rebound.get(id).push(b.input.raw);
+  }
+  const users = controlsPending
+    .filter((c) => !c.remove && `${c.actionMap}/${c.action}` !== except && controlsKeyDevice(c.input) === device && controlsChord(c.input) === chord)
+    .map((c) => tx('{action} (staged)', { action: c.label }));
+  for (const a of controlsModel.catalogue.actions) {
+    const id = `${a.actionMap}/${a.name}`;
+    if (id === except) continue;
+    const inputs = rebound.get(id) || [device === 'kb' ? a.keyboard : a.mouse];
+    if (inputs.some((raw) => controlsChord(raw) === chord)) {
+      const map = controlsModel.catalogue.maps.find((m) => m.name === a.actionMap);
+      users.push(`${a.label}${map ? ` (${map.label})` : ''}`);
+    }
+  }
+  return users;
+}
+
+/**
+ * The capture: a box that takes the next key, chord or mouse button pressed
+ * while it has focus. Modifiers are held until a key comes with them; one
+ * released alone is taken on its own. Escape on its own cancels. AltGr on
+ * a European layout arrives as LCtrl then RAlt, and is taken as RAlt.
+ */
+function controlsKeyCapture(row, done) {
+  const wrap = el('span', 'controls-key-capture');
+  const box = el('span', 'controls-key-box', tx('Press a key, a chord or a mouse button… (Esc cancels)'));
+  box.tabIndex = 0;
+  const result = el('span', 'controls-key-result');
+  wrap.append(box, result);
+  let held = [];
+  let keyed = false;
+  let input = null;
+  const finish = () => { wrap.remove(); done(); };
+
+  const offer = (raw) => {
+    input = raw;
+    box.textContent = controlsKeyWords(raw);
+    box.classList.add('caught');
+    result.textContent = '';
+    const users = controlsKeyUsers(raw, row.id);
+    if (users.length) {
+      result.append(el('span', 'controls-key-clash', ` ${tx('Also does: {actions}. Both would fire where both are live.', {
+        actions: users.slice(0, 3).join(', ') + (users.length > 3 ? ` ${tx('and {count} more', { count: users.length - 3 })}` : ''),
+      })}`));
+    }
+    const stage = el('button', 'ghost small', users.length ? tx('Use it anyway') : tx('Stage'));
+    stage.type = 'button';
+    stage.addEventListener('click', () => {
+      controlsStage({ actionMap: row.actionMap, action: row.action, input, label: row.label });
+      finish();
+    });
+    const again = el('button', 'ghost small', tx('Try again'));
+    again.type = 'button';
+    again.addEventListener('click', () => {
+      input = null; held = []; keyed = false;
+      box.textContent = tx('Press a key, a chord or a mouse button… (Esc cancels)');
+      box.classList.remove('caught');
+      result.textContent = '';
+      box.focus();
+    });
+    const cancel = el('button', 'ghost small', tx('Cancel'));
+    cancel.type = 'button';
+    cancel.addEventListener('click', finish);
+    result.append(' ', stage, again, cancel);
+  };
+
+  const keyChord = (key) => {
+    let mods = held.filter((k) => k !== key);
+    // AltGr: Windows sends a left Ctrl ahead of the right Alt.
+    if (mods.includes('ralt') || key === 'ralt') mods = mods.filter((k) => k !== 'lctrl');
+    return `kb1_${[...mods, key].join('+')}`;
+  };
+
+  box.addEventListener('keydown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input) return;
+    if (e.code === 'Escape' && !held.length) { finish(); return; }
+    const key = CONTROLS_CODE_KEYS[e.code];
+    if (!key) {
+      box.textContent = tx('The app cannot press that key. Try another.');
+      return;
+    }
+    if (CONTROLS_MODIFIER_KEYS.includes(key)) {
+      if (!held.includes(key)) held.push(key);
+      box.textContent = `${held.map(controlsKeyLabel).join(' + ')} + …`;
+      return;
+    }
+    keyed = true;
+    offer(keyChord(key));
+  });
+  box.addEventListener('keyup', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input) return;
+    const key = CONTROLS_CODE_KEYS[e.code];
+    if (!key || !CONTROLS_MODIFIER_KEYS.includes(key)) return;
+    // A modifier let go before any key: the modifier itself is the binding.
+    if (!keyed && held.includes(key)) { offer(keyChord(key)); return; }
+    held = held.filter((k) => k !== key);
+  });
+  box.addEventListener('mousedown', (e) => {
+    const button = CONTROLS_MOUSE_BUTTONS[e.button];
+    if (!button || input) return;
+    e.preventDefault();
+    offer(`mo1_${button}`);
+  });
+  // The right button would open a menu, and the side buttons go back a page.
+  box.addEventListener('contextmenu', (e) => e.preventDefault());
+  box.addEventListener('mouseup', (e) => { if (e.button >= 3) e.preventDefault(); });
+  box.addEventListener('auxclick', (e) => e.preventDefault());
+  return { wrap, focus: () => box.focus() };
+}
+
+async function loadControlsKeys() {
+  try {
+    controlsKeys = await getJson('/api/controls/app-keys');
+  } catch {
+    controlsKeys = null;
+  }
+  renderControlsKeys();
+}
+
+/** The change staged for an action on a keyboard or mouse, if any. */
+function controlsKeyStaged(row, device) {
+  return controlsPending.find((c) => c.actionMap === row.actionMap && c.action === row.action && controlsKeyDevice(c.input) === device);
+}
+
+const CONTROLS_USE_WORDS = { voice: 'Voice', mfd: 'MFD', deck: 'Stream Deck' };
+
+function renderControlsKeys() {
+  const body = $('#controls-keys tbody');
+  if (!body) return;
+  body.textContent = '';
+  const count = $('#controls-keys-count');
+  const fill = $('#controls-keys-fill');
+  if (!controlsKeys) {
+    count.textContent = tx('The keys could not be read.');
+    if (fill) fill.hidden = true;
+    return;
+  }
+  const use = $('#controls-keys-use')?.value || '';
+  const missingOnly = $('#controls-keys-missing')?.checked;
+  const q = ($('#controls-search')?.value || '').trim().toLowerCase();
+  const rows = controlsKeys.rows || [];
+  const keyless = rows.filter((r) => !r.missing && !r.canPress);
+  // Nothing staged twice: an action already given a key here is left alone.
+  const fillable = rows.filter((r) => r.spare && !controlsKeyStaged(r, 'kb'));
+
+  let shown = 0;
+  // The ones with no key first: they are what this tab is for.
+  const ordered = [...rows].sort((a, b) => Number(a.canPress) - Number(b.canPress));
+  for (const r of ordered) {
+    if (use && !r.uses.some((u) => u.kind === use)) continue;
+    if (missingOnly && r.canPress) continue;
+    if (q && !`${r.label} ${r.action} ${r.map} ${r.key} ${r.uses.map((u) => u.text).join(' ')}`.toLowerCase().includes(q)) continue;
+    shown++;
+    const tr = el('tr', r.canPress ? null : 'controls-unbound');
+    const name = el('td', null, r.label);
+    name.append(el('div', 'armoury-kind', r.map));
+    tr.append(name);
+
+    const by = el('td');
+    for (const u of r.uses) {
+      const tag = el('span', `controls-stick-tag controls-use-${u.kind}`, tx(CONTROLS_USE_WORDS[u.kind] || u.kind));
+      tag.title = u.text;
+      by.append(tag);
+    }
+    by.title = r.uses.map((u) => `${tx(CONTROLS_USE_WORDS[u.kind] || u.kind)}: ${u.text}`).join('\n');
+    tr.append(by);
+
+    const now = el('td');
+    if (r.missing) now.append(el('span', 'muted', tx('Not in this version of the game')));
+    else if (r.canPress) {
+      now.append(el('strong', null, r.key));
+      now.append(el('span', 'muted', ` ${r.fromProfile ? tx('yours') : tx('game default')}${r.viaMouse ? ` · ${tx('mouse')}` : ''}`));
+    } else {
+      now.append(el('span', 'controls-key-none', tx('none')));
+      now.title = serverText(r.why) || '';
+      if (r.spare) now.append(el('span', 'muted', ` ${tx('free: {key}', { key: r.spare.shown })}`));
+    }
+    tr.append(now);
+
+    for (const [device, info] of [['kb', r.keyboard], ['mo', r.mouse]]) {
+      const cell = el('td', 'muted');
+      const staged = controlsKeyStaged(r, device);
+      if (staged && !staged.remove) cell.append(el('span', 'controls-key-staged', `→ ${controlsKeyWords(staged.input)}`));
+      else if (staged?.remove) cell.append(el('span', 'controls-key-staged', `→ ${info.defaultShown || tx('nothing')} (${tx('default')})`));
+      else if (info.cleared) cell.textContent = tx('cleared');
+      else if (info.mine) cell.textContent = info.shown;
+      else cell.textContent = info.defaultShown ? tx('default: {input}', { input: info.defaultShown }) : '—';
+      tr.append(cell);
+    }
+
+    const change = el('td', 'controls-bind-cell');
+    if (!r.missing) {
+      const set = el('button', 'ghost small', tx('Set…'));
+      set.type = 'button';
+      set.title = tx('Press the key, chord or mouse button to give {action}', { action: r.label });
+      set.addEventListener('click', () => {
+        set.hidden = true;
+        const capture = controlsKeyCapture(r, () => { set.hidden = false; });
+        change.append(capture.wrap);
+        capture.focus();
+      });
+      change.append(set);
+      if (r.spare && !controlsKeyStaged(r, 'kb')) {
+        const free = el('button', 'ghost small', tx('Free key'));
+        free.type = 'button';
+        free.title = tx('Give it {key}, which nothing in the game uses', { key: r.spare.shown });
+        free.addEventListener('click', () => controlsStage({ actionMap: r.actionMap, action: r.action, input: r.spare.input, label: r.label }));
+        change.append(free);
+      }
+      for (const [device, info] of [['kb', r.keyboard], ['mo', r.mouse]]) {
+        if (!info.mine || controlsKeyStaged(r, device)) continue;
+        const back = el('button', 'ghost small', device === 'kb' ? tx('Default key') : tx('Default mouse'));
+        back.type = 'button';
+        back.title = tx('Take your {input} off and put the game\'s default back: {fallback}', {
+          input: info.shown, fallback: info.defaultShown || tx('nothing'),
+        });
+        back.addEventListener('click', () => controlsStage({ actionMap: r.actionMap, action: r.action, input: info.mine, remove: true, label: r.label }));
+        change.append(back);
+      }
+    }
+    tr.append(change);
+    body.append(tr);
+  }
+
+  const parts = [
+    txn(rows.length, '{count} action the app presses', '{count} actions the app presses'),
+    keyless.length ? txn(keyless.length, '{count} has no key yet', '{count} have no key yet') : tx('every one has a key'),
+  ];
+  if (shown !== rows.length) parts.push(tx('{count} shown', { count: shown }));
+  if (!controlsKeys.deckChosen) parts.push(tx('Stream Deck keys join the list once you pick them on the Stream Deck page'));
+  if (!controlsKeys.profileFound) parts.push(tx('the game has not written a keybinding profile yet, so these are its defaults'));
+  count.textContent = parts.join(' · ') + '.';
+  if (fill) {
+    fill.hidden = !fillable.length;
+    fill.textContent = txn(fillable.length, 'Give {count} a free key', 'Give all {count} a free key');
+    fill.title = tx('Each gets a right Ctrl or right Alt chord on the numpad or a function key that nothing in the game uses');
+  }
+}
+
+$('#controls-keys-fill')?.addEventListener('click', () => {
+  for (const r of controlsKeys?.rows || [])
+    if (r.spare && !controlsKeyStaged(r, 'kb'))
+      controlsStage({ actionMap: r.actionMap, action: r.action, input: r.spare.input, label: r.label });
+});
+for (const id of ['#controls-keys-use', '#controls-keys-missing'])
+  $(id)?.addEventListener('change', renderControlsKeys);
+
 /* ---------- the actions ---------- */
 
 function renderControlsActions() {
@@ -17937,7 +18434,10 @@ function renderControlsActions() {
       const mine = byAction.get(`${map.name}/${a.name}`) || [];
       const onSticks = mine.filter((b) => b.input.device === 'js' && b.input.kind !== 'none');
       const cleared = mine.some((b) => b.input.device === 'js' && b.input.kind === 'none');
-      const keyboard = mine.filter((b) => b.input.device === 'kb').map((b) => b.input.label);
+      // By the raw prefix: a chord carries its device once, on its first part,
+      // so its last part reads as having none and a chord was never listed.
+      const keyboard = mine.filter((b) => controlsKeyDevice(b.input.raw) === 'kb' && b.input.kind !== 'none').map((b) => controlsKeyWords(b.input.raw));
+      const mouse = mine.filter((b) => controlsKeyDevice(b.input.raw) === 'mo' && b.input.kind !== 'none').map((b) => controlsKeyWords(b.input.raw));
       if (unboundOnly && onSticks.length) continue;
       if (reboundOnly && !mine.length) continue;
       if (q && !`${a.label} ${a.name} ${map.label} ${onSticks.map(controlsBindingWords).join(' ')}`.toLowerCase().includes(q)) continue;
@@ -17958,7 +18458,9 @@ function renderControlsActions() {
         on.append(line);
       }
       tr.append(on);
-      tr.append(el('td', 'muted', keyboard.length ? keyboard.join(', ') : a.keyboard ? tx('default: {input}', { input: a.keyboard }) : '—'));
+      const keys = el('td', 'muted', keyboard.length ? keyboard.join(', ') : a.keyboard ? tx('default: {input}', { input: controlsKeyWords(a.keyboard) }) : '—');
+      if (mouse.length || (a.mouse && /mouse\d/i.test(a.mouse))) keys.append(el('div', 'small', mouse.length ? mouse.join(', ') : tx('default: {input}', { input: controlsKeyWords(a.mouse) })));
+      tr.append(keys);
       tr.append(el('td', 'num muted', controlsModeWord((onSticks[0] || mine[0])?.activationMode || a.activationMode)));
       // Bind: a stick and a control for this action; × on a binding takes it off.
       const bind = el('td', 'controls-bind-cell');
@@ -17969,6 +18471,18 @@ function renderControlsActions() {
         off.addEventListener('click', () => controlsStage({ actionMap: map.name, action: a.name, input: b.input.raw, remove: true, label: a.label }));
         bind.append(off);
       }
+      // A key or mouse button, by pressing it - the same capture as the
+      // Keyboard & mouse tab, for any action rather than the app's own.
+      const setKey = el('button', 'ghost small', tx('Key…'));
+      setKey.type = 'button';
+      setKey.title = tx('Press the key, chord or mouse button to give {action}', { action: a.label });
+      setKey.addEventListener('click', () => {
+        setKey.hidden = true;
+        const capture = controlsKeyCapture({ id: `${map.name}/${a.name}`, actionMap: map.name, action: a.name, label: a.label }, () => { setKey.hidden = false; });
+        bind.append(capture.wrap);
+        capture.focus();
+      });
+      bind.append(setKey);
       if (controlsSticks().length) {
         const add = el('button', 'ghost small', tx('Bind to…'));
         add.type = 'button';
@@ -18004,7 +18518,7 @@ function renderControlsActions() {
 for (const id of ['#controls-category', '#controls-unbound', '#controls-rebound'])
   $(id)?.addEventListener('change', renderControlsActions);
 $('#controls-layout')?.addEventListener('change', () => { renderControlsDevice().catch(() => {}); });
-onInput('#controls-search', () => { renderControlsActions(); renderControlsDevice().catch(() => {}); });
+onInput('#controls-search', () => { renderControlsActions(); renderControlsKeys(); renderControlsDevice().catch(() => {}); });
 $('#controls-refresh')?.addEventListener('click', () => { loadControls().catch(() => {}); });
 
 /* ---------- backups ---------- */
@@ -18741,6 +19255,9 @@ async function renderOverlayLayout() {
 
       label.append(box);
       label.append(el('span', null, tx(OVERLAY_LABELS[name] || name)));
+      // Hidden rather than left out in a build without telemetry (1.2.113):
+      // a save reads every box, and one left out would save it as switched off.
+      if (name === 'instruments' || name === 'telemetry') label.hidden = !telemetryOffered();
       node.append(label);
     }
   };
@@ -18820,9 +19337,16 @@ async function loadChannels(refresh = false) {
   return channelState;
 }
 
+/*
+ * The server counts backups; Game.log is read too, and Settings → What was
+ * read counts it, so a top bar saying 327 logs beside 328 there was one short
+ * (1.2.92). Every "logs" figure counts both.
+ */
+const logFiles = (backups, hasGameLog) => (backups || 0) + (hasGameLog ? 1 : 0);
+
 /** A switch's line: "PTU · 12 logs · played 4m ago". */
 function channelDetail(c) {
-  const parts = [txn(c.logs || 0, '{count} log', '{count} logs')];
+  const parts = [txn(logFiles(c.logs, c.hasGameLog), '{count} log', '{count} logs')];
   parts.push(c.lastPlayed ? tx('played {when}', { when: ago(c.lastPlayed) }) : tx('never played'));
   return parts.join(' · ');
 }
@@ -19236,7 +19760,8 @@ async function applyOverlayLayout() {
   const expanded = document.body.classList.contains('expanded');
 
   for (const button of $$('#tabs button[data-view]'))
-    button.hidden = !expanded && !layout.tabs.includes(button.dataset.view);
+    button.hidden = (!expanded && !layout.tabs.includes(button.dataset.view))
+      || (button.dataset.view === 'telemetry' && !telemetryOffered());
 
   for (const card of $$('#view-now [data-card]')) {
     const wanted = expanded || layout.cards.includes(card.dataset.card)
@@ -21286,6 +21811,177 @@ $('#mcp-changes')?.addEventListener('change', (event) => postMcp({ allowChanges:
 $('#mcp-claude-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-claude').textContent, event.currentTarget));
 $('#mcp-codex-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-codex').textContent, event.currentTarget));
 $('#mcp-desktop-copy')?.addEventListener('click', (event) => copyServerText($('#mcp-desktop').textContent, event.currentTarget));
+
+/* ---------- Game telemetry (1.2.71) ---------- */
+
+let telemetryState = null;
+
+/**
+ * Whether this build offers telemetry at all (1.2.112). Until the app has
+ * answered it is taken as offered, as every build before this one did.
+ */
+function telemetryOffered() {
+  return telemetryState?.available !== false;
+}
+
+/**
+ * A build without telemetry shows no trace of it: no Settings group, no
+ * Now reading to tick, no word of it in the start question. Its pages and
+ * switches would only ever say "off" with nothing to turn on.
+ */
+function showTelemetryOffer() {
+  const offered = telemetryOffered();
+  const group = $('#settings-telemetry-group');
+  if (group) group.hidden = !offered;
+  const seat = $('#now-status-options [data-status-field-toggle="seat"]')?.closest('label');
+  if (seat) seat.hidden = !offered;
+  const where = $('#live-ask-telemetry-where');
+  if (where) where.hidden = !offered;
+  const view = $('#tabs button[data-view="telemetry"]');
+  if (view && !offered) view.hidden = true;
+}
+
+async function loadTelemetry() {
+  try {
+    telemetryState = await getJson('/api/telemetry');
+  } catch {
+    telemetryState = null;
+  }
+  renderTelemetry();
+}
+
+/**
+ * The switch, the user.cfg line, and what the game is sending now.
+ *
+ * Each state is said for what it means to do: nothing listening while the
+ * game runs is the user.cfg line, while it does not run is just waiting, and
+ * a quiet connection is the main menu, which sends nothing - none of them is
+ * an error, and none should read like one.
+ */
+function renderTelemetry() {
+  showTelemetryOffer();
+  const block = $('#settings-telemetry');
+  if (!block || !telemetryOffered()) return;
+  const state = telemetryState;
+  const on = Boolean(state?.enabled);
+  $('#telemetry-enabled').checked = on;
+
+  // The game's side (1.2.116): shown while the switch is on, and while the
+  // lines are still in the file after it was turned off, so they can be taken
+  // out again. Which file is said, since the buttons change it.
+  const cfg = state?.userCfg;
+  $('#telemetry-cfg').hidden = !cfg?.found || (!on && !cfg?.mentions);
+  $('#telemetry-cfg-line').textContent = cfg?.line || '';
+  $('#telemetry-cfg-add').hidden = !on || cfg?.on !== false;
+  $('#telemetry-cfg-remove').hidden = !cfg?.mentions;
+  $('#telemetry-cfg-state').textContent = !on && cfg?.mentions
+    ? tx('Quantum Wake is not listening, but the game still serves it while its user.cfg has these lines:')
+    : cfg?.on
+      ? tx('Your user.cfg has the lines that make the game serve it:')
+      : cfg?.serves
+        ? tx('Your user.cfg has the line the live game reads. Star Citizen 5.0 reads the second one:')
+        : cfg?.on === false
+          ? tx('The game serves it only when its user.cfg has these lines, and reads the file when it starts:')
+          : tx('Your user.cfg could not be read. The game serves it only with these lines:');
+  $('#telemetry-cfg-path').textContent = cfg?.path
+    ? tx('{path}. Restart the game after a change. The file as it was is kept beside it, ending .before-quantumwake.', { path: cfg.path })
+    : '';
+
+  $('#telemetry-state').textContent = telemetryLine(state);
+  renderTelemetryNow(state);
+}
+
+function telemetryLine(state) {
+  if (!state) return tx('The app did not answer about telemetry.');
+  if (!state.enabled) return tx('Off. Quantum Wake does not connect to the game.');
+  const at = state.defaultEndpoint ? '' : ` ${tx('(reading {endpoint}, not the game’s own address)', { endpoint: state.endpoint })}`;
+  switch (state.link) {
+    case 'streaming':
+      return tx('Receiving: {rate} frames a second.', { rate: state.rate || '…' }) + at;
+    case 'quiet':
+      return tx('Connected. The game sends nothing until you are in the world.') + at;
+    case 'stalled':
+      return tx('Connected, but nothing for a while: back at the menu? Connecting again.') + at;
+    case 'not-listening':
+      if (state.userCfg?.serves === false) return tx('Nothing is listening. Add the lines above, then start the game.') + at;
+      if (state.game?.running) return tx('Star Citizen is running but nothing is listening. If the line went in while it ran, restart the game.') + at;
+      return tx('Waiting for Star Citizen to start.') + at;
+    case 'connecting':
+      return tx('Connecting…') + at;
+    default:
+      return (state.message || tx('The stream could not be read.')) + at;
+  }
+}
+
+const TELEMETRY_LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
+const TELEMETRY_LAMP_ORDER = ['MAJOR_FLASHING', 'MAJOR_ON', 'MINOR_FLASHING', 'MINOR_ON'];
+
+/**
+ * A few lines of what the game says now, so the switch can be seen working.
+ * Only what arrived: proto3 leaves a value out at its default, so a missing
+ * ship means not in one, and the lines that need one are not drawn.
+ */
+function renderTelemetryNow(state) {
+  const box = $('#telemetry-now');
+  if (!box) return;
+  const v = state?.link === 'streaming' ? state.values || {} : {};
+  const rows = [];
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const ship = v['vehicle.state.class_name'];
+  const where = { ON_FOOT: tx('on foot'), EVA: tx('in EVA'), SEATED: tx('seated') }[v['actor.state.locomotion']];
+  if (ship) rows.push([tx('Ship'), `${String(ship).replace(/_/g, ' ')}${v['actor.state.crew_role'] ? ` · ${String(v['actor.state.crew_role']).toLowerCase()}` : ''}`]);
+  else if (where) rows.push([tx('You'), where]);
+  if (ship) {
+    const gear = v['vehicle.state.flight.state.gear'];
+    if (gear) rows.push([tx('Gear'), String(gear).toLowerCase()]);
+    rows.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
+    rows.push([tx('Speed'), `${Math.round(Number(v['vehicle.state.flight.instruments.speed'] || 0))} m/s`]);
+    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) rows.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
+    const lit = TELEMETRY_LAMPS
+      .map((k) => [k, v[`vehicle.state.annunciators.${k}`]])
+      .filter(([, s]) => s && s !== 'NOMINAL' && s !== 'OFF')
+      // The worst first: a flashing missile warning before a steady minor light.
+      .sort((a, b) => TELEMETRY_LAMP_ORDER.indexOf(a[1]) - TELEMETRY_LAMP_ORDER.indexOf(b[1]))
+      .map(([k, s]) => `${k.toUpperCase()}${String(s).includes('FLASHING') ? ` ${tx('flashing')}` : ''}`);
+    rows.push([tx('Warnings'), lit.length ? lit.join(', ') : tx('none')]);
+    const decoys = v['weapons.countermeasures[0].type'] === 'DECOY' ? v['weapons.countermeasures[0].amount'] : null;
+    const noise = v['weapons.countermeasures[1].type'] === 'NOISE' ? v['weapons.countermeasures[1].amount'] : null;
+    if (decoys != null || noise != null) rows.push([tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: decoys ?? 0, noise: noise ?? 0 })]);
+  }
+  if (v['actor.vitals.health.current'] != null) rows.push([tx('Health'), `${Math.round(v['actor.vitals.health.current'])}`]);
+  if (v['actor.vitals.oxygen.current'] != null) rows.push([tx('Oxygen'), pct(v['actor.vitals.oxygen.current'])]);
+  if (v['actor.state.uec_balance'] != null) rows.push([tx('Balance'), `${Number(v['actor.state.uec_balance']).toLocaleString('en-US')} aUEC`]);
+
+  box.hidden = !rows.length;
+  box.textContent = '';
+  for (const [k, value] of rows) box.append(el('dt', null, k), el('dd', null, value));
+}
+
+async function postTelemetry(path, change, box, method = 'POST') {
+  try {
+    const response = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change || {}),
+    });
+    if (!response.ok) throw new Error(`telemetry ${response.status}`);
+    telemetryState = await response.json();
+  } catch {
+    if (box) box.checked = !box.checked;
+    $('#telemetry-state').textContent = tx('The change did not save.');
+    return;
+  }
+  renderTelemetry();
+}
+
+$('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
+$('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
+$('#telemetry-cfg-remove')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg', null, null, 'DELETE'));
+
+// Only while it can be seen: Settings open, the group unfolded, the switch on.
+setInterval(() => {
+  if (shownView === 'settings' && $('#settings-telemetry-group')?.open && telemetryState?.enabled) loadTelemetry().catch(() => {});
+}, 1000);
 
 /**
  * Puts text on the clipboard and says so on the button.
@@ -27178,6 +27874,14 @@ function initStarStrings() {
  * The logbook page: one merged timeline of what the pilot actually did -
  * sessions, trades, purchases, first-seen loot - straight from /api/logbook.
  */
+/*
+ * /api/logbook sends the newest 150 entries unless asked for more. A full list
+ * is a cut, not the range: on a real install it showed 62 sessions where the
+ * range held 71, and a net trade value over whatever trades fitted. So a full
+ * list says its counts are of the latest 150 (1.2.92).
+ */
+const LOGBOOK_LIMIT = 150;
+
 function renderLogbookBrief(rows) {
   const latestTitle = $('#logbook-latest-title');
   const latestDetail = $('#logbook-latest-detail');
@@ -27207,8 +27911,11 @@ function renderLogbookBrief(rows) {
   if (sessions) activity.push(txn(sessions, '{count} session', '{count} sessions'));
   if (trades) activity.push(txn(trades, '{count} trade record', '{count} trade records'));
   if (discoveries) activity.push(txn(discoveries, '{count} discovery', '{count} discoveries'));
+  const cut = rows.length >= LOGBOOK_LIMIT;
   activityTitle.textContent = activity.length ? activity.join(' · ') : txn(rows.length, '{count} recorded event', '{count} recorded events');
-  activityDetail.textContent = txn(rows.length, '{count} event in the selected range.', '{count} events in the selected range.');
+  activityDetail.textContent = cut
+    ? tx('Counted in the latest {count} events only; the range holds more, older ones.', { count: rows.length })
+    : txn(rows.length, '{count} event in the selected range.', '{count} events in the selected range.');
 
   const valued = rows.filter(row => row.amount != null && Number(row.amount) !== 0);
   if (!valued.length) {
@@ -27219,7 +27926,10 @@ function renderLogbookBrief(rows) {
 
   const net = valued.reduce((total, row) => total + Number(row.amount), 0);
   netTitle.textContent = `${net < 0 ? '−' : '+'}${money(Math.abs(net))}`;
-  netDetail.textContent = txn(valued.length, 'Net of {count} recorded trade entry in this range.', 'Net of {count} recorded trade entries in this range.');
+  netDetail.textContent = cut
+    ? txn(valued.length, 'Net of {count} recorded trade entry in the latest {limit} events, not the whole range.',
+      'Net of {count} recorded trade entries in the latest {limit} events, not the whole range.', { limit: rows.length })
+    : txn(valued.length, 'Net of {count} recorded trade entry in this range.', 'Net of {count} recorded trade entries in this range.');
 }
 
 /* The kind column: the class keeps the server's word, the reader gets the page's. */
@@ -29597,12 +30307,125 @@ function makerOf(shipName) {
 }
 
 /** The active ship deserves the same manufacturer mark as the Fleet page. */
-function renderNowShip(shipName) {
+/**
+ * The air around the pilot from the game's telemetry, and the worn suit
+ * against it (1.2.78). The outside and body temperatures are the game's own
+ * readings; the suit's range is the install's, judged by its narrowest worn
+ * piece, and said as a guess for a mixed outfit, since how the game combines
+ * different sets is not in the files.
+ */
+function renderNowEnvironment(env) {
+  const line = $('#now-env');
+  if (!line) return;
+  line.hidden = !env || env.outside == null;
+  line.classList.toggle('warn', env?.verdict === 'cold' || env?.verdict === 'hot');
+  if (line.hidden) return;
+  const deg = (n) => `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 })} °C`;
+  const parts = [tx('Outside {t}', { t: deg(env.outside) })];
+  if (env.breathable === false) parts.push(tx('not breathable'));
+  if (env.radiation > 0) parts.push(tx('radiation {r}', { r: env.radiation }));
+  const suit = env.suit;
+  if (suit) {
+    const range = `${deg(suit.min)} ${tx('to')} ${deg(suit.max)}`;
+    const name = suit.name === 'No suit' ? tx('unprotected') : suit.name;
+    parts.push(env.verdict === 'cold'
+      ? tx('{by} colder than {name} copes with ({range})', { by: deg(env.by), name, range })
+      : env.verdict === 'hot'
+        ? tx('{by} hotter than {name} copes with ({range})', { by: deg(env.by), name, range })
+        : tx('{name} copes ({range})', { name, range }));
+    if (suit.mixed) parts.push(tx('mixed outfit: a guess from its narrowest piece'));
+  }
+  if (env.body != null) parts.push(tx('body {t}', { t: deg(env.body) }));
+  line.textContent = parts.join(' · ');
+}
+
+/** One strip item in the page's words; the server's text is the fallback. */
+function seatAttentionText(a) {
+  const pct = (text) => (text.match(/\d+%/) || [''])[0];
+  switch (a.kind) {
+    case 'hydrogen': return tx('Hydrogen {p}', { p: pct(a.text) });
+    case 'health': return tx('Health {p}', { p: pct(a.text) });
+    case 'oxygen': return tx('Oxygen {p}', { p: pct(a.text) });
+    case 'hydration': return tx('Hydration {p}', { p: pct(a.text) });
+    case 'nutrition': return tx('Nutrition {p}', { p: pct(a.text) });
+    default: return a.text;
+  }
+}
+
+const SEAT_WHERE = { ship: 'In the seat', 'on-foot': 'On foot', eva: 'EVA', seated: 'Seated' };
+
+/**
+ * The ship and body you are in, from the game's telemetry (1.2.95): the
+ * figures the cockpit and the visor show, side by side on the Now page.
+ * Only what the game sent is drawn; a reading the strip would raise is
+ * coloured the same way here, so the two never disagree about what is low.
+ */
+function renderNowSeat(seat) {
+  const field = $('#now-status-card [data-status-field="seat"]');
+  const list = $('#now-seat');
+  if (!field || !list) return;
+  const available = seat ? 'true' : 'false';
+  if (field.dataset.statusAvailable !== available) {
+    field.dataset.statusAvailable = available;
+    applyVisibleStatusFields();
+  }
+  list.textContent = '';
+  const lamps = $('#now-seat-lamps');
+  if (lamps) lamps.textContent = '';
+  if (!seat) return;
+
+  $('#now-seat-label').textContent = tx(SEAT_WHERE[seat.where] || 'In the seat');
+  const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const rows = [];
+  const add = (label, value, kind, wide = false) => { if (value != null && value !== '') rows.push([label, value, kind ? tone[kind] : null, wide]); };
+
+  if (seat.where === 'ship') {
+    add(tx('Speed'), seat.speed != null ? `${fmtInt(seat.speed)} m/s` : null);
+    add(tx('Hydrogen'), seat.hydrogen != null ? pct(seat.hydrogen) : null, 'hydrogen');
+    add(tx('Boost'), seat.boost != null ? pct(seat.boost) : null);
+    const flight = [
+      seat.landed === true ? tx('landed') : seat.landed === false ? tx('flying') : null,
+      seat.coupled === true ? tx('coupled') : seat.coupled === false ? tx('decoupled') : null,
+      seat.gear ? tx('gear {state}', { state: tx(String(seat.gear).toLowerCase()) }) : null,
+    ].filter(Boolean).join(' · ');
+    // Three words in one value: two columns, or it is cut to "flying · coupled · …".
+    add(tx('Flight'), flight, null, true);
+    add(tx('Guns'), seat.guns ? tx('{ready} of {guns} ready', { ready: seat.gunsReady ?? 0, guns: seat.guns }) : null);
+    if (seat.decoys != null || seat.noise != null)
+      add(tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: seat.decoys ?? 0, noise: seat.noise ?? 0 }), 'countermeasures');
+  }
+  add(tx('Health'), seat.health != null ? pct(seat.health) : null, 'health');
+  add(tx('Oxygen'), seat.oxygen != null ? pct(seat.oxygen) : null, 'oxygen');
+  add(tx('Hydration'), seat.hydration != null ? pct(seat.hydration) : null, 'hydration');
+  add(tx('Nutrition'), seat.nutrition != null ? pct(seat.nutrition) : null, 'nutrition');
+  if (seat.where !== 'ship') add(tx('Heart'), seat.heartRate ? `${fmtInt(seat.heartRate)} bpm` : null);
+
+  // A pair per item: a grid of loose dt/dd cells would let a long value push
+  // its label into the next column.
+  for (const [label, value, t, wide] of rows) {
+    const item = el('div', wide ? 'now-seat-item wide' : 'now-seat-item');
+    item.append(el('dt', null, label), el('dd', t ? `seat-${t}` : null, value));
+    list.append(item);
+  }
+
+  if (lamps && seat.where === 'ship') {
+    const lit = seat.warnings || [];
+    lamps.textContent = lit.length
+      ? tx('Warning lights: {lamps}', { lamps: lit.map((l) => `${l.name}${l.flashing ? ` ${tx('flashing')}` : ''}`).join(', ') })
+      : tx('No warning lights');
+    lamps.classList.toggle('warn', lit.some((l) => l.level === 'major'));
+  }
+}
+
+function renderNowShip(shipName, role = null) {
   // The hero value opens the ship's Reference card, as every ship name does.
   const value = $('#now-ship');
   value.textContent = '';
   if (shipName) value.append(refLink('ship', shipName, shipName));
   else value.textContent = '—';
+  // The seat, when the game's telemetry says which (1.2.76).
+  if (shipName && role) value.append(el('span', 'muted now-ship-role', ` · ${tx(role)}`));
 
   const badge = $('#now-ship-logo');
   badge.textContent = '';
@@ -38439,13 +39262,15 @@ let liveState = null;
  */
 async function maybeAskLive() {
   if (isOverlay || isSnapshot) return;
-  const [live, voice] = await Promise.all([
+  const [live, voice, telemetry] = await Promise.all([
     getJson('/api/live').catch(() => null),
     getJson('/api/voice').catch(() => null),
+    getJson('/api/telemetry').catch(() => null),
   ]);
   const askLive = Boolean(live?.ask);
   const askVoice = Boolean(voice?.ask);
-  if (!askLive && !askVoice) return;
+  const askTelemetry = Boolean(telemetry?.ask);
+  if (!askLive && !askVoice && !askTelemetry) return;
 
   const panel = $('#live-ask');
   if (!panel) return;
@@ -38455,6 +39280,25 @@ async function maybeAskLive() {
   const listen = $('#live-ask-voice');
   $('#live-ask-reading').hidden = !askLive;
   $('#live-ask-voice-row').hidden = !askVoice;
+  $('#live-ask-telemetry-row').hidden = !askTelemetry;
+  // The user.cfg line is offered only where it is missing: a file that has it
+  // needs nothing, and an install with no user.cfg to find has nowhere to add it.
+  const stream = $('#live-ask-telemetry');
+  const cfg = $('#live-ask-cfg');
+  const cfgMissing = Boolean(telemetry?.userCfg?.found) && telemetry?.userCfg?.on !== true;
+  // The line goes with the telemetry question: asked only about screen reading
+  // or voice, or in a build without telemetry (1.2.112), it has no place.
+  $('#live-ask-cfg-row').hidden = !askTelemetry || !cfgMissing;
+  const where = $('#live-ask-telemetry-where');
+  if (where) where.hidden = telemetry?.available === false;
+  stream.checked = false;
+  cfg.checked = false;
+  const tieCfg = () => {
+    cfg.disabled = !stream.checked;
+    cfg.checked = stream.checked;
+  };
+  stream.onchange = tieCfg;
+  tieCfg();
 
   // A pilot who already said yes to reading sees it ticked: this asks about
   // targets, it does not take the reading back.
@@ -38475,6 +39319,7 @@ async function maybeAskLive() {
     try {
       if (askLive) await postLiveAnswer(keep && read.checked, keep && read.checked && targets.checked);
       if (askVoice) await postVoiceAnswer(keep && listen.checked);
+      if (askTelemetry) await postTelemetryAnswer(keep && stream.checked, keep && stream.checked && cfgMissing && cfg.checked);
       panel.hidden = true;
     } catch {
       $('#live-ask-status').textContent = tx('The answer did not save. It is asked again next start, and Settings has the switches.');
@@ -38485,6 +39330,19 @@ async function maybeAskLive() {
 
   $('#live-ask-yes').onclick = () => answer(true);
   $('#live-ask-no').onclick = () => answer(false);
+}
+
+/**
+ * The telemetry answer, and the user.cfg line when it was asked for. The line
+ * goes in after the switch, so a file that cannot be written still leaves the
+ * answer saved - Settings says the line is missing and has the button.
+ */
+async function postTelemetryAnswer(enabled, addLine) {
+  const response = await fetch('/api/telemetry', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+  if (!response.ok) throw new Error(`telemetry ${response.status}`);
+  if (addLine) await fetch('/api/telemetry/user-cfg', { method: 'POST' }).catch(() => null);
 }
 
 /** The reading answer, and the target one when the question offered it. */
@@ -38529,11 +39387,11 @@ function renderLiveScreen() {
 
   $('#live-enabled').checked = Boolean(state.enabled);
 
-  // The voice only where there is one, and only under a yes to reading:
-  // with reading off there is nothing for it to say.
+  // The voice only where there is one, and only with something to say:
+  // what the screen shows, or the game telemetry's warnings (1.2.74).
   const voiceRow = $('#live-voice-row');
   if (voiceRow) {
-    voiceRow.hidden = !(state.enabled && state.canSpeak);
+    voiceRow.hidden = !((state.enabled || state.telemetry) && state.canSpeak);
     $('#live-voice').checked = Boolean(state.voice);
     const kinds = $('#live-voice-kinds');
     if (kinds) {
@@ -38570,7 +39428,7 @@ function renderLiveScreen() {
     }
     const trouble = $('#live-voice-trouble');
     if (trouble) {
-      trouble.hidden = !(state.enabled && state.voice && state.voiceTrouble);
+      trouble.hidden = !((state.enabled || state.telemetry) && state.voice && state.voiceTrouble);
       trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
     }
   }
@@ -38727,6 +39585,392 @@ function popTargetCard() {
   card.classList.toggle('card-popped', targetPop.popped);
   if (go) showView(go);
   if (first) card.scrollIntoView?.({ block: 'nearest' });
+}
+
+/* ---------- Instruments card (1.2.113) ---------- */
+
+/*
+ * The MFD's FLIGHT and POWER pictures on the Now page, and so in the overlay,
+ * for a pilot with no Cougar to put them on (Nicolas, 2026-12-03). The same
+ * model (QwMfd.instrument) and the same drawing (QwMfdDraw) as the panel, so
+ * the two cannot disagree. Shown only while the game's telemetry has a ship
+ * and is current: a card waiting for a stream all evening is not news, and
+ * an old frame drawn as the ship now would be worse than none.
+ */
+const INSTRUMENTS_PAGE_KEY = 'qw-instruments-page';
+let instrumentsChosen = (() => {
+  try { return localStorage.getItem(INSTRUMENTS_PAGE_KEY) === 'power' ? 'power' : 'fly'; } catch { return 'fly'; }
+})();
+let instrumentsReading = null;
+let instrumentsReadAt = null;
+let instrumentsBusy = false;
+let instrumentsDrawn = null;
+let instrumentsPop = targetPopIdle();
+
+/** Worth asking the game: telemetry in this build, a ship in the seat, and someone to see it. */
+function instrumentsWanted() {
+  if (typeof QwMfd === 'undefined' || typeof QwMfdDraw === 'undefined' || !telemetryOffered()) return false;
+  if (!$('#now-instruments-card') || nowState?.seat?.where !== 'ship') return false;
+  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).includes('instruments')) return false;
+  // The overlay asks off the Now view too: a landing brings it back there.
+  return (isOverlay || shownView === 'now') && document.visibilityState !== 'hidden';
+}
+
+async function refreshInstruments() {
+  if (instrumentsBusy) return;
+  if (!instrumentsWanted()) {
+    instrumentsReading = null;
+    renderNowInstruments();
+    return;
+  }
+  instrumentsBusy = true;
+  try {
+    instrumentsReading = await getJson('/api/telemetry');
+    instrumentsReadAt = Date.now();
+  } catch {
+    instrumentsReading = null;
+  } finally {
+    instrumentsBusy = false;
+  }
+  renderNowInstruments();
+}
+
+/** The picture the card would draw, or null to hide it: no current stream, no ship, nothing to draw. */
+function instrumentsModel(reading, readAt, page, now = Date.now()) {
+  if (!reading || typeof QwMfd === 'undefined') return null;
+  if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
+  const model = QwMfd.instrument(page, reading);
+  // On foot the MFD's FLIGHT shows the pilot (1.2.124); this card stays the ship's.
+  return model && !model.message && model.kind !== 'body' ? model : null;
+}
+
+function renderNowInstruments(now = Date.now()) {
+  const card = $('#now-instruments-card');
+  if (!card) return;
+  // On an approach FLIGHT is the page, whatever was chosen, as on the MFD.
+  const landing = Boolean(instrumentsReading && typeof QwMfd !== 'undefined' && QwMfd.landingWanted(instrumentsReading));
+  const page = landing ? 'fly' : instrumentsChosen;
+  const model = instrumentsModel(instrumentsReading, instrumentsReadAt, page, now);
+  card.hidden = !model;
+  popInstrumentsCard(Boolean(model) && landing, now);
+  for (const [id, name] of [['#now-instruments-fly', 'fly'], ['#now-instruments-power', 'power']]) {
+    const button = $(id);
+    if (!button) continue;
+    button.classList.toggle('active', page === name);
+    button.setAttribute('aria-pressed', String(page === name));
+  }
+  if (!model) {
+    instrumentsDrawn = null;
+    return;
+  }
+  // Fifteen frames a second of the same picture are not fifteen redraws.
+  const key = JSON.stringify([page, model]);
+  if (key === instrumentsDrawn) return;
+  instrumentsDrawn = key;
+  const figure = $('#now-instruments-figure');
+  figure.replaceChildren();
+  if (model.kind === 'flight') {
+    const head = el('div', 'now-instruments-status');
+    head.append(el('span', 'state', model.status));
+    for (const w of model.warnings) head.append(el('span', 'warning', w));
+    figure.append(head);
+    QwMfdDraw.drawFlightInstruments(figure, model);
+    return;
+  }
+  QwMfdDraw.drawPowerInstruments(figure, model);
+  const lamps = el('div', 'now-instruments-lamps');
+  for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
+  figure.append(lamps);
+  if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
+}
+
+/**
+ * A landing brings the card forward, as a lock does the Target card: first in
+ * the grid, and in the overlay onto the Now view, then back where the pilot
+ * was once the ship is down. The dashboard only reorders: a second screen
+ * someone is reading is not taken anywhere.
+ */
+/* ---------- the Telemetry view (1.2.118) ----------
+   The Instruments card shows one picture at a time on Now; this is the whole
+   reading on a page of its own, asked for in the overlay as a tab: FLIGHT and
+   POWER together, then the ship's and the pilot's lines. Only what arrived is
+   drawn - proto3 leaves a value out at its default, so a missing line is
+   left out rather than shown as zero. Asked twice a second, only while the
+   view is the one on screen. */
+let telemetryPaneReading = null, telemetryPaneAt = null, telemetryPaneBusy = false, telemetryPaneDrawn = null;
+let telemetryPaneInShip = false;
+
+/* What the page shows is the pilot's pick (1.2.119): "Allow someone to select
+   what they want to show on that pane". Kept in localStorage rather than the
+   overlay layout, so the overlay's WebView and the dashboard's browser each
+   remember their own - a narrow overlay may want only You while the
+   dashboard shows everything. What is hidden is stored, not what is shown,
+   so a part added later arrives switched on. */
+const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['ship', 'Ship'], ['you', 'You']];
+const TELEMETRY_PANE_HIDDEN_KEY = 'qw-telemetry-pane-hidden';
+let telemetryPaneHidden = new Set();
+try { telemetryPaneHidden = new Set(JSON.parse(localStorage.getItem(TELEMETRY_PANE_HIDDEN_KEY) || '[]')); } catch { /* optional */ }
+
+function drawTelemetryPanePick() {
+  const box = $('#telemetry-pane-pick');
+  if (!box) return;
+  box.replaceChildren(el('span', 'telemetry-pane-pick-label', tx('Show')));
+  for (const [id, label] of TELEMETRY_PANE_PARTS) {
+    const shown = !telemetryPaneHidden.has(id);
+    const button = el('button', `telemetry-pane-pick-part${shown ? ' active' : ''}`, tx(label));
+    button.type = 'button';
+    button.dataset.part = id;
+    button.setAttribute('aria-pressed', shown ? 'true' : 'false');
+    button.addEventListener('click', () => {
+      if (telemetryPaneHidden.has(id)) telemetryPaneHidden.delete(id); else telemetryPaneHidden.add(id);
+      try { localStorage.setItem(TELEMETRY_PANE_HIDDEN_KEY, JSON.stringify([...telemetryPaneHidden])); } catch { /* the pick lasts this page */ }
+      drawTelemetryPanePick();
+      applyTelemetryPanePick();
+    });
+    box.append(button);
+  }
+}
+
+function applyTelemetryPanePick() {
+  for (const [id] of TELEMETRY_PANE_PARTS) {
+    const card = $(`#telemetry-pane-${id}-card`);
+    // Off a ship POWER has nothing to say beyond "not in a ship", which FLIGHT already says.
+    if (card) card.hidden = telemetryPaneHidden.has(id) || (id === 'power' && !telemetryPaneInShip);
+  }
+  const none = $('#telemetry-pane-none');
+  if (none) {
+    none.hidden = TELEMETRY_PANE_PARTS.some(([id]) => !telemetryPaneHidden.has(id));
+    none.textContent = none.hidden ? '' : tx('Everything is switched off. Pick what to show above.');
+  }
+}
+
+function telemetryPaneWanted() {
+  return shownView === 'telemetry' && telemetryOffered() && document.visibilityState !== 'hidden';
+}
+
+async function refreshTelemetryPane() {
+  if (telemetryPaneBusy || !telemetryPaneWanted()) return;
+  telemetryPaneBusy = true;
+  try {
+    telemetryPaneReading = await getJson('/api/telemetry');
+    telemetryPaneAt = Date.now();
+  } catch {
+    telemetryPaneReading = null;
+  } finally {
+    telemetryPaneBusy = false;
+  }
+  renderTelemetryPane();
+}
+
+/** The ship's and the pilot's lines, from what the frame carried. */
+function telemetryPaneRows(v) {
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const share = (path) => {
+    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
+    return Number.isFinite(current) && max > 0 ? `${Math.round((current / max) * 100)}%` : null;
+  };
+  const ship = [], you = [];
+  const name = v['vehicle.state.class_name'];
+  if (name) {
+    ship.push([tx('Ship'), String(name).replace(/_/g, ' ')]);
+    const gear = v['vehicle.state.flight.state.gear'];
+    if (gear) ship.push([tx('Gear'), String(gear).toLowerCase()]);
+    if (v['vehicle.state.flight.settings.ifcs_coupled.active'] !== undefined)
+      ship.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
+    if (v['vehicle.state.lights_enabled'] !== undefined) ship.push([tx('Lights'), v['vehicle.state.lights_enabled'] ? tx('on') : tx('off')]);
+    const open = v['vehicle.state.doors.open_state'], lock = v['vehicle.state.doors.lock_state'];
+    const doors = [{ OPENED: tx('open'), CLOSED: tx('closed') }[open], { LOCKED: tx('locked'), UNLOCKED: tx('unlocked') }[lock]].filter(Boolean);
+    if (doors.length) ship.push([tx('Doors'), doors.join(', ')]);
+    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) ship.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
+    if (v['vehicle.state.flight.instruments.quantum_fuel'] != null) ship.push([tx('Quantum fuel'), pct(v['vehicle.state.flight.instruments.quantum_fuel'])]);
+    if (v['vehicle.state.flight.instruments.boost.reserves'] != null) ship.push([tx('Boost'), pct(v['vehicle.state.flight.instruments.boost.reserves'])]);
+    const guns = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.name$/.test(k)).length;
+    if (guns) {
+      const ready = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.ready_to_fire$/.test(k) && v[k] === true).length;
+      ship.push([tx('Weapons'), tx('{ready} of {count} ready', { ready, count: guns })]);
+    }
+  }
+  return { ship, you: telemetryPaneYou(v) };
+}
+
+/** The pilot, laid out as a suit readout (1.2.119): where and what as tags,
+    the four body gauges as rings, then the body's and the air's numbers. */
+function telemetryPaneYou(v) {
+  const has = (path) => v[path] !== undefined && v[path] !== null;
+  const tags = [];
+  const where = { ON_FOOT: tx('On foot'), EVA: tx('EVA'), SEATED: tx('Seated') }[v['actor.state.locomotion']];
+  if (where) tags.push(where);
+  if (v['actor.state.crew_role']) {
+    const role = String(v['actor.state.crew_role']).toLowerCase().replace(/_/g, ' ');
+    tags.push(role.charAt(0).toUpperCase() + role.slice(1));
+  }
+  const balance = has('actor.state.uec_balance') ? Number(v['actor.state.uec_balance']).toLocaleString('en-US') : null;
+
+  // Amber under the strip's watch level, red under half of it (SeatNow.cs), so
+  // a ring turns colour exactly when the overlay strip starts mentioning it.
+  const gauges = [];
+  for (const [kind, label, path, watch] of [
+    ['health', tx('Health'), 'actor.vitals.health', 0.75],
+    ['oxygen', tx('Oxygen'), 'actor.vitals.oxygen', 0.50],
+    ['nutrition', tx('Nutrition'), 'actor.vitals.hunger', 0.30],
+    ['hydration', tx('Hydration'), 'actor.vitals.thirst', 0.30],
+  ]) {
+    if (!has(`${path}.current`)) continue;
+    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
+    if (!Number.isFinite(current)) continue;
+    if (!(max > 0)) {
+      // No max in the frame: the number as sent, and no ring to fill.
+      gauges.push({ kind, label, share: null, text: `${Math.round(current)}`, level: 'plain' });
+      continue;
+    }
+    const share = Math.max(0, Math.min(1, current / max));
+    gauges.push({ kind, label, share: Math.round(share * 100) / 100, text: `${Math.round(share * 100)}%`,
+      level: share < watch / 2 ? 'danger' : share < watch ? 'warn' : 'ok' });
+  }
+
+  const tiles = [];
+  if (has('actor.vitals.heart_rate')) {
+    const bpm = Math.round(Number(v['actor.vitals.heart_rate']));
+    tiles.push({ kind: 'heart', label: tx('Heart rate'), value: `${bpm}`, unit: 'bpm', bpm });
+  }
+  if (has('actor.vitals.body_temperature.current'))
+    tiles.push({ kind: 'body', label: tx('Body temp'), value: Number(v['actor.vitals.body_temperature.current']).toFixed(1), unit: '°C' });
+  if (has('actor.vitals.gravity'))
+    tiles.push({ kind: 'gravity', label: tx('Gravity'), value: Number(v['actor.vitals.gravity']).toFixed(2), unit: 'g' });
+  // -273.15 is the game's placeholder while the world loads (docs/telemetry.md), not air.
+  const outside = Number(v['actor.environment.external_temperature']);
+  if (has('actor.environment.external_temperature') && outside > -273)
+    tiles.push({ kind: 'outside', label: tx('Outside'), value: `${Math.round(outside)}`, unit: '°C' });
+  if (v['actor.environment.breathable_atmosphere'] !== undefined) {
+    const ok = Boolean(v['actor.environment.breathable_atmosphere']);
+    tiles.push({ kind: 'air', label: tx('Air'), value: ok ? tx('Breathable') : tx('Not breathable'), unit: '', level: ok ? 'ok' : 'danger' });
+  }
+  const empty = !tags.length && balance === null && !gauges.length && !tiles.length;
+  return { tags, balance, gauges, tiles, empty };
+}
+
+function drawTelemetryYou(box, you) {
+  box.replaceChildren();
+  if (you.empty) { box.append(el('p', 'telemetry-pane-note', tx('Nothing about you in this frame.'))); return; }
+  if (you.tags.length || you.balance !== null) {
+    const head = el('div', 'you-head');
+    for (const tag of you.tags) head.append(el('span', 'you-tag', tag));
+    if (you.balance !== null) {
+      const money = el('span', 'you-balance', you.balance);
+      money.append(el('small', null, ' aUEC'));
+      head.append(money);
+    }
+    box.append(head);
+  }
+  if (you.gauges.length) {
+    const row = el('div', 'you-gauges');
+    for (const g of you.gauges) {
+      const gauge = el('div', `you-gauge ${g.kind} ${g.level}`);
+      const ring = el('div', 'you-ring');
+      if (g.share !== null) ring.style.setProperty('--share', String(g.share));
+      ring.append(el('b', null, g.text));
+      gauge.append(ring, el('span', 'you-gauge-label', g.label));
+      row.append(gauge);
+    }
+    box.append(row);
+  }
+  if (you.tiles.length) {
+    const row = el('div', 'you-tiles');
+    for (const t of you.tiles) {
+      const tile = el('div', `you-tile ${t.kind}${t.level ? ` ${t.level}` : ''}`);
+      tile.append(el('span', 'you-tile-label', t.label));
+      const value = el('b', null, '');
+      if (t.kind === 'heart') {
+        const heart = el('i', 'you-heart', '♥');
+        // One beat a beat: the icon keeps the pilot's own time, within reason.
+        heart.style.setProperty('--beat', `${(60 / Math.min(220, Math.max(30, t.bpm || 60))).toFixed(2)}s`);
+        value.append(heart);
+      }
+      value.append(el('span', null, t.value));
+      if (t.unit) value.append(el('small', null, ` ${t.unit}`));
+      tile.append(value);
+      row.append(tile);
+    }
+    box.append(row);
+  }
+}
+
+function renderTelemetryPane(now = Date.now()) {
+  const pane = $('#telemetry-pane'), state = $('#telemetry-pane-state');
+  if (!pane || !state) return;
+  const r = telemetryPaneReading;
+  const live = Boolean(r && typeof QwMfd !== 'undefined' && QwMfd.feedHealth('telemetry', r, telemetryPaneAt, now) === 'live');
+  state.textContent = !r ? tx('Waiting for the app.')
+    : !r.enabled ? tx('Game telemetry is off. Turn it on in Settings → Game telemetry, and Quantum Wake can add the lines Star Citizen needs.')
+      : telemetryLine(r);
+  pane.hidden = !live;
+  if (!live) { telemetryPaneDrawn = null; return; }
+  if (!$('#telemetry-pane-pick')?.childNodes?.length) drawTelemetryPanePick();
+  const v = r.values || {};
+  // On foot the MFD's FLIGHT shows the pilot (1.2.124); here You already does.
+  const flyModel = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
+  const fly = flyModel?.kind === 'body' ? { message: tx('Not in a ship.') } : flyModel;
+  const rows = telemetryPaneRows(v);
+  // Fifteen frames a second of the same reading are not fifteen redraws.
+  const key = JSON.stringify([fly, power, rows]);
+  if (key === telemetryPaneDrawn) return;
+  telemetryPaneDrawn = key;
+
+  const drawn = (id, model, draw) => {
+    const figure = $(id);
+    figure.replaceChildren();
+    if (!model || model.message) {
+      figure.append(el('p', 'telemetry-pane-note', model?.message || tx('Nothing to draw.')));
+      return;
+    }
+    draw(figure, model);
+  };
+  drawn('#telemetry-pane-fly', fly, (figure, model) => {
+    const head = el('div', 'now-instruments-status');
+    head.append(el('span', 'state', model.status));
+    for (const w of model.warnings) head.append(el('span', 'warning', w));
+    figure.append(head);
+    QwMfdDraw.drawFlightInstruments(figure, model);
+  });
+  drawn('#telemetry-pane-power', power, (figure, model) => {
+    QwMfdDraw.drawPowerInstruments(figure, model);
+    const lamps = el('div', 'now-instruments-lamps');
+    for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
+    figure.append(lamps);
+    if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
+  });
+  telemetryPaneInShip = Boolean(v['vehicle.state.class_name']);
+  applyTelemetryPanePick();
+  const list = (id, lines, empty) => {
+    const box = $(id);
+    box.replaceChildren();
+    if (!lines.length) { box.append(el('dt', null, empty), el('dd', null, '')); return; }
+    for (const [k, value] of lines) box.append(el('dt', null, k), el('dd', null, value));
+  };
+  list('#telemetry-pane-ship', rows.ship, tx('Not in a ship.'));
+  drawTelemetryYou($('#telemetry-pane-you'), rows.you);
+}
+
+setInterval(() => { if (telemetryPaneWanted()) refreshTelemetryPane(); }, 500);
+
+function popInstrumentsCard(landing, now) {
+  const card = $('#now-instruments-card');
+  if (!card) return;
+  const wanted = landing && (!isOverlay || (overlayApplied?.cards || []).includes('instruments'));
+  const view = $('#tabs button.active[data-view]')?.dataset.view || 'now';
+  const { memory, go, first } = targetPopStep(instrumentsPop, { want: wanted, view, now });
+  instrumentsPop = memory;
+  card.classList.toggle('card-popped', instrumentsPop.popped);
+  if (go && isOverlay) showView(go);
+  if (first && isOverlay) card.scrollIntoView?.({ block: 'nearest' });
+}
+
+for (const [id, name] of [['#now-instruments-fly', 'fly'], ['#now-instruments-power', 'power']]) {
+  $(id)?.addEventListener('click', () => {
+    instrumentsChosen = name;
+    try { localStorage.setItem(INSTRUMENTS_PAGE_KEY, name); } catch { /* the choice lasts this visit */ }
+    renderNowInstruments();
+  });
 }
 
 /**
@@ -38987,9 +40231,12 @@ function renderSettingsVoice() {
   const reading = $('#settings-live-enabled');
   if (reading) reading.checked = Boolean(state.enabled);
   const voice = $('#settings-live-voice');
+  // Something to say: what the screen shows, or the game telemetry's
+  // warnings (1.2.74), which need no screen reading.
+  const sayable = Boolean(state.enabled || state.telemetry);
   if (voice) {
     voice.checked = Boolean(state.voice);
-    voice.disabled = !state.enabled;
+    voice.disabled = !sayable;
   }
   const targets = $('#settings-live-targets');
   if (targets) {
@@ -39002,11 +40249,15 @@ function renderSettingsVoice() {
   if (note) {
     note.textContent = state.enabled
       ? tx('Said by a voice carried in the app. Nothing is sent anywhere.')
-      : tx('Turn on reading the screen first: with it off there is nothing to say.');
+      : state.telemetry
+        ? tx('Said by a voice carried in the app. With the screen not read, only the game telemetry’s warnings are said.')
+        : telemetryOffered()
+          ? tx('Turn on reading the screen or game telemetry first: with both off there is nothing to say.')
+          : tx('Turn on reading the screen first: with it off there is nothing to say.');
   }
   const trouble = $('#settings-live-voice-trouble');
   if (trouble) {
-    trouble.hidden = !(state.enabled && state.voice && state.voiceTrouble);
+    trouble.hidden = !(sayable && state.voice && state.voiceTrouble);
     trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
   }
 }
@@ -39106,7 +40357,8 @@ async function giveVoiceSpareKeys(button) {
       ? (serverText(result.message) || result.title || tx('Could not apply ({status}).', { status: response.status }))
       : result.how === 'live'
         ? tx('Keys written; the profile as it was is kept under Controls → Backups. Star Citizen reads them at its next start.')
-        : tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command });
+        : tx('Written as {file}. In the game: Options → Keybindings → import "{name}", or at the console: {command}.', { file: result.mappings, name: result.name, command: result.command })
+          + (result.keptBefore ? ` ${tx('The profile as it was is kept under Controls → Backups.')}` : '');
   } catch (err) {
     voiceSpareNote = tx('Could not apply: {problem}', { problem: err.message });
   } finally {
@@ -39240,7 +40492,7 @@ function renderVoiceCommands() {
   }));
 
   const drawn = JSON.stringify([s.enabled, s.trigger, s.key, s.button, s.buttonDevicePresent, s.learning, voiceKeyWaiting,
-    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why]), s.spare, s.gameRunning, voiceSpareNote]);
+    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why, c.guard]), s.spare, s.gameRunning, voiceSpareNote]);
   if (drawn === voiceDrawn) return;
   voiceDrawn = drawn;
 
@@ -39322,7 +40574,11 @@ function renderVoiceCommands() {
 
   const list = el('div', 'voice-command-list');
   for (const c of s.commands || []) {
-    const row = el('div', `voice-command${c.canPress ? '' : ' voice-command-unbound'}`);
+    // With telemetry on, a command that checks the game's state first (1.2.72)
+    // can use the toggle's key when its own action has none.
+    const guarded = Boolean(c.guard?.telemetry);
+    const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
+    const row = el('div', `voice-command${c.canPress || viaToggle ? '' : ' voice-command-unbound'}`);
     row.dataset.voiceRow = c.id;
     const input = el('input');
     input.type = 'checkbox';
@@ -39337,8 +40593,15 @@ function renderVoiceCommands() {
     label.append(input, words);
     const key = c.canPress
       ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
-      : el('span', 'voice-command-why muted', c.why);
+      : viaToggle
+        ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
+        : el('span', 'voice-command-why muted', c.why);
     const extra = el('span', 'voice-command-extra');
+    if (guarded) {
+      const check = el('span', 'voice-command-confirm', tx('checks {what} first', { what: c.guard.what }));
+      check.title = tx('Game telemetry is on, so this looks at {what} first: nothing is pressed when it is already as asked, and the toggle is pressed only when that moves it the way you asked.', { what: c.guard.what });
+      extra.append(check);
+    }
     if (c.confirm) extra.append(el('span', 'voice-command-confirm', tx('asks to confirm')));
     if (s.canSpeak) {
       const hear = el('button', 'ghost tiny', tx('Hear it'));
@@ -39459,11 +40722,12 @@ async function boot() {
 
   try {
     const install = await getJson('/api/install');
-    $('#install').textContent = `${install.channel} · ${txn(install.backups, '{count} log', '{count} logs')}`;
+    const logs = logFiles(install.backups, install.hasGameLog);
+    $('#install').textContent = `${install.channel} · ${txn(logs, '{count} log', '{count} logs')}`;
     // Said in full on hover: on a window too narrow for the top bar the label
     // still gives way to an ellipsis, and a count cut to "60 LO…" says nothing.
-    $('#install').title = txn(install.backups, '{channel} install · {count} log read', '{channel} install · {count} logs read', { channel: install.channel });
-    $('#about-install').textContent = `${install.channel} · ${txn(install.backups, '{count} log', '{count} logs')}`;
+    $('#install').title = txn(logs, '{channel} install · {count} log read', '{channel} install · {count} logs read', { channel: install.channel });
+    $('#about-install').textContent = `${install.channel} · ${txn(logs, '{count} log', '{count} logs')}`;
   } catch {
     $('#install').textContent = tx('no install found');
     $('#about-install').textContent = 'none found';
@@ -39522,6 +40786,12 @@ async function boot() {
   renderLanguageSettings().catch(() => { /* the page stays in the language it was served in */ });
 
   loadWipe().catch(() => { /* Settings shows it on its next visit */ });
+  // The Instruments card: asked as often as the MFD asks, and only while a
+  // ship is streaming and the card can be seen (1.2.113).
+  setInterval(() => refreshInstruments().catch(() => {}), 500);
+  // Read once at start, so a build without telemetry (1.2.112) drops it from
+  // Now and Settings before the pilot can reach either.
+  loadTelemetry().catch(() => { /* taken as offered until it answers */ });
 
   // The live-reading question waits for first flight: on a new install the
   // wizard reloads the page when it is done, and the question comes then.
@@ -39565,6 +40835,308 @@ async function boot() {
    again on the server so a changed or cleared binding cannot send a stale key. */
 let deckGroups = new Map(), deckPreviewTrail = [];
 let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckPreviewOffset = 0, deckInitialised = false;
+/* Folders whose keys stand where they act (1.2.115), as the server lays them
+   out: the shield faces round Balance, the pips a column per system. */
+let deckLayouts = {};
+
+/* Folders as pages of cells (1.2.127), the same pages the profile is built
+   from: the export sends them, so a key dragged here is where it lands on
+   the deck. Cell 0 is Back on every page but the deck's first, and the last
+   cell is More on every page but a folder's last - those two stay the app's.
+   "a better alignment and grid, or it gets confusing with each key there one
+   by one" (Nicolas, 2026-12-04): keys that differ only by their verb - Toggle
+   and Set Mining Operator Mode, Increase and Decrease, Next and Previous -
+   stand in one column, the first above the second. */
+let deckArrangement = {};   // { model: { folder ('' = the deck's first page): flat cells } }
+let deckDragging = null;
+const DECK_HOME = '';
+const DECK_FIRST = new Set(['toggle', 'increase', 'raise', 'next', 'open', 'lock', 'enable', 'deploy', 'extend', 'up', 'forward',
+  'start', 'on', 'activate', 'engage', 'arm', 'show', '+', 'max']);
+const DECK_SECOND = new Set(['set', 'decrease', 'lower', 'previous', 'prev', 'close', 'unlock', 'disable', 'retract', 'down',
+  'backward', 'stop', 'off', 'deactivate', 'disengage', 'disarm', 'hide', '-', 'min', 'cycle', 'reset']);
+const deckWords = (label) => String(label || '').toLowerCase().replace(/[^a-z0-9+\-]+/g, ' ').trim().split(' ').filter(Boolean);
+const deckVerbRank = (label) => { const w = deckWords(label); return w.some(x => DECK_FIRST.has(x)) ? 0 : w.some(x => DECK_SECOND.has(x)) ? 1 : 2; };
+function deckGrid(model) { const columns = model === 'xl' ? 8 : 5; return { columns, rows: columns === 8 ? 4 : 3, capacity: columns * (columns === 8 ? 4 : 3) }; }
+/** Pages with Back and More marked, from a flat list of cells. */
+function deckMarked(flat, capacity, backFirst) {
+  const count = Math.max(1, Math.ceil(flat.length / capacity)), pages = [];
+  for (let p = 0; p < count; p++) {
+    const page = Array.from({ length: capacity }, (_, i) => flat[p * capacity + i] || '');
+    if (p > 0 || backFirst) page[0] = '<';
+    if (p < count - 1) page[capacity - 1] = '>';
+    pages.push(page);
+  }
+  return pages;
+}
+/** A folder laid out for the pilot: families stacked in columns, the rest in reading order. */
+function deckAutoPages(ids, labelOf, model, backFirst) {
+  const { columns, rows, capacity } = deckGrid(model);
+  const families = new Map();
+  for (const id of ids) {
+    const subject = deckWords(labelOf(id)).filter(w => !DECK_FIRST.has(w) && !DECK_SECOND.has(w)).join(' ');
+    const key = subject || '#' + id;
+    if (!families.has(key)) families.set(key, []);
+    families.get(key).push(id);
+  }
+  const queue = [];
+  for (const members of families.values()) {
+    if (members.length < 2) { queue.push(members); continue; }
+    const sorted = members.map((id, i) => ({ id, i, rank: deckVerbRank(labelOf(id)) }))
+      .sort((a, b) => a.rank - b.rank || a.i - b.i).map(m => m.id);
+    for (let i = 0; i < sorted.length; i += rows) queue.push(sorted.slice(i, i + rows));
+  }
+  // Without a family to stack, a folder reads as it always did: row by row.
+  const stacked = queue.some(unit => unit.length > 1);
+  const order = [];
+  if (stacked) { for (let c = 0; c < columns; c++) for (let r = 0; r < rows; r++) order.push(r * columns + c); }
+  else for (let i = 0; i < capacity; i++) order.push(i);
+  const pages = [];
+  let left = ids.length;
+  while (queue.length) {
+    const page = Array(capacity).fill('');
+    const back = pages.length > 0 || backFirst;
+    if (back) page[0] = '<';
+    if (left > capacity - (back ? 1 : 0)) page[capacity - 1] = '>';
+    const free = order.filter(i => page[i] === ''), holes = [];
+    let at = 0;
+    const put = (i, id) => { page[i] = id; left--; };
+    while (queue.length) {
+      const unit = queue[0];
+      if (unit.length === 1 && holes.length) { put(holes.shift(), unit[0]); queue.shift(); continue; }
+      if (at >= free.length) {
+        while (unit.length && holes.length) put(holes.shift(), unit.shift());
+        if (!unit.length) { queue.shift(); continue; }
+        break;
+      }
+      const column = free[at] % columns;
+      let run = 0;
+      while (at + run < free.length && free[at + run] % columns === column) run++;
+      if (stacked && unit.length > run) {
+        // Start it in a column it fits whole, when this page has one further on.
+        const later = new Map();
+        for (const i of free.slice(at + run)) later.set(i % columns, (later.get(i % columns) || 0) + 1);
+        if ([...later.values()].some(n => n >= unit.length)) { holes.push(...free.slice(at, at + run)); at += run; continue; }
+      }
+      while (unit.length && at < free.length) put(free[at++], unit.shift());
+      if (!unit.length) queue.shift();
+    }
+    holes.length = 0;
+    // Gaps left more over than the count said: the last key makes way for More.
+    if (queue.length && page[capacity - 1] !== '>') {
+      if (page[capacity - 1]) { queue.unshift([page[capacity - 1]]); left++; }
+      page[capacity - 1] = '>';
+    }
+    if (!queue.length && page[capacity - 1] === '>') page[capacity - 1] = '';
+    pages.push(page);
+  }
+  return pages.length ? pages : deckMarked([], capacity, backFirst);
+}
+/** A stored arrangement brought up to date: keys no longer picked leave gaps, new ones fill the first free cells. */
+function deckSettle(stored, ids, capacity, backFirst) {
+  const want = new Set(ids), seen = new Set();
+  const flat = stored.map(c => (want.has(c) && !seen.has(c) && seen.add(c)) ? c : '');
+  const queue = ids.filter(id => !seen.has(id));
+  for (let guard = 0; guard < 64; guard++) {
+    let count = Math.max(1, Math.ceil(flat.length / capacity));
+    while (count > 1 && flat.slice((count - 1) * capacity, count * capacity).every(c => !c)) count--;
+    flat.length = count * capacity;
+    for (let i = 0; i < flat.length; i++) flat[i] = flat[i] || '';
+    const reserved = (i) => { const p = Math.floor(i / capacity), c = i % capacity; return (c === 0 && (p > 0 || backFirst)) || (c === capacity - 1 && p < count - 1); };
+    flat.forEach((c, i) => { if (c && reserved(i)) { queue.unshift(c); flat[i] = ''; } });
+    while (queue.length) {
+      const i = flat.findIndex((c, n) => !c && !reserved(n));
+      if (i < 0) break;
+      flat[i] = queue.shift();
+    }
+    if (queue.length) { flat.push(...Array(capacity).fill('')); continue; }
+    if (count > 1 && flat.slice((count - 1) * capacity).every(c => !c)) continue;
+    break;
+  }
+  return deckMarked(flat, capacity, backFirst);
+}
+/** What a folder holds: its own keys, and one from another folder its layout stands in it (Shield Power). */
+function deckFolderIds(folder, chosen, model) {
+  if (folder === DECK_HOME) return [...new Set(chosen.map(c => c.group))];
+  const own = chosen.filter(c => c.group === folder).map(c => c.id);
+  const laid = deckLayoutCells(folder, model, chosen);
+  return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : own;
+}
+/** The pages a folder shows and is built from. */
+function deckFolderPages(folder, chosen, model) {
+  const { capacity } = deckGrid(model), backFirst = folder !== DECK_HOME;
+  const ids = deckFolderIds(folder, chosen, model);
+  const stored = deckArrangement[model]?.[folder];
+  if (Array.isArray(stored)) return deckSettle(stored, ids, capacity, backFirst);
+  const laid = folder === DECK_HOME ? null : deckLayoutCells(folder, model, chosen);
+  if (laid && laid.length <= capacity)
+    return [Array.from({ length: capacity }, (_, i) => laid[i] === 'back' ? '<' : laid[i]?.id || '')];
+  const byId = new Map(chosen.map(c => [c.id, c]));
+  const labelOf = folder === DECK_HOME ? (name) => deckGroups.get(name)?.title || name : (id) => byId.get(id)?.label || id;
+  return deckAutoPages(ids, labelOf, model, backFirst);
+}
+/** Every folder's pages, as the export sends them. */
+function deckExportPages() {
+  const chosen = deckSelected(), model = $('#deck-model')?.value || '15';
+  const pages = { [DECK_HOME]: deckFolderPages(DECK_HOME, chosen, model) };
+  for (const group of new Set(chosen.map(c => c.group))) pages[group] = deckFolderPages(group, chosen, model);
+  return pages;
+}
+/**
+ * A key dragged from one cell to another, swapping with what was there.
+ * Dropped on More it goes to the next page's first free cell (a new page if
+ * there is none), on a later page's Back to the previous page's.
+ */
+function deckMoveKey(folder, from, to) {
+  const chosen = deckSelected(), model = $('#deck-model')?.value || '15', { capacity } = deckGrid(model);
+  const pages = deckFolderPages(folder, chosen, model);
+  const flat = pages.flat(), mark = flat[to];
+  if (from === to || !flat[from] || flat[from] === '<' || flat[from] === '>') return false;
+  let target = to;
+  if (mark === '<' || mark === '>') {
+    const page = Math.floor(to / capacity) + (mark === '>' ? 1 : -1);
+    if (page < 0) return false;
+    while (flat.length < (page + 1) * capacity) flat.push('');
+    const cell = Array.from({ length: capacity }, (_, i) => page * capacity + i)
+      .find(i => !flat[i] && i % capacity !== 0 && i % capacity !== capacity - 1);
+    if (cell === undefined) return false;
+    target = cell;
+  }
+  const clean = flat.map(c => (c === '<' || c === '>') ? '' : c);
+  [clean[from], clean[target]] = [clean[target] || '', clean[from]];
+  deckArrangement = { ...deckArrangement, [model]: { ...(deckArrangement[model] || {}), [folder]: clean } };
+  rememberDeckChoice();
+  renderDeckPreview();
+  return true;
+}
+/** Back to the app's own arrangement for the folder on screen. */
+function deckArrangeForMe() {
+  const model = $('#deck-model')?.value || '15', folder = deckPreviewGroup ?? DECK_HOME;
+  if (!deckArrangement[model]?.[folder]) return;
+  const mine = { ...deckArrangement[model] }; delete mine[folder];
+  deckArrangement = { ...deckArrangement, [model]: mine };
+  deckPreviewOffset = 0;
+  rememberDeckChoice();
+  renderDeckPreview();
+}
+/* Whether the keys ask about telemetry (1.2.116): null until the pilot
+   chooses, which follows the app's own telemetry switch. */
+let deckLamps = null, deckTelemetry = null;
+/* Keys for commands the game has no key for (1.2.117). The deck presses a
+   key, so an action with none is a dead button; MFD setup already offers
+   free chords for its pages, and this asks the same endpoint for the deck's.
+   Offered for the folders the pilot picked, plus any command they ask for
+   by name; bound only on a second, confirming click, through the same
+   backed-up write. */
+let deckKeysPlan = null, deckKeysArmed = false, deckKeysAsked = '';
+const deckKeysWanted = new Set(), deckKeysPending = new Set();
+const deckGameAction = (c) => (c.preset ? c.action : c.id) || null;
+function deckUnbound() {
+  const picked = new Set(deckCommands.filter(c => deckSelection.has(c.id)).map(c => c.group));
+  return deckCommands.filter(c => c.problem && !c.key && deckGameAction(c)
+    && ((c.preset && picked.has(c.group)) || deckKeysWanted.has(c.id)));
+}
+async function loadDeckKeys(force = false) {
+  const block = $('#deck-keys');
+  if (!block) return;
+  const unbound = deckUnbound();
+  const ids = [...new Set(unbound.map(deckGameAction))];
+  const asked = ids.join(',');
+  if (!force && asked === deckKeysAsked) return;
+  deckKeysAsked = asked;
+  if (!ids.length) { deckKeysPlan = null; block.hidden = true; return; }
+  try {
+    deckKeysPlan = await getJson('/api/mfd/free-keys?source=deck&ids=' + encodeURIComponent(asked));
+  } catch { deckKeysPlan = null; block.hidden = true; return; }
+  const moves = deckKeysPlan.moves || [];
+  block.hidden = !moves.length;
+  if (!moves.length) return;
+  $('#deck-keys-state').textContent = txn(moves.length, '{count} command in your folders has no key in Star Citizen, so its button would do nothing:',
+    '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing:', { count: moves.length });
+  $('#deck-keys-list').replaceChildren(...moves.map((m) => {
+    const item = el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')));
+    return item;
+  }));
+  deckKeysArmed = false;
+  $('#deck-keys-go').textContent = tx('Give them free keys');
+  $('#deck-keys-go').disabled = !(deckKeysPlan.changes || []).length;
+  $('#deck-keys-note').textContent = '';
+}
+async function giveDeckKeys() {
+  if (!deckKeysPlan?.changes?.length) return;
+  if (!deckKeysArmed) {
+    deckKeysArmed = true;
+    $('#deck-keys-go').textContent = tx('Confirm: change my keybindings');
+    $('#deck-keys-note').textContent = tx('Your keybinding profile is backed up first.');
+    return;
+  }
+  deckKeysArmed = false;
+  $('#deck-keys-go').disabled = true;
+  const bound = new Set(deckKeysPlan.changes.map(c => c.actionMap + '/' + c.action));
+  try {
+    const response = await fetch('/api/controls/bindings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: deckKeysPlan.name, changes: deckKeysPlan.changes }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { $('#deck-keys-note').textContent = result.message || tx('The keybindings could not be changed.'); return; }
+    // Ticked as soon as they have a key: they were asked for to be on the deck.
+    for (const c of deckCommands) if (bound.has(deckGameAction(c))) deckKeysPending.add(c.id);
+    const done = result.how === 'live'
+      ? tx('Bound. Star Citizen reads the new keys when it next starts.')
+      : tx('Saved as an import file: type {command} in the game console to load it, then Refresh bindings here.', { command: result.command || 'pp_rebindkeys' });
+    await loadStreamDeck();
+    $('#deck-keys-note').textContent = done + ' ' + tx('Your keybindings as they were are kept under Controls, Backups.');
+  } catch {
+    $('#deck-keys-note').textContent = tx('The app did not answer.');
+  } finally {
+    $('#deck-keys-go').disabled = false;
+  }
+}
+function deckLampsOn() {
+  if (deckTelemetry?.available === false) return false;
+  return deckLamps ?? Boolean(deckTelemetry?.enabled);
+}
+/**
+ * What the keys would need before they can light, said beside the choice,
+ * with one button that does all of it: the app's switch and the game's
+ * user.cfg lines. Nothing is changed until the button is pressed.
+ */
+function renderDeckLamps() {
+  const row = $('#deck-lamps-row');
+  if (!row) return;
+  row.hidden = !deckTelemetry || deckTelemetry.available === false;
+  const on = deckLampsOn();
+  $('#deck-lamps').checked = on;
+  const cfg = deckTelemetry?.userCfg;
+  const appOff = !deckTelemetry?.enabled, cfgOff = Boolean(cfg?.found) && cfg?.serves === false;
+  const setup = $('#deck-lamps-setup');
+  setup.hidden = !on;
+  $('#deck-lamps-fix').hidden = !appOff && !cfgOff;
+  $('#deck-lamps-state').textContent = appOff && cfgOff
+    ? tx('Telemetry is off in Quantum Wake, and Star Citizen needs two lines in its user.cfg to send it. Set it up, then restart the game.')
+    : appOff
+      ? tx('Telemetry is off in Quantum Wake, so the keys would stay dark.')
+      : cfgOff
+        ? tx('Star Citizen needs two lines in its user.cfg to send telemetry. Set it up, then restart the game.')
+        : tx('Ready: keys light while the game is sending, and look as they always did when it is not.');
+}
+async function setUpDeckLamps() {
+  const button = $('#deck-lamps-fix'); button.disabled = true;
+  try {
+    if (!deckTelemetry?.enabled) {
+      const response = await fetch('/api/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
+      if (!response.ok) throw new Error('telemetry ' + response.status);
+      deckTelemetry = await response.json();
+    }
+    if (deckTelemetry?.userCfg?.found && deckTelemetry.userCfg.on === false) {
+      const response = await fetch('/api/telemetry/user-cfg', { method: 'POST' });
+      if (!response.ok) throw new Error('user.cfg ' + response.status);
+      deckTelemetry = await response.json();
+    }
+    telemetryState = deckTelemetry;
+    renderDeckLamps();
+  } catch {
+    $('#deck-lamps-state').textContent = tx('That did not work. Settings, Game telemetry has the same switch and buttons.');
+  } finally { button.disabled = false; }
+}
 function deckShown() {
   const query = ($('#deck-search')?.value || '').trim().toLowerCase();
   return deckCommands.filter(c => ($('#deck-scope')?.value !== 'presets' || c.preset) && (!query || (c.label + ' ' + c.group + ' ' + c.key).toLowerCase().replace(/\s+/g, ' ').includes(query)));
@@ -39591,6 +41163,8 @@ let deckSetups = [], deckRestored = null, deckSaveTimer = 0, deckSavedJson = '';
 let deckVersion = null, deckRestoredFrom = null;
 function deckChoice() {
   const choice = { model: $('#deck-model')?.value || '15', source: $('#deck-source')?.value || 'current', actions: [...deckSelection] };
+  if (deckLamps !== null) choice.lamps = deckLamps;
+  if (Object.values(deckArrangement).some(folders => Object.keys(folders || {}).length)) choice.arrangement = deckArrangement;
   if (deckVersion) choice.version = deckVersion;
   return choice;
 }
@@ -39631,6 +41205,8 @@ function applyDeckChoice(data) {
   if ($('#deck-model') && ['15', 'xl'].includes(data.model)) $('#deck-model').value = data.model;
   if ($('#deck-source') && ['current', 'defaults'].includes(data.source)) $('#deck-source').value = data.source;
   deckSelection = new Set(Array.isArray(data.actions) ? data.actions : []);
+  deckLamps = typeof data.lamps === 'boolean' ? data.lamps : null;
+  deckArrangement = data.arrangement && typeof data.arrangement === 'object' ? data.arrangement : {};
   deckRestoredFrom = typeof data.version === 'string' ? data.version : '0';
   deckInitialised = true;
 }
@@ -39668,13 +41244,17 @@ async function loadStreamDeck() {
   status.textContent = tx('Reading control mappings…');
   $('#deck-download').disabled = true;
   try {
+    deckTelemetry = await getJson('/api/telemetry').catch(() => null);
     const data = await getJson('/api/streamdeck?defaults=' + ($('#deck-source').value === 'defaults'));
     deckCommands = data.commands || [];
     deckVersion = data.version || deckVersion;
     addDeckPresetsSince();
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
+    deckLayouts = data.layouts || {};
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && c.group !== 'Extended' && !c.problem).map(c => c.id)); deckInitialised = true; }
+    for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
+    deckKeysAsked = null;
     status.textContent = !data.ready ? tx('Game controls are not available yet. Wait for the game files to finish reading, then refresh.')
       : $('#deck-source').value === 'defaults' ? tx('Using the selected game installation’s default bindings.')
       : data.profileFound ? tx('Using current bindings, with game defaults for actions you have not changed.')
@@ -39697,6 +41277,7 @@ function deckIcon(appearance) {
 }
 function renderStreamDeck() {
   rememberDeckChoice();
+  renderDeckLamps();
   const categories = $('#deck-categories'); categories.textContent = '';
   for (const group of [...new Set(deckCommands.filter(c => c.preset).map(c => c.group))]) {
     const commands = deckCommands.filter(c => c.preset && c.group === group && !c.problem);
@@ -39717,7 +41298,16 @@ function renderStreamDeck() {
     check.addEventListener('change', () => { if (check.checked) deckSelection.add(command.id); else deckSelection.delete(command.id); renderStreamDeck(); });
     const copy = el('span', 'deck-command-copy'); copy.append(el('strong', '', command.label.replace(/\s+/g, ' ')));
     const timing = deckTiming(command);
-    if (command.problem) copy.append(el('small', 'deck-command-problem', tx(command.problem)));
+    if (command.problem) {
+      copy.append(el('small', 'deck-command-problem', tx(command.problem)));
+      // A command with no key at all can be given one from here (1.2.117).
+      if (!command.key && deckGameAction(command) && !deckUnbound().includes(command)) {
+        const map = el('button', 'ghost tiny deck-command-map', tx('Give it a key'));
+        map.type = 'button';
+        map.addEventListener('click', (event) => { event.preventDefault(); deckKeysWanted.add(command.id); renderStreamDeck(); $('#deck-keys')?.scrollIntoView?.({ block: 'nearest' }); });
+        copy.append(map);
+      }
+    }
     else {
       const binding = el('span', 'deck-command-binding'); binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
       if (timing) binding.append(el('small', 'deck-command-timing', timing));
@@ -39726,6 +41316,7 @@ function renderStreamDeck() {
     row.append(check, deckIcon(deckArt(command)), copy); list.append(row);
   }
   renderDeckPreview();
+  loadDeckKeys();
 }
 function deckPreviewGo(group, offset) {
   deckPreviewTrail.push({ group: deckPreviewGroup, offset: deckPreviewOffset });
@@ -39741,6 +41332,16 @@ function deckPreviewDetail(command) {
   const timing = deckTiming(command);
   if (timing) detail.append(el('small', 'deck-command-timing', timing));
 }
+/** The laid-out page for a folder, or null to fill it in order - the same
+    rule the profile builder follows, so the preview is the deck. */
+function deckLayoutCells(group, model, chosen) {
+  const grid = deckLayouts[group]?.[model];
+  if (!grid) return null;
+  const placed = new Set(grid.flat().filter(cell => cell && cell !== '<').map(cell => 'preset/' + cell));
+  if (!chosen.filter(c => c.group === group).every(c => placed.has(c.id))) return null;
+  const byId = new Map(chosen.map(c => [c.id, c]));
+  return grid.flat().map(cell => cell === '<' ? 'back' : byId.get('preset/' + cell) || null);
+}
 function renderDeckPreview() {
   const chosen = deckSelected(), columns = $('#deck-model').value === 'xl' ? 8 : 5, capacity = columns * (columns === 8 ? 4 : 3);
   const groups = [...new Set(chosen.map(c => c.group))];
@@ -39749,23 +41350,49 @@ function renderDeckPreview() {
   $('#deck-open').disabled = !chosen.length;
   const preview = $('#deck-preview'); preview.textContent = ''; preview.style.setProperty('--deck-columns', columns);
   if (deckPreviewGroup && !groups.includes(deckPreviewGroup)) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
-  const items = deckPreviewGroup ? chosen.filter(c => c.group === deckPreviewGroup).map(command => ({ command, text: command.label })) : groups.map(group => ({ text: group, group }));
-  if (deckPreviewOffset >= items.length) deckPreviewOffset = 0;
   $('#deck-preview-location').textContent = deckPreviewGroup || 'Star Citizen';
-  $('#deck-preview-page').textContent = tx('Page {page}', { page: deckPreviewTrail.filter(step => step.group === deckPreviewGroup).length + 1 });
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
-  const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding.');
-  const back = deckPreviewGroup !== null || deckPreviewOffset > 0;
-  const room = capacity - (back ? 1 : 0), more = items.length - deckPreviewOffset > room;
-  const count = room - (more ? 1 : 0), cells = [];
-  if (back) cells.push({ text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack });
-  for (const item of items.slice(deckPreviewOffset, deckPreviewOffset + count)) {
-    cells.push({ text: item.text, command: item.command, art: deckArt(item.command || item, !item.command),
-      click: item.command ? () => deckPreviewDetail(item.command) : () => deckPreviewGo(item.group, 0) });
-  }
-  if (more) { while (cells.length < capacity - 1) cells.push(null); cells.push({ text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, deckPreviewOffset + count) }); }
+  const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it.');
+  const folder = deckPreviewGroup ?? DECK_HOME, model = $('#deck-model').value;
+  const pages = deckFolderPages(folder, chosen, model);
+  if (deckPreviewOffset >= pages.length) deckPreviewOffset = pages.length - 1;
+  $('#deck-preview-page').textContent = pages.length > 1 ? tx('Page {page} of {pages}', { page: deckPreviewOffset + 1, pages: pages.length }) : '';
+  const arrange = $('#deck-preview-arrange');
+  if (arrange) arrange.hidden = !deckArrangement[model]?.[folder];
+  const byId = new Map(chosen.map(c => [c.id, c])), page = deckPreviewOffset;
+  const cells = pages[page].map(cell => {
+    if (cell === '<') return { text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack, mark: '<' };
+    if (cell === '>') return { text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, page + 1), mark: '>' };
+    if (!cell) return null;
+    if (folder === DECK_HOME) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
+    const command = byId.get(cell);
+    return command && { text: command.label, command, art: deckArt(command), click: () => deckPreviewDetail(command) };
+  });
+  const dropOn = (key, index, mark) => {
+    // Back on a folder's first page leads out of it: nothing can go there.
+    if (mark === '<' && page === 0) return;
+    key.addEventListener('dragover', (event) => { if (!deckDragging) return; event.preventDefault(); key.classList.add('deck-key-drop'); });
+    key.addEventListener('dragleave', () => key.classList.remove('deck-key-drop'));
+    key.addEventListener('drop', (event) => {
+      event.preventDefault(); key.classList.remove('deck-key-drop');
+      const drag = deckDragging; deckDragging = null;
+      if (drag && drag.folder === folder) deckMoveKey(folder, drag.from, index);
+    });
+  };
   for (let i = 0; i < capacity; i++) {
     const cell = cells[i], key = el(cell ? 'button' : 'div', cell ? 'deck-key' : 'deck-key deck-key-empty');
+    const index = page * capacity + i;
+    dropOn(key, index, cell?.mark);
+    if (cell && !cell.mark) {
+      key.draggable = true;
+      key.addEventListener('dragstart', (event) => {
+        deckDragging = { folder, from: index };
+        event.dataTransfer?.setData('text/plain', cell.text);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+        key.classList.add('deck-key-dragging');
+      });
+      key.addEventListener('dragend', () => { deckDragging = null; key.classList.remove('deck-key-dragging'); });
+    }
     if (cell) {
       key.type = 'button';
       key.title = cell.command ? cell.text.replace(/\s+/g, ' ') + ' · ' + QWDeckArt.prettyKey(cell.command.key) + (deckTiming(cell.command) ? ' · ' + deckTiming(cell.command) : '') : cell.text;
@@ -39780,6 +41407,7 @@ function renderDeckPreview() {
   }
 }
 $('#deck-preview-home')?.addEventListener('click', () => { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; renderDeckPreview(); });
+$('#deck-preview-arrange')?.addEventListener('click', deckArrangeForMe);
 $('#deck-search')?.addEventListener('input', renderStreamDeck);
 $('#deck-scope')?.addEventListener('change', renderStreamDeck);
 $('#deck-model')?.addEventListener('change', () => {
@@ -39797,13 +41425,16 @@ $('#deck-saved')?.addEventListener('change', async () => {
   else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); renderStreamDeck(); }
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
+$('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });
+$('#deck-lamps-fix')?.addEventListener('click', () => setUpDeckLamps());
+$('#deck-keys-go')?.addEventListener('click', () => giveDeckKeys());
 $('#deck-refresh')?.addEventListener('click', loadStreamDeck);
 $('#deck-select')?.addEventListener('click', () => { for (const c of deckShown()) if (!c.problem) deckSelection.add(c.id); renderStreamDeck(); });
 $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); renderStreamDeck(); });
 $('#deck-download')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id) }) });
+    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages() }) });
     if (!response.ok) { const problem = await response.json(); throw new Error(problem.message || tx('Could not generate the profile.')); }
     const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
     link.href = url; link.download = 'QuantumWake-StarCitizen-' + $('#deck-model').value + '.streamDeckProfile'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -39815,7 +41446,7 @@ $('#deck-download')?.addEventListener('click', async event => {
 $('#deck-open')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id) }) });
+    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages() }) });
     const result = await response.json(); $('#deck-status').textContent = tx(result.message);
   } catch (error) { $('#deck-status').textContent = error.message; }
   finally { button.disabled = !deckSelected().length; }

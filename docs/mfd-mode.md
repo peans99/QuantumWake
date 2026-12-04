@@ -11,7 +11,7 @@ bottom ones.
 
 <table>
   <tr>
-    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Flight, Operations, Resources, Pilot and Combat, one per top button</td>
+    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Flight, Operations, Resources, Pilot and Combat (Live since 1.2.77), one per top button</td>
     <td width="33%" valign="top"><a href="images/mfd-nav.png"><img src="images/mfd-nav.png" alt="The MFD Navigation page"></a><br><b>Navigation</b> · the next stop, where you are and the server. The left frame's default</td>
     <td width="33%" valign="top"><a href="images/mfd-task.png"><img src="images/mfd-task.png" alt="The MFD Mission page"></a><br><b>Mission</b> · the tracked plan's next stop and what to do there. The right frame's default</td>
   </tr>
@@ -467,7 +467,12 @@ assignments without changing the firmware.
 | 10 | More / Less: secondary readings where available |
 | 14 / 12 | Up / Down: select on Checklist, scroll elsewhere, including a menu too tall for its frame (1.2.7) |
 | 8 | Done: arm, then confirm the selected checklist task |
+| 20–16 | Side options (1.2.80), top to bottom; captions follow the page, blank where a page has none |
 | Other OSBs and rockers | Unassigned |
+
+A profile saved before 1.2.80 takes the side options on 16–20, because it
+could not have chosen anything for them. A button cleared in setup is saved
+as cleared and stays clear.
 
 The category layout is stable as data arrives:
 
@@ -477,7 +482,7 @@ The category layout is stable as data arrives:
 | Operations | Flight plan, Checklist, Contract, Event progress, Shopping |
 | Resources | Cargo & trade, Ledger, Mining, Fracture charge, Earnings |
 | Pilot | Session, Server, Activity, Crew, Log |
-| Combat | Target, Callouts |
+| Live (was Combat) | Target, Callouts, Flight systems, Power |
 
 Server (0.12.4) names the shard the matchmaker placed you on - by its id,
 since the game writes no friendlier name to the log - with how long you have
@@ -493,8 +498,364 @@ the next tier, the fewest recorded runs to it, and the current contract's point
 award. Category bars are available under **More**. Campaign selection, reward
 browsing and route planning stay on the dashboard, where they have room.
 
-**Combat** says something only with live reading on: the target panel is read
-off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
+**FLIGHT** and **POWER** (1.2.83) are pages where every edge button is one
+switch of the ship, the F/A-18 way: the legend is boxed while the game says
+the switch is on, dashed and blinking while the gear or VTOL is moving, and a
+press flips it. They replaced Landing (1.2.77), Power, Shields (1.2.80) and
+Ship systems (1.2.81), which were rows of sentences and buttons whose effect
+no page could show; a button or a frame saved on one of those opens its
+successor (`land` → FLIGHT, `shields` and `systems` → POWER).
+
+| Page | Top row (1–5) | Side column (20–16) |
+| --- | --- | --- |
+| FLIGHT (`fly`) | GEAR, VTOL, LIGHTS, DCPL, POWER page | G-SAFE, ESP, LIMIT, PROX, NIGHT VIS |
+| POWER | ENG, SHLD, WPN, FLT RDY, FLIGHT page | DECOY, NOISE, GIMBAL |
+
+Every one is the game's own **toggle**, pressed through the app the way voice
+commands are, and only while Star Citizen is the window in front. Toggles on
+purpose: 4.10.3 takes no commands over telemetry, only keys, and the explicit
+on and off actions have no key by default. The box shows which way a press
+will go before it is made. Which state lights a legend is read on the server
+by the same table as the Stream Deck's lamps (`StreamDeckState`), and sent as
+`lit` with `/api/telemetry`, so the frame and the deck cannot disagree. The
+flight assists are read from `enabled`, not `active`: a Hull B on a pad sent
+proximity assist enabled with no active, and G-safe carries its own "disabled
+by boost" flag, so active is the assist acting at that moment. That reading is
+from field names and one session; it has not been seen flipping by hand.
+
+The centre shows only what the game sends:
+
+Both are drawn as instruments (1.2.84), SVG built element by element; the
+first version's big figures in boxes read like a spreadsheet, and he found it
+"not very visual".
+
+- **FLIGHT**: FLYING or LANDED with GEAR UP (gear retracted below 100 m while
+  descending) and PROXIMITY (the light lit) in amber beside it. Then a speed
+  dial whose full scale is the first of 50, 100, 250, 500, 1000, 1500 or
+  2500 m/s the speed sits under (below 92 %), so a hover and a NAV cruise
+  both move the needle. A radar-altitude tape from the ground to 1 km,
+  logarithmic so the last 30 m take half of it, with the 0–300 m landing band
+  shaded and the ship drawn side-on at its height, legs out when the gear is
+  (blinking while it moves). In space the radar altitude is the stream's "no
+  reading" value (`float.MaxValue`), and the tape says NO GROUND. A climb and
+  sink bar to ±50 m/s, amber when sinking faster than 5 m/s below 300 m. A G
+  dial to 10 G with the stream's peak (`g_meter.max`) marked in red.
+- **POWER**: the ship from above inside its shield bubble (lit when
+  `shield_generators` is on, dashed when off), engines glowing when on, and a
+  light per gun the frame lists (green ready to fire, amber powered, dark
+  off), with WPN ready/total under it. Rings down the left for hydrogen,
+  quantum fuel and boost, each only when the frame carries it (4.10.3 never
+  sends quantum fuel); rings down the right for decoys and noise left, amber
+  at three or fewer. Underneath, the ten warning lights as a caution panel,
+  in the game's order (PWR WPN THR SHLD COOL / QDRV RADR PROX HIT MISL): dark
+  when the stream leaves it out, green NOMINAL, amber MINOR, red MAJOR. A
+  line names any power plant, coolers, life support or sensors that are off,
+  since they have no button. The DECOY and NOISE legends carry the count as
+  well.
+
+Rendered against the mock (a Hornet, not a recorded ship): an approach at
+74 m sinking 47.8 m/s with the gear deploying, and a missile-and-hits moment
+with SHLD amber and HIT red. Not yet seen on the Cougars in game.
+
+The pip split and the shield faces' levels are not on either page because the
+game does not send them (docs/telemetry.md); the 1.2.80 pip and face buttons
+went with the pages that had them. They are still commands in setup for any
+button. Without telemetry, or out of a ship, the centre is one line saying
+why, and the buttons still press.
+
+### Menus and the other drawn pages (1.2.97–1.2.98)
+
+Nicolas, 2026-12-01: "the home is 5 big icon and dont fit the mfd cougar",
+and "we need to have more of visual like that". Home and the five menus under
+it were cards two to a row, so the fifth was off the bottom of a 631 × 601
+opening. A menu is now five legends, icon and name, in five columns under the
+top buttons that open them, numbered with the button, and a board of one line
+per option underneath. Rendered from a copy of his data: Home fits at
+631 × 601 and 480 × 480 with room left. Only Live carries a lamp, because it
+is the only menu whose every page needs a feed (telemetry for FLIGHT and
+POWER, screen reading for Target and Callouts). A lamp lit by any text at all
+was tried first and lit beside "No ship identified", so it went.
+
+Target, Nav, Cargo and Fracture charge lead with a picture, and their first
+row stays under it as the headline; the rest is behind More details. Each
+draws only what that page's rows already read:
+
+- **Target**: the hull picture, smaller, over a range dial to 10 km on a log
+  scale, red when the lock is hostile. Closing or opening is the one figure
+  worked out rather than read, from two panel readings at least 2.5 s apart,
+  and anything under 5 m/s is called holding, because two reads of one range
+  can differ in the last digit. Then stance as a lamp, how the hull looks on
+  a sound / damaged / critical bar, speed (none once stopped), EM, IR and CS.
+- **Nav**: the plan's bodies on a strip spaced by the System map's
+  straight-line gigametres (body centre to body centre, never the route
+  flown, and it says so), a dashed, moving line while in quantum, and a
+  three-bar lamp for the location's confidence. With no legs it draws where
+  you are and the next stop, and says it has no distance.
+- **Cargo**: the load planned at each stop still to come as a column, and a
+  stop whose load has no SCU figure as a dashed box with a question mark,
+  not a zero. Bought against sold at counters this session beside it. The
+  "not a hold" qualifier row stays under it in every view, as before.
+- **Fracture charge**: crack % as a ring, and UNDER / WINDOW / OVER with the
+  one the reader says lit. The three zones are drawn even, because the
+  reader knows which side of the window the charge is and how many bars
+  under, not where the window sits on the game's bar. A pip per rock cracked.
+
+Rendered at 631 × 601 against his copied data with a stubbed live reading
+(a hostile, damaged lock at 1.84 km; a charge 1.5 bars under). All four fit
+without a scroll; Target needed its picture and dial shrunk twice to get its
+headline in. Not yet seen on the Cougars in game.
+
+Then (1.2.99, "continue to improve all overall") six more, the same rule:
+the picture only shows what the rows read.
+
+- **Mission**: objectives as a ring when the journal counts them, else the
+  plan's stops done of all; the stops along a line, done dim, next lit and
+  named; reward and time on it when known.
+- **Contract**: a segment per objective step, lit as done; taken how long
+  ago; a pip per other open contract.
+- **Event**: each bar of the campaign with a tick per tier (sorted, so a
+  game file listing them out of order still ticks in order), filled to the
+  logbook's floor and captioned as a floor.
+- **Money**: cash on hand, marked an estimate when carried forward; the
+  rate; fourteen days of the 30-day ledger the page already fetches, in up
+  and out down. Not a goal bar: the goal's hours are target ÷ rate and do not
+  count cash, so a bar of cash against the target would have disagreed with
+  the figure beside it.
+- **Mining** and **Shopping**: a bar per place (aUEC a rock, here lit) and a
+  bar per list (a segment per item when 24 or fewer). The picture is the
+  whole list, so these keep no headline under it.
+
+The layout rule became one class, `pictured`, set from what was drawn rather
+than from the page's name: a page with nothing to draw (no lock, no open
+contract) keeps its rows first and says why. Rendered on his copied data
+(Mission, Event, Money, Shopping) and fixtures (Contract, Mining, since he has
+no open contract and the copy has no mining ranking); Target and FLIGHT
+re-rendered unchanged.
+
+1.2.100 added the last two worth a picture:
+
+- **Ship**: the live state names the ship and not its class, so the class
+  comes from the Garage's own list of ships flown (`/api/fleet/hangar`,
+  matched loosely, since the log writes `MISC_Hull_B` and telemetry
+  `MISC Hull B`), asked for only while Ship is up. The picture follows
+  Target's order: the Garage's paint, the stock render, the silhouette, a
+  mark. His Hull B has a render and no silhouette in the game files (the
+  icon route answers 404), so it shows the stock paint. Size, sorties and
+  hours come from the same list (71 × 16.7 × 10.7 m, 51 sorties, 3.8 h on his
+  copy). The claim bars draw only when the tables have a figure; the Hull B
+  has none.
+- **Session**: a twelve-hour face with the arc from the logged start to now
+  (full past twelve hours), deaths and incapacitations as pips, and the
+  likely wake-up place.
+
+The rest stay as words on purpose: Checklist, Activity, Crew, Log, Server,
+Here, Services and Callouts are lists of sentences, and a picture of a list
+of sentences is the list again with less room for the words.
+
+The frame that follows the action (with *Landing* ticked since 1.2.123; see
+*Fewer page changes* below) turns to FLIGHT by itself below 300 m when
+descending (vertical speed under −0.5 m/s) or with the gear out, and not on a
+pad, a level pass with the gear up, or a take-off: from 1.2.107 a ship
+climbing faster than 0.5 m/s is not landing, gear or no gear, because the
+frame turning to FLIGHT on every lift-off was not wanted. It goes back 20 s
+after that stops being true, like Charge. A lock or a rock still comes first.
+
+Only one frame does this: the right one unless setup's *Follow the action*
+says left or off. The other frame changes page only when pressed. From 1.2.107
+a lit MISL or HIT light in the game's telemetry turns it to Target too, so a
+fight is followed without screen reading; it goes back 6 s after the lights go
+dark, as a lost lock does.
+
+**BODY (1.2.122)** is the pilot on the glass, the overlay's You card for the
+MFD. Since 1.2.124 it is not a page of its own but what FLIGHT shows out of
+the seat - "when not flying the flying should become body" (Nicolas,
+2026-12-04): the FLIGHT legend reads BODY with a figure for its icon, the
+title says Body, the ship's switches around the page go blank and press
+nothing (gear and VTOL mean nothing on foot), and the picture fades across
+(380 ms) each way, so the pilot sees the page change face rather than
+wondering whether a button was pressed. A frame left on the old BODY page
+opens FLIGHT. The dashboard's Instruments card and Telemetry page keep
+FLIGHT as the ship's; they have You for the body. It was first asked for
+as "if we are in telemetry on the Live, we should also switch to on foot
+stats". Health, oxygen, food and water are rings,
+coloured with the overlay strip's watch levels from `SeatNow.cs` (health 75%,
+oxygen 50%, food and water 30%; amber under, red under half), so a ring turns
+when the strip starts naming it; heart rate (the heart beats at that rate),
+body temperature, gravity, outside temperature and the air are boxes, and a
+red ring or no air goes up in the status line as `WATER LOW` or `NO AIR`. It
+was Live's sixth page in 1.2.122-1.2.123, and the frame that follows the
+action goes to it (FLIGHT, now) by itself when the game's locomotion says `ON_FOOT` or `EVA` - never guessed
+from a missing ship (since 1.2.123 only with *On foot* ticked; see below). Sitting down sends it straight back to the page it came
+from, with no 20 s wait. Unlike a fight, a walk can last an hour, so a pilot
+who presses off BODY keeps the page they chose until they next sit down and
+stand up again; turning back five seconds after every press would take the
+frame away for the whole walk. Target and landing still come first.
+
+**Fewer page changes (1.2.123).** "We keep changing the HUD screen, so I'm
+pondering if we should switch as much as we do" (Nicolas, 2026-12-04). Every
+rule above was right alone; together, a landing and a walk to the hold was
+four page changes in about a minute without a press, and a frame that moves
+on its own is a frame the pilot cannot trust at a glance. Real cockpits
+rarely page a display under the pilot; they light the option and let the
+pilot press. So, in `QwMfd.followStep`:
+
+- Each reason is a tick in MFD setup (`followSwitch` in `mfd.json`: `fight`,
+  `landing`, `mining`, `foot`). Missing means the default, the fight alone;
+  an empty list is a pilot who unticked everything, and is kept.
+- An unticked reason is a **cue**: the button for its page is boxed and
+  glows for 8 s, then stays boxed while the reason lasts. When the page is
+  not on the frame, the nearest menu on the way to it is lit instead
+  (`QwMfd.cueCommand`), down to HOME - always one press closer.
+- A ticked reason has to **last** before it moves the page: Charge 1 s,
+  FLIGHT 3 s, BODY 5 s, Target at once. Meanwhile a page the frame chose
+  earlier stays up rather than going back and coming out again.
+- After the frame gives the pilot's page back, only a fight takes it again
+  for 15 s. From one chosen page to the next is not held up.
+- **Pressing away** from a page the frame chose, while its reason lasts,
+  is a no to that reason until it has been over for longer than its own
+  grace (6 s for a fight, 20 s for landing and mining, at once for on
+  foot). In 1.2.122 only BODY worked this way; a fight used to pull the
+  pilot back five seconds after every press.
+
+No count of switches per evening was taken before or after; the change is
+judgement, not a measurement.
+
+**Keys.** On this install (checked 2026-11-29 against the live profile) gear
+is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,
+weapons P, flight ready RAlt+R, decoy H, noise J, gimbals G, doors RAlt+F1,
+door locks RAlt+F8 (POWER's last two left buttons since 1.2.117). G-safe, ESP, the
+speed limiter and proximity assist have none. A button without a key is
+dimmed with a dashed frame, and a press says so and points at setup. Setup's
+**Ship functions with no key** lists each with a free chord, found in the
+same pass as the Cougar section's so the two never offer the same one (here
+RCtrl+F5–F8, after the Cougars' RCtrl+Numpad 1–0 and RCtrl+F1–F4), and binds
+them on a confirmed click through `/api/controls/bindings`. The 1.2.80
+"press again to bind" asked that question mid-flight under the thumb, and is
+gone.
+
+**A button the game reads for itself is never pressed by a page.** The game
+sees the Cougars as joysticks "F16 MFD 1" and "F16 MFD 2", and a binding
+there makes the same press do two things. `/api/mfd/game-buttons` lists them
+from the live keybinding profile, by device name, not instance number. On
+those buttons the legend keeps its name in amber with a dashed amber frame,
+and a press is refused with the game's action named; the page says once how
+many there are and that MFD setup can move them. On this install that is most
+of the left column on both Cougars (MFD 1: 1, 4, 7, 9, 10, 13, 15–20; MFD 2:
+1, 5, 7, 11, 14, 19–22, 24): rendered against the mock with this install's
+profile, seven of FLIGHT's nine switches were the game's. Showing IN GAME on
+each, as 1.2.80 did, filled a page with one word and said nothing about it.
+
+The menu that holds them was called **Combat** until 1.2.77 and is now **Live**
+(LIVE on the button). Its id is still `combat`, so a button saved to that menu
+opens it as before. Flight already had a page on each of its five buttons.
+
+**Freeing the Cougars** (1.2.81). Setup has a "Buttons Star Citizen also uses"
+section that lists every game binding on the two Cougars, and what each one
+becomes: the keyboard key the action already has, or a free chord (found the
+way voice finds spare keys, all of them different). Nothing is written
+until the pilot presses "Move them to the keyboard" and then confirms. It goes
+through `/api/controls/bindings`, which backs the profile up and writes it
+while the game is closed, or hands over an import file for `pp_rebindkeys`
+while it runs. Each Cougar binding is removed by its exact input
+(`js6_button16`); the action's other bindings are left alone.
+
+Previewed on this install's profile, 2026-11-29 (not applied): 23 game actions
+on 22 buttons. Nine keep a key they already have (docking camera 0, hail 9,
+eject RAlt+Y, master mode B, mining modules LAlt+1/2/3, night vision RAlt+L,
+self destruct Backspace). Fourteen get new chords: RCtrl+Numpad 1–0 and
+RCtrl+F1–F4. None would be left without a key. A test applies the same kind of
+change list and checks the buttons come out free and the new keys stand. The
+moved actions (doors, locks, docking camera, hail, master mode, jump, expand
+and retract, eject, self destruct, the mining modules) are commands in setup
+for any button.
+
+### The Live pages, the standard way (1.2.106)
+
+Nicolas, 2026-12-02: the top buttons should be the menu on the Live pages,
+and the left and right columns the actions. Until then FLIGHT and POWER put
+four switches on the top row and crossed to each other on the fifth, so the
+Live menu was a Back away. Now the top row on every Live page is Target,
+Callouts, Flight, Power and Shields, the way any menu's pages switch between
+siblings, and the switches go down both sides: `pageSides` on 20 to 16, and
+`pageRights` on 6 to 10 through the new `right-1` to `right-5` slots. Where a
+page has no switch on the third or fifth right slot, those are Done and More,
+which is what 8 and 10 were. A profile saved before the column existed has
+nothing on 6, 7 or 9 and Done and More on 8 and 10, and gets the column; one
+that ever had it keeps what the pilot chose.
+
+**SHIELDS** is a page again. The 1.2.80 face buttons were rejected because
+they changed something no page could show, and that is still true: 4.10.3
+sends whether the shields have power and nothing about the faces. Nicolas
+asked for the page anyway, so it draws what was pressed rather than a reading:
+the ship from above with front, rear, left and right, and from the side with
+top and bottom, each face heavier for each raise (three steps at most) and the
+last one lit, under the words AS PRESSED. Balance clears it, and so does
+another ship. Each face is on the side of the frame it raises - front, left
+and rear down the left, top, right and bottom down the right, with Balance
+under them - and the rear face is called REAR, as its button always was,
+because BACK is the frame's way out. On this install all seven had keys
+already (RCtrl + F2 to F8).
+
+**High altitude.** The radar tape runs from the ground to 1 km on a log
+scale, which is right for a landing and said ">1k" at 18 km. Above 1 km it is
+now a linear tape in kilometres, its scale picked the way the speed dial's is
+(5, 10, 25, 50, 100, 250 km; 18.25 km reads on 25), with the height filled
+as a column and written beside the ship. When the radar has no reading and
+`altitude` (above sea level) has one, that is drawn instead, captioned ALT
+rather than R-ALT; every recording so far sent "no reading" in `altitude`,
+so this is unverified. Checked on the test bench with the radar held at
+18,250 m and at 240 m.
+
+**Who runs the Cougar buttons** (1.2.104). The section became a switch,
+Quantum Wake | Star Citizen, because freeing the buttons was one way only:
+the profile no longer said what had been on them. Handing them to Quantum
+Wake keeps what it took (`controls\cougars-handed-over.json`, per channel)
+by Cougar and button, not by `js` number. Giving them back resolves each
+Cougar's joystick number in the profile as it is then, so a Cougar plugged in
+the other way round since still gets its own buttons, and one the profile has
+no line for is listed as waiting rather than put on another stick. The bindings go
+back alongside whatever else uses the button: MFD 1 button 15 carried both
+Open/Close Doors and Close All Doors here, and the ordinary binding change
+moves an input off every other action. The keys the actions were given stay.
+Which half is lit is read from the live profile, never from the last click.
+Checked on the test bench against a copy of this install's profile: 23
+actions on 22 buttons handed over and given back, the second as an import
+file because the game was running.
+
+That import file is why the switch looked broken (1.2.109). On 2026-12-03,
+with the game open, a Confirm for Quantum Wake at 13:15 wrote
+`layout_quantumwake-cougars_exported.xml`, the profile stayed as written at
+13:12 with 23 game actions on the Cougars, and the switch, read from it, lit
+Star Citizen again; only a status line said what had happened.
+`/api/mfd/free-cougars` now answers `gameRunning` and `pending`. `pending` is
+the newer of the two Cougar import files when it was written after the profile
+and goes the other way from it, with the console command. The page outlines
+that half as waiting, says what to type, and its Confirm says beforehand that
+it will only save an import file while the game runs. Loading the file has the
+game rewrite the profile, which ends the wait.
+
+It did not end it, and that showed the import had never worked for the
+Cougars (1.2.110). The game logs every import it loads (`%SAVEDATA%/Controls/
+Mappings/<file> loaded. Enjoy!`) and saves `actionmaps.xml` in the same second:
+it did so at 13:12:02 for `layout_quantumwake-bindings_exported.xml`. Against
+the copy the app kept at 13:11:23, 9 of the 10 bindings that were in the
+profile and not in that file were still there after the load, so an import
+is laid over the profile, not put in its place. The Cougar import only left
+the bindings out, so even loaded it would have changed nothing. A removed
+stick binding is now written as the game writes a cleared one, `js6_ ` (57 of
+those in the same profile, 66 in the import the game loaded), in the live
+profile and the import alike. Giving back takes the cleared line off before
+the binding goes back. On a copy of this profile all 23 removals were carried
+as cleared lines and all 23 came back. Whether the game honours a cleared line
+from an import has not yet been seen in a load.
+
+The same change stopped one move from pressing the guns. Jump Drive -
+Request Jump has no keyboard key, and its default mouse binding is the left
+button, so the plan kept it "on" left mouse. It now counts as needing a key
+of its own, and gets RAlt + F3 here.
+
+**Target** and **Callouts** say something only with live reading on: the
+target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
 draws the locked ship the way the dashboard's Garage pictures it, tried in the
 Garage's order: the paint picked for that hull in the Garage, else the game's
 own render of its first paint, else its silhouette, else a plain ship mark. A
@@ -689,3 +1050,34 @@ mixed-DPI monitor behavior still need a cockpit run. The native checks read
 device state but did not synthesize a physical press or change the game. The
 four rockers cannot be given defaults until that run says which number each
 one reports.
+
+### FLIGHT and POWER against his own flying (1.2.91)
+
+On 2026-11-30 two of his 2026-11-29 evening recordings were replayed on the
+test bench, with a copy of his `actionmaps.xml`, and the pages were rendered
+from them. The game was not running.
+
+- **Take-off** (piece 045, MISC Hull B): the gear starts retracting at 59 s.
+  At 59.5 s FLIGHT showed 7 m/s, R-ALT 13 m, V/S +0.0 and G 1.0.
+  - The +0.0 is right. The stream's `vertical_speed_indicator` read 0.013
+    there. The radar altitude jumped from 5.5 to 12.5 m in one second because
+    the pad edge passed underneath, not because the ship climbed.
+  - Earlier in the same piece, V/S and speed carry the same figure (0.303 at
+    50 s, 1.157 at 55 s): a straight vertical lift.
+- **Landing** (piece 052): gear DEPLOYING at 57 s, PROX at MAJOR, G 0.1.
+  - Radar altitude was the "no reading" maximum (3.4 × 10^38) throughout,
+    so the tape says NO GROUND and V/S shows a dash, as designed.
+- **POWER at take-off:** hydrogen 98 %, boost 100 %, 48 decoys and 5 noise.
+  Lamps SHLD MINOR and PROX MAJOR, ENG on, weapons 2/2.
+- **What the pictures showed about his profile.** 7 of the 10 FLIGHT switches
+  sit on Cougar 1 buttons that Star Citizen reads itself, for other actions:
+  - GEAR on button 1 is Toggle Docking Camera; DCPL on 4 is Hail Target.
+  - G-SAFE, ESP, LIMIT and NIGHT VIS on 20, 19, 18 and 16 are weapons power
+    off and on and shields power off and on.
+  - PROX on 17 is Jump Drive - Request Jump.
+
+  Those buttons are drawn amber and show no state. That is right: a GEAR
+  legend lit by the gear's state, on a button that opens the docking camera,
+  would mislead. Until **MFD setup → Free your Cougar buttons** moves those
+  bindings to the keyboard, the pages are mostly instruments. The gear
+  deploying at 57 s showed nowhere on FLIGHT.

@@ -96,7 +96,7 @@ public static class ScenarioCatalogue
 /// <summary>Writes a named scenario using only log shapes understood from real captures.</summary>
 public static class ScenarioRunner
 {
-    private static readonly string[] FocusedScenarioNames =
+    internal static readonly string[] FocusedScenarioNames =
     [
         // The login-bed classification only exists at the start of a session.
         "medical-kinds",
@@ -170,7 +170,7 @@ public static class ScenarioRunner
     /// in transit rather than at the station.
     /// </para>
     /// </remarks>
-    private static void Settle(ScenarioContext c)
+    internal static void Settle(ScenarioContext c)
     {
         if (c.OffShard)
         {
@@ -214,7 +214,7 @@ public static class ScenarioRunner
         c.Advance(5);
     }
 
-    private static void RunBody(string name, ScenarioContext context)
+    internal static void RunBody(string name, ScenarioContext context)
     {
         switch (name.ToLowerInvariant())
         {
@@ -592,14 +592,24 @@ public static class ScenarioRunner
         c.Advance(10);
     }
 
-    private sealed class ScenarioContext
+    /// <summary>A pen and a clock: every story line is written through one of these.</summary>
+    /// <remarks>
+    /// Internal rather than private for the test bench (Bench.cs), which appends
+    /// stories to a log that is still being read. It hands each one fresh
+    /// notification and ship numbers, because a second story starting from the
+    /// same ones would repeat ids the app has already seen.
+    /// </remarks>
+    internal sealed class ScenarioContext
     {
         public const string SessionId = "01234567-89ab-cdef-0123-456789abcdef";
-        private int _notificationId = 400;
+        private int _notificationId;
         private int _flightId;
 
-        public ScenarioContext(LogWriter log, DateTimeOffset start, string handle, string geid, GameBuild build)
+        public ScenarioContext(LogWriter log, DateTimeOffset start, string handle, string geid, GameBuild build,
+            int firstNotificationId = 400, int flightsSoFar = 0)
         {
+            _notificationId = firstNotificationId;
+            _flightId = flightsSoFar;
             Log = log;
             Now = start;
             Handle = handle;
@@ -619,6 +629,10 @@ public static class ScenarioRunner
         public void Advance(int seconds) => Now = Now.AddSeconds(seconds);
 
         public int NextNotificationId() => _notificationId++;
+
+        /// <summary>Where the numbering stands, for the next story to carry on from.</summary>
+        public int NotificationsSoFar => _notificationId;
+        public int FlightsSoFar => _flightId;
 
         public void Begin()
         {

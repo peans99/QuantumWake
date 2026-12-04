@@ -123,7 +123,7 @@ public sealed class Viewer
         // module itself hands its exports to the page: `export` stays as it
         // is, and a line at the end collects them.
         return string.Join('\n', lines)
-            + "\nglobalThis.__viewerModule = { parseMesh, parseDds, interiorSub, openModel, closeModel };\n";
+            + "\nglobalThis.__viewerModule = { parseMesh, parseDds, interiorSub, turntableDistance, openModel, closeModel };\n";
     }
 
     private void Run(string source, string what)

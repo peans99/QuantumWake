@@ -27,6 +27,26 @@ public class StreamDeckTests
     }
 
     /// <summary>
+    /// The game names its ship folders "Vehicles - ...", so matching "vehicle" for
+    /// the ground-vehicle picture put a buggy on Cockpit, MFDs, Seats, View and
+    /// Mobiglas (1.2.92). Names are the ones the 4.10.3 catalogue gives.
+    /// </summary>
+    [Theory]
+    [InlineData("Vehicles - Cockpit", "flight")] [InlineData("Vehicles - Multi Function Displays (MFDs)", "flight")]
+    [InlineData("Vehicles - Seats and Operator Modes", "utilities")] [InlineData("Vehicles - View", "utilities")]
+    [InlineData("Vehicle - Mobiglas", "utilities")] [InlineData("Lights", "utilities")]
+    [InlineData("VOIP, FOIP and Head Tracking", "utilities")]
+    [InlineData("Turret Movement", "combat")] [InlineData("Turret Advanced", "combat")]
+    [InlineData("E.V.A - All", "ground")] [InlineData("On Foot - All", "ground")]
+    [InlineData("Ground Vehicle - Movement", "ground")] [InlineData("Ground Vehicle", "ground")]
+    [InlineData("Flight - HUD", "flight")] [InlineData("Vehicles - Mining", "mining")]
+    public void Ship_folders_are_not_given_the_ground_vehicle_picture(string group, string icon)
+    {
+        Assert.Equal(icon, StreamDeckProfiles.GroupAppearance(group).Icon);
+        Assert.NotNull(typeof(StreamDeckProfiles).Assembly.GetManifestResourceStream("streamdeck.icon." + icon));
+    }
+
+    /// <summary>
     /// Scan and Tractor Beam (1.2.66) and Shields (1.2.68) are folders of their own, each with a
     /// folder picture: a group whose icon has no PNG would fail every profile
     /// build, since every page carries every group's picture.
@@ -68,7 +88,9 @@ public class StreamDeckTests
             .Append(new ActionInfo("spaceship_defensive", "v_shield_reset_level", "Shield reset levels", "", "", "", "", "", "press", "")).ToList();
         var shields = StreamDeckProfiles.Commands(new ControlCatalogue([], actions), null).Where(c => c.Group == "Shields").ToList();
         Assert.Equal(["Front", "Back", "Left", "Right", "Top", "Bottom", "Reset"], shields.Select(c => c.Label.Split('\n')[1]));
-        Assert.All(shields, c => { Assert.True(c.Preset); Assert.NotNull(c.Problem); Assert.Equal("1.2.68", c.Since); Assert.Equal("shield", c.Appearance.Icon); });
+        Assert.All(shields, c => { Assert.True(c.Preset); Assert.NotNull(c.Problem); Assert.Equal("1.2.68", c.Since); });
+        // Each face drawn as itself (1.2.115): seven identical shields read as a list.
+        Assert.Equal(["shield_front", "shield_back", "shield_left", "shield_right", "shield_top", "shield_bottom", "shield_balance"], shields.Select(c => c.Appearance.Icon));
         var bound = new ControlProfile("default", null, [], [new("spaceship_defensive", "v_shield_raise_level_forward", ControlInput.Parse("kb1_np_8"), null, null)]);
         var front = StreamDeckProfiles.Commands(new ControlCatalogue([], actions), bound).Single(c => c.Id == "preset/Shields/front");
         Assert.Null(front.Problem);
@@ -256,5 +278,132 @@ public class StreamDeckTests
             using var copy = new MemoryStream(); embedded.CopyTo(copy);
             Assert.Equal(Text(File.ReadAllBytes(Path.Combine(source, file))), Text(copy.ToArray()));
         }
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
+    /// <summary>
+    /// A laid-out folder (1.2.115) has to fill the device exactly, keep Back
+    /// where every other page has it, and give every preset of the folder a
+    /// place: one left out would make the builder fall back to a list.
+    /// </summary>
+    [Theory] [InlineData("15", 5, 3)] [InlineData("xl", 8, 4)]
+    public void Laid_out_folders_fit_the_device_and_place_every_preset_once(string model, int columns, int rows)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "integrations", "streamdeck", "presets.json")));
+        var presets = doc.RootElement.EnumerateArray().Select(p => (Id: p.GetProperty("id").GetString()!, Group: p.GetProperty("group").GetString()!)).ToList();
+        Assert.Equal(["Doors", "Power", "Shields"], StreamDeckProfiles.Layouts.Keys.Order());
+        foreach (var (folder, models) in StreamDeckProfiles.Layouts)
+        {
+            var grid = models[model];
+            Assert.Equal(rows, grid.Length);
+            Assert.All(grid, row => Assert.Equal(columns, row.Length));
+            Assert.Equal("<", grid[0][0]);
+            var cells = grid.SelectMany(r => r).Where(c => c is not ("" or "<")).ToList();
+            Assert.Equal(cells.Count, cells.Distinct().Count());
+            Assert.All(cells, cell => Assert.Contains(cell, presets.Select(p => p.Id)));
+            Assert.All(presets.Where(p => p.Group == folder), p => Assert.Contains(p.Id, cells));
+        }
+    }
+
+    private static Dictionary<string, string> Slots(byte[] profile, string folder)
+    {
+        using var zip = new ZipArchive(new MemoryStream(profile));
+        foreach (var entry in zip.Entries.Where(e => e.FullName.Contains("/Profiles/") && e.FullName.EndsWith("/manifest.json")))
+        {
+            using var doc = JsonDocument.Parse(entry.Open());
+            if (doc.RootElement.GetProperty("Name").GetString() != folder) continue;
+            return doc.RootElement.GetProperty("Controllers")[0].GetProperty("Actions").EnumerateObject().ToDictionary(a => a.Name,
+                a => a.Value.GetProperty("UUID").GetString() == "com.nlebel.starcitizen.command"
+                    ? a.Value.GetProperty("Settings").GetProperty("label").GetString()! : a.Value.GetProperty("Name").GetString()!);
+        }
+        throw new InvalidOperationException(folder);
+    }
+
+    private static DeckCommand Preset(string id, string group, string label) => new("preset/" + id, group, label, "n", "", null, true);
+
+    [Fact]
+    public void Shield_faces_stand_round_balance_the_way_they_sit_on_the_ship()
+    {
+        var faces = new[] { "front", "back", "left", "right", "top", "bottom", "reset" }.Select(f => Preset("Shields/" + f, "Shields", f)).ToList();
+        var slots = Slots(StreamDeckProfiles.Build("15", faces, null), "Shields");
+
+        Assert.Equal("Back", slots["0,0"]);
+        Assert.Equal("front", slots["2,0"]);
+        Assert.Equal("left", slots["1,1"]);
+        Assert.Equal("reset", slots["2,1"]);
+        Assert.Equal("right", slots["3,1"]);
+        Assert.Equal("back", slots["2,2"]);
+        Assert.Equal("top", slots["4,0"]);
+        Assert.Equal("bottom", slots["4,2"]);
+        // The gaps are the shape: nothing is pulled forward to fill them.
+        Assert.Equal(8, slots.Count);
+    }
+
+    [Fact]
+    public void Pips_stand_in_a_column_per_system_and_shield_power_joins_the_shields_when_picked()
+    {
+        var picked = new[] { Preset("Power/pip_wpn_up", "Power", "WPN +"), Preset("Power/pip_wpn_max", "Power", "WPN MAX"), Preset("Power/pip_wpn_down", "Power", "WPN -"),
+            Preset("Power/pip_shd_up", "Power", "SHD +"), Preset("Shields/front", "Shields", "front"), Preset("Flight/power_shields", "Flight", "Shield Power") };
+        var profile = StreamDeckProfiles.Build("15", picked, null);
+
+        var power = Slots(profile, "Power");
+        Assert.Equal(["WPN +", "WPN MAX", "WPN -"], new[] { "1,0", "1,1", "1,2" }.Select(s => power[s]));
+        Assert.Equal("SHD +", power["3,0"]);
+        Assert.Equal("Shield Power", Slots(profile, "Shields")["0,2"]);
+        Assert.Equal("Shield Power", Slots(profile, "Flight")["1,0"]);
+    }
+
+    [Fact]
+    public void A_folder_with_a_key_its_layout_has_no_place_for_falls_back_to_a_list()
+    {
+        var picked = new[] { Preset("Shields/front", "Shields", "front"), new DeckCommand("x/other", "Shields", "Other", "n", "", null) };
+        var slots = Slots(StreamDeckProfiles.Build("15", picked, null), "Shields");
+        Assert.Equal(["Back", "front", "Other"], new[] { "0,0", "1,0", "2,0" }.Select(s => slots[s]));
+    }
+
+    /// <summary>
+    /// Pages arranged in the preview (1.2.127) are built as they were shown;
+    /// pages that would lose a key, or put one on Back or More, are not.
+    /// </summary>
+    [Fact]
+    public void Arranged_pages_are_built_as_shown_and_refused_when_they_would_lose_a_key()
+    {
+        var keys = new[] { "a", "b", "c" }.Select(k => new DeckCommand("x/" + k, "Seats", k.ToUpperInvariant(), "n", "", null)).ToList();
+        string[] Page(params (int At, string Id)[] cells) { var p = Enumerable.Repeat("", 15).ToArray(); p[0] = "<"; foreach (var (at, id) in cells) p[at] = id; return p; }
+
+        var pages = new Dictionary<string, string[][]> { ["Seats"] = [Page((5, "x/a"), (10, "x/b"), (3, "x/c"))] };
+        var slots = Slots(StreamDeckProfiles.Build("15", keys, null, null, pages), "Seats");
+        Assert.Equal(["A", "B", "C"], new[] { "0,1", "0,2", "3,0" }.Select(s => slots[s]));
+        Assert.Equal(4, slots.Count);
+
+        // Missing a key: the folder is laid out as before rather than dropping it.
+        var short_ = new Dictionary<string, string[][]> { ["Seats"] = [Page((5, "x/a"), (10, "x/b"))] };
+        Assert.Equal("A", Slots(StreamDeckProfiles.Build("15", keys, null, null, short_), "Seats")["1,0"]);
+        // A key on More of a page that has a next one is refused the same way.
+        var more = Page((5, "x/a")); more[14] = "x/b";
+        Assert.Null(StreamDeckProfiles.Arranged([more, Page((1, "x/c"))], ["x/a", "x/b", "x/c"], new HashSet<string> { "x/a", "x/b", "x/c" }, 15, true));
+        // The deck's first page has no Back: a folder may stand in its corner.
+        var home = Enumerable.Repeat("", 15).ToArray(); home[0] = "Seats";
+        Assert.NotNull(StreamDeckProfiles.Arranged([home], ["Seats"], new HashSet<string> { "Seats" }, 15, false));
+    }
+
+    /// <summary>The Doors folder (1.2.117): the toggles in the middle, open and unlock left of them.</summary>
+    [Fact]
+    public void Doors_stand_with_their_toggles_between_the_two_ways()
+    {
+        var keys = new[] { "toggle", "open", "close", "locks", "lock", "unlock" }.Select(k => Preset("Doors/" + k, "Doors", k)).ToList();
+        var slots = Slots(StreamDeckProfiles.Build("15", keys, null), "Doors");
+
+        Assert.Equal(["open", "toggle", "close"], new[] { "1,0", "2,0", "3,0" }.Select(s => slots[s]));
+        Assert.Equal(["unlock", "locks", "lock"], new[] { "1,1", "2,1", "3,1" }.Select(s => slots[s]));
+        Assert.Equal("door", StreamDeckProfiles.GroupAppearance("Doors").Icon);
+        Assert.Equal("lock", StreamDeckProfiles.Appearance("preset/Doors/locks", "Doors", "Door\nLocks").Icon);
+        Assert.Equal("door", StreamDeckProfiles.Appearance("preset/Doors/toggle", "Doors", "Doors").Icon);
     }
 }

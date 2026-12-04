@@ -1,13 +1,19 @@
-# The top bar
+# Dashboard identity
 
-The dashboard's pages are styled by `web/app.css`. The one exception is the
-header, which `web/console.css` restyles after it: a Quantum Wake nameplate
-above a single row of navigation menus.
+The dashboard's pages are styled by `web/app.css`. The shared header and
+page framing use `web/console.css`, along with the Flight record on Now.
 
 1.2.18 restyled every page as a charcoal "spacecraft console". Nicolas
-preferred the previous pages and asked to keep only the top menu with its
-symbols, so 1.2.19 put the pages back and kept the header. Changes to the
-header go in `console.css`, and changes to the pages go in `app.css`.
+preferred the previous pages and asked to keep the top menu with its
+symbols, so 1.2.19 put the pages back and kept the header. The Flight record
+uses session history for its chart and carries its mixed-case typography
+into workspace headings. The existing cyan navigation and the ship wakes
+remain part of that framing.
+
+The chart groups recorded in-game time by the local day each session
+started. The current day and the preceding days form a single view of your
+recent record. A session spanning midnight belongs to its start day because
+the summary carries one in-game duration for the session.
 
 ## What the header keeps
 

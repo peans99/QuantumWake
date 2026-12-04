@@ -204,7 +204,8 @@ internal sealed class MfdController : IDisposable
         type = "display", buttons = layout.Buttons,
         brightness = layout.Brightness, textScale = layout.TextScale,
         sleepAfterMinutes = layout.SleepAfterMinutes,
-        follow = layout.Follow
+        follow = layout.Follow,
+        followSwitch = layout.FollowSwitch
     };
 
     private void SendDeviceStatus()

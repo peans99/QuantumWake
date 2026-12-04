@@ -1,0 +1,377 @@
+using Quantumwake.Core.Logging;
+using Quantumwake.Core.Telemetry;
+using Quantumwake.Data;
+
+namespace Quantumwake.Server;
+
+/// <summary>Where the connection to the game's telemetry stands.</summary>
+public enum TelemetryLink
+{
+    /// <summary>The switch is off; nothing is tried.</summary>
+    Off,
+    Connecting,
+    /// <summary>Nothing on the port: the game is not running, or runs without the user.cfg line.</summary>
+    NotListening,
+    /// <summary>Connected and nothing sent yet: the game sends nothing until the player is in the world.</summary>
+    Quiet,
+    Streaming,
+    /// <summary>Frames stopped arriving on a connection that had them (the game went back to the menu, or stalled).</summary>
+    Stalled,
+    Refused,
+    NotGrpc,
+    BadFrame,
+}
+
+/// <summary>
+/// Reads the game's telemetry stream while the pilot has it switched on, and
+/// keeps the newest frame for whatever asks.
+/// </summary>
+/// <remarks>
+/// <para>
+/// One connection, held for as long as the game keeps it, and made again
+/// whenever it ends. The game does not notice a client that has gone until it
+/// next has a frame to send (measured: two menu-time probes were logged
+/// disconnected only when the player spawned, a minute after they ended), so a
+/// connection that looks alive may not be. Hence the watchdog: a stream that
+/// had frames and goes ten seconds without one is dropped and made again.
+/// A connection that has had none yet is left waiting, because that is the
+/// main menu, and remaking it every ten seconds would only fill the game's
+/// log with "Client connected".
+/// </para>
+/// <para>
+/// A frame is offered as current for <see cref="FreshFor"/> only. After that a
+/// reader gets nothing rather than the last value, so a gear state from before
+/// the game went back to the menu is never acted on.
+/// </para>
+/// </remarks>
+public sealed class TelemetryService : BackgroundService
+{
+    /// <summary>How long a frame counts as the game's state now. The stream runs at 15-17 a second.</summary>
+    public static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(2);
+
+    private readonly TimeSpan _stallAfter;
+    private static readonly TimeSpan RetryNotListening = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan RetryAfterError = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan RetryAfterEnd = TimeSpan.FromSeconds(1);
+
+    private readonly TelemetryStore _store;
+    private readonly ILogger<TelemetryService> _logger;
+    private readonly GameInstall? _install;
+    private readonly Func<bool> _gameRunning;
+    private readonly TimeProvider _clock;
+    private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _wake = new(0);
+
+    private CancellationTokenSource? _connection;
+    private TelemetryLink _link = TelemetryLink.Off;
+    private string? _message;
+    private DateTimeOffset? _linkSince;
+    private TelemetryFrame? _frame;
+    private DateTimeOffset? _frameAt;
+    private long _frames;
+    private int _connects;
+    private (DateTimeOffset At, long Frames) _rateMark;
+    private double _rate;
+
+    public TelemetryService(TelemetryStore store, ILogger<TelemetryService> logger, GameInstall? install = null,
+        Func<bool>? gameRunning = null, TimeProvider? clock = null, TimeSpan? stallAfter = null)
+    {
+        _stallAfter = stallAfter ?? TimeSpan.FromSeconds(10);
+        _store = store;
+        _logger = logger;
+        _install = install;
+        _gameRunning = gameRunning ?? GameProcess.IsRunning;
+        _clock = clock ?? TimeProvider.System;
+        store.Changed += _ =>
+        {
+            // A switch turned off, or a new address: drop what is held now
+            // rather than at the next frame.
+            lock (_gate) _connection?.Cancel();
+            _wake.Release();
+        };
+    }
+
+    public TelemetryLink Link { get { lock (_gate) return _link; } }
+
+    /// <summary>The newest frame if it is still the game's state, else null.</summary>
+    public TelemetryFrame? Fresh()
+    {
+        lock (_gate)
+            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _frame : null;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stopping)
+    {
+        while (!stopping.IsCancellationRequested)
+        {
+            var settings = _store.Current;
+            if (!settings.Enabled)
+            {
+                Set(TelemetryLink.Off, null);
+                lock (_gate) { _frame = null; _frameAt = null; }
+                await Wait(Timeout.InfiniteTimeSpan, stopping);
+                continue;
+            }
+
+            var pause = await Connect(settings, stopping);
+            if (pause > TimeSpan.Zero)
+                await Wait(pause, stopping);
+        }
+    }
+
+    /// <returns>How long to wait before the next try.</returns>
+    private async Task<TimeSpan> Connect(TelemetrySettings settings, CancellationToken stopping)
+    {
+        using var connection = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        lock (_gate) { _connection = connection; _connects++; }
+        Set(TelemetryLink.Connecting, null);
+
+        using var client = new TelemetryClient(settings.Address);
+        var stalled = false;
+        try
+        {
+            var first = true;
+            await foreach (var message in client.StreamAsync(() => Set(TelemetryLink.Quiet, null), connection.Token))
+            {
+                var frame = TelemetryFrame.Decode(message);
+                Take(frame);
+                if (first)
+                {
+                    Set(TelemetryLink.Streaming, null);
+                    first = false;
+                }
+                // The watchdog starts with the first frame and is pushed back by every one.
+                connection.CancelAfter(_stallAfter);
+            }
+            Set(TelemetryLink.Quiet, "The game ended the stream.");
+            return RetryAfterEnd;
+        }
+        catch (OperationCanceledException) when (!stopping.IsCancellationRequested)
+        {
+            // Either the switch changed (the loop reads it again at once) or
+            // the watchdog fired.
+            stalled = _store.Current == settings;
+            if (stalled)
+                Set(TelemetryLink.Stalled, $"No frame for {_stallAfter.TotalSeconds:0} s.");
+            return stalled ? RetryAfterEnd : TimeSpan.Zero;
+        }
+        catch (OperationCanceledException)
+        {
+            return TimeSpan.Zero;
+        }
+        catch (TelemetryUnavailableException e)
+        {
+            Set(e.Failure switch
+            {
+                TelemetryFailure.NotListening => TelemetryLink.NotListening,
+                TelemetryFailure.GrpcStatus => TelemetryLink.Refused,
+                TelemetryFailure.NotGrpc => TelemetryLink.NotGrpc,
+                _ => TelemetryLink.BadFrame,
+            }, e.Message);
+            if (e.Failure != TelemetryFailure.NotListening)
+                _logger.LogInformation("Telemetry: {Message}", e.Message);
+            return e.Failure == TelemetryFailure.NotListening ? RetryNotListening : RetryAfterError;
+        }
+        catch (FormatException e)
+        {
+            Set(TelemetryLink.BadFrame, $"A frame did not decode: {e.Message}");
+            _logger.LogWarning(e, "Telemetry frame did not decode.");
+            return RetryAfterError;
+        }
+        finally
+        {
+            lock (_gate) _connection = null;
+        }
+    }
+
+    private void Take(TelemetryFrame frame)
+    {
+        var now = _clock.GetUtcNow();
+        lock (_gate)
+        {
+            _frame = frame;
+            _frameAt = now;
+            _frames++;
+            if (now - _rateMark.At >= TimeSpan.FromSeconds(1))
+            {
+                if (_rateMark.At != default)
+                    _rate = (_frames - _rateMark.Frames) / (now - _rateMark.At).TotalSeconds;
+                _rateMark = (now, _frames);
+            }
+            if (_link is TelemetryLink.Stalled)
+                (_link, _message, _linkSince) = (TelemetryLink.Streaming, null, now);
+        }
+    }
+
+    private void Set(TelemetryLink link, string? message)
+    {
+        lock (_gate)
+        {
+            if (_link != link)
+            {
+                _linkSince = _clock.GetUtcNow();
+                if (link != TelemetryLink.Streaming)
+                    _rate = 0;
+                _rateMark = default;
+            }
+            _link = link;
+            _message = message;
+        }
+    }
+
+    private async Task Wait(TimeSpan delay, CancellationToken stopping)
+    {
+        try { await _wake.WaitAsync(delay, stopping); }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>What the Settings card and the CLI show.</summary>
+    public object Describe()
+    {
+        var settings = _store.Current;
+        var cfgPath = _install is null ? null : TelemetryUserCfg.PathIn(_install.RootPath);
+        bool? cfgOn = null, cfgServes = null, cfgMentions = null;
+        string[] cfgMissing = [];
+        if (cfgPath is not null)
+        {
+            try
+            {
+                var text = File.Exists(cfgPath) ? File.ReadAllText(cfgPath) : null;
+                cfgMissing = TelemetryUserCfg.Missing(text);
+                cfgOn = cfgMissing.Length == 0;
+                cfgServes = TelemetryUserCfg.ServesToday(text);
+                cfgMentions = TelemetryUserCfg.Mentions(text);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            var fresh = _frame is not null && _frameAt is { } at && now - at <= FreshFor;
+            return new
+            {
+                // Whether this build offers it at all (1.2.112): false leaves the
+                // pages without a switch, a question or a word about it.
+                available = _store.Available,
+                enabled = settings.Enabled,
+                // The start question: only where there is a game to read it from.
+                ask = _store.Available && settings.NeedsAsking && _install is not null,
+                endpoint = settings.Address,
+                defaultEndpoint = settings.Endpoint is null,
+                link = Name(_link),
+                message = _message,
+                since = _linkSince,
+                connects = _connects,
+                frames = _frames,
+                rate = Math.Round(_rate, 1),
+                ageMs = _frameAt is { } last ? (long?)(now - last).TotalMilliseconds : null,
+                // Only a current frame's values: an old one is worse than none.
+                sections = fresh ? _frame!.Sections.Where(s => !s.Contains('.')).Order(StringComparer.Ordinal).ToArray() : Array.Empty<string>(),
+                values = fresh ? _frame!.Values : (IReadOnlyDictionary<string, object>)new Dictionary<string, object>(),
+                unknown = fresh ? _frame!.Unknown : Array.Empty<string>(),
+                // How each switch the MFD and the deck can light stands, and the
+                // figures they show (1.2.83): one reading for both, so a lamp on
+                // the frame and a key on the deck cannot disagree.
+                lit = StreamDeckState.Read(fresh ? _frame : null),
+                figures = StreamDeckState.Values(fresh ? _frame : null),
+                game = new { running = SafeRunning() },
+                // on: both lines; serves: the one LIVE needs; mentions: anything
+                // to take out (1.2.116). The path is shown, so the pilot knows
+                // which install's file the buttons change.
+                userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, serves = cfgServes, mentions = cfgMentions,
+                    line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing },
+            };
+        }
+    }
+
+    private bool SafeRunning()
+    {
+        try { return _gameRunning(); }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    public static string Name(TelemetryLink link) => link switch
+    {
+        TelemetryLink.NotListening => "not-listening",
+        TelemetryLink.NotGrpc => "not-grpc",
+        TelemetryLink.BadFrame => "bad-frame",
+        _ => link.ToString().ToLowerInvariant(),
+    };
+}
+
+public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null);
+
+public static class TelemetryEndpoints
+{
+    private static IResult NotOffered() =>
+        Results.Conflict(new { error = "This version of Quantum Wake does not read the game's telemetry." });
+
+    public static void Map(WebApplication app, GameInstall? install)
+    {
+        app.MapGet("/api/telemetry", (TelemetryService service) => Results.Ok(service.Describe()));
+
+        // The switch, and the address for pointing it at a mock. An address off
+        // this machine is refused rather than stored.
+        app.MapPost("/api/telemetry", (TelemetrySettingsBody body, TelemetryStore store, TelemetryService service) =>
+        {
+            if (!store.Available)
+                return NotOffered();
+            if (body.Endpoint is { Length: > 0 } wanted && TelemetryStore.CleanEndpoint(wanted) is null
+                && wanted.Trim().TrimEnd('/') != TelemetrySchema.DefaultEndpoint)
+                return Results.BadRequest(new { error = "Only an http address on this machine (127.0.0.1 or localhost) can be read." });
+
+            store.Change(s => s with
+            {
+                Enabled = body.Enabled ?? s.Enabled,
+                Endpoint = body.Endpoint is null ? s.Endpoint : body.Endpoint,
+                // Any answer to the switch, from the question or from Settings,
+                // means the question has been answered.
+                Asked = s.Asked || body.Enabled is not null,
+            });
+            return Results.Ok(service.Describe());
+        });
+
+        // The one change the app makes in the game's folder for this, and only
+        // when the pilot presses the button: the line is appended, and the file
+        // as it was is kept beside it the first time.
+        app.MapPost("/api/telemetry/user-cfg", (TelemetryStore store, TelemetryService service) =>
+        {
+            // Not even the game's own file is touched for a feature this build leaves out.
+            if (!store.Available)
+                return NotOffered();
+            if (install is null)
+                return Results.Conflict(new { error = "No Star Citizen install was found, so there is no user.cfg to change." });
+            try
+            {
+                TelemetryUserCfg.SwitchOn(install.RootPath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Results.Problem($"user.cfg could not be written: {e.Message}", statusCode: 500);
+            }
+            return Results.Ok(service.Describe());
+        });
+
+        // And back out (1.2.116): the lines are taken out again, so turning it
+        // off in the game is a button too rather than a file to find and edit.
+        // Not tied to the app's own switch: a pilot who turned that off first
+        // still has the lines in the game's file to remove.
+        app.MapDelete("/api/telemetry/user-cfg", (TelemetryStore store, TelemetryService service) =>
+        {
+            if (!store.Available)
+                return NotOffered();
+            if (install is null)
+                return Results.Conflict(new { error = "No Star Citizen install was found, so there is no user.cfg to change." });
+            try
+            {
+                TelemetryUserCfg.SwitchOff(install.RootPath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Results.Problem($"user.cfg could not be written: {e.Message}", statusCode: 500);
+            }
+            return Results.Ok(service.Describe());
+        });
+    }
+}

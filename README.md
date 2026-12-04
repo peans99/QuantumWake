@@ -450,6 +450,506 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.2.127
+
+- **Stream Deck folders line up, and you can drag keys where you want them.**
+  Keys that differ only by their verb now stand in one column - Toggle Mining
+  above Set Mining, Increase above Decrease, Next above Previous - instead of
+  one after another along the row. In Settings → Stream Deck, drag any key or
+  folder in the profile preview to another cell; drop it on *More* to send it
+  to the next page. The profile you download or open is laid out exactly as
+  the preview shows it, the arrangement is remembered with your choice, and
+  *Arrange for me* puts a folder back.
+
+- **Free keys no longer run out at 44.** Commands without a key used to be
+  offered Right Ctrl or Right Alt with a numpad key or F1-F12, and once
+  earlier imports had used all 44 of those, every other command read *no
+  free key left*. The list now goes on to the rest of the numpad (+ - * / .)
+  and Insert, Delete, Home, End, Page Up and Page Down with the same two
+  keys, then Right Shift with a function key. Keys already given keep their
+  place.
+
+- **The MFD changes page on its own far less.** Out of the box only a fight
+  (a lock, a missile, taking hits) turns the page. Landing, the mining laser
+  charging and being on foot now light the button that leads to their page
+  instead - it glows for a few seconds, then stays lit - and the page stays
+  where you put it. MFD setup has a tick for each under *Follow the action*
+  if you want the old behaviour back for any of them. A ticked reason has to
+  last a moment before it moves the page, the frame waits fifteen seconds
+  after giving your page back before taking it again for anything but a
+  fight, and pressing away from a page it chose means you keep yours until
+  that reason is over - in a fight too, where it used to pull you back.
+- **Out of the seat, the MFD's FLIGHT page becomes BODY.** Health, oxygen,
+  food and water as rings that go amber and red where the overlay starts
+  warning, with heart rate, body temperature, gravity, the outside
+  temperature and whether the air is breathable. The FLIGHT button reads
+  BODY while you are on foot or in EVA, the ship's switches around the page
+  go blank, and the picture fades across to the flight instruments when you
+  sit back down - one page that changes with you rather than a button of
+  its own. On foot the frame that follows the action lights that button, or,
+  with *On foot* ticked in MFD setup, turns to it and back to your page when
+  you sit down.
+
+- **The test bench can show on your own MFD screens.** `bench.ps1 -MyMfd`
+  copies your MFD panels (which monitor, where, which Cougar), the overlay's
+  place and tabs and your voice settings into the bench every time it
+  starts, so a run plays on the MFDs you fly with. Your sessions and your
+  telemetry address are left alone.
+
+- **Four more test-bench runs to loop.** *Systems drill* works every switch
+  the deck and the MFD light up, one after another, on the pad. *Bounty hunt*
+  plays a real Bounty Hunters Guild contract from accept to pay. *Survival
+  trek* walks out with no air in the cold until oxygen, heart rate, body
+  temperature, thirst and hunger all have something to say. *Trade loop*
+  flies three buy-and-sell legs with hydrogen running down. Only matters if
+  you use the bench (`bench.ps1`).
+- **The Telemetry page's You card reads like a suit display.** Health,
+  oxygen, nutrition and hydration are rings that turn amber and then red at
+  the same levels the overlay strip starts mentioning them; heart rate, body
+  temperature, gravity, the outside temperature and the air are tiles, and the
+  heart icon beats at your own rate. Where you are, your role and your balance
+  sit across the top.
+- **Choose what the Telemetry page shows.** A row of switches at the top
+  (Flight, Power, Ship, You) hides or brings back each part. The overlay and
+  the dashboard each remember their own choice, so the overlay can show only
+  You while the dashboard shows everything.
+- **A Telemetry page, and an overlay tab for it.** Flight → Telemetry shows
+  the whole reading at once: the MFD's FLIGHT and POWER pictures side by
+  side, then your ship (gear, flight mode, lights, doors, fuel, boost, how
+  many guns are ready) and yourself (health, oxygen, nutrition, hydration,
+  body temperature, heart rate, gravity, the air outside, your balance).
+  Only what the game sends is shown. In the overlay it is a tab of its own,
+  switched on once for layouts saved before it existed and drawn in one
+  column to fit the window; untick it in Settings → Overlay to hide it.
+  Like the Instruments card, it needs game telemetry turned on.
+- **Door controls on the Stream Deck and the MFD.** A new *Doors* folder on
+  the Stream Deck has Open, Close and the Doors toggle in one row, and
+  Unlock, Door Locks and Lock below them. On the MFD the POWER page's two
+  free left buttons are now DOORS and LOCKS. With game telemetry on, the
+  door keys light while the doors stand open and the lock keys while they
+  are locked; the MFD boxes DOORS and LOCKS the same way. The game sends
+  one open state and one lock state for the whole ship, and neither has
+  yet been seen changing in a real stream, so treat the lamps as untested
+  until you have watched them follow a door.
+- **Give a key to a Stream Deck command that has none.** A Stream Deck key
+  presses a keyboard key, so a command with no key in Star Citizen made a
+  button that did nothing. The Stream Deck page now lists the commands in
+  the folders you picked that have no key, with a free key for each, and
+  binds them on a second, confirming click, the same way MFD setup does.
+  Your keybindings are backed up first; while the game is running it saves
+  an import file instead, loaded with `pp_rebindkeys`. Any other command
+  without a key has a *Give it a key* button beside it.
+- **The Instruments card shows in the overlay again.** A layout saved while
+  this build left telemetry out had the card switched off without ever
+  showing its tick. It is switched on once; switch it off in Settings →
+  Overlay and it stays off.
+
+- **Game telemetry is back in, and it is your choice.** It stays off until
+  you turn it on, in Settings → Game telemetry, in the start question, or
+  from the Stream Deck page. Star Citizen sends it only when its `user.cfg`
+  says so, and Quantum Wake can now do both halves of that for you: add the
+  lines, or take them out again. It adds two, `grpc.client.server.enabled = 1`
+  that the live game reads today and `server.game.telemetry.enabled = 1` that
+  Star Citizen 5.0 reads, so the same file keeps working when 5.0 arrives.
+  The page names the file it changes, and the file as it was is kept beside
+  it. Restart the game after a change. With Quantum Wake's switch off but
+  the lines still in the file, Settings says the game is still sending and
+  offers to take them out.
+- **Choose whether your Stream Deck keys use telemetry.** A new tick on the
+  Stream Deck page, *Light keys from the game's telemetry*, starts where your
+  telemetry setting is. Left unticked, the profile has no lamps or counts and
+  the keys never ask Quantum Wake anything; they only press. Ticked while
+  telemetry is not set up, the page says what is missing and one *Set it up*
+  button turns it on and adds the `user.cfg` lines. The choice is remembered
+  with the rest of your deck.
+- **The Stream Deck's Shields and Power folders are laid out like the ship.**
+  The keys used to fill each page in list order, so the six shield faces came
+  out as a row and the pips as a jumble. Now the faces stand round *Shield
+  Reset* the way they sit on the ship (Front above, Back below, Left and
+  Right either side, Top and Bottom in their own column), and each face key
+  has its own picture of the ship with that side drawn heavy. Power puts the
+  pips in a column per system, + above MAX above −, weapons in red, engines
+  in amber, shields in teal, with Reset Pips and the power throttle beside
+  them. If you picked Shield Power, it also sits next to the faces. The page
+  preview shows the same layout. Rebuild your profile to get it, and let
+  Open in Stream Deck install the new plugin (1.2.2.0) when it asks.
+- **Lamps and counts on the Stream Deck now reach the ready-made keys.**
+  The landing gear, lights, decouple, power and assist lamps, and the decoy
+  and noise counts, were only being given to keys added from *All game
+  commands*. The ready-made keys that almost every profile is built from
+  never asked, so they stayed dark. Rebuild your profile to get them.
+- **Pip and shield face keys say OFF while that system has no power,** in
+  amber in the corner, so you can see when a press would do nothing. The
+  game sends whether shields, weapons and engines are powered, but not how
+  many pips each has or how strong each shield face is, so the keys can't
+  show those numbers. Like the other lamps, this needs game telemetry
+  turned on.
+
+- **The Target page shows the whole locked ship.** The turning 3D model
+  stood so close that a nose, a tail or a wingtip ran off the frame for
+  part of every turn; a long hull such as the Drake Marauder lost both ends
+  at once. The camera now stands just far enough back for the ship to stay
+  whole all the way round, worked out for each hull and the frame's shape.
+
+- **The MFD's Flight and Power pictures on the Now page and in the overlay.**
+  For pilots without a Cougar MFD, an Instruments card draws the same
+  speed dial, altitude tape, climb and G, and the ship with its shield,
+  engines, guns, fuel and countermeasures, from the game's telemetry. Pick
+  Flight or Power on the card. On an approach it turns to Flight by itself
+  and comes to the front, as Target does on a lock. It shows only while
+  you sit in a ship and the game is sending, and like everything else from
+  telemetry only once you have turned it on.
+- **Telemetry and Star Citizen 5.0.** On the 5.0 test server the game does
+  not serve the telemetry stream at the moment, and there is no word yet of
+  when it comes back. Everything that reads it says so rather than showing
+  stale or empty figures: with nothing arriving, the MFD's Flight and Power
+  pages stay pages of switches that still press them in the game, and deck
+  keys look as they always did.
+- **Three MFD drawings no longer run into themselves.** On Target, a
+  hostile ship close in filled its range dial with a solid amber wedge that
+  sat under the distance figure; now only the arc is drawn. On Shields, the
+  side view's hull touched the *RIGHT* label of the top view. On Power, the
+  *SHLD ON* caption sat on the shield bubble. Every page was checked from 300
+  to 900 pixels and at larger text, with details open, in a fight and with a
+  callout up; nothing else overlapped.
+- **Handing the Cougar buttons to Quantum Wake now works while the game is
+  running.** The game adds an import file to your keybindings instead of
+  replacing them, and the file only left the Cougar bindings out, so loading
+  it changed nothing and Star Citizen kept the buttons. The file now clears
+  each Cougar button explicitly, the way the game writes a cleared button
+  itself. If you confirmed with the game open before this version, confirm
+  again so the import file is written the new way, then load it. Giving the
+  buttons back puts each binding where the cleared line was. Removing a stick
+  binding on the Controls pages is written the same way.
+- **The Cougar switch no longer looks like it ignored you.** With Star
+  Citizen open, confirming *Quantum Wake* (or *Star Citizen*) cannot change
+  your keybindings, so the app saves an import file for the game to load. The
+  switch is read from your keybindings, so it went straight back to where it
+  was. Now the side you chose is outlined as waiting, with the exact
+  `pp_rebindkeys` command to type in the game console, and the Confirm button
+  says beforehand that it will only save an import file while the game is
+  running. Close the game first and the change takes effect at once.
+- **MFD setup describes Follow the action as it now works:** one frame,
+  Target on a lock, a missile or hits, Flight only when landing.
+- **The test bench now stands in for the game.** A copy of the app started by
+  the bench counts the game as running, and an MFD button or a voice command
+  goes to the bench instead of pressing a key, so you can test the MFD with
+  Star Citizen closed. The bench's made-up ship answers the way the game
+  would: the gear goes up (showing *moving* first), lights and decouple
+  flip, a decoy comes off the count, power turns the ship off. The bench page
+  lists each press and what it did. No key is ever sent to another window
+  while this is on. The Stream Deck still presses real keys, so it is not
+  covered.
+- **Only one MFD changes page on its own, and only when it matters.** The
+  frame that follows the action (the right one unless MFD setup says
+  otherwise; the other never moves unless you press it) now turns to
+  **Target** as soon as the game's missile or hit warning lights up, without
+  needing screen reading, and goes back a few seconds after they go dark. It
+  turns to **Flight** only when you are coming in to land: a take-off with
+  the gear still down no longer pulls it to Flight.
+- **The test bench can loop.** Tick *Loop* beside a scenario run and it
+  starts again when it ends, with a new contract each lap, until you press
+  Stop. A new run, **Busy evening**, is made for it: a contract, a purchase,
+  thirst and hunger, a systems check (night vision, lights, gimbals,
+  shields), a jump, a missile lock and two kills with an overheating cooler,
+  hydrogen running low, a landing, a sale and the pay, oxygen running out on
+  a walk outside, then an ambush, death and a medical bed. Leave it running
+  to watch the MFDs, deck lamps and callouts react.
+
+- **The Live MFD pages are laid out the standard way.** The top row is the
+  Live menu on every Live page (Target, Callouts, Flight, Power and the new
+  Shields), and the ship's switches go down both sides. Gear, VTOL, lights
+  and decouple moved from the top of Flight to its right column; engines,
+  shields, weapons and flight ready did the same on Power. Buttons 8 and 10
+  are still Done and More wherever a page has no switch there.
+- **A Shields page.** Raise the front, rear, left, right, top or bottom face
+  from the frame, or balance them, each on the side of the frame it raises.
+  The ship is drawn from above and from the side with the faces you raised;
+  the game does not report face levels, so the picture shows your presses,
+  and Balance clears it.
+- **Flight reads high altitude.** Above 1 km the altitude tape switches to
+  kilometres on a scale that fits (18 km reads on a 25 km tape), with the
+  height beside the ship. Near the ground it is the landing tape as before.
+- **Your flight record opens the dashboard.** Now shows two weeks of your
+  recorded sessions and in-game time, with a shortcut to Session history.
+  Page headers use simpler rules and mixed-case type, with the familiar menu
+  symbols and ship wakes still in view.
+- **Choose who runs the Cougar buttons.** MFD setup has a switch,
+  **Quantum Wake | Star Citizen**. Star Citizen also reads the Cougars as
+  joysticks, so a button it has an action on does two things at once, and the
+  MFD pages leave those buttons alone. Choose Quantum Wake and each of those
+  actions moves to a keyboard key (the one it already has, or a free one), so
+  every button is the pages' and the app presses the game's keys for you.
+  Choose Star Citizen and the same bindings go back on the Cougars as they
+  were, even if they were plugged in a different order since. Your keybindings
+  are backed up first. While the game runs, you get an import file to load
+  with `pp_rebindkeys` instead.
+- **An MFD button never clicks your guns.** An action with no keyboard key
+  of its own, only the game's default mouse button, is now given a free key
+  instead. Jump Drive - Request Jump falls back to the left mouse button,
+  which in a pilot seat fires.
+
+- **Live MFD readings show when their feeds go stale.** Screen reading and
+  ship telemetry have separate status indicators. Old locks, flight figures
+  and fracture readings drop out and stop driving automatic page changes.
+- **Live pages are easier to scan.** Target leads with the ship name, stance
+  and range. Flight keeps both approach warnings in view and only flags gear
+  up when telemetry confirms it. Callouts keep the spoken line in one place,
+  and Power gives each caution lamp room for its label.
+
+- **A calmer MFD display.** The menu legends share one rail, the active key
+  is marked on the edge facing the screen, and larger readings stand out
+  without heavy boxes. Page changes have a short fade when you switch by
+  hand, with instant changes for automatic alerts and reduced motion.
+  Event, shopping, and other readings now stay available when their feeds
+  finish loading together.
+
+- **Game telemetry, read by the app.** Star Citizen can tell programs on
+  your PC the state of your ship and suit about 16 times a second: the ship
+  you sit in, gear, coupled or not, speed, hydrogen, warning lights, guns,
+  countermeasures, health, oxygen and your aUEC balance. Settings has a new
+  **Game telemetry** group to switch reading it on; it is off until you do,
+  and it only listens on this PC. The game serves it only when its `user.cfg`
+  has the line `grpc.client.server.enabled = 1`. The card says whether yours
+  has it and can add it for you, keeping a copy of the file as it was, and the
+  game picks it up the next time it starts. While it is on, the card shows
+  what the game is sending, so you can see it working. The first thing to
+  use it is the voice gear commands, below.
+- **"Gear down" and "gear up" know where your gear is.** With game
+  telemetry on, saying either checks the gear first. If it is already there,
+  or on its way, nothing is pressed. If it is the other way, the landing gear
+  toggle (N by default) is pressed, so both work without giving the game's
+  separate deploy and retract actions keys of their own, which they have none
+  of by default. If you did give them keys, yours are used. Without telemetry
+  they work as before. The voice commands list shows "checks the gear first"
+  beside them while it is on.
+- **"Shields on" and "shields off" work without a key of their own.** The
+  game gives its separate shields-on and shields-off actions no keyboard key,
+  so voice could not press them. With game telemetry on, they now check
+  whether the shields are up and press the shield power toggle (O by default)
+  only when that goes the way you asked. "Shields off" still asks you to
+  confirm. Keys you gave them yourself are still used.
+- **Stream Deck keys that light up.** With game telemetry on, the keys for
+  the landing gear, VTOL, decouple, lights, gimbal lock, the power switches,
+  night vision, G-safe, ESP, the speed limiter and proximity assist show a
+  small lamp: green when on, dim when off, amber while the gear or VTOL is
+  moving. The last four are new keys in the Extended folder. A lamp never changes what the key presses, and
+  with telemetry off, or the game at the menu, the keys look as they always
+  did. The Decoy and Noise keys also show how many are left, in amber when
+  you are down to three, and a ground vehicle's Boost key shows its reserve.
+  The plugin is now 1.2.1.0 and installs over the old one; rebuild your
+  profile for the keys to light, since older profiles do not know to ask.
+- **The game's own warnings, spoken.** With game telemetry on and the voice
+  on, Quantum Wake says "Missile inbound" when the missile warning lights,
+  "Taking hits" when the hit warning does, "Hydrogen low" below 20%, and
+  "Oxygen low" below a quarter of your suit's oxygen. Each is said once and
+  again only after it has cleared, and each has its own row in Settings →
+  Callouts. They need no screen reading: the voice can now be turned on with
+  only telemetry on. When both are on, the missile warning is said once, not
+  twice.
+- **Your exact balance, and money the logs missed.** With game telemetry
+  on, Cash on hand on the Ledger and the Now page is the game's own figure,
+  to the aUEC, marked live while the game is sending it. Every change in it
+  is checked against the ledger: a move no log line explains, such as a fee,
+  a fine, an insurance claim or a trade the logs do not record, is listed
+  under Cash on hand with its amount and when it happened.
+- **The ship you are actually in.** With game telemetry on, the ship on the
+  Now page, the MFD and the overlay is the one whose seat you are in, with
+  your role ("pilot", "gunner"), not the last one the logs saw you retrieve.
+  On foot it goes back to the last ship retrieved, as before.
+- **FLIGHT and POWER pages on the MFD, F/A-18 style.** Every button around
+  these two pages is one switch of your ship. Its name is boxed while the game
+  says it is on and blinks while the gear or VTOL is moving, and a press flips
+  it. The middle of each page is drawn like a cockpit display. FLIGHT has
+  gear, VTOL, lights, decoupled, G-safe, ESP, speed limiter, proximity assist
+  and night vision around a speed dial, a radar-altitude tape with your ship
+  drawn at its height over the ground (gear legs showing when they are out),
+  a climb and sink bar and a G dial marking your peak. Gear still up below
+  100 m on the way down, a fast sink near the ground, and the proximity
+  warning show in amber. POWER has engines, shields, weapons, flight ready,
+  decoys, noise and gimbal lock around your ship seen from above: the shield
+  bubble lit when the shields are up, the engines glowing when they are on, a
+  green light on each gun that is ready. Rings show hydrogen, boost and the
+  decoys and noise left, and the ship's ten warning lights sit underneath as
+  a caution panel (green when fine, amber, red); the Decoy and Noise buttons
+  carry the count too. The fifth top button crosses between
+  the two. Only what the game reports is shown: it does not send the pip
+  split or the shield faces' levels, so there are no pip or face buttons. The
+  frame that follows the action turns to FLIGHT by itself below 300 m on a
+  descent or with the gear out. Both sit in the MFD menu that was called
+  Combat and is now Live, next to Target and Callouts; a button you had set
+  to that menu, or to a page from an earlier test build, still works.
+- **Ship and Session are drawn too.** Ship shows the ship you are in
+  the way the Garage pictures it (your chosen paint, else the stock paint,
+  else its silhouette), beside its size, how many sorties and hours the logs
+  saw you fly it, and what it is for. When the game's tables give a claim
+  time, the expedited wait and the free one are two bars on one scale, the
+  fee beside the first. Session puts the evening on a twelve-hour clock face,
+  an arc from when the logs saw it start to now, with deaths and
+  incapacitations as red and amber pips and where you would wake up.
+- **Six more MFD pages are drawn.** Mission has a ring for the
+  contract's objectives (or the plan's stops when the journal counts none)
+  beside the plan's stops along a line, the next one lit, with the reward and
+  how long you have been on it. Contract has a segment per objective, lit as
+  each is done, how long ago you took it, and a pip for each other contract
+  open. Event progress draws each of the campaign's bars with a tick at every
+  tier, filled to the points your logbook's completed contracts reach, which
+  is a floor, and says so. Money shows cash on hand (marked as an estimate
+  when it was carried forward from a screenshot), the hourly rate, and the
+  last fourteen days of money the logs priced, in above the line and out
+  below. Mining draws a bar per place for what a rock is worth, the place
+  you are at lit. Shopping draws a bar per list with a segment per item seen.
+  A page with nothing to draw still says why in words, as before.
+- **Target, Nav, Cargo and Fracture charge are drawn, like FLIGHT and
+  POWER.** Target puts the locked ship over a range dial to 10 km, with
+  whether it is closing or opening and how fast, worked out from the range
+  read a few seconds apart. Beside it are its stance as a lamp (red hostile),
+  how its hull looks on a three-step bar (sound, damaged, critical), its
+  speed, and its EM, IR and cross-section. Nav draws your route as a strip
+  from where you are to each stop, spaced by the straight-line distance
+  between bodies, glowing while you are in quantum, with a three-bar lamp for
+  how sure the logs are of where you are. Cargo draws the load planned at
+  each stop still to come (a stop with no SCU figure is a dashed box with a
+  question mark, not a zero) beside what you bought and sold at counters this
+  session. It is still your plan and your receipts, never the hold. Fracture
+  charge has the crack as a ring and the charge as UNDER, WINDOW or OVER with
+  the one you are in lit, plus a pip for each rock cracked. Each picture
+  only shows what the page already read, and its headline sits under it.
+  The rest of each page's lines are behind More details.
+- **MFD menus fit the Cougar without scrolling.** Home and the five menus
+  under it were big cards two to a row, and on a Cougar's opening the fifth
+  was below the edge. Each menu is now a row of legends, icon and name,
+  sitting under the top button that opens it, numbered with that button, and
+  underneath one line per option with what it holds right now. The Live menu
+  carries a green lamp when its feeds are coming in and a dark one when they
+  are off, and its FLIGHT and POWER lines say whether game telemetry is
+  arriving, so you can tell before pressing whether the page will have
+  anything on it.
+- **Your suit against the air outside.** With game telemetry on, the Now
+  page shows the outside temperature the game reports, whether the air is
+  breathable, your body temperature, and the temperature range of the armour
+  you are wearing. When the air is outside that range it turns amber and says
+  by how much, and the voice says "Outside suit range", once per trip out. A
+  mix of sets is judged by its narrowest piece and says so, because how the
+  game combines them is not in its files.
+- **Give the MFD's switches keys in one go.** G-safe, ESP, the speed
+  limiter and proximity assist have no keyboard key in a default profile, so
+  their buttons show dimmed with a dashed frame and say so when pressed. MFD
+  setup has a new "Ship functions with no key" section that lists each with
+  a free key; press "Give them free keys" and confirm. A Cougar button that
+  Star Citizen itself is bound to keeps its name on the page, in amber, but
+  the press is left to the game, because it would do two things at once; the
+  page says how many there are and how to free them.
+- **Free your Cougar buttons for the MFD.** If Star Citizen has its own
+  actions bound to the Cougar buttons, MFD setup now lists them, each with
+  the keyboard key it would move to: the one it already has, or a free one.
+  Press "Move them to the keyboard" and confirm, and the buttons belong to
+  the MFD alone. Your keybindings are backed up first, and while the game is
+  running you get a file to load in its console instead. The actions keep
+  working from their keyboard keys, and each one can be put on any MFD
+  button in setup.
+- **Every key the app presses, set in one place.** Settings → Controls has a
+  new **Keyboard & mouse** tab that lists every action voice commands, the
+  MFD's FLIGHT and POWER pages and your Stream Deck press, what presses each,
+  and the key it will press. The ones with no key come first. Press **Set**
+  and then the key, chord or mouse button you want; the tab warns you if the
+  game already uses that key for something else. One button gives every
+  action without a key a free one. The Actions tab can now give any action a
+  key or mouse button the same way. Changes are written together, after a
+  backup, or as a file to import while the game is running.
+- **Mouse buttons count.** An action you keep on a mouse button is now
+  pressed with it by voice and the MFD pages, instead of being listed as
+  having no key. Where an action has both, the keyboard key is still the
+  one pressed.
+- **Destroyed ships by their names.** A ship destroyed or disabled in your
+  log now reads "Hornet F7C Mk II destroyed" in the Now page's recent events
+  and the session debrief, not "ANVL_Hornet_F7C_Mk2_9000000001 destroyed".
+  Older sessions get the names too, without being read again.
+- **Contracts name the company that gave them.** The contracts list, the
+  Now page, Standings and the reputation cards used to take the issuer from
+  the first word of the contract's id, so a contract could be credited to
+  "Iasi" (an event, not a company), "HH" beside "Head Hunters", or "Haul
+  Cargo". They now use the contractor the game itself names for that
+  contract: an Iasi contract shows as Foxwell Enforcement, Adagio Holdings
+  or whichever company handed it out, and its finished work counts on that
+  company's reputation card. Older sessions read the same way at once.
+- **Stream Deck folder pictures.** Folders such as Vehicles - Cockpit,
+  MFDs, Seats, View and Mobiglas showed the ground-vehicle picture; they now
+  show the flight or utilities one, and Turret, Lights and E.V.A get a
+  picture instead of the blank one. Exported profiles pick this up; the
+  plugin itself does not need reinstalling.
+- **Mining places by their names.** The Mining page listed some places by
+  the game's internal labels: AaronHalo, Nyx GlaciemRing, Stanton2c Belt.
+  They now read Aaron Halo, Glaciem Ring, Keeger Belt and Yela Belt, and the
+  Nyx and Pyro fields show their system, so Pyro's fields use Pyro's own
+  quality range. A radar ping in the Glaciem Ring or Keeger Belt is now read
+  against what spawns there. Pyro's Cool and Warm fields are named nowhere
+  in the game and keep their labels.
+- **The Logbook says when it counts only the latest entries.** It shows the
+  newest 150 entries, so in a busy range its session count and trade total
+  covered only those but read as the whole range. When the list is full it
+  now says so.
+- **One log count everywhere.** The top bar and the channel list counted
+  the backups but not the current Game.log, so they were one short of
+  Settings → What was read. All of them count both now.
+- **Your keybindings are kept before every change.** Changes written
+  straight into the profile were already backed up first. Changes written as
+  a file to import while the game runs were not; now they are too. Every
+  change made from the Keyboard & mouse tab, MFD setup or voice spare keys
+  says where the copy is. **Controls → Backups** holds every kept version:
+  download it as a file, add one from a file (another PC's, say), restore
+  one with the game closed, or export one for the game to import. The
+  Keyboard & mouse tab now links straight to it.
+- **Game telemetry is offered at start.** The question that asks about
+  reading the screen and voice commands now asks about game telemetry too,
+  off unless you tick it. It can also add the line the game needs to its
+  `user.cfg` (keeping a copy of the file as it was) when that line is
+  missing. On a new install it comes right after the first setup. If you
+  already turned telemetry on, you are not asked.
+- **The start question shows only what it means to ask.** An option it
+  meant to leave out, such as voice on a copy that cannot listen, could
+  still appear; now it does not.
+- **In the seat, on the Now page.** With game telemetry on, the Current
+  status card has a new reading with what the game says about the ship and
+  body you are in. In a ship: speed, hydrogen, boost, flying or landed,
+  coupled, gear, guns ready, decoys and noise left, and every warning light
+  that is lit. Always: health, oxygen, hydration, nutrition, and on foot
+  your heart rate. A figure that is getting low turns amber, then red. It
+  hides itself when nothing is streaming and can be switched off under the
+  card's ⚙ like the other readings. Quantum fuel is not there because the
+  game does not send it on 4.10.3.
+- **The overlay strip speaks up only when something is low.** A fourth line
+  appears while hydrogen is under half, health under three quarters, oxygen
+  under half, hydration or nutrition under 30%, a HIT or MISL light is on
+  (with your decoys and noise left), or another warning light is at its
+  worst level. PROX and THR are left out: on a normal evening they light up
+  around every pad and during ordinary flight.
+- **Hydration, glucose and oxygen callouts, with a sense of humour.** When
+  hydration or nutrition drops below a quarter, the voice tells you, in one
+  of three lines each ("Hydration low. Even your sweat is thirsty.",
+  "Glucose low. Eat something before you start chewing the controls."). It
+  is said once and again only after you have eaten or drunk. "Oxygen low"
+  now has three lines too ("Oxygen low. Did you forget your helmet
+  again?"), and each still starts with the warning. Each has its own row in
+  Settings → Callouts. In the game both gauges sit full for about an hour
+  after eating or drinking, then fall, hydration faster.
+- **No more "outside suit range" while the game loads.** For about twelve
+  seconds after you spawn, the game reports the outside temperature as
+  absolute zero (-273.15 °C) as a stand-in, and the app took it for real air
+  and called your suit out of range every time. That reading is now ignored
+  until a real one arrives.
+- **The suit callout says which way, with a joke.** "Too cold for this suit.
+  Your toes have filed for divorce." or "Too hot for this suit. You are
+  slowly becoming soup.", three lines each, in turn.
+- **The Current status card remembers a reading you turned off.** "Wake up
+  at" came back on every time the page loaded; now what you untick stays
+  unticked, and only readings added later start on.
+- **For checking it from a terminal**, the CLI in the zip has
+  `--telemetry`, `--telemetry-replay` and `--telemetry-schema`, which says
+  whether a patch changed the format. What the stream carries, and what it
+  cannot do (no position, no quantum fuel, no actions on 4.10.3), is in
+  [docs/telemetry.md](docs/telemetry.md).
+
 ### 1.2.69
 
 - **Ships and ground vehicles on a shopping list.** The finder on Shopping
@@ -886,7 +1386,7 @@ Each command presses the key the game has for that action, either yours from you
 
 Settings → Voice & callouts → Voice commands shows a few example wordings for each command. Recognition was checked with the Windows voice speaking into a file: the long wordings come back at 99% confidence. "Nav" is a word the Windows recogniser cannot hear at all, so say "navigation mode".
 
-**Free keys for commands that have none.** Voice can only press keyboard keys, and on many installs several of these actions are on a stick or on nothing. The Voice commands list shows them and offers a free key for each, such as Right Ctrl + Numpad 1 or Right Ctrl + F1. These are chords the game leaves unused, and the app skips any key already used by your profile or by any of the game's defaults. One click writes them the same way the Controls page writes bindings: into your profile, after a backup, when the game is closed, or as an import file while it runs. Your stick bindings stay as they are.
+**Free keys for commands that have none.** Voice can only press keyboard keys, and on many installs several of these actions are on a stick or on nothing. The Voice commands list shows them and offers a free key for each, such as Right Ctrl + Numpad 1 or Right Ctrl + F1, then the rest of the numpad, the Insert-to-Page-Down block and Right Shift + F1-F12 once those are used. These are chords the game leaves unused, and the app skips any key already used by your profile or by any of the game's defaults. One click writes them the same way the Controls page writes bindings: into your profile, after a backup, when the game is closed, or as an import file while it runs. Your stick bindings stay as they are.
 
 **Safer around self destruct and shields.**
 - "Abort self destruct" presses the self destruct key again, which starts a countdown when none is running. So it presses at once only within five minutes of a self destruct the copilot itself confirmed. Otherwise it asks "Confirm abort self destruct?" first.

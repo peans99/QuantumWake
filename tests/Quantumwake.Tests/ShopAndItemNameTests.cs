@@ -108,6 +108,38 @@ public class ShopAndItemNameTests
         Assert.Equal("185,728 aUEC · Cargo terminal", entry.Detail);
     }
 
+    private static string? Hulls(string cls) => cls == "ANVL_Hornet_F7C_Mk2" ? "Hornet F7C Mk II" : null;
+
+    [Fact]
+    public void The_feed_names_a_destroyed_ship_rather_than_its_entity()
+    {
+        // As the bench's shot-down run wrote it on 2026-11-30, and the Now page showed it.
+        var entry = LiveSessionService.VehicleNamed(
+            new TimelineEntry(At, "vehicle-destroyed", "ANVL_Hornet_F7C_Mk2_9000000001 destroyed", "Combat"), Hulls);
+
+        Assert.Equal("Hornet F7C Mk II destroyed", entry.Text);
+        Assert.Equal("Combat", entry.Detail);
+    }
+
+    [Fact]
+    public void A_ship_nothing_names_still_loses_its_number_and_underscores()
+    {
+        var entry = LiveSessionService.VehicleNamed(
+            new TimelineEntry(At, "vehicle-destroyed", "MISC_Cutlass_PU_AI_CRIM_2941736012 disabled", null), Hulls);
+
+        Assert.Equal("MISC Cutlass PU AI CRIM disabled", entry.Text);
+    }
+
+    [Fact]
+    public void Only_destruction_lines_are_renamed()
+    {
+        var kill = new TimelineEntry(At, "kill", "ANVL_Hornet_F7C_Mk2_9000000001 destroyed", null);
+        var named = new TimelineEntry(At, "vehicle-destroyed", "Cutlass destroyed", null);
+
+        Assert.Same(kill, LiveSessionService.VehicleNamed(kill, Hulls));
+        Assert.Same(named, LiveSessionService.VehicleNamed(named, Hulls));
+    }
+
     [Fact]
     public void The_feed_leaves_other_lines_and_unknown_shops_alone()
     {

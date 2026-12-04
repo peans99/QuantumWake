@@ -33,12 +33,14 @@ but one built yesterday does.
 - **Two models:** 15 keys (5 × 3) and XL (32 keys, 8 × 4).
 - **Folders by category.** The home page holds one folder per category; Back
   sits top left on every page, and a category with more commands than fit gets
-  More at the bottom right.
-- **132 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
+  More at the bottom right. Shields and Power are laid out by where their keys
+  act rather than in list order (below).
+- **136 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
   Shields 7, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
-  Ship & Utilities 14, Extended 9. The first 97 were transcribed from the
+  Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
+  Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
   original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
-  each tied to one action-map id; all 132 name an action this install's game
+  each tied to one action-map id; all 136 name an action this install's game
   defines. Extended is off by default, so a first profile offers 123 commands in
   10 folders, less any your bindings cannot reach (below). Any of the game's
   other actions can be added from "All game commands".
@@ -84,6 +86,82 @@ time the profile is built. What a face press does to a given shield generator
 has not been seen in a log or on screen here; the folder sends the key and
 nothing more.
 
+## Laid-out folders (1.2.115)
+
+Every page used to fill in list order, left to right. For most folders that
+is fine, but the six shield faces came out as a row with nothing to say which
+side of the ship each one was, and Nicolas found the deck "not very
+intuitive" for it. `integrations/streamdeck/layouts.json` now gives Shields
+and Power a grid per model:
+
+```
+Shields, 15 keys                         Power, 15 keys
+Back    .      Front   .      Top        Back   WPN +   ENG +   SHD +   Power +
+.       Left   Reset   Right  .          Reset  WPN MAX ENG MAX SHD MAX Power All
+Sh.Pwr  .      Back    .      Bottom     .      WPN −   ENG −   SHD −   Power −
+```
+
+The XL puts the same shapes in the middle of its 8 × 4 and adds a row of
+Weapon Power, Engines and Shield Power under the pip columns. The blank keys
+are deliberate: pulling the next key forward into a gap would break the shape.
+A cell may name a preset from another folder (Shield Power lives in Flight),
+which then appears in both when it is picked, and in neither layout when it
+is not.
+
+The rule the builder and the preview share (`LayoutFor` / `deckLayoutCells`):
+the grid is used only when every key picked for that folder has a place in
+it. A key added from *All game commands* can only land in a folder named
+after its game category, never "Shields" or "Power", but if one ever did, the
+folder falls back to a list rather than drop it. A test holds each grid to the
+device's size, Back at top left, and every preset of the folder placed once.
+
+Each face key has its own glyph, the ship seen from above with the face it
+raises drawn heavy (side on for Top and Bottom), and each pip column its own
+colour: weapons `#ffa08b`, engines `#f4cd65`, shields `#7fe3d8`.
+
+### Doors (1.2.117)
+
+The *Doors* folder puts the toggles in the middle column (Doors over Door
+Locks) with the two ways either side: Open and Unlock on the left, Close and
+Lock on the right. On this install (2026-12-04) the toggle is RAlt+F1, open
+RCtrl+Numpad 8, close RCtrl+Numpad 9 and the lock toggle RAlt+F8; Lock All
+and Unlock All have no key, which is what the next section is for.
+
+### Commands with no key (1.2.117)
+
+A deck key presses a keyboard key, so a command with none is a dead button.
+The page lists the ones in the folders the pilot picked, asks
+`/api/mfd/free-keys?source=deck` for a free chord each (the same finder MFD
+setup uses, in the same pass as the Cougars' so two offers never share one),
+and binds them on a second, confirming click through `/api/controls/bindings`,
+named `quantumwake-deck`. A command outside the picked folders gets a *Give it
+a key* button, which adds it to the same list. Once bound, the command is
+ticked, since it was asked for to be on the deck.
+
+## Arranging folders by hand (1.2.127)
+
+Every other folder used to fill in the order its keys came, which put
+*Toggle Mining Operator Mode* and *Set Mining Operator Mode* five keys apart
+in a row of look-alikes. Two things changed:
+
+- **Families stand in a column.** Keys whose labels differ only by their verb
+  (Toggle/Set, Increase/Decrease, Next/Previous, Open/Close, Lock/Unlock and
+  the like) are stacked, the first verb above the second. A folder with no
+  such pair still fills row by row, as before. The laid-out folders above keep
+  their own shape.
+- **Drag to move.** In Settings → Stream Deck → Profile preview, a key or a
+  folder can be dragged onto another cell: onto a key they swap, onto a gap it
+  moves, onto *More* it goes to the next page's first free cell, and onto a
+  later page's *Back* to the previous page. Back and More stay where the app
+  puts them. *Arrange for me* puts the folder back.
+
+The arrangement is kept per model with the rest of the choice, and the export
+sends the pages the preview shows, so the deck matches it key for key. The
+server checks them first: pages that would lose a picked key, or put one on
+Back or More, are ignored and the folder is laid out as before rather than
+coming out short. A key unticked later leaves its gap; one ticked later takes
+the first free cell.
+
 ## Holds and taps
 
 A button behaves like the key it stands for: it goes down when the button goes
@@ -119,6 +197,101 @@ The plugin's version is held in two places, its `manifest.json` and
 `StreamDeckProfiles.PluginVersion`. Stream Deck installs the bundled copy only
 when it is newer than the one in place, and a test fails if the packed installer
 differs from its source.
+
+## Lit keys (1.2.73)
+
+With Settings → Game telemetry on, keys for switches the game reports show a
+lamp in the top-right corner. It is green when the thing is on, dim when it is
+off, and amber while gear or VTOL is moving:
+
+| Keys | Lit from |
+| --- | --- |
+| Landing Gear, and Deploy / Retract if added | `vehicle.state.flight.state.gear` |
+| VTOL | `vehicle.state.flight.state.vtol` |
+| Decouple (lit means decoupled) | `vehicle.state.flight.settings.ifcs_coupled.active`, inverted |
+| Lights, Headlights | `vehicle.state.lights_enabled` |
+| Gimbal | `weapons.settings.gimbals_locked` |
+| Power All, Engines, Shield Power, Weapon Power | `vehicle.state.power.*` |
+| Night Vision | `vehicle.state.flight.settings.flight_light_amplification` |
+| G-Safe, ESP, Speed Limiter, Proximity Assist (1.2.83) | `vehicle.state.flight.settings.<assist>.enabled` |
+| Doors, Open Doors, Close Doors (1.2.117; lit means open) | `vehicle.state.doors.open_state` |
+| Door Locks, Lock Doors, Unlock Doors (1.2.117; lit means locked) | `vehicle.state.doors.lock_state` |
+
+The door states are enums with UNSPECIFIED as the zero value, which proto3
+leaves out of a message, so a door section that arrives with no state lights
+nothing rather than reading as closed. The schema has one state for the whole
+ship, not one per door. **Not yet seen changing in a real stream**: the
+mapping is taken from the field names, and the bench is what has been pressed.
+
+The assists are read from `enabled`, not `active`: over a whole evening in a
+Hull B (2026-11-29, docs/telemetry.md) G-safe's and ESP's `active` changed 29
+and 21 times on their own while `enabled` only came and went with the ship.
+Whether `enabled` follows the pilot's own toggle has not been seen yet. The
+MFD's FLIGHT and POWER pages box their legends from this same table, sent
+with `/api/telemetry` as `lit`, so the deck and the frames cannot disagree.
+
+**Preset keys were built dark until 1.2.115.** A preset's own id is
+`preset/Flight/gear`, and the builder looked lights up by that id rather than
+by the game action the preset presses, so only keys added from *All game
+commands* ever got a lamp. Every check above ran on catalogue ids, which is
+why it went unseen. `DeckCommand.GameAction` is now what the builder asks
+about, and a test builds a preset key and reads its settings back.
+
+How it works: a profile built by 1.2.73 or later gives those keys two more
+settings, their action id and this app's address
+(`http://127.0.0.1:<port>/api/streamdeck/state`). While one of them is on
+screen, plugin 1.2.0.0 asks that address every 450 ms, and only a key whose
+answer changed is redrawn. **A lamp never changes what a press does.** No
+answer, a stale frame (over 2 s), telemetry off, the app closed, or no ship
+all draw the key as before, with no lamp. A failed ask waits 5 s before the
+next one. Profiles built before 1.2.73 carry neither setting and never light,
+so rebuild the profile to get lamps.
+
+What has been checked:
+
+- The plugin's real `plugin.js` was run in Node with the Stream Deck SDK
+  stubbed and a fake state endpoint. It lit the gear key on, then moving,
+  dropped the lamp on a stale answer and when the endpoint went away, redrew
+  nothing while the answer held, never touched keys without the settings, and
+  stopped asking once the key left the screen.
+- The rendered lamps were looked at.
+- **Not yet checked:** a real Stream Deck. Of the values, only the gear and
+  the VTOL were seen changing in a real stream. The others read "on" in a Hull
+  B and are taken at their field names, so a lamp that turns out inverted
+  would be a wrong colour, never a wrong press.
+
+**Figures on keys (1.2.82).** Keys whose action has a number in the stream
+show it in the top-left corner: the Decoy and Noise launch keys show how many
+are left, in amber at 3 or fewer, and the ground vehicle's Boost key shows
+its reserve, in amber below 20%. A launcher whose count reaches zero still
+reads 0, because its entry in the countermeasure list still arrives even
+though proto3 leaves the zero out. The figure goes with the lamp: none when
+there is no fresh frame. The real `plugin.js` was run again with the SDK
+stubbed: 48, nothing redrawn while it held, 3 in amber, gone with the app.
+Plugin **1.2.1.0**.
+
+**The pilot's choice (1.2.116).** The Stream Deck page has *Light keys from
+the game's telemetry*. Unticked, the export sends `lamps: false` and the
+builder gives no key an action or address, so the plugin never polls. Ticked
+without telemetry set up, the page offers one *Set it up* button: the app's
+switch and the `user.cfg` lines (docs/telemetry.md).
+
+**OFF on pip and face keys (1.2.115).** WPN/ENG/SHD +, − and MAX, the six
+shield faces and Shield Reset show OFF in amber while the system they act on
+reads unpowered (`vehicle.state.power.weapons`, `.engines`,
+`.shield_generators`). Only from a power message that arrived: a frame with
+no power section says nothing. That is all these keys can carry. The stream
+has no pip allocation and no per-face shield strength: not in the LIVE table
+(`TelemetrySchema.cs`), and the 5.0 PTU's extra messages are switched off
+along with the whole service. `shield_generators` has never been seen
+changing in a real stream (docs/telemetry.md), so OFF on the shield keys is
+taken at the field's name. Plugin **1.2.2.0**, for the face glyphs.
+
+The plugin went from 1.1.4.0 to **1.2.0.0**, so Open in Stream Deck installs
+it over the old one. The installer was rebuilt by swapping the three changed
+files into the previous `.streamDeckPlugin`: plugin.js, key-art.js and
+manifest.json. Its `node_modules` are byte for byte what `streamdeck pack`
+made before, and the packed-source test holds the rest.
 
 ## Key art
 

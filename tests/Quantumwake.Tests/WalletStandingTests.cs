@@ -58,6 +58,100 @@ public class WalletStandingTests : IDisposable
         _readings.Add(new ScreenSighting(shot, at, ScreenKind.Kiosk, "a kiosk", [], null, null, null,
             new WalletReading(balance, balance is null ? "abbreviated" : null), [], 100, Dismissed: dismissed));
 
+    // ---- The game's own figure, from telemetry (1.2.75) ----
+
+    private TelemetryWalletStore Game(params (DateTimeOffset At, long Balance)[] points)
+    {
+        var store = new TelemetryWalletStore(_dir);
+        foreach (var (at, balance) in points) store.Note(at, balance);
+        return store;
+    }
+
+    [Fact]
+    public void The_games_figure_wins_when_it_is_newer_than_the_screen()
+    {
+        Trades(Buy(Shot.AddMinutes(10), 42_000));
+        Read("a.jpg", Shot, 2_092_773);
+        var game = Game((Shot.AddMinutes(20), 2_050_000));
+
+        var standing = WalletStandings.Now(_readings, _library, game, Shot.AddMinutes(20).AddSeconds(3))!;
+
+        Assert.Equal(WalletStanding.Telemetry, standing.Source);
+        Assert.Equal(2_050_000, standing.Balance);
+        Assert.Null(standing.Shot);
+        Assert.Equal(0, standing.MovementsSince);   // the buy came before the game's figure
+        Assert.True(standing.Live);
+    }
+
+    [Fact]
+    public void A_newer_screenshot_wins_over_an_old_game_figure()
+    {
+        var game = Game((Shot.AddHours(-3), 1_000_000));
+        Read("a.jpg", Shot, 2_092_773);
+
+        var standing = WalletStandings.Now(_readings, _library, game)!;
+
+        Assert.Equal(WalletStanding.Screen, standing.Source);
+        Assert.Equal(2_092_773, standing.Balance);
+    }
+
+    [Fact]
+    public void A_game_figure_from_a_while_ago_is_not_live_and_is_carried_by_the_ledger()
+    {
+        var game = Game((Shot, 2_000_000));
+        Trades(Sale(Shot.AddMinutes(30), 12_000));
+
+        var standing = WalletStandings.Now(_readings, _library, game, Shot.AddHours(1))!;
+
+        Assert.False(standing.Live);
+        Assert.Equal(1, standing.MovementsSince);
+        Assert.Equal(2_012_000, standing.Estimate);
+    }
+
+    [Fact]
+    public void An_unchanged_balance_is_one_point_and_only_its_seen_time_moves()
+    {
+        var game = Game((Shot, 2_000_000), (Shot.AddSeconds(1), 2_000_000), (Shot.AddMinutes(5), 2_000_000));
+
+        Assert.Single(game.Points);
+        Assert.Equal(Shot.AddMinutes(5), game.Last!.Value.SeenAt);
+        Assert.Single(new TelemetryWalletStore(_dir).Points);
+    }
+
+    [Fact]
+    public void A_change_with_a_matching_line_is_logged_and_one_without_is_not()
+    {
+        // A sale the log has, then a fee it does not.
+        Trades(Sale(Shot.AddSeconds(2), 12_000));
+        var game = Game((Shot, 2_000_000), (Shot.AddSeconds(3), 2_012_000), (Shot.AddMinutes(4), 2_009_500));
+
+        var unlogged = WalletMoves.Unlogged(game.Points, _library.Ledger());
+
+        var move = Assert.Single(unlogged);
+        Assert.Equal(-2_500, move.Amount);
+        Assert.Equal(Shot.AddSeconds(3), move.From);
+        Assert.Equal(Shot.AddMinutes(4), move.To);
+    }
+
+    [Fact]
+    public void Two_lines_a_second_apart_are_set_against_their_own_changes()
+    {
+        Trades(Buy(Shot.AddSeconds(1), 500), Sale(Shot.AddSeconds(2), 1_000));
+        var game = Game((Shot, 10_000), (Shot.AddSeconds(1), 9_500), (Shot.AddSeconds(2), 10_500));
+
+        Assert.Empty(WalletMoves.Unlogged(game.Points, _library.Ledger()));
+    }
+
+    [Fact]
+    public void A_line_the_balance_never_showed_leaves_only_the_difference()
+    {
+        // A sale logged for 12,000 that paid 11,000: 1,000 is what the log got wrong.
+        Trades(Sale(Shot.AddMinutes(1), 12_000));
+        var game = Game((Shot, 100_000), (Shot.AddMinutes(10), 111_000));
+
+        Assert.Equal(-1_000, Assert.Single(WalletMoves.Unlogged(game.Points, _library.Ledger())).Amount);
+    }
+
     [Fact]
     public void Nothing_read_means_no_standing_rather_than_a_zero()
     {

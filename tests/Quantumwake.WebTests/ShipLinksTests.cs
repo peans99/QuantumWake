@@ -91,6 +91,18 @@ public class ShipLinksTests
     }
 
     [Fact]
+    public void The_seat_from_telemetry_follows_the_ship_name()
+    {
+        var page = new Page();
+        page.Do("renderNowShip('MISC Hull B', 'pilot');");
+
+        Assert.Equal("MISC Hull B · pilot", page.NodeText("#now-ship"));
+
+        page.Do("renderNowShip('MISC Hull B');");
+        Assert.Equal("MISC Hull B", page.NodeText("#now-ship"));
+    }
+
+    [Fact]
     public void The_now_page_ship_opens_its_card()
     {
         var page = new Page();

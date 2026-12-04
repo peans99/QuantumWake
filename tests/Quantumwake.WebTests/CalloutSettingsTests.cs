@@ -167,13 +167,25 @@ public class CalloutSettingsTests
     }
 
     [Fact]
+    public void With_reading_off_but_telemetry_on_the_voice_can_still_be_switched_on()
+    {
+        // The game's own warnings need no screen reading (1.2.74).
+        var off = Live.Replace("\"enabled\":true", "\"enabled\":false").Replace("\"voice\":true", "\"voice\":false")
+            .TrimEnd().TrimEnd('}') + ",\"telemetry\":true}";
+        var page = Loaded(off);
+
+        Assert.False(page.Truth("__dom.node('#settings-live-voice').disabled"));
+        Assert.Contains("only the game telemetry’s warnings", page.Text("__dom.node('#settings-live-voice-note').textContent"));
+    }
+
+    [Fact]
     public void With_reading_off_the_voice_switch_is_shown_greyed_and_reading_can_be_turned_on_here()
     {
         var off = Live.Replace("\"enabled\":true", "\"enabled\":false").Replace("\"voice\":true", "\"voice\":false");
         var page = Loaded(off);
         Assert.False(page.Truth("__dom.node('#settings-voice-block').hidden"));
         Assert.True(page.Truth("__dom.node('#settings-live-voice').disabled"));
-        Assert.Contains("Turn on reading the screen first", page.Text("__dom.node('#settings-live-voice-note').textContent"));
+        Assert.Contains("Turn on reading the screen or game telemetry first", page.Text("__dom.node('#settings-live-voice-note').textContent"));
 
         page.Serve("/api/live", Live);
         page.Do("""

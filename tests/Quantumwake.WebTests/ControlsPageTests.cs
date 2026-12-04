@@ -214,7 +214,7 @@ public class ControlsPageTests
         Assert.Contains("Joystick - HOTAS Warthog", table);
         Assert.Contains("button 4", table);
         Assert.Contains("Self destruct", table);
-        Assert.Contains("default: backspace", table);
+        Assert.Contains("default: Backspace", table);
         Assert.Contains("cleared - the default was taken off", table);
         Assert.Contains("8 of 8 actions", page.NodeText("#controls-actions-count"));
 
