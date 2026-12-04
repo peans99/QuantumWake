@@ -370,6 +370,11 @@ public static class VoiceBinding
     /// game's own defaults, for any action - is skipped, because binding it
     /// would take it off that action. A modifier bound on its own anywhere is
     /// not used at all, since holding it would fire that action too.
+    /// Past those 44 (1.2.126) come the rest of the numpad and the navigation
+    /// block with the same two modifiers, then RShift with a function key: a
+    /// pilot who had given out all 44 was told "no free key left" for every
+    /// operator mode still without one. RShift never takes the numpad, because
+    /// with Num Lock on Windows turns Shift + Numpad 1 into End.
     /// </summary>
     public static IReadOnlyList<SpareKey> SpareKeys(IEnumerable<VoiceCommand> commands, ControlCatalogue catalogue, ControlProfile? profile)
     {
@@ -388,8 +393,14 @@ public static class VoiceBinding
 
         string[] tails = ["np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9", "np_0",
             "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
+        string[] more = ["np_add", "np_subtract", "np_multiply", "np_divide", "np_period",
+            "insert", "delete", "home", "end", "pgup", "pgdn"];
+        string[] fkeys = tails[10..];
+        // The first 44 keep their order, so a key given before is still the one offered first.
         var pool = new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m))
             .SelectMany(m => tails.Select(t => new[] { m, t }))
+            .Concat(new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m)).SelectMany(m => more.Select(t => new[] { m, t })))
+            .Concat(new[] { "rshift" }.Where(m => !lone.Contains(m)).SelectMany(m => fkeys.Select(t => new[] { m, t })))
             .Where(c => c.All(GameKeys.CanPress) && !used.Contains(Chord(c)))
             .GetEnumerator();
 

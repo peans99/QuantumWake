@@ -30,7 +30,10 @@ public sealed record DeckCommand(string Id, string Group, string Label, string K
 public sealed record DeckAppearance(string Icon, string Color);
 /// <param name="Lamps">Whether keys ask this app what the game's telemetry says (1.2.116). Off builds a deck
 /// that never asks: the pilot who wants nothing to do with telemetry gets keys that only press.</param>
-public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false, bool Lamps = true);
+/// <param name="Pages">The pages the preview showed (1.2.127), by folder, "" for the deck's first: what the
+/// pilot dragged into place is what is built. Absent, or not a fit for the keys picked, and the folder is laid out as before.</param>
+public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false, bool Lamps = true,
+    Dictionary<string, string[][]>? Pages = null);
 
 public static class StreamDeckProfiles
 {
@@ -165,6 +168,37 @@ public static class StreamDeckProfiles
         return inGroup.All(c => placed.Contains(c.Id)) ? grid : null;
     }
 
+    /// <summary>The key the deck's own first page goes by among <see cref="DeckExport.Pages"/>.</summary>
+    public const string HomePages = "";
+
+    /// <summary>
+    /// A folder's pages as the preview arranged them (1.2.127), or null to lay
+    /// it out as before. Every page is a full grid; cell 0 is Back on every
+    /// page but the deck's first and the last cell is More on every page but
+    /// the last, so those two are the app's and a key there is refused. Every
+    /// key the folder holds has to be on them once: a key dropped here would
+    /// vanish from the deck without a word. One from another folder is
+    /// allowed when it was picked, as Shield Power stands in Shields.
+    /// </summary>
+    public static string[][]? Arranged(string[][]? pages, IEnumerable<string> folder, ISet<string> picked, int capacity, bool backFirst)
+    {
+        if (pages is not { Length: > 0 }) return null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var p = 0; p < pages.Length; p++)
+        {
+            if (pages[p] is not { } page || page.Length != capacity) return null;
+            for (var i = 0; i < capacity; i++)
+            {
+                var cell = page[i] ?? "";
+                if (i == 0 && (p > 0 || backFirst)) { if (cell is not ("" or "<")) return null; continue; }
+                if (i == capacity - 1 && p < pages.Length - 1) { if (cell is not ("" or ">")) return null; continue; }
+                if (cell.Length == 0) continue;
+                if (!picked.Contains(cell) || !seen.Add(cell)) return null;
+            }
+        }
+        return folder.All(seen.Contains) ? pages : null;
+    }
+
     private sealed record PresetCommand(string Id, string Action, string Group, string Label, int Hold, bool Tap, int WheelDirection = 0, string? Since = null);
 
     private static ControlProfile? Profile(GameInstall? install)
@@ -202,7 +236,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
@@ -219,7 +253,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null);
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages);
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -268,7 +302,9 @@ public static class StreamDeckProfiles
     private static string StateUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/state";
 
     /// <param name="stateUrl">Where the plugin asks which keys are lit; null builds keys that never light.</param>
-    public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null)
+    /// <param name="pages">What the preview arranged, by folder; see <see cref="DeckExport.Pages"/>.</param>
+    public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
+        IReadOnlyDictionary<string, string[][]>? pages = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
         var capacity = columns * rows;
@@ -336,15 +372,44 @@ public static class StreamDeckProfiles
                     }
                 Write(id, title, actions);
             }
+            // Pages the pilot arranged (1.2.127): each cell where the preview
+            // showed it, the gaps left as gaps, Back and More where the app keeps them.
+            void Arrange(string id, string title, string[][] arranged, Func<string, object> item, bool backFirst)
+            {
+                var ids = arranged.Select((_, p) => p == 0 ? id : Id()).ToArray();
+                for (var p = 0; p < arranged.Length; p++)
+                {
+                    var actions = new Dictionary<string, object>();
+                    for (var i = 0; i < capacity; i++)
+                    {
+                        var slot = $"{i % columns},{i / columns}";
+                        if (i == 0 && (p > 0 || backFirst)) actions[slot] = Folder("", "Back", true);
+                        else if (i == capacity - 1 && p < arranged.Length - 1) actions[slot] = Folder(ids[p + 1], "More", more: true);
+                        else if (arranged[p][i] is { Length: > 0 } cell) actions[slot] = item(cell);
+                    }
+                    Write(ids[p], title, actions);
+                }
+            }
+            var picked = byId.Keys.ToHashSet(StringComparer.Ordinal);
             var home = Id(); var template = Id(); var folders = new List<object>();
+            var folderPage = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var group in commands.GroupBy(c => c.Group))
             {
                 var page = Id();
-                if (LayoutFor(group.Key, model, group) is { } grid) LaidOut(page, group.Key, grid);
+                if (pages is not null && pages.TryGetValue(group.Key, out var mine)
+                    && Arranged(mine, group.Select(c => c.Id), picked, capacity, true) is { } arranged)
+                    Arrange(page, group.Key, arranged, cell => Command(byId[cell]), true);
+                else if (LayoutFor(group.Key, model, group) is { } grid) LaidOut(page, group.Key, grid);
                 else Page(page, group.Key, group.Select(Command).ToList(), true);
                 folders.Add(Folder(page, group.Key));
+                folderPage[group.Key] = page;
             }
-            Page(home, "Star Citizen", folders, false); Page(template, "", [], false);
+            var names = folderPage.Keys.ToHashSet(StringComparer.Ordinal);
+            if (pages is not null && pages.TryGetValue(HomePages, out var front)
+                && Arranged(front, names, names, capacity, false) is { } shelf)
+                Arrange(home, "Star Citizen", shelf, name => Folder(folderPage[name], name), false);
+            else Page(home, "Star Citizen", folders, false);
+            Page(template, "", [], false);
             Json("manifest.json", new { AppIdentifier = executable ?? "", Device = new { Model = device, UUID = "" }, Name = "Quantum Wake · Star Citizen", Pages = new { Current = home, Default = template, Pages = new[] { home } }, Version = "3.0" });
         }
         return memory.ToArray();

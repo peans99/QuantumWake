@@ -155,10 +155,104 @@ public class StreamDeckPageTests
             __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Flight'; renderDeckPreview();
             __dom.node('#deck-preview').children[14].click();
             """);
-        Assert.Equal("13", page.Text("String(deckPreviewOffset)"));
+        // The offset counts pages since 1.2.127, which the preview draws from.
+        Assert.Equal("1", page.Text("String(deckPreviewOffset)"));
         page.Do("__dom.node('#deck-preview').children[0].click();");
         Assert.Equal("Flight", page.Text("deckPreviewGroup"));
         Assert.Equal("0", page.Text("String(deckPreviewOffset)"));
+    }
+
+    private static Page OperatorModes()
+    {
+        var page = new Page();
+        page.Do("""
+            deckCommands = ['Toggle Mining Operator Mode','Toggle Salvage Operator Mode','Set Mining Operator Mode','Set Salvage Operator Mode',
+              'Cycle Industrial Operator Modes','Next Operator Mode','Previous Operator Mode']
+              .map((label, i) => ({id:'seat/' + i, group:'Seats', label, key:'n'}));
+            deckSelection = new Set(deckCommands.map(c => c.id));
+            __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Seats'; renderDeckPreview();
+            """);
+        return page;
+    }
+
+    private static string Label(Page page, int i) => page.Text($"(__dom.node('#deck-preview').children[{i}].getAttribute('aria-label') || '').split(' · ')[0]");
+
+    /// <summary>
+    /// "a better alignment and grid, or it gets confusing with each key there
+    /// one by one" (1.2.127): keys that differ only by their verb stand in a
+    /// column, the first verb above the second.
+    /// </summary>
+    [Fact]
+    public void Keys_that_differ_only_by_their_verb_stand_in_one_column()
+    {
+        var page = OperatorModes();
+        // Back takes the first column's top, so Mining starts below it.
+        Assert.Equal("Back", Label(page, 0));
+        Assert.Equal("Toggle Mining Operator Mode", Label(page, 5));
+        Assert.Equal("Set Mining Operator Mode", Label(page, 10));
+        Assert.Equal("Toggle Salvage Operator Mode", Label(page, 1));
+        Assert.Equal("Set Salvage Operator Mode", Label(page, 6));
+        // Next above Previous, whatever order they came in.
+        var next = page.Text("String(deckFolderPages('Seats', deckSelected(), '15')[0].indexOf('seat/5'))");
+        var previous = page.Text("String(deckFolderPages('Seats', deckSelected(), '15')[0].indexOf('seat/6'))");
+        Assert.Equal(int.Parse(next) + 5, int.Parse(previous));
+    }
+
+    [Fact]
+    public void A_key_dragged_onto_another_swaps_with_it_and_is_remembered_and_exported()
+    {
+        var page = OperatorModes();
+        page.Do("deckMoveKey('Seats', 5, 1);");
+        Assert.Equal("Toggle Mining Operator Mode", Label(page, 1));
+        Assert.Equal("Toggle Salvage Operator Mode", Label(page, 5));
+        Assert.True(page.Truth("deckChoice().arrangement['15'].Seats[1] === 'seat/0'"));
+        Assert.True(page.Truth("deckExportPages().Seats[0][1] === 'seat/0' && deckExportPages().Seats[0][0] === '<'"));
+        Assert.False(page.Truth("__dom.node('#deck-preview-arrange').hidden"));
+
+        // Onto an empty cell: it moves and leaves a gap where it was.
+        page.Do("deckMoveKey('Seats', 1, 14);");
+        Assert.Equal("Toggle Mining Operator Mode", Label(page, 14));
+        Assert.True(page.Truth("__dom.node('#deck-preview').children[1].className.includes('deck-key-empty')"));
+
+        // A key unticked leaves its gap; one ticked takes the first free cell.
+        page.Do("deckSelection.delete('seat/0'); deckCommands.push({id:'seat/9',group:'Seats',label:'Flight Ready',key:'r'}); deckSelection.add('seat/9'); renderDeckPreview();");
+        Assert.Equal("Flight Ready", Label(page, 1));
+        Assert.True(page.Truth("__dom.node('#deck-preview').children[14].className.includes('deck-key-empty')"));
+
+        // Arrange for me puts the app's layout back.
+        page.Do("deckArrangeForMe();");
+        Assert.True(page.Truth("!deckArrangement['15'].Seats && __dom.node('#deck-preview-arrange').hidden"));
+    }
+
+    [Fact]
+    public void Dropped_on_More_a_key_goes_to_the_next_page_and_Back_and_More_stay_put()
+    {
+        var page = new Page();
+        page.Do("""
+            deckCommands = Array.from({length:20}, (_,i) => ({id:'action'+i,group:'Flight',label:'Action '+i,key:'n'}));
+            deckSelection = new Set(deckCommands.map(c => c.id));
+            __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Flight'; renderDeckPreview();
+            """);
+        Assert.Equal("Action 0", Label(page, 1));
+        page.Do("deckMoveKey('Flight', 1, 14);");
+        Assert.True(page.Truth("deckFolderPages('Flight', deckSelected(), '15')[1].includes('action0')"));
+        Assert.True(page.Truth("deckFolderPages('Flight', deckSelected(), '15')[0][0] === '<' && deckFolderPages('Flight', deckSelected(), '15')[0][14] === '>'"));
+        // Back and More are the app's: they cannot be picked up.
+        Assert.False(page.Truth("deckMoveKey('Flight', 14, 2)"));
+        Assert.False(page.Truth("deckMoveKey('Flight', 0, 2)"));
+        Assert.Equal("Page 1 of 2", page.NodeText("#deck-preview-page"));
+    }
+
+    [Fact]
+    public void Folders_on_the_first_page_can_be_dragged_too()
+    {
+        var page = new Page();
+        page.Do("""
+            deckCommands = [{id:'a',group:'Flight',label:'A',key:'n'},{id:'b',group:'Mining',label:'B',key:'m'}];
+            deckSelection = new Set(['a','b']); __dom.node('#deck-model').value = '15'; deckPreviewGroup = null; renderDeckPreview();
+            deckMoveKey('', 1, 7);
+            """);
+        Assert.True(page.Truth("deckExportPages()[''][0][0] === 'Flight' && deckExportPages()[''][0][7] === 'Mining'"));
     }
 
     [Fact]

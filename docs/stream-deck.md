@@ -138,6 +138,30 @@ named `quantumwake-deck`. A command outside the picked folders gets a *Give it
 a key* button, which adds it to the same list. Once bound, the command is
 ticked, since it was asked for to be on the deck.
 
+## Arranging folders by hand (1.2.127)
+
+Every other folder used to fill in the order its keys came, which put
+*Toggle Mining Operator Mode* and *Set Mining Operator Mode* five keys apart
+in a row of look-alikes. Two things changed:
+
+- **Families stand in a column.** Keys whose labels differ only by their verb
+  (Toggle/Set, Increase/Decrease, Next/Previous, Open/Close, Lock/Unlock and
+  the like) are stacked, the first verb above the second. A folder with no
+  such pair still fills row by row, as before. The laid-out folders above keep
+  their own shape.
+- **Drag to move.** In Settings → Stream Deck → Profile preview, a key or a
+  folder can be dragged onto another cell: onto a key they swap, onto a gap it
+  moves, onto *More* it goes to the next page's first free cell, and onto a
+  later page's *Back* to the previous page. Back and More stay where the app
+  puts them. *Arrange for me* puts the folder back.
+
+The arrangement is kept per model with the rest of the choice, and the export
+sends the pages the preview shows, so the deck matches it key for key. The
+server checks them first: pages that would lose a picked key, or put one on
+Back or More, are ignored and the folder is laid out as before rather than
+coming out short. A key unticked later leaves its gap; one ticked later takes
+the first free cell.
+
 ## Holds and taps
 
 A button behaves like the key it stands for: it goes down when the button goes

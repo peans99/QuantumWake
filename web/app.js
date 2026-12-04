@@ -41078,6 +41078,186 @@ let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckP
 /* Folders whose keys stand where they act (1.2.115), as the server lays them
    out: the shield faces round Balance, the pips a column per system. */
 let deckLayouts = {};
+
+/* Folders as pages of cells (1.2.127), the same pages the profile is built
+   from: the export sends them, so a key dragged here is where it lands on
+   the deck. Cell 0 is Back on every page but the deck's first, and the last
+   cell is More on every page but a folder's last - those two stay the app's.
+   "a better alignment and grid, or it gets confusing with each key there one
+   by one" (Nicolas, 2026-12-04): keys that differ only by their verb - Toggle
+   and Set Mining Operator Mode, Increase and Decrease, Next and Previous -
+   stand in one column, the first above the second. */
+let deckArrangement = {};   // { model: { folder ('' = the deck's first page): flat cells } }
+let deckDragging = null;
+const DECK_HOME = '';
+const DECK_FIRST = new Set(['toggle', 'increase', 'raise', 'next', 'open', 'lock', 'enable', 'deploy', 'extend', 'up', 'forward',
+  'start', 'on', 'activate', 'engage', 'arm', 'show', '+', 'max']);
+const DECK_SECOND = new Set(['set', 'decrease', 'lower', 'previous', 'prev', 'close', 'unlock', 'disable', 'retract', 'down',
+  'backward', 'stop', 'off', 'deactivate', 'disengage', 'disarm', 'hide', '-', 'min', 'cycle', 'reset']);
+const deckWords = (label) => String(label || '').toLowerCase().replace(/[^a-z0-9+\-]+/g, ' ').trim().split(' ').filter(Boolean);
+const deckVerbRank = (label) => { const w = deckWords(label); return w.some(x => DECK_FIRST.has(x)) ? 0 : w.some(x => DECK_SECOND.has(x)) ? 1 : 2; };
+function deckGrid(model) { const columns = model === 'xl' ? 8 : 5; return { columns, rows: columns === 8 ? 4 : 3, capacity: columns * (columns === 8 ? 4 : 3) }; }
+/** Pages with Back and More marked, from a flat list of cells. */
+function deckMarked(flat, capacity, backFirst) {
+  const count = Math.max(1, Math.ceil(flat.length / capacity)), pages = [];
+  for (let p = 0; p < count; p++) {
+    const page = Array.from({ length: capacity }, (_, i) => flat[p * capacity + i] || '');
+    if (p > 0 || backFirst) page[0] = '<';
+    if (p < count - 1) page[capacity - 1] = '>';
+    pages.push(page);
+  }
+  return pages;
+}
+/** A folder laid out for the pilot: families stacked in columns, the rest in reading order. */
+function deckAutoPages(ids, labelOf, model, backFirst) {
+  const { columns, rows, capacity } = deckGrid(model);
+  const families = new Map();
+  for (const id of ids) {
+    const subject = deckWords(labelOf(id)).filter(w => !DECK_FIRST.has(w) && !DECK_SECOND.has(w)).join(' ');
+    const key = subject || '#' + id;
+    if (!families.has(key)) families.set(key, []);
+    families.get(key).push(id);
+  }
+  const queue = [];
+  for (const members of families.values()) {
+    if (members.length < 2) { queue.push(members); continue; }
+    const sorted = members.map((id, i) => ({ id, i, rank: deckVerbRank(labelOf(id)) }))
+      .sort((a, b) => a.rank - b.rank || a.i - b.i).map(m => m.id);
+    for (let i = 0; i < sorted.length; i += rows) queue.push(sorted.slice(i, i + rows));
+  }
+  // Without a family to stack, a folder reads as it always did: row by row.
+  const stacked = queue.some(unit => unit.length > 1);
+  const order = [];
+  if (stacked) { for (let c = 0; c < columns; c++) for (let r = 0; r < rows; r++) order.push(r * columns + c); }
+  else for (let i = 0; i < capacity; i++) order.push(i);
+  const pages = [];
+  let left = ids.length;
+  while (queue.length) {
+    const page = Array(capacity).fill('');
+    const back = pages.length > 0 || backFirst;
+    if (back) page[0] = '<';
+    if (left > capacity - (back ? 1 : 0)) page[capacity - 1] = '>';
+    const free = order.filter(i => page[i] === ''), holes = [];
+    let at = 0;
+    const put = (i, id) => { page[i] = id; left--; };
+    while (queue.length) {
+      const unit = queue[0];
+      if (unit.length === 1 && holes.length) { put(holes.shift(), unit[0]); queue.shift(); continue; }
+      if (at >= free.length) {
+        while (unit.length && holes.length) put(holes.shift(), unit.shift());
+        if (!unit.length) { queue.shift(); continue; }
+        break;
+      }
+      const column = free[at] % columns;
+      let run = 0;
+      while (at + run < free.length && free[at + run] % columns === column) run++;
+      if (stacked && unit.length > run) {
+        // Start it in a column it fits whole, when this page has one further on.
+        const later = new Map();
+        for (const i of free.slice(at + run)) later.set(i % columns, (later.get(i % columns) || 0) + 1);
+        if ([...later.values()].some(n => n >= unit.length)) { holes.push(...free.slice(at, at + run)); at += run; continue; }
+      }
+      while (unit.length && at < free.length) put(free[at++], unit.shift());
+      if (!unit.length) queue.shift();
+    }
+    holes.length = 0;
+    // Gaps left more over than the count said: the last key makes way for More.
+    if (queue.length && page[capacity - 1] !== '>') {
+      if (page[capacity - 1]) { queue.unshift([page[capacity - 1]]); left++; }
+      page[capacity - 1] = '>';
+    }
+    if (!queue.length && page[capacity - 1] === '>') page[capacity - 1] = '';
+    pages.push(page);
+  }
+  return pages.length ? pages : deckMarked([], capacity, backFirst);
+}
+/** A stored arrangement brought up to date: keys no longer picked leave gaps, new ones fill the first free cells. */
+function deckSettle(stored, ids, capacity, backFirst) {
+  const want = new Set(ids), seen = new Set();
+  const flat = stored.map(c => (want.has(c) && !seen.has(c) && seen.add(c)) ? c : '');
+  const queue = ids.filter(id => !seen.has(id));
+  for (let guard = 0; guard < 64; guard++) {
+    let count = Math.max(1, Math.ceil(flat.length / capacity));
+    while (count > 1 && flat.slice((count - 1) * capacity, count * capacity).every(c => !c)) count--;
+    flat.length = count * capacity;
+    for (let i = 0; i < flat.length; i++) flat[i] = flat[i] || '';
+    const reserved = (i) => { const p = Math.floor(i / capacity), c = i % capacity; return (c === 0 && (p > 0 || backFirst)) || (c === capacity - 1 && p < count - 1); };
+    flat.forEach((c, i) => { if (c && reserved(i)) { queue.unshift(c); flat[i] = ''; } });
+    while (queue.length) {
+      const i = flat.findIndex((c, n) => !c && !reserved(n));
+      if (i < 0) break;
+      flat[i] = queue.shift();
+    }
+    if (queue.length) { flat.push(...Array(capacity).fill('')); continue; }
+    if (count > 1 && flat.slice((count - 1) * capacity).every(c => !c)) continue;
+    break;
+  }
+  return deckMarked(flat, capacity, backFirst);
+}
+/** What a folder holds: its own keys, and one from another folder its layout stands in it (Shield Power). */
+function deckFolderIds(folder, chosen, model) {
+  if (folder === DECK_HOME) return [...new Set(chosen.map(c => c.group))];
+  const own = chosen.filter(c => c.group === folder).map(c => c.id);
+  const laid = deckLayoutCells(folder, model, chosen);
+  return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : own;
+}
+/** The pages a folder shows and is built from. */
+function deckFolderPages(folder, chosen, model) {
+  const { capacity } = deckGrid(model), backFirst = folder !== DECK_HOME;
+  const ids = deckFolderIds(folder, chosen, model);
+  const stored = deckArrangement[model]?.[folder];
+  if (Array.isArray(stored)) return deckSettle(stored, ids, capacity, backFirst);
+  const laid = folder === DECK_HOME ? null : deckLayoutCells(folder, model, chosen);
+  if (laid && laid.length <= capacity)
+    return [Array.from({ length: capacity }, (_, i) => laid[i] === 'back' ? '<' : laid[i]?.id || '')];
+  const byId = new Map(chosen.map(c => [c.id, c]));
+  const labelOf = folder === DECK_HOME ? (name) => deckGroups.get(name)?.title || name : (id) => byId.get(id)?.label || id;
+  return deckAutoPages(ids, labelOf, model, backFirst);
+}
+/** Every folder's pages, as the export sends them. */
+function deckExportPages() {
+  const chosen = deckSelected(), model = $('#deck-model')?.value || '15';
+  const pages = { [DECK_HOME]: deckFolderPages(DECK_HOME, chosen, model) };
+  for (const group of new Set(chosen.map(c => c.group))) pages[group] = deckFolderPages(group, chosen, model);
+  return pages;
+}
+/**
+ * A key dragged from one cell to another, swapping with what was there.
+ * Dropped on More it goes to the next page's first free cell (a new page if
+ * there is none), on a later page's Back to the previous page's.
+ */
+function deckMoveKey(folder, from, to) {
+  const chosen = deckSelected(), model = $('#deck-model')?.value || '15', { capacity } = deckGrid(model);
+  const pages = deckFolderPages(folder, chosen, model);
+  const flat = pages.flat(), mark = flat[to];
+  if (from === to || !flat[from] || flat[from] === '<' || flat[from] === '>') return false;
+  let target = to;
+  if (mark === '<' || mark === '>') {
+    const page = Math.floor(to / capacity) + (mark === '>' ? 1 : -1);
+    if (page < 0) return false;
+    while (flat.length < (page + 1) * capacity) flat.push('');
+    const cell = Array.from({ length: capacity }, (_, i) => page * capacity + i)
+      .find(i => !flat[i] && i % capacity !== 0 && i % capacity !== capacity - 1);
+    if (cell === undefined) return false;
+    target = cell;
+  }
+  const clean = flat.map(c => (c === '<' || c === '>') ? '' : c);
+  [clean[from], clean[target]] = [clean[target] || '', clean[from]];
+  deckArrangement = { ...deckArrangement, [model]: { ...(deckArrangement[model] || {}), [folder]: clean } };
+  rememberDeckChoice();
+  renderDeckPreview();
+  return true;
+}
+/** Back to the app's own arrangement for the folder on screen. */
+function deckArrangeForMe() {
+  const model = $('#deck-model')?.value || '15', folder = deckPreviewGroup ?? DECK_HOME;
+  if (!deckArrangement[model]?.[folder]) return;
+  const mine = { ...deckArrangement[model] }; delete mine[folder];
+  deckArrangement = { ...deckArrangement, [model]: mine };
+  deckPreviewOffset = 0;
+  rememberDeckChoice();
+  renderDeckPreview();
+}
 /* Whether the keys ask about telemetry (1.2.116): null until the pilot
    chooses, which follows the app's own telemetry switch. */
 let deckLamps = null, deckTelemetry = null;
@@ -41224,6 +41404,7 @@ let deckVersion = null, deckRestoredFrom = null;
 function deckChoice() {
   const choice = { model: $('#deck-model')?.value || '15', source: $('#deck-source')?.value || 'current', actions: [...deckSelection] };
   if (deckLamps !== null) choice.lamps = deckLamps;
+  if (Object.values(deckArrangement).some(folders => Object.keys(folders || {}).length)) choice.arrangement = deckArrangement;
   if (deckVersion) choice.version = deckVersion;
   return choice;
 }
@@ -41265,6 +41446,7 @@ function applyDeckChoice(data) {
   if ($('#deck-source') && ['current', 'defaults'].includes(data.source)) $('#deck-source').value = data.source;
   deckSelection = new Set(Array.isArray(data.actions) ? data.actions : []);
   deckLamps = typeof data.lamps === 'boolean' ? data.lamps : null;
+  deckArrangement = data.arrangement && typeof data.arrangement === 'object' ? data.arrangement : {};
   deckRestoredFrom = typeof data.version === 'string' ? data.version : '0';
   deckInitialised = true;
 }
@@ -41408,26 +41590,49 @@ function renderDeckPreview() {
   $('#deck-open').disabled = !chosen.length;
   const preview = $('#deck-preview'); preview.textContent = ''; preview.style.setProperty('--deck-columns', columns);
   if (deckPreviewGroup && !groups.includes(deckPreviewGroup)) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
-  const items = deckPreviewGroup ? chosen.filter(c => c.group === deckPreviewGroup).map(command => ({ command, text: command.label })) : groups.map(group => ({ text: group, group }));
-  if (deckPreviewOffset >= items.length) deckPreviewOffset = 0;
   $('#deck-preview-location').textContent = deckPreviewGroup || 'Star Citizen';
-  $('#deck-preview-page').textContent = tx('Page {page}', { page: deckPreviewTrail.filter(step => step.group === deckPreviewGroup).length + 1 });
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
-  const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding.');
-  const back = deckPreviewGroup !== null || deckPreviewOffset > 0;
-  const room = capacity - (back ? 1 : 0), more = items.length - deckPreviewOffset > room;
-  const count = room - (more ? 1 : 0), cells = [];
-  if (back) cells.push({ text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack });
-  for (const item of items.slice(deckPreviewOffset, deckPreviewOffset + count)) {
-    cells.push({ text: item.text, command: item.command, art: deckArt(item.command || item, !item.command),
-      click: item.command ? () => deckPreviewDetail(item.command) : () => deckPreviewGo(item.group, 0) });
-  }
-  if (more) { while (cells.length < capacity - 1) cells.push(null); cells.push({ text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, deckPreviewOffset + count) }); }
-  const laid = deckPreviewGroup && !deckPreviewOffset ? deckLayoutCells(deckPreviewGroup, $('#deck-model').value, chosen) : null;
-  if (laid) cells.splice(0, cells.length, ...laid.map(cell => cell === 'back' ? cells[0]
-    : cell && { text: cell.label, command: cell, art: deckArt(cell), click: () => deckPreviewDetail(cell) }));
+  const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it.');
+  const folder = deckPreviewGroup ?? DECK_HOME, model = $('#deck-model').value;
+  const pages = deckFolderPages(folder, chosen, model);
+  if (deckPreviewOffset >= pages.length) deckPreviewOffset = pages.length - 1;
+  $('#deck-preview-page').textContent = pages.length > 1 ? tx('Page {page} of {pages}', { page: deckPreviewOffset + 1, pages: pages.length }) : '';
+  const arrange = $('#deck-preview-arrange');
+  if (arrange) arrange.hidden = !deckArrangement[model]?.[folder];
+  const byId = new Map(chosen.map(c => [c.id, c])), page = deckPreviewOffset;
+  const cells = pages[page].map(cell => {
+    if (cell === '<') return { text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack, mark: '<' };
+    if (cell === '>') return { text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, page + 1), mark: '>' };
+    if (!cell) return null;
+    if (folder === DECK_HOME) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
+    const command = byId.get(cell);
+    return command && { text: command.label, command, art: deckArt(command), click: () => deckPreviewDetail(command) };
+  });
+  const dropOn = (key, index, mark) => {
+    // Back on a folder's first page leads out of it: nothing can go there.
+    if (mark === '<' && page === 0) return;
+    key.addEventListener('dragover', (event) => { if (!deckDragging) return; event.preventDefault(); key.classList.add('deck-key-drop'); });
+    key.addEventListener('dragleave', () => key.classList.remove('deck-key-drop'));
+    key.addEventListener('drop', (event) => {
+      event.preventDefault(); key.classList.remove('deck-key-drop');
+      const drag = deckDragging; deckDragging = null;
+      if (drag && drag.folder === folder) deckMoveKey(folder, drag.from, index);
+    });
+  };
   for (let i = 0; i < capacity; i++) {
     const cell = cells[i], key = el(cell ? 'button' : 'div', cell ? 'deck-key' : 'deck-key deck-key-empty');
+    const index = page * capacity + i;
+    dropOn(key, index, cell?.mark);
+    if (cell && !cell.mark) {
+      key.draggable = true;
+      key.addEventListener('dragstart', (event) => {
+        deckDragging = { folder, from: index };
+        event.dataTransfer?.setData('text/plain', cell.text);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+        key.classList.add('deck-key-dragging');
+      });
+      key.addEventListener('dragend', () => { deckDragging = null; key.classList.remove('deck-key-dragging'); });
+    }
     if (cell) {
       key.type = 'button';
       key.title = cell.command ? cell.text.replace(/\s+/g, ' ') + ' · ' + QWDeckArt.prettyKey(cell.command.key) + (deckTiming(cell.command) ? ' · ' + deckTiming(cell.command) : '') : cell.text;
@@ -41442,6 +41647,7 @@ function renderDeckPreview() {
   }
 }
 $('#deck-preview-home')?.addEventListener('click', () => { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; renderDeckPreview(); });
+$('#deck-preview-arrange')?.addEventListener('click', deckArrangeForMe);
 $('#deck-search')?.addEventListener('input', renderStreamDeck);
 $('#deck-scope')?.addEventListener('change', renderStreamDeck);
 $('#deck-model')?.addEventListener('change', () => {
@@ -41468,7 +41674,7 @@ $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); rende
 $('#deck-download')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn() }) });
+    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages() }) });
     if (!response.ok) { const problem = await response.json(); throw new Error(problem.message || tx('Could not generate the profile.')); }
     const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
     link.href = url; link.download = 'QuantumWake-StarCitizen-' + $('#deck-model').value + '.streamDeckProfile'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -41480,7 +41686,7 @@ $('#deck-download')?.addEventListener('click', async event => {
 $('#deck-open')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn() }) });
+    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages() }) });
     const result = await response.json(); $('#deck-status').textContent = tx(result.message);
   } catch (error) { $('#deck-status').textContent = error.message; }
   finally { button.disabled = !deckSelected().length; }

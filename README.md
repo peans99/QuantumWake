@@ -450,7 +450,24 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.28
+### 1.3.29
+
+- **Stream Deck folders line up, and you can drag keys where you want them.**
+  Keys that differ only by their verb now stand in one column - Toggle Mining
+  above Set Mining, Increase above Decrease, Next above Previous - instead of
+  one after another along the row. In Settings → Stream Deck, drag any key or
+  folder in the profile preview to another cell; drop it on *More* to send it
+  to the next page. The profile you download or open is laid out exactly as
+  the preview shows it, the arrangement is remembered with your choice, and
+  *Arrange for me* puts a folder back.
+
+- **Free keys no longer run out at 44.** Commands without a key used to be
+  offered Right Ctrl or Right Alt with a numpad key or F1-F12, and once
+  earlier imports had used all 44 of those, every other command read *no
+  free key left*. The list now goes on to the rest of the numpad (+ - * / .)
+  and Insert, Delete, Home, End, Page Up and Page Down with the same two
+  keys, then Right Shift with a function key. Keys already given keep their
+  place.
 
 - **The MFD changes page on its own far less.** Out of the box only a fight
   (a lock, a missile, taking hits) turns the page. Landing, the mining laser
@@ -1464,7 +1481,7 @@ Each command presses the key the game has for that action, either yours from you
 
 Settings → Voice & callouts → Voice commands shows a few example wordings for each command. Recognition was checked with the Windows voice speaking into a file: the long wordings come back at 99% confidence. "Nav" is a word the Windows recogniser cannot hear at all, so say "navigation mode".
 
-**Free keys for commands that have none.** Voice can only press keyboard keys, and on many installs several of these actions are on a stick or on nothing. The Voice commands list shows them and offers a free key for each, such as Right Ctrl + Numpad 1 or Right Ctrl + F1. These are chords the game leaves unused, and the app skips any key already used by your profile or by any of the game's defaults. One click writes them the same way the Controls page writes bindings: into your profile, after a backup, when the game is closed, or as an import file while it runs. Your stick bindings stay as they are.
+**Free keys for commands that have none.** Voice can only press keyboard keys, and on many installs several of these actions are on a stick or on nothing. The Voice commands list shows them and offers a free key for each, such as Right Ctrl + Numpad 1 or Right Ctrl + F1, then the rest of the numpad, the Insert-to-Page-Down block and Right Shift + F1-F12 once those are used. These are chords the game leaves unused, and the app skips any key already used by your profile or by any of the game's defaults. One click writes them the same way the Controls page writes bindings: into your profile, after a backup, when the game is closed, or as an import file while it runs. Your stick bindings stay as they are.
 
 **Safer around self destruct and shields.**
 - "Abort self destruct" presses the self destruct key again, which starts a countdown when none is running. So it presses at once only within five minutes of a self destruct the copilot itself confirmed. Otherwise it asks "Confirm abort self destruct?" first.

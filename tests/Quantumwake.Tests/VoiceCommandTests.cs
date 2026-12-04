@@ -159,6 +159,30 @@ public class VoiceCommandTests
     }
 
     [Fact]
+    public void Spare_keys_go_on_past_the_first_44_rather_than_running_out()
+    {
+        // A pilot who gave out every RCtrl/RAlt + numpad/F-key chord (1.2.126):
+        // fill all 44 on actions nobody presses, and the next offered is the
+        // numpad's plus with RCtrl, then RShift with a function key.
+        string[] tails = ["np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9", "np_0",
+            "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
+        string Fill(IEnumerable<string> chords) => string.Concat(chords.Select((c, i) =>
+            $"<actionmap name=\"debug\"><action name=\"filler_{i}\"><rebind input=\"kb1_{c}\"/></action></actionmap>"));
+        var first = new[] { "rctrl", "ralt" }.SelectMany(m => tails.Select(t => $"{m}+{t}")).ToList();
+        var spare = VoiceBinding.SpareKeys(VoiceCommands.All, Game, Profile(Fill(first)));
+        Assert.NotEmpty(spare);
+        Assert.Equal("kb1_rctrl+np_add", spare[0].Input);
+        Assert.Equal("RCtrl + Numpad +", spare[0].Shown);
+        Assert.DoesNotContain(spare, k => first.Contains(k.Input[4..]));
+
+        string[] more = ["np_add", "np_subtract", "np_multiply", "np_divide", "np_period", "insert", "delete", "home", "end", "pgup", "pgdn"];
+        var second = first.Concat(new[] { "rctrl", "ralt" }.SelectMany(m => more.Select(t => $"{m}+{t}"))).ToList();
+        var last = VoiceBinding.SpareKeys(VoiceCommands.All, Game, Profile(Fill(second)));
+        Assert.NotEmpty(last);
+        Assert.All(last, k => Assert.Matches(@"^kb1_rshift\+f\d+$", k.Input));
+    }
+
+    [Fact]
     public void The_pilots_own_keyboard_binding_wins_with_its_own_mode()
     {
         var profile = Profile("""
