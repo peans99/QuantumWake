@@ -17,14 +17,26 @@ namespace Quantumwake.Data;
 /// looking for a switch they did not know existed. Null on layouts written
 /// before this was recorded.
 /// </param>
+/// <param name="TelemetryOffered">
+/// Whether the build that saved it offered game telemetry (1.2.117). From
+/// 1.2.112 to 1.2.116 a build could leave telemetry out, and then the
+/// Instruments card's tick was hidden while the layout still recorded the
+/// card as offered: a pilot saving their layout then had it switched off
+/// without ever seeing it. A layout saved without telemetry, or before this
+/// was recorded, has not really been offered the card.
+/// </param>
 public sealed record OverlayLayout(
     IReadOnlyList<string> Tabs,
     IReadOnlyList<string> Cards,
     string Density,
     IReadOnlyList<string>? Known = null,
     bool HighContrast = false,
-    bool PopTarget = true)
+    bool PopTarget = true,
+    bool TelemetryOffered = false)
 {
+    /// <summary>Cards that exist only with game telemetry, and so are offered only with it.</summary>
+    public static readonly IReadOnlyList<string> TelemetryCards = ["instruments"];
+
     /// <summary>The views worth having over a game, and the order they sit in.</summary>
     public static readonly IReadOnlyList<string> SelectableTabs =
         ["now", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
@@ -103,6 +115,8 @@ public sealed class OverlayLayoutStore
     private static OverlayLayout WithNewCards(OverlayLayout saved)
     {
         var offered = (saved.Known ?? CardsBeforeKnownWasRecorded).ToHashSet(StringComparer.Ordinal);
+        if (!saved.TelemetryOffered)
+            offered.ExceptWith(OverlayLayout.TelemetryCards);
         var added = OverlayLayout.SelectableCards.Where(c => !offered.Contains(c)).ToList();
 
         if (added.Count == 0)
@@ -154,7 +168,8 @@ public sealed class OverlayLayoutStore
 
         var density = layout.Density is "compact" or "tiny" ? layout.Density : "normal";
         var cleaned = new OverlayLayout(
-            tabs, cards, density, [.. OverlayLayout.SelectableCards], layout.HighContrast, layout.PopTarget);
+            tabs, cards, density, [.. OverlayLayout.SelectableCards], layout.HighContrast, layout.PopTarget,
+            Quantumwake.Core.Telemetry.TelemetryFeature.Available);
 
         lock (_gate)
         {

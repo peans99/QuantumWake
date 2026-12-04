@@ -46,6 +46,15 @@ public static class StreamDeckState
     private static readonly Light Gear = new(Flight, f => Deployment(f, "vehicle.state.flight.state.gear"));
     private static readonly Light PowerPlant = new(Power, f => OnOff(f.Bool("vehicle.state.power.powerplants")));
 
+    // Declared before the table: a static field below it is still null there.
+    private const string Doors = "vehicle.state.doors";
+
+    /// <summary>UNSPECIFIED, the proto3 default left out, is unknown rather than either.</summary>
+    private static string? Either(TelemetryFrame f, string path, string on, string off) =>
+        f.Text(path) is { } value && value == on ? "on" : f.Text(path) == off ? "off" : null;
+
+    private static readonly Light DoorsOpen = new(Doors, f => Either(f, Doors + ".open_state", "OPENED", "CLOSED"));
+    private static readonly Light DoorsLocked = new(Doors, f => Either(f, Doors + ".lock_state", "LOCKED", "UNLOCKED"));
     private static readonly IReadOnlyDictionary<string, Light> Lights = new Dictionary<string, Light>(StringComparer.Ordinal)
     {
         ["spaceship_movement/v_toggle_landing_system"] = Gear,
@@ -73,7 +82,17 @@ public static class StreamDeckState
         ["spaceship_movement/v_ifcs_toggle_esp"] = Assist("ifcs_esp"),
         ["spaceship_movement/v_ifcs_speed_limiter_toggle"] = Assist("ifcs_speed_limiter"),
         ["spaceship_movement/v_ifcs_proximity_assist_toggle"] = Assist("ifcs_proximity_assist"),
+        // The doors (1.2.117): lit when they stand open, and the lock keys
+        // when locked. One state for the whole ship, as the stream sends it;
+        // not yet seen changing in a real stream, so taken at the field names.
+        ["spaceship_general/v_toggle_all_doors"] = DoorsOpen,
+        ["spaceship_general/v_open_all_doors"] = DoorsOpen,
+        ["spaceship_general/v_close_all_doors"] = DoorsOpen,
+        ["spaceship_general/v_toggle_all_doorlocks"] = DoorsLocked,
+        ["spaceship_general/v_lock_all_doors"] = DoorsLocked,
+        ["spaceship_general/v_unlock_all_doors"] = DoorsLocked,
     };
+
 
     private static Light Assist(string name) => new("vehicle.state.flight.settings",
         f => OnOff(f.Bool($"vehicle.state.flight.settings.{name}.enabled")));

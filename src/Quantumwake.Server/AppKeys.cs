@@ -52,6 +52,8 @@ public static class AppKeys
         ("spaceship_defensive/v_weapon_countermeasure_decoy_launch", "POWER"),
         ("spaceship_defensive/v_weapon_countermeasure_noise_launch", "POWER"),
         ("spaceship_weapons/v_weapon_gimbals_state_toggle", "POWER"),
+        ("spaceship_general/v_toggle_all_doors", "POWER"),
+        ("spaceship_general/v_toggle_all_doorlocks", "POWER"),
         ("spaceship_defensive/v_shield_raise_level_forward", "SHIELDS"),
         ("spaceship_defensive/v_shield_raise_level_back", "SHIELDS"),
         ("spaceship_defensive/v_shield_raise_level_left", "SHIELDS"),

@@ -119,6 +119,25 @@ Each face key has its own glyph, the ship seen from above with the face it
 raises drawn heavy (side on for Top and Bottom), and each pip column its own
 colour: weapons `#ffa08b`, engines `#f4cd65`, shields `#7fe3d8`.
 
+### Doors (1.2.117)
+
+The *Doors* folder puts the toggles in the middle column (Doors over Door
+Locks) with the two ways either side: Open and Unlock on the left, Close and
+Lock on the right. On this install (2026-12-04) the toggle is RAlt+F1, open
+RCtrl+Numpad 8, close RCtrl+Numpad 9 and the lock toggle RAlt+F8; Lock All
+and Unlock All have no key, which is what the next section is for.
+
+### Commands with no key (1.2.117)
+
+A deck key presses a keyboard key, so a command with none is a dead button.
+The page lists the ones in the folders the pilot picked, asks
+`/api/mfd/free-keys?source=deck` for a free chord each (the same finder MFD
+setup uses, in the same pass as the Cougars' so two offers never share one),
+and binds them on a second, confirming click through `/api/controls/bindings`,
+named `quantumwake-deck`. A command outside the picked folders gets a *Give it
+a key* button, which adds it to the same list. Once bound, the command is
+ticked, since it was asked for to be on the deck.
+
 ## Holds and taps
 
 A button behaves like the key it stands for: it goes down when the button goes
@@ -171,6 +190,14 @@ off, and amber while gear or VTOL is moving:
 | Power All, Engines, Shield Power, Weapon Power | `vehicle.state.power.*` |
 | Night Vision | `vehicle.state.flight.settings.flight_light_amplification` |
 | G-Safe, ESP, Speed Limiter, Proximity Assist (1.2.83) | `vehicle.state.flight.settings.<assist>.enabled` |
+| Doors, Open Doors, Close Doors (1.2.117; lit means open) | `vehicle.state.doors.open_state` |
+| Door Locks, Lock Doors, Unlock Doors (1.2.117; lit means locked) | `vehicle.state.doors.lock_state` |
+
+The door states are enums with UNSPECIFIED as the zero value, which proto3
+leaves out of a message, so a door section that arrives with no state lights
+nothing rather than reading as closed. The schema has one state for the whole
+ship, not one per door. **Not yet seen changing in a real stream**: the
+mapping is taken from the field names, and the bench is what has been pressed.
 
 The assists are read from `enabled`, not `active`: over a whole evening in a
 Hull B (2026-11-29, docs/telemetry.md) G-safe's and ESP's `active` changed 29

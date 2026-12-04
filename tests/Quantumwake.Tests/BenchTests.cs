@@ -365,6 +365,19 @@ public sealed class BenchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Door_presses_open_close_and_lock_the_ship()
+    {
+        await SortieAt(Quantumwake.LogSim.TelemetryFlight.PowerOn + 2);
+        Assert.Equal("CLOSED", (await Value("vehicle.state.doors.open_state")).GetString());
+
+        Assert.True((await Task.Run(() => Press("spaceship_general/v_toggle_all_doors"))).Sent);
+        Assert.Equal("OPENED", (await Value("vehicle.state.doors.open_state")).GetString());
+
+        Assert.True((await Task.Run(() => Press("spaceship_general/v_lock_all_doors"))).Sent);
+        Assert.Equal("LOCKED", (await Value("vehicle.state.doors.lock_state")).GetString());
+    }
+
+    [Fact]
     public async Task On_foot_a_ships_key_moves_nothing()
     {
         await SortieAt(Quantumwake.LogSim.TelemetryFlight.Spawn + 2);
