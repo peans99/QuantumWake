@@ -40790,6 +40790,9 @@ async function boot() {
    again on the server so a changed or cleared binding cannot send a stale key. */
 let deckGroups = new Map(), deckPreviewTrail = [];
 let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckPreviewOffset = 0, deckInitialised = false;
+/* Folders whose keys stand where they act (1.2.115), as the server lays them
+   out: the shield faces round Balance, the pips a column per system. */
+let deckLayouts = {};
 function deckShown() {
   const query = ($('#deck-search')?.value || '').trim().toLowerCase();
   return deckCommands.filter(c => ($('#deck-scope')?.value !== 'presets' || c.preset) && (!query || (c.label + ' ' + c.group + ' ' + c.key).toLowerCase().replace(/\s+/g, ' ').includes(query)));
@@ -40898,6 +40901,7 @@ async function loadStreamDeck() {
     deckVersion = data.version || deckVersion;
     addDeckPresetsSince();
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
+    deckLayouts = data.layouts || {};
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && c.group !== 'Extended' && !c.problem).map(c => c.id)); deckInitialised = true; }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
     status.textContent = !data.ready ? tx('Game controls are not available yet. Wait for the game files to finish reading, then refresh.')
@@ -40966,6 +40970,16 @@ function deckPreviewDetail(command) {
   const timing = deckTiming(command);
   if (timing) detail.append(el('small', 'deck-command-timing', timing));
 }
+/** The laid-out page for a folder, or null to fill it in order - the same
+    rule the profile builder follows, so the preview is the deck. */
+function deckLayoutCells(group, model, chosen) {
+  const grid = deckLayouts[group]?.[model];
+  if (!grid) return null;
+  const placed = new Set(grid.flat().filter(cell => cell && cell !== '<').map(cell => 'preset/' + cell));
+  if (!chosen.filter(c => c.group === group).every(c => placed.has(c.id))) return null;
+  const byId = new Map(chosen.map(c => [c.id, c]));
+  return grid.flat().map(cell => cell === '<' ? 'back' : byId.get('preset/' + cell) || null);
+}
 function renderDeckPreview() {
   const chosen = deckSelected(), columns = $('#deck-model').value === 'xl' ? 8 : 5, capacity = columns * (columns === 8 ? 4 : 3);
   const groups = [...new Set(chosen.map(c => c.group))];
@@ -40989,6 +41003,9 @@ function renderDeckPreview() {
       click: item.command ? () => deckPreviewDetail(item.command) : () => deckPreviewGo(item.group, 0) });
   }
   if (more) { while (cells.length < capacity - 1) cells.push(null); cells.push({ text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, deckPreviewOffset + count) }); }
+  const laid = deckPreviewGroup && !deckPreviewOffset ? deckLayoutCells(deckPreviewGroup, $('#deck-model').value, chosen) : null;
+  if (laid) cells.splice(0, cells.length, ...laid.map(cell => cell === 'back' ? cells[0]
+    : cell && { text: cell.label, command: cell, art: deckArt(cell), click: () => deckPreviewDetail(cell) }));
   for (let i = 0; i < capacity; i++) {
     const cell = cells[i], key = el(cell ? 'button' : 'div', cell ? 'deck-key' : 'deck-key deck-key-empty');
     if (cell) {

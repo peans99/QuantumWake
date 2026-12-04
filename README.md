@@ -450,7 +450,30 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.17
+### 1.3.18
+
+- **The Stream Deck's Shields and Power folders are laid out like the ship.**
+  The keys used to fill each page in list order, so the six shield faces came
+  out as a row and the pips as a jumble. Now the faces stand round *Shield
+  Reset* the way they sit on the ship (Front above, Back below, Left and
+  Right either side, Top and Bottom in their own column), and each face key
+  has its own picture of the ship with that side drawn heavy. Power puts the
+  pips in a column per system, + above MAX above −, weapons in red, engines
+  in amber, shields in teal, with Reset Pips and the power throttle beside
+  them. If you picked Shield Power, it also sits next to the faces. The page
+  preview shows the same layout. Rebuild your profile to get it, and let
+  Open in Stream Deck install the new plugin (1.2.2.0) when it asks.
+- **Lamps and counts on the Stream Deck now reach the ready-made keys.**
+  The landing gear, lights, decouple, power and assist lamps, and the decoy
+  and noise counts, were only being given to keys added from *All game
+  commands*. The ready-made keys that almost every profile is built from
+  never asked, so they stayed dark. Rebuild your profile to get them.
+- **Pip and shield face keys say OFF while that system has no power,** in
+  amber in the corner, so you can see when a press would do nothing. The
+  game sends whether shields, weapons and engines are powered, but not how
+  many pips each has or how strong each shield face is, so the keys can't
+  show those numbers. Like the other lamps, this needs game telemetry,
+  which is left out of versions without it.
 
 - **The Target page shows the whole locked ship.** The turning 3D model
   stood so close that a nose, a tail or a wingtip ran off the frame for

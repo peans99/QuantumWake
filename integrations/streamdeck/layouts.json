@@ -1,0 +1,29 @@
+{
+  "_": "Folders whose keys stand where they act rather than in list order (1.2.115). Rows of preset ids per model; < is Back, empty is a blank key. A cell may name a preset of another folder, which then appears in both when picked.",
+  "Shields": {
+    "15": [
+      ["<",                    "",             "Shields/front", "",              "Shields/top"],
+      ["",                     "Shields/left", "Shields/reset", "Shields/right", ""],
+      ["Flight/power_shields", "",             "Shields/back",  "",              "Shields/bottom"]
+    ],
+    "xl": [
+      ["<",                    "", "",             "Shields/front", "",              "", "Shields/top",    ""],
+      ["",                     "", "Shields/left", "Shields/reset", "Shields/right", "", "",               ""],
+      ["",                     "", "",             "Shields/back",  "",              "", "Shields/bottom", ""],
+      ["Flight/power_shields", "", "",             "",              "",              "", "",               ""]
+    ]
+  },
+  "Power": {
+    "15": [
+      ["<",               "Power/pip_wpn_up",   "Power/pip_eng_up",   "Power/pip_shd_up",   "Power/power_up"],
+      ["Power/pip_reset", "Power/pip_wpn_max",  "Power/pip_eng_max",  "Power/pip_shd_max",  "Flight/power"],
+      ["",                "Power/pip_wpn_down", "Power/pip_eng_down", "Power/pip_shd_down", "Power/power_down"]
+    ],
+    "xl": [
+      ["<",               "", "Power/pip_wpn_up",     "Power/pip_eng_up",     "Power/pip_shd_up",     "", "Power/power_up",   ""],
+      ["Power/pip_reset", "", "Power/pip_wpn_max",    "Power/pip_eng_max",    "Power/pip_shd_max",    "", "Flight/power",     ""],
+      ["",                "", "Power/pip_wpn_down",   "Power/pip_eng_down",   "Power/pip_shd_down",   "", "Power/power_down", ""],
+      ["",                "", "Flight/power_weapons", "Flight/power_engines", "Flight/power_shields", "", "",                 ""]
+    ]
+  }
+}

@@ -114,6 +114,37 @@ public class StreamDeckPageTests
         Assert.Contains("R Ctrl + N", page.NodeText("#deck-key-detail"));
     }
 
+    /// <summary>
+    /// The preview follows the same layout as the profile (1.2.115), so what
+    /// the page shows is where the keys land on the device.
+    /// </summary>
+    [Fact]
+    public void A_laid_out_folder_previews_its_keys_in_place_with_the_gaps_kept()
+    {
+        var page = new Page();
+        page.Do("""
+            deckLayouts = { Shields: { '15': [['<','','Shields/front','','Shields/top'],['','Shields/left','Shields/reset','Shields/right',''],['Flight/power_shields','','Shields/back','','Shields/bottom']] } };
+            deckCommands = ['front','back','left','right','top','bottom','reset'].map(f => ({id:'preset/Shields/'+f,group:'Shields',label:f,key:'n',preset:true}))
+              .concat([{id:'preset/Flight/power_shields',group:'Flight',label:'Shield Power',key:'o',preset:true}]);
+            deckSelection = new Set(deckCommands.map(c => c.id));
+            __dom.node('#deck-model').value = '15'; deckPreviewGroup = 'Shields'; renderDeckPreview();
+            """);
+        string Label(int i) => page.Text($"__dom.node('#deck-preview').children[{i}].getAttribute('aria-label') || ''");
+
+        Assert.Equal("Back", Label(0));
+        Assert.StartsWith("front ·", Label(2));
+        Assert.StartsWith("left ·", Label(6));
+        Assert.StartsWith("reset ·", Label(7));
+        Assert.StartsWith("right ·", Label(8));
+        Assert.StartsWith("Shield Power ·", Label(10));
+        Assert.StartsWith("back ·", Label(12));
+        Assert.True(page.Truth("__dom.node('#deck-preview').children[1].className.includes('deck-key-empty')"));
+
+        // A key the layout has no place for: the folder goes back to a list.
+        page.Do("deckCommands.push({id:'x/other',group:'Shields',label:'Other',key:'p'}); deckSelection.add('x/other'); renderDeckPreview();");
+        Assert.StartsWith("front ·", Label(1));
+    }
+
     [Fact]
     public void More_and_back_return_to_the_previous_page_of_the_same_folder()
     {
