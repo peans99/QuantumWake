@@ -667,16 +667,24 @@ fight is followed without screen reading; it goes back 6 s after the lights go
 dark, as a lost lock does.
 
 **BODY (1.2.122)** is the pilot on the glass, the overlay's You card for the
-MFD: "if we are in telemetry on the Live, we should also switch to on foot
-stats" (Nicolas, 2026-12-04). Health, oxygen, food and water are rings,
+MFD. Since 1.2.124 it is not a page of its own but what FLIGHT shows out of
+the seat - "when not flying the flying should become body" (Nicolas,
+2026-12-04): the FLIGHT legend reads BODY with a figure for its icon, the
+title says Body, the ship's switches around the page go blank and press
+nothing (gear and VTOL mean nothing on foot), and the picture fades across
+(380 ms) each way, so the pilot sees the page change face rather than
+wondering whether a button was pressed. A frame left on the old BODY page
+opens FLIGHT. The dashboard's Instruments card and Telemetry page keep
+FLIGHT as the ship's; they have You for the body. It was first asked for
+as "if we are in telemetry on the Live, we should also switch to on foot
+stats". Health, oxygen, food and water are rings,
 coloured with the overlay strip's watch levels from `SeatNow.cs` (health 75%,
 oxygen 50%, food and water 30%; amber under, red under half), so a ring turns
 when the strip starts naming it; heart rate (the heart beats at that rate),
 body temperature, gravity, outside temperature and the air are boxes, and a
 red ring or no air goes up in the status line as `WATER LOW` or `NO AIR`. It
-is Live's seventh page, after WEAPONS: the top row holds five, so it sits
-on the left column of Target and Callouts, and the frame that follows the action goes to it by
-itself when the game's locomotion says `ON_FOOT` or `EVA` - never guessed
+was Live's sixth page in 1.2.122-1.2.123, and the frame that follows the
+action goes to it (FLIGHT, now) by itself when the game's locomotion says `ON_FOOT` or `EVA` - never guessed
 from a missing ship (since 1.2.123 only with *On foot* ticked; see below). Sitting down sends it straight back to the page it came
 from, with no 20 s wait. Unlike a fight, a walk can last an hour, so a pilot
 who presses off BODY keeps the page they chose until they next sit down and

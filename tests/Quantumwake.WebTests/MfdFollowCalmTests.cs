@@ -47,7 +47,8 @@ public class MfdFollowCalmTests
         // On foot, the same.
         Assert.Null(Eval(e, "step('body', 'nav', t0 + 70000)"));
         Assert.Null(Eval(e, "step('body', 'nav', t0 + 200000)"));
-        Assert.Equal("body", Eval(e, "cue"));
+        // On foot lights FLIGHT, which shows BODY out of the seat (1.2.124).
+        Assert.Equal("fly", Eval(e, "cue"));
         // A fight still turns it, at once.
         Assert.Equal("target", Eval(e, "step('target', 'nav', t0 + 201000)"));
         Assert.Null(Eval(e, "cue"));
@@ -82,7 +83,7 @@ public class MfdFollowCalmTests
         // frame has only just handed the page back.
         Eval(e, "step('body', 'nav', t0 + 31000)");
         Assert.Null(Eval(e, "step('body', 'nav', t0 + 40000)"));
-        Assert.Equal("body", Eval(e, "step('body', 'nav', t0 + 45000)"));
+        Assert.Equal("fly", Eval(e, "step('body', 'nav', t0 + 45000)"));
         // The fight does not wait.
         e.Execute("memory = QwMfd.followIdle();");
         Eval(e, "step('fly', 'nav', t0)");
@@ -115,9 +116,11 @@ public class MfdFollowCalmTests
     {
         var e = Engine();
 
-        Assert.Equal("body", Eval(e, "QwMfd.cueCommand('body', ['target', 'calls', 'body', 'home'])"));
-        Assert.Equal("combat", Eval(e, "QwMfd.cueCommand('body', ['nav', 'combat', 'home'])"));
-        Assert.Equal("home", Eval(e, "QwMfd.cueCommand('body', ['nav', 'map', 'home'])"));
+        Assert.Equal("fly", Eval(e, "QwMfd.cueCommand('fly', ['target', 'calls', 'fly', 'home'])"));
+        Assert.Equal("combat", Eval(e, "QwMfd.cueCommand('fly', ['nav', 'combat', 'home'])"));
+        Assert.Equal("home", Eval(e, "QwMfd.cueCommand('fly', ['nav', 'map', 'home'])"));
+        // A page that is no longer on the frame lights nothing rather than looping.
+        Assert.Null(Eval(e, "QwMfd.cueCommand('body', ['home'])"));
         Assert.Null(Eval(e, "QwMfd.cueCommand(null, ['home'])"));
         // It blinks for a few seconds, then stays lit without blinking.
         Assert.True(e.Evaluate("QwMfd.cueBlinks({ wantSince: t0 }, t0 + 2000)").AsBoolean());
@@ -147,7 +150,7 @@ public class MfdFollowCalmTests
               telemetry: { enabled: true, link: 'streaming', values: { 'actor.state.locomotion': 'ON_FOOT' } } };
             followTheAction(Date.now() + 6000, feeds);
             """);
-        Assert.Equal("body", panel.Eval("screen"));
+        Assert.Equal("fly", panel.Eval("screen"));
     }
 
     [Fact]

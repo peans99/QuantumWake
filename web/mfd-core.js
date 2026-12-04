@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons', 'body'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'WEAPONS', 'BODY'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'WEAPONS'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -136,8 +136,6 @@ window.QwMfd = (() => {
       icon: 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z' },
     { id: 'weapons', label: 'Page · Weapons', caption: 'WEAPONS', short: 'WPN',
       icon: 'M2.5 10.5h13l2-2h4v5h-4l-2-2h-7l-1.5 5h-2.5l1.5-5h-3.5zM15.5 13.5v3' },
-    { id: 'body', label: 'Page · Body (you, on foot or seated)', caption: 'BODY', short: 'BODY',
-      icon: 'M12 3.2a2.6 2.6 0 1 0 .1 0M7 9.5h10l-1.6 6H13.4L14 21h-4l.6-5.5H8.6z' },
     { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
       icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
@@ -221,16 +219,14 @@ window.QwMfd = (() => {
        telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
        so a button saved to this menu still opens it. */
     /* WEAPONS (1.3.14) is the sixth, so it is on the menu's side column and
-       on POWER's, which it grew out of; the top row holds five. BODY
-       (1.2.122) is the seventh, on the same side column, and the frame that
-       follows the action turns to it by itself when the pilot stands up. */
+       on POWER's, which it grew out of; the top row holds five. */
     { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing, power, shields, weapons, callouts and your body, as they happen',
-      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons', 'body'] }
+      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons', body: 'Body' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -396,7 +392,9 @@ window.QwMfd = (() => {
      goes: Landing became FLIGHT, Shields and Ship systems folded into POWER. */
   /* Shields came back as a page of its own in 1.2.106, so it is no longer
      an alias for POWER. */
-  const pageAlias = { land: 'fly', systems: 'power' };
+  /* body: BODY had a page of its own in 1.2.122-1.2.123; since 1.2.124 it is
+     what FLIGHT shows out of the seat, so a frame left on it opens FLIGHT. */
+  const pageAlias = { land: 'fly', systems: 'power', body: 'fly' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
@@ -809,6 +807,10 @@ window.QwMfd = (() => {
      stats" (Nicolas, 2026-12-04): on foot or in EVA, by the game's own
      locomotion state, never guessed from a missing ship. */
   const bodyWanted = t => ['ON_FOOT', 'EVA'].includes(telemetryValues(t)?.['actor.state.locomotion']);
+  /* FLIGHT's button and title say BODY while it shows the pilot, and the
+     ship's switches around it stand down: gear and VTOL mean nothing on foot. */
+  const BODY_ICON = 'M12 3.2a2.6 2.6 0 1 0 .1 0M7 9.5h10l-1.6 6H13.4L14 21h-4l.6-5.5H8.6z';
+  const flyIsBody = t => bodyWanted(t);
 
   /* Landing from the game's telemetry (1.2.77). The surface instruments are
      only there near a planet: in space radar altitude is float.MaxValue, the
@@ -824,7 +826,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', body: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -1015,18 +1017,16 @@ window.QwMfd = (() => {
       const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
       return { kind: 'shields', powered: power === true ? true : power === false ? false : null };
     }
-    if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons' && screen !== 'body') return null;
+    if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons') return null;
     // A build without telemetry (1.2.112) is a page of switches: no
     // instrument to wait for, and no Settings switch to send the pilot to.
-    if (t?.available === false) return { message: screen === 'body'
-      ? say('This build has no game telemetry, so there is nothing to read about you.')
-      : say('The buttons around this page press these switches in the game.') };
-    if (!t?.enabled) return { message: screen === 'body'
-      ? say('Turn on game telemetry in Settings to see yourself here.')
-      : say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
+    if (t?.available === false) return { message: say('The buttons around this page press these switches in the game.') };
+    if (!t?.enabled) return { message: say('Turn on game telemetry in Settings to see the ship here. The buttons work without it.') };
     if (t.link === 'stale') return { message: say('Ship telemetry is stale. Waiting for a fresh frame.') };
     if (t.link !== 'streaming') return { message: say('Waiting for the game’s telemetry.') };
-    if (screen === 'body') return bodyModel(telemetryValues(t));
+    // Out of the seat FLIGHT is the pilot (1.2.124): "when not flying the
+    // flying should become body" (Nicolas, 2026-12-04).
+    if (screen === 'fly' && bodyWanted(t)) return bodyModel(telemetryValues(t));
     const v = inShip(t);
     if (!v) return { message: say('Not in a ship.') };
     const has = k => v[k] !== undefined;
@@ -1410,8 +1410,10 @@ window.QwMfd = (() => {
     target: { tick: 'fight', arm: 0, gone: TARGET_GONE },
     charge: { tick: 'mining', arm: 1000, gone: FOLLOW_RETURN },
     fly: { tick: 'landing', arm: 3000, gone: FOLLOW_RETURN },
-    body: { tick: 'foot', arm: 5000, gone: 0 },
+    // On foot is its own reason with its own tick, but FLIGHT is its page (1.2.124).
+    body: { tick: 'foot', arm: 5000, gone: 0, page: 'fly' },
   };
+  const reasonPage = want => FOLLOW_REASONS[want]?.page || want;
   const FOLLOW_TICKS = ['fight', 'landing', 'mining', 'foot'];
   const FOLLOW_SWITCH_DEFAULT = ['fight'];
   const followSwitches = list => Array.isArray(list) ? FOLLOW_TICKS.filter(t => list.includes(t)) : FOLLOW_SWITCH_DEFAULT.slice();
@@ -1441,14 +1443,14 @@ window.QwMfd = (() => {
     // and nothing remembered about the old page applies to the new one. Off
     // a page the frame chose, while its reason lasts, is a no to that reason.
     if (m.on !== null && m.on !== screen) {
-      const no = m.auto && m.on === m.auto && want === m.auto;
+      const no = m.auto && m.on === reasonPage(m.auto) && want === m.auto;
       m = tripOver(m, no ? { declined: want, declinedLostAt: null } : {});
     }
     m = { ...m, on: screen };
     let cue = null;
     if (want && want !== m.declined) {
       // Callouts is a combat page too; a pilot reading it is not moved off it.
-      if (screen === want || (want === 'target' && screen === 'calls'))
+      if (screen === reasonPage(want) || (want === 'target' && screen === 'calls'))
         return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null, cue: null };
       const reason = FOLLOW_REASONS[want] || { tick: want, arm: 0, gone: 0 };
       if (switches.includes(reason.tick)) {
@@ -1459,11 +1461,11 @@ window.QwMfd = (() => {
         // Mid-press is no time to move the page under the thumb.
         if (now - m.wantSince >= reason.arm && settled && now - lastPress >= FOLLOW_HANDS_OFF)
           return { memory: { ...m, auto: want, back: m.auto ? m.back : screen, at: now, lostAt: null,
-            held: want === 'target' && locked, on: want, movedAt: now }, go: want, cue: null };
+            held: want === 'target' && locked, on: reasonPage(want), movedAt: now }, go: reasonPage(want), cue: null };
         // Coming: whatever the frame chose before stays up meanwhile.
         return { memory: { ...m, lostAt: null }, go: null, cue: null };
       }
-      cue = want;
+      cue = reasonPage(want);
     }
     const backTo = page => page && page !== screen && validScreen(page) ? page : home;
     if (screen === 'target') {
@@ -1485,7 +1487,7 @@ window.QwMfd = (() => {
   /* The button a cue lights: the page's own if it is on the frame, else the
      nearest menu on the way to it, else Home - always one press closer. */
   const cueCommand = (page, commands) => {
-    if (!page) return null;
+    if (!page || !pageIds.includes(page)) return null;
     const path = trail(page);
     for (let i = path.length - 1; i >= 0; i--) if (commands.includes(path[i])) return path[i];
     return null;
@@ -2149,7 +2151,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

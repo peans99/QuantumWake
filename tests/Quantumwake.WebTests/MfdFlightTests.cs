@@ -172,10 +172,11 @@ public class MfdFlightTests
         Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('fly')").AsNumber());
         Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
-        Assert.Equal("target,calls,fly,power,shields,weapons,body", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal("target,calls,fly,power,shields,weapons", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
         Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
-        // BODY (1.2.122) after them, so no saved page number moves.
-        Assert.Equal(26, e.Evaluate("QwMfd.pageIds.indexOf('body')").AsNumber());
+        // BODY is FLIGHT out of the seat since 1.2.124; a frame left on it opens FLIGHT.
+        Assert.Equal(-1, e.Evaluate("QwMfd.pageIds.indexOf('body')").AsNumber());
+        Assert.Equal("fly", e.Evaluate("QwMfd.restoreScreen({ screen: 'body' }, 'nav')").AsString());
         // A button or a frame saved on a retired page opens its successor.
         Assert.Equal("fly", e.Evaluate("QwMfd.resolveCommand('land', 'nav')").AsString());
         // Shields is a page of its own again since 1.2.106, not POWER.

@@ -39871,7 +39871,8 @@ function instrumentsModel(reading, readAt, page, now = Date.now()) {
   if (!reading || typeof QwMfd === 'undefined') return null;
   if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
   const model = QwMfd.instrument(page, reading, instrumentsWeaponNames);
-  return model && !model.message ? model : null;
+  // On foot the MFD's FLIGHT shows the pilot (1.2.124); this card stays the ship's.
+  return model && !model.message && model.kind !== 'body' ? model : null;
 }
 
 function renderNowInstruments(now = Date.now()) {
@@ -40142,7 +40143,9 @@ function renderTelemetryPane(now = Date.now()) {
   if (!live) { telemetryPaneDrawn = null; return; }
   if (!$('#telemetry-pane-pick')?.childNodes?.length) drawTelemetryPanePick();
   const v = r.values || {};
-  const fly = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
+  // On foot the MFD's FLIGHT shows the pilot (1.2.124); here You already does.
+  const flyModel = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
+  const fly = flyModel?.kind === 'body' ? { message: tx('Not in a ship.') } : flyModel;
   // WEAPONS (1.3) names the guns from the game's catalogue, asked for as the card does.
   askInstrumentWeaponNames(QwMfd.weaponNamesWanted(r)).catch(() => {});
   const weapons = QwMfd.instrument('weapons', r, instrumentsWeaponNames);
