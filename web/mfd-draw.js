@@ -1,0 +1,263 @@
+/* The drawn instruments, shared by the MFD panel and the dashboard's
+   Instruments card (1.2.113). Moved out of mfd.js so the overlay can show a
+   pilot without a Cougar the same FLIGHT and POWER pictures, drawn by the same
+   code, rather than a second copy that would drift from the first. Needs
+   mfd-core.js loaded first, for QwMfd. */
+'use strict';
+window.QwMfdDraw = (() => {
+  const say = QwMfd.say;
+
+  /* Drawn instruments for FLIGHT and POWER (1.2.84): a page of numbers in
+     boxes read like a spreadsheet, and a cockpit display is read at a glance
+     - the needle's angle, the ship's height over the ground, which part of the
+     ship is lit. Built from SVG elements, not markup strings, so nothing the
+     game sends is ever parsed as markup. */
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function svgPart(parent, tag, attrs = {}, text) {
+    const node = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  // A point on a dial: angle in degrees clockwise from twelve o'clock.
+  const dialPoint = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];
+  function dialArc(cx, cy, r, from, to) {
+    const [x1, y1] = dialPoint(cx, cy, r, from), [x2, y2] = dialPoint(cx, cy, r, to);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  function drawDial(svg, { cx, cy, r, ratio, value, unit, label, ticks = [], warn = false, max = null, small = false }) {
+    const from = -125, to = 125, sweep = to - from;
+    svgPart(svg, 'path', { d: dialArc(cx, cy, r, from, to), class: 'track' });
+    const at = from + sweep * Math.max(0, Math.min(1, ratio));
+    if (ratio > 0.002) svgPart(svg, 'path', { d: dialArc(cx, cy, r, from, at), class: warn ? 'arc warn' : 'arc' });
+    for (const [tick, text] of ticks) {
+      const deg = from + sweep * tick;
+      const [x1, y1] = dialPoint(cx, cy, r + 4, deg), [x2, y2] = dialPoint(cx, cy, r - 7, deg);
+      svgPart(svg, 'line', { x1, y1, x2, y2, class: 'tick' });
+      if (text !== undefined) {
+        const [tx, ty] = dialPoint(cx, cy, r + 15, deg);
+        svgPart(svg, 'text', { x: tx, y: ty + 4, class: 'scale', 'text-anchor': 'middle' }, text);
+      }
+    }
+    if (max !== null && max > 0) {
+      const deg = from + sweep * Math.min(1, max);
+      const [x1, y1] = dialPoint(cx, cy, r + 6, deg), [x2, y2] = dialPoint(cx, cy, r - 9, deg);
+      svgPart(svg, 'line', { x1, y1, x2, y2, class: 'max' });
+    }
+    const [nx, ny] = dialPoint(cx, cy, r - 12, at);
+    svgPart(svg, 'line', { x1: cx, y1: cy, x2: nx, y2: ny, class: warn ? 'needle warn' : 'needle' });
+    svgPart(svg, 'circle', { cx, cy, r: 4, class: 'hub' });
+    // A small dial has no room inside: its figure goes under it.
+    svgPart(svg, 'text', { x: cx, y: small ? cy + r + 20 : cy + r * .55, class: (small ? 'mid' : 'big') + (warn ? ' warn' : ''), 'text-anchor': 'middle' }, value);
+    if (unit) svgPart(svg, 'text', { x: cx, y: cy + r * .55 + 16, class: 'unit', 'text-anchor': 'middle' }, unit);
+    svgPart(svg, 'text', { x: cx, y: cy - r - (small ? 12 : 22), class: 'caption', 'text-anchor': 'middle' }, label);
+  }
+  function drawFlightInstruments(figure, model) {
+    const g = model.gauge;
+    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 230', class: 'instruments flight', role: 'img',
+      'aria-label': model.tiles.map(t => `${t.label} ${t.value}${t.unit ? ' ' + t.unit : ''}`).join(', ') });
+
+    // Speed: a dial whose full scale follows the speed.
+    const scale = g.speedScale;
+    drawDial(svg, { cx: 92, cy: 128, r: 72, ratio: Math.abs(g.speed) / scale, value: String(Math.round(g.speed)), unit: 'm/s',
+      label: say('SPEED'), ticks: [[0, '0'], [.25], [.5, String(scale / 2)], [.75], [1, String(scale)]] });
+
+    // Radar altitude: a tape from the ground to 1 km, the ship drawn at its
+    // height with its gear, and the landing band shaded.
+    const top = 26, bottom = 206, x = 214, w = 34;
+    const y = metres => bottom - (bottom - top) * QwMfd.altitudeAt(metres);
+    svgPart(svg, 'text', { x: x + w / 2, y: top - 10, class: 'caption', 'text-anchor': 'middle' },
+      g.high ? (g.high.radar ? say('R-ALT km') : say('ALT km')) : say('R-ALT'));
+    if (!g.high) svgPart(svg, 'rect', { x, y: y(300), width: w, height: bottom - y(300), class: 'band' });
+    svgPart(svg, 'rect', { x, y: top, width: w, height: bottom - top, class: g.high ? 'tape high' : 'tape' });
+    if (!g.high) for (const m of [10, 30, 100, 300, 1000]) {
+      svgPart(svg, 'line', { x1: x - 5, y1: y(m), x2: x, y2: y(m), class: 'tick' });
+      svgPart(svg, 'text', { x: x - 8, y: y(m) + 4, class: 'scale', 'text-anchor': 'end' }, m >= 1000 ? '1k' : String(m));
+    }
+    for (let i = 0; i < 6; i++) svgPart(svg, 'line', { x1: x - 6 + i * 8, y1: bottom + 8, x2: x + 2 + i * 8, y2: bottom, class: 'ground' });
+    svgPart(svg, 'line', { x1: x - 8, y1: bottom, x2: x + w + 8, y2: bottom, class: 'ground' });
+    if (g.high) drawHighTape(svg, { top, bottom, x, w }, g.high);
+    else if (g.radar === null) {
+      svgPart(svg, 'text', { x: x + w / 2, y: (top + bottom) / 2, class: 'scale', 'text-anchor': 'middle',
+        transform: `rotate(-90 ${x + w / 2} ${(top + bottom) / 2})` }, say('NO GROUND'));
+    } else {
+      const sy = g.landed ? bottom - 9 : Math.max(top + 4, y(g.radar));
+      const sx = x + w / 2;
+      const down = g.gear === 'DEPLOYED' || g.gear === 'DEPLOYING';
+      const lowGearUp = g.gearUpLow;
+      // The ship side-on: a fuselage, and legs when the gear is out.
+      svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: lowGearUp ? 'craft warn' : 'craft' });
+      if (down) svgPart(svg, 'path', { d: `M${sx - 10} ${sy}v6M${sx + 7} ${sy}v6M${sx - 13} ${sy + 6}h6M${sx + 4} ${sy + 6}h6`, class: g.gear === 'DEPLOYING' ? 'gear moving' : 'gear' });
+      svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: lowGearUp ? 'mid warn' : 'mid' }, g.radar > QwMfd.ALT_TOP ? '>1k' : `${Math.round(g.radar)} m`);
+    }
+
+    // Vertical speed: a bar up or down from a zero line, ±50 m/s full scale.
+    const vx = 318, mid = 116, half = 80;
+    svgPart(svg, 'text', { x: vx + 5, y: mid - half - 10, class: 'caption', 'text-anchor': 'middle' }, 'V/S');
+    svgPart(svg, 'rect', { x: vx, y: mid - half, width: 10, height: half * 2, class: 'tape' });
+    svgPart(svg, 'line', { x1: vx - 5, y1: mid, x2: vx + 15, y2: mid, class: 'tick' });
+    if (g.radar !== null) {
+      const h = half * Math.min(1, Math.abs(g.climb) / 50);
+      const sinking = g.climb < -5 && g.radar < 300;
+      if (h > .5) svgPart(svg, 'rect', { x: vx, y: g.climb > 0 ? mid - h : mid, width: 10, height: h, class: sinking ? 'fill warn' : 'fill' });
+      svgPart(svg, 'text', { x: vx + 5, y: mid + half + 18, class: sinking ? 'mid warn' : 'mid', 'text-anchor': 'middle' },
+        `${g.climb > 0 ? '+' : ''}${g.climb.toFixed(1)}`);
+    } else {
+      svgPart(svg, 'text', { x: vx + 5, y: mid + half + 18, class: 'mid', 'text-anchor': 'middle' }, '—');
+    }
+
+    // G: a small dial to 10 G, with the session's peak marked.
+    drawDial(svg, { cx: 370, cy: 116, r: 22, ratio: Math.abs(g.g) / 10, value: g.g.toFixed(1), unit: '', label: 'G', small: true,
+      ticks: [[0], [.5], [1]], warn: Math.abs(g.g) >= 7, max: g.gMax ? Math.abs(g.gMax) / 10 : null });
+  }
+
+  /* High above the landing tape (1.2.106): a linear kilometre scale, the ship
+     at its height, no gear and no landing band - up there the tape answers how
+     high, not how close. */
+  function drawHighTape(svg, { top, bottom, x, w }, high) {
+    const km = high.metres / 1000;
+    const y = k => bottom - (bottom - top) * Math.min(1, k / high.scale);
+    for (const part of [0, .25, .5, .75, 1]) {
+      const k = high.scale * part;
+      svgPart(svg, 'line', { x1: x - 5, y1: y(k), x2: x, y2: y(k), class: 'tick' });
+      if (part === 0 || part === .5 || part === 1) svgPart(svg, 'text', { x: x - 8, y: y(k) + 4, class: 'scale', 'text-anchor': 'end' }, String(k));
+    }
+    // The climb from the ground to here, filled, so the height reads as a column.
+    svgPart(svg, 'rect', { x: x + 3, y: y(km), width: w - 6, height: bottom - y(km), class: 'column' });
+    const sy = Math.max(top + 4, y(km)), sx = x + w / 2;
+    svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: 'craft' });
+    svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: 'mid' }, `${QwMfd.heightText(high.metres)} km`);
+  }
+
+  /* SHIELDS (1.2.106): the ship from above with its four side faces, and from
+     the side with top and bottom. A face this frame raised is drawn heavier,
+     one step per press up to three, and the last one pressed is lit. The game
+     reports none of it, so the caption says these are presses, not readings. */
+  function drawShieldInstruments(figure, model, faces) {
+    const off = model.powered === false;
+    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 222', class: 'instruments shields' + (off ? ' off' : ''), role: 'img',
+      'aria-label': ['front', 'back', 'left', 'right', 'top', 'bottom'].map(f => `${say(f.toUpperCase())} ${faces[f]}`).join(', ') });
+    const face = (name, d) => svgPart(svg, 'path', { d, class: `face step-${faces[name]}${faces.last === name ? ' last' : ''}` });
+    const arc = (cx, cy, rx, ry, from, to) => {
+      const at = deg => [cx + rx * Math.sin(deg * Math.PI / 180), cy - ry * Math.cos(deg * Math.PI / 180)];
+      const [x1, y1] = at(from), [x2, y2] = at(to);
+      return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${rx} ${ry} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    };
+
+    // From above: front, right, back, left around the hull.
+    const cx = 150, cy = 104, rx = 92, ry = 80;
+    svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
+    face('front', arc(cx, cy, rx, ry, -38, 38));
+    face('right', arc(cx, cy, rx, ry, 52, 128));
+    face('back', arc(cx, cy, rx, ry, 142, 218));
+    face('left', arc(cx, cy, rx, ry, 232, 308));
+    // REAR, as on its button: BACK is the frame's way out.
+    for (const [name, word, x, y, anchor] of [['front', 'FRONT', cx, cy - ry - 8, 'middle'], ['back', 'REAR', cx, cy + ry + 16, 'middle'],
+      ['left', 'LEFT', cx - rx - 8, cy + 4, 'end'], ['right', 'RIGHT', cx + rx + 8, cy + 4, 'start']])
+      svgPart(svg, 'text', { x, y, class: faces.last === name ? 'caption lit' : 'caption', 'text-anchor': anchor }, say(word));
+
+    // From the side: top over the hull, bottom under it. Far enough right
+    // that the top view's RIGHT does not run into this hull (1.2.111).
+    const sx = 344, sy = 104;
+    svgPart(svg, 'path', { class: 'hull', d: `M${sx - 40} ${sy + 4}h70l10 -6h-22l-10 -8h-30z` });
+    face('top', arc(sx, sy, 52, 40, -62, 62));
+    face('bottom', arc(sx, sy, 52, 40, 118, 242));
+    svgPart(svg, 'text', { x: sx, y: sy - 50, class: faces.last === 'top' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('TOP'));
+    svgPart(svg, 'text', { x: sx, y: sy + 62, class: faces.last === 'bottom' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('BOTTOM'));
+
+    svgPart(svg, 'text', { x: sx, y: 20, class: model.powered ? 'caption lit' : 'caption', 'text-anchor': 'middle' },
+      model.powered === true ? say('SHLD ON') : model.powered === false ? say('SHLD OFF') : say('SHLD'));
+    svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
+    svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
+  }
+
+  function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false }) {
+    svgPart(svg, 'circle', { cx, cy, r, class: 'track' });
+    const turn = Math.max(0, Math.min(1, ratio));
+    if (turn >= .999) svgPart(svg, 'circle', { cx, cy, r, class: warn ? 'arc warn' : 'arc' });
+    else if (turn > .002) svgPart(svg, 'path', { d: dialArc(cx, cy, r, 0, 360 * turn), class: warn ? 'arc warn' : 'arc' });
+    svgPart(svg, 'text', { x: cx, y: cy + 6, class: warn ? 'mid warn' : 'mid', 'text-anchor': 'middle' }, value);
+    svgPart(svg, 'text', { x: cx, y: cy + r + 16, class: 'caption', 'text-anchor': 'middle' }, label);
+  }
+  function drawPowerInstruments(figure, model) {
+    const s = model.ship;
+    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 200', class: 'instruments power', role: 'img',
+      'aria-label': [`${say('Engines')} ${s.engines ? say('on') : say('off')}`, `${say('Shields')} ${s.shields ? say('on') : say('off')}`,
+        `${say('Weapons')} ${s.weapons ? say('on') : say('off')}`, ...model.bars.map(b => `${b.label} ${b.text}`),
+        ...model.counts.map(c => `${c.label} ${c.value}`)].join(', ') });
+
+    // Fuel and boost as rings down the left.
+    model.bars.slice(0, 3).forEach((b, i, all) => drawRing(svg, { cx: 46, cy: all.length > 2 ? 34 + i * 62 : 52 + i * 82, r: all.length > 2 ? 20 : 26,
+      ratio: b.ratio, value: b.text, label: b.label, warn: b.warn }));
+
+    // The ship from above: the shield as a bubble, engines glowing at the
+    // back, a light on each gun - green ready, amber powered, dark off.
+    // The bubble clear of the SHLD caption over it (1.2.111): it sat on the line.
+    const cx = 200, cy = 100;
+    svgPart(svg, 'ellipse', { cx, cy, rx: 86, ry: 79, class: s.shields ? 'shield on' : 'shield' });
+    svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 62}c6 8 9 22 10 38l44 22v12l-42 -6l-4 28l14 10v8l-22 -4l-22 4v-8l14 -10l-4 -28l-42 6v-12l44 -22c1 -16 4 -30 10 -38z` });
+    if (s.engines) for (const dx of [-8, 8]) svgPart(svg, 'path', { d: `M${cx + dx - 5} ${cy + 46}l5 18l5 -18z`, class: 'flame' });
+    svgPart(svg, 'rect', { x: cx - 11, y: cy + 40, width: 22, height: 6, class: s.engines ? 'nozzle on' : 'nozzle' });
+    const guns = Math.max(s.guns, 2);
+    for (let i = 0; i < guns; i++) {
+      const side = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+      const gx = cx + side * (34 + row * 12), gy = cy + 6 + row * 4;
+      const state = !s.weapons || i >= s.guns ? 'gun' : i < s.ready ? 'gun ready' : 'gun on';
+      svgPart(svg, 'circle', { cx: gx, cy: gy, r: 4.5, class: state });
+    }
+    svgPart(svg, 'text', { x: cx, y: 14, class: s.shields ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, `${say('SHLD')} ${s.shields ? say('ON') : say('OFF')}`);
+    svgPart(svg, 'text', { x: cx - 8, y: 196, class: s.engines ? 'caption lit' : 'caption', 'text-anchor': 'end' }, `${say('ENG')} ${s.engines ? say('ON') : say('OFF')}`);
+    svgPart(svg, 'text', { x: cx + 8, y: 196, class: s.weapons ? 'caption lit' : 'caption' }, s.guns ? `${say('WPN')} ${s.ready}/${s.guns}` : `${say('WPN')} ${s.weapons ? say('ON') : say('OFF')}`);
+
+    // Countermeasures as rings down the right, the count inside.
+    model.counts.slice(0, 2).forEach((c, i) => drawRing(svg, { cx: 354, cy: 52 + i * 82, r: 26, ratio: c.warn ? .15 : 1, value: c.value, label: c.label, warn: c.warn }));
+  }
+
+  /* WEAPONS (1.3.14): each gun on a line of its own - a light, its size, the
+     game's name for it, ready or not, and a diamond when the current weapon
+     group fires it - under a line for the weapons' power and the group, and
+     over the settings the game reports with them. Only what the stream says:
+     no heat, ammunition or damage, which it does not send. */
+  const WEAPON_ROWS = 6;
+  const fitText = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+  function drawWeaponInstruments(figure, m) {
+    // As tall as the guns listed: a two-gun fighter has no empty band.
+    const rows = m.guns.slice(0, WEAPON_ROWS);
+    const listed = 40 + Math.max(rows.length, 1) * 24 + (m.guns.length > WEAPON_ROWS ? 16 : 0);
+    const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${listed + 34}`, class: 'instruments weapons' + (m.powered ? '' : ' off'), role: 'img',
+      'aria-label': [`${say('Weapons')} ${m.powered ? say('on') : say('off')}`, say('{ready} of {count} ready', { ready: m.ready, count: m.guns.length }),
+        ...m.guns.map(gun => `${gun.name} ${gun.state === 'ready' ? say('ready') : gun.state === 'held' ? say('not ready') : say('off')}${gun.group ? ' · ' + say('in group') : ''}`)].join(', ') });
+
+    svgPart(svg, 'text', { x: 8, y: 16, class: m.powered ? 'caption lit' : 'caption warn' }, m.powered ? say('WPN ON') : say('WPN OFF'));
+    svgPart(svg, 'text', { x: 200, y: 16, class: 'caption' + (m.guns.length && m.ready === m.guns.length ? ' lit' : ''), 'text-anchor': 'middle' },
+      m.guns.length ? say('{ready}/{count} READY', { ready: m.ready, count: m.guns.length }) : say('NO GUNS LISTED'));
+    if (m.group) svgPart(svg, 'text', { x: 392, y: 16, class: 'caption lit', 'text-anchor': 'end' }, fitText(m.group.toUpperCase(), 16));
+
+    rows.forEach((gun, i) => {
+      const y = 40 + i * 24;
+      svgPart(svg, 'rect', { x: 4, y: y - 12, width: 392, height: 20, class: 'gun-row' + (gun.group ? ' group' : '') });
+      svgPart(svg, 'circle', { cx: 18, cy: y - 2, r: 5, class: gun.state === 'ready' ? 'gun ready' : gun.state === 'held' ? 'gun on' : 'gun' });
+      svgPart(svg, 'text', { x: 32, y: y + 3, class: 'gun-size' }, gun.size ? `S${gun.size}` : '');
+      svgPart(svg, 'text', { x: 58, y: y + 3, class: gun.state === 'off' ? 'gun-name off' : 'gun-name' }, fitText(gun.name, 28));
+      svgPart(svg, 'text', { x: 352, y: y + 3, class: gun.state === 'ready' ? 'gun-state lit' : gun.state === 'held' ? 'gun-state warn' : 'gun-state', 'text-anchor': 'end' },
+        gun.state === 'ready' ? say('READY') : gun.state === 'held' ? say('NOT READY') : say('OFF'));
+      svgPart(svg, 'path', { d: `M378 ${y - 8}l6 6-6 6-6-6z`, class: gun.group ? 'diamond on' : 'diamond' });
+    });
+    if (m.guns.length > WEAPON_ROWS)
+      svgPart(svg, 'text', { x: 200, y: 40 + WEAPON_ROWS * 24, class: 'scale', 'text-anchor': 'middle' },
+        say('+{count} more', { count: m.guns.length - WEAPON_ROWS }));
+
+    // The settings the game reports with them, along the bottom.
+    const foot = [
+      [m.gimbalsLocked ? say('GIMBAL LOCKED') : say('GIMBAL FREE'), m.gimbalsLocked],
+      [m.stagger ? say('STAGGER ON') : say('STAGGER OFF'), m.stagger],
+      ...m.counts.map(c => [`${c.label} ${c.value}`, !c.warn, c.warn]),
+    ];
+    foot.forEach(([text, lit, warn], i) => svgPart(svg, 'text',
+      { x: 8 + i * (384 / Math.max(foot.length, 1)), y: listed + 26, class: 'caption' + (warn ? ' warn' : lit ? ' lit' : '') }, text));
+    svgPart(svg, 'text', { x: 392, y: listed + 4, class: 'scale', 'text-anchor': 'end' }, say('◆ IN GROUP'));
+  }
+
+  return { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText };
+})();

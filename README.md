@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.15
+### 1.3.16
 
 - **A WEAPONS page on the MFD.** Under Live (and on POWER's left side),
   it lists every gun on your ship by its in-game name and size, each with a
@@ -550,6 +550,14 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   War Specials. They now read as the game names them. No other ship's name
   changed: all 1,097 on the live game and 1,105 on the 5.0 PTU were checked.
 
+- **The MFD's Flight, Power and Weapons pictures on the Now page and in the
+  overlay.** For pilots without a Cougar MFD, an Instruments card draws the
+  same speed dial, altitude tape, climb and G, the ship with its shield,
+  engines, guns, fuel and countermeasures, and the list of guns by name,
+  from the game's telemetry. Pick Flight, Power or Weapons on the card. On an approach it turns to Flight by itself
+  and comes to the front, as Target does on a lock. It shows only while
+  you sit in a ship and the game is sending, and like everything else from
+  telemetry it is left out of versions without it.
 - **Game telemetry can be left out of a build, and is left out for now.**
   Star Citizen 5.0 on the test server no longer serves the telemetry stream,
   and there is no word yet of it coming back. A version that offered it

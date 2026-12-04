@@ -38,6 +38,7 @@ public sealed class Panel
         Run($"__fetch.routes['/api/briefing'] = {plan};");
 
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-core.js")));
+        Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-draw.js")));
         Run(WithoutAutoStart(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd.js"))));
 
         // The state a running panel would have reached, set rather than awaited.

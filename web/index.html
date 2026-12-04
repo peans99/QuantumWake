@@ -6,6 +6,7 @@
 <title>Quantum Wake</title>
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app.css?v=0.21.9">
+<link rel="stylesheet" href="mfd-draw.css">
 <link rel="stylesheet" href="console.css">
 <!-- Blocking on purpose: the language and its catalogue arrive before the
      body is drawn, so a French page never flashes English first. Served
@@ -362,6 +363,19 @@
         <div class="muted now-target-detail" id="now-target-detail"></div>
         <div class="muted now-target-detail" id="now-target-odds" hidden></div>
         <ul class="feed now-target-calls" id="now-target-calls"></ul>
+      </article>
+
+      <!-- The MFD's FLIGHT and POWER pictures, for a pilot with no Cougar to
+           put them on (1.2.113): the same drawings from the game's telemetry.
+           Hidden unless a ship is streaming. -->
+      <article class="card span2 now-instruments" id="now-instruments-card" data-card="instruments" hidden>
+        <div class="card-label">Instruments</div>
+        <div class="now-instruments-pick" role="group" aria-label="Instrument">
+          <button type="button" class="ghost" id="now-instruments-fly" data-instruments-page="fly" aria-pressed="true">Flight</button>
+          <button type="button" class="ghost" id="now-instruments-power" data-instruments-page="power" aria-pressed="false">Power</button>
+          <button type="button" class="ghost" id="now-instruments-weapons" data-instruments-page="weapons" aria-pressed="false">Weapons</button>
+        </div>
+        <div class="now-instruments-figure" id="now-instruments-figure"></div>
       </article>
 
       <article class="card now-status-card" id="now-status-card" data-card="status">
@@ -5532,6 +5546,8 @@
   <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script src="/api/streamdeck/art.js"></script>
+<script src="mfd-core.js"></script>
+<script src="mfd-draw.js"></script>
 <script src="app.js?v=0.21.9"></script>
 </body>
 </html>

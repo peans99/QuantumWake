@@ -52,6 +52,9 @@ public sealed class Page
 
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "i18n.js")), "i18n.js");
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "key-art.js")), "key-art.js");
+        // Loaded before app.js as index.html loads them, for the Instruments card (1.2.113).
+        Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-core.js")), "mfd-core.js");
+        Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-draw.js")), "mfd-draw.js");
         Run(WithoutAutoStart(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "app.js"))), "app.js");
     }
 
