@@ -308,6 +308,44 @@ internal static class BenchRunCatalogue
     private const string NightVision = "vehicle.state.flight.settings.flight_light_amplification", Lights = "vehicle.state.lights_enabled";
     private const string Gimbals = "weapons.settings.gimbals_locked", ShieldPower = "vehicle.state.power.shield_generators";
     private const string Hydrogen = "vehicle.state.flight.instruments.hydrogen_fuel", Boost = "vehicle.state.flight.instruments.boost.reserves";
+    private const string HeartRate = "actor.vitals.heart_rate", Locomotion = "actor.state.locomotion";
+    private const string DoorsOpen = "vehicle.state.doors.open_state", DoorsLock = "vehicle.state.doors.lock_state";
+    private const string Coupled = "vehicle.state.flight.settings.ifcs_coupled.active";
+    private const string Power = "vehicle.state.power.", Lamp = "vehicle.state.annunciators.";
+    private const string Laranite = "7f4599b0-a2b2-4178-8c7e-13292054ab20", Agricium = "dc6fbcbb-5990-4ed5-82ee-93152dab7845",
+        ProcessedFood = "accacd33-3a1a-4ec7-8b4a-14b9f028047c";
+
+    /// <summary>
+    /// A real Bounty Hunters Guild contract, as it was logged on this machine
+    /// on 2026-06-02 (Game Build 11875683): generator, contract, definition id
+    /// and the accept, objective and complete notifications, word for word.
+    /// </summary>
+    private const string BountyTitle = "Verified Bounty: Hank Marlow | Low-Risk Target (Single Seater Craft, Average Support) : ";
+
+    /// <summary>The four guns the sortie fits, powered and ready or not, for the drill's weapons step.</summary>
+    private static (string Path, object Value)[] Guns(bool on) =>
+        [.. Enumerable.Range(0, 4).SelectMany(i => new (string, object)[]
+        {
+            ($"weapons.weapons[{i}].is_powered", on), ($"weapons.weapons[{i}].ready_to_fire", on),
+        })];
+
+    private static string[] GunPaths() =>
+        [.. Enumerable.Range(0, 4).SelectMany(i => new[] { $"weapons.weapons[{i}].is_powered", $"weapons.weapons[{i}].ready_to_fire" })];
+
+    /// <summary>Seated, powered and off the pad, out to space: the first leg of every flight here.</summary>
+    private static RunStep LiftOff(double at) => new(at, "Seated, power on, lift off", r =>
+        r.Fly(TelemetryFlight.Seat - 0.1, TelemetryFlight.Space + 6, "telemetry: seat, power, lift-off, gear up, out to space"));
+
+    /// <summary>Approach, gear down, touchdown and out of the seat, on arriving somewhere with a pad.</summary>
+    private static void Land(RunScope r) =>
+        r.Fly(TelemetryFlight.Approach - 0.1, TelemetryFlight.LeaveSeat + 1, "telemetry: approach, gear down, touchdown, out of the seat");
+
+    private static RunStep Trade(double at, string title, string commodity, decimal price, int scu, bool sell, long balance) => new(at, title, r =>
+    {
+        r.Log(c => c.Log.CommodityTrade(c.Now, c.Geid, price, scu, commodity, sell, sell ? "ResourceContainer" : "Location"),
+            $"{(sell ? "sold" : "bought")} {scu} SCU for {price:N0}");
+        r.Hold($"telemetry: balance {balance:N0}", (Balance, balance));
+    });
 
     /// <summary>
     /// The ship the telemetry flies, by the same name and number, so the
@@ -598,6 +636,188 @@ internal static class BenchRunCatalogue
                     r.Arrived("New Babbage");
                 }),
                 new(298, "Done", _ => { }),
+            ]),
+
+        new("systems-drill", "Systems drill",
+            "Seated and powered on the pad at New Babbage, every switch the deck and the MFD show is worked in turn: doors open, shut and locked, lights off with night vision on, gimbals locked and decoupled, weapons, shields, coolers and engines powered down one by one with their lamps, radar and quantum warnings, countermeasures spent, then everything back. Nothing moves, so it is the run for watching lamps; loop it.",
+            [
+                new(0, "In the seat at New Babbage, powered", r =>
+                {
+                    r.Log(c => c.Location("Stanton4_NewBabbage"), "location New Babbage");
+                    r.Arrived("New Babbage");
+                    r.Fly(TelemetryFlight.Seat - 0.1, TelemetryFlight.PowerOn + 3, "telemetry: seated, power on, on the pad");
+                }),
+                new(6, "Doors open", r => r.Hold("telemetry: doors OPENED", (DoorsOpen, "OPENED"))),
+                new(12, "Doors shut and locked", r => r.Hold("telemetry: doors CLOSED, LOCKED", (DoorsOpen, "CLOSED"), (DoorsLock, "LOCKED"))),
+                new(18, "Doors unlocked", r =>
+                {
+                    r.Release(DoorsOpen, DoorsLock);
+                    r.Note("telemetry: doors back to the script (closed, unlocked)");
+                }),
+                new(22, "Lights off, night vision on", r => r.Hold("telemetry: lights off, night vision on", (Lights, false), (NightVision, true))),
+                new(28, "Gimbals locked, decoupled", r => r.Hold("telemetry: gimbals locked, decoupled", (Gimbals, true), (Coupled, false))),
+                new(34, "Weapons powered down", r =>
+                    r.Hold("telemetry: weapons off, no gun ready, WPN lit",
+                        [(Power + "weapons", false), (Lamp + "wpn", "MAJOR_ON"), .. Guns(false)])),
+                new(40, "Shields down", r =>
+                    r.Hold("telemetry: shield generators and emitters off, SHLD lit",
+                        (ShieldPower, false), (Power + "shield_emitters", false), (Lamp + "shld", "MAJOR_ON"))),
+                new(46, "Coolers off, overheating", r =>
+                    r.Hold("telemetry: coolers off, COOL flashing", (Power + "coolers", false), (Lamp + "cool", "MAJOR_FLASHING"))),
+                new(52, "Engines off", r =>
+                    r.Hold("telemetry: engines off, THR lit", (Power + "engines", false), (Lamp + "thr", "MAJOR_ON"))),
+                new(58, "Radar and quantum faults", r =>
+                    r.Hold("telemetry: RADR and QDRV lit", (Lamp + "radr", "MINOR_ON"), (Lamp + "qdrv", "MINOR_FLASHING"))),
+                new(64, "Countermeasures spent", r =>
+                    r.Hold("telemetry: decoys 4, noise 0",
+                        ("weapons.countermeasures[0].amount", 4), ("weapons.countermeasures[1].amount", 0))),
+                new(70, "Everything back on", r =>
+                {
+                    r.Release([Lights, NightVision, Gimbals, Coupled, Power + "weapons", Lamp + "wpn", .. GunPaths(),
+                        ShieldPower, Power + "shield_emitters", Lamp + "shld", Power + "coolers", Lamp + "cool",
+                        Power + "engines", Lamp + "thr", Lamp + "radr", Lamp + "qdrv",
+                        "weapons.countermeasures[0].amount", "weapons.countermeasures[1].amount"]);
+                    r.Note("telemetry: every switch back to the script");
+                }),
+                new(78, "Done", _ => { }),
+            ]),
+
+        new("bounty-hunt", "Bounty hunt",
+            "A Bounty Hunters Guild contract, with the guild's own words from a real log: accepted at New Babbage, lift off, jump to microTech L1, the objectives as they come in, the heart rate up for the fight, missile lock and hits, the target and its Gladius destroyed, Contract Complete and the pay, then home and down on the pad.",
+            [
+                new(0, "On foot at New Babbage", r =>
+                {
+                    r.Log(c => c.Location("Stanton4_NewBabbage"), "location New Babbage");
+                    r.Arrived("New Babbage");
+                    r.Hold("telemetry: balance 1,250,000", (Balance, TelemetryFlight.Balance));
+                    r.Fly(TelemetryFlight.Spawn - 0.1, TelemetryFlight.Seat - 0.5, "telemetry: spawned, walking to the ship");
+                }),
+                new(5, "Bounty accepted", r => r.Log(c =>
+                {
+                    var mission = Mission(r);
+                    c.Log.ContractMarker(c.Now, mission, "BountyHuntersGuild_KIllShip", "BountyHuntersGuild_Bounty_Stanton_Easy_2",
+                        "05be27bb-bd76-494a-a5e5-aad944960abc");
+                    c.Log.Notification(c.Now.AddMilliseconds(5), "Contract Accepted:  " + BountyTitle, c.NextNotificationId(), mission);
+                    c.Log.Notification(c.Now.AddMilliseconds(6), "New Objective: Go to the microTech wreck site to find the Target.: ", c.NextNotificationId(), mission);
+                    c.Log.MissionObjective(c.Now.AddMilliseconds(6), mission, "find_target_0", "MISSION_OBJECTIVE_STATE_INPROGRESS");
+                }, "Hank Marlow bounty accepted")),
+                LiftOff(20),
+                JumpOut(58, "New Babbage", "RR_MIC_L1", "microTech L1"),
+                Arrive(84, "RR_MIC_L1", "microTech L1"),
+                new(88, "Target in sight", r =>
+                {
+                    r.Log(c =>
+                    {
+                        var mission = Mission(r);
+                        c.Log.MissionObjective(c.Now, mission, "find_target_0", "MISSION_OBJECTIVE_STATE_COMPLETED");
+                        c.Log.Notification(c.Now.AddMilliseconds(5), "New Objective: Prepare to Engage Targets: ", c.NextNotificationId(), mission);
+                        c.Log.Notification(c.Now.AddMilliseconds(6), "New Objective: Neutralize Target: ", c.NextNotificationId(), mission);
+                    }, "objectives: engage, neutralize");
+                    r.Hold("telemetry: heart rate 124", (HeartRate, 124f));
+                }),
+                new(92, "Missile lock, taking hits", r =>
+                    r.Fly(TelemetryFlight.Missile - 0.1, TelemetryFlight.Recoupled, "telemetry: missile lock (MISL), hits (HIT, SHLD), decoupled")),
+                new(103, "Target destroyed", r => r.Log(c =>
+                {
+                    c.Log.ActorDeath(c.Now, "AI_CRIM_Pilot_Light_01", c.Handle,
+                        "klwe_laser_repeater_s3", "Combat", "Stanton_MicroTech_L1", "41301", "41302");
+                    c.Log.VehicleDestruction(c.Now.AddMilliseconds(150), "AEGS_Gladius", "AI_CRIM_Pilot_Light_01",
+                        c.Handle, 0, 2, "Combat", "7100201");
+                }, "bounty target and Gladius destroyed")),
+                new(107, "Contract complete, paid", r =>
+                {
+                    r.Log(c =>
+                    {
+                        var mission = Mission(r);
+                        c.Log.MissionObjective(c.Now, mission, "neutralize_target_0", "MISSION_OBJECTIVE_STATE_COMPLETED");
+                        c.Log.MissionEnded(c.Now.AddMilliseconds(20), mission, "MISSION_STATE_COMPLETED", "Complete", handle: c.Handle, geid: c.Geid);
+                        c.Log.Notification(c.Now.AddMilliseconds(24), "Contract Complete: " + BountyTitle, c.NextNotificationId(), mission);
+                    }, "contract complete");
+                    r.Release(HeartRate);
+                    // The guild's pay is not in the log; this is a bench number.
+                    r.Hold("telemetry: balance +22,500", (Balance, TelemetryFlight.Balance + 22_500));
+                }),
+                JumpOut(112, "microTech L1", "Stanton4_NewBabbage", "New Babbage"),
+                Arrive(138, "Stanton4_NewBabbage", "New Babbage", Land),
+                new(160, "Done", _ => { }),
+            ]),
+
+        new("survival-trek", "Survival trek",
+            "On foot at Shubin SM0-22 and out onto the surface with no air at −45 °C: oxygen runs down to 18% (callout), the heart rate climbs past 140 with the game's stamina warning, the body cools to 34.6 °C, then back inside to breathe, thirst and hunger with the game's eat-and-drink hint (callouts), food and water, and a rest. For the You card and the body callouts; loop it.",
+            [
+                new(0, "At Shubin SM0-22, suited up", r =>
+                {
+                    r.Log(c => c.Location("Stanton4_Shubin_SM0_22"), "location Shubin SM0-22");
+                    r.Arrived("Shubin SM0-22");
+                    r.Fly(TelemetryFlight.Spawn - 0.1, TelemetryFlight.Spawn + 4, "telemetry: spawned, on foot");
+                }),
+                new(6, "Out on the surface", r =>
+                    r.Hold("telemetry: no air, −45 °C outside, oxygen 90%",
+                        (Breathable, false), (Outside, -45f), (Oxygen, 0.9f), (HeartRate, 88f))),
+                new(14, "Walking: oxygen 70%, heart rate up", r =>
+                    r.Hold("telemetry: oxygen 70%, heart rate 112, body 36.1 °C", (Oxygen, 0.7f), (HeartRate, 112f), (BodyTemperature, 36.1f))),
+                new(22, "Climbing: heart rate very high", r =>
+                {
+                    r.Hold("telemetry: oxygen 48%, heart rate 148, body 35.6 °C", (Oxygen, 0.48f), (HeartRate, 148f), (BodyTemperature, 35.6f));
+                    r.Log(c => c.Notify("Stamina: Your Heart Rate is very high. Rest to allow it time to return to normal rates."), "stamina warning");
+                }),
+                new(30, "The cold soaks in", r =>
+                    r.Hold("telemetry: oxygen 32%, heart rate 132, body 35.0 °C", (Oxygen, 0.32f), (HeartRate, 132f), (BodyTemperature, 35.0f))),
+                new(38, "Oxygen low", r =>
+                    r.Hold("telemetry: oxygen 18% (oxygen callout), body 34.6 °C", (Oxygen, 0.18f), (BodyTemperature, 34.6f))),
+                new(46, "Back inside, breathing", r =>
+                {
+                    r.Release(Breathable, Outside, BodyTemperature);
+                    r.Hold("telemetry: air again, oxygen refilling to 60%, heart rate 104", (Oxygen, 0.6f), (HeartRate, 104f));
+                }),
+                new(54, "Thirsty and hungry", r =>
+                {
+                    r.Hold("telemetry: hydration 22, nutrition 26 (hydration and glucose callouts)", (Thirst, 22f), (Hunger, 26f));
+                    r.Log(c => c.Notify("Hunger & Thirst: Eat and drink regularly to avoid negative effects as your Nutrition and Hydration levels decrease."),
+                        "hunger and thirst hint");
+                }),
+                new(62, "Ate and drank, rested", r =>
+                {
+                    r.Release(Thirst, Hunger, Oxygen, HeartRate);
+                    r.Note("telemetry: food, water, oxygen and heart rate back to the script");
+                }),
+                new(70, "Done", _ => { }),
+            ]),
+
+        new("trade-loop", "Trade loop",
+            "Three legs of buying and selling: 32 SCU of Laranite from Port Tressler to Crusader LEO, 64 SCU of Agricium from there to Area18, 128 SCU of Processed Food back to New Babbage, each with a lift-off, a jump and a landing, hydrogen falling leg by leg (callout on the last) and the wallet held at every receipt. Prices are bench numbers, not market ones.",
+            [
+                new(0, "On foot at Port Tressler", r =>
+                {
+                    r.Log(c => c.Location("RR_MIC_LEO"), "location Port Tressler");
+                    r.Arrived("Port Tressler");
+                    r.Hold("telemetry: balance 1,250,000", (Balance, TelemetryFlight.Balance));
+                    r.Fly(TelemetryFlight.Spawn - 0.1, TelemetryFlight.Seat - 0.5, "telemetry: spawned, walking to the ship");
+                }),
+                Trade(8, "Bought 32 SCU Laranite", Laranite, 14_464m, 32, false, TelemetryFlight.Balance - 14_464),
+                LiftOff(14),
+                JumpOut(52, "Port Tressler", "RR_CRU_LEO", "Crusader LEO"),
+                Arrive(76, "RR_CRU_LEO", "Crusader LEO", Land),
+                Trade(98, "Sold 32 SCU Laranite", Laranite, 18_560m, 32, true, TelemetryFlight.Balance + 4_096),
+                Trade(104, "Bought 64 SCU Agricium", Agricium, 17_152m, 64, false, TelemetryFlight.Balance + 4_096 - 17_152),
+                new(110, "Refuel skipped: hydrogen 55%", r => r.Hold("telemetry: hydrogen 55%", (Hydrogen, 0.55f))),
+                LiftOff(112),
+                JumpOut(150, "Crusader LEO", "Stanton3_Area18", "Area18"),
+                Arrive(174, "Stanton3_Area18", "Area18", Land),
+                Trade(196, "Sold 64 SCU Agricium", Agricium, 21_120m, 64, true, TelemetryFlight.Balance + 4_096 + 3_968),
+                Trade(202, "Bought 128 SCU Processed Food", ProcessedFood, 11_264m, 128, false, TelemetryFlight.Balance + 4_096 + 3_968 - 11_264),
+                new(208, "Hydrogen 30%", r => r.Hold("telemetry: hydrogen 30%", (Hydrogen, 0.3f))),
+                LiftOff(210),
+                new(236, "Hydrogen low", r => r.Hold("telemetry: hydrogen 14% (hydrogen callout)", (Hydrogen, 0.14f))),
+                JumpOut(248, "Area18", "Stanton4_NewBabbage", "New Babbage"),
+                Arrive(272, "Stanton4_NewBabbage", "New Babbage", Land),
+                new(294, "Sold 128 SCU Processed Food, refuelled", r =>
+                {
+                    r.Release(Hydrogen);
+                    r.Log(c => c.Log.CommodityTrade(c.Now, c.Geid, 14_080m, 128, ProcessedFood, true, "ResourceContainer"), "sold 128 SCU for 14,080");
+                    r.Hold("telemetry: balance 1,260,880 (+10,880 over the loop)", (Balance, TelemetryFlight.Balance + 4_096 + 3_968 + 2_816));
+                }),
+                new(300, "Done", _ => { }),
             ]),
     ];
 }

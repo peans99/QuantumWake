@@ -450,8 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.119
+### 1.2.120
 
+- **Four more test-bench runs to loop.** *Systems drill* works every switch
+  the deck and the MFD light up, one after another, on the pad. *Bounty hunt*
+  plays a real Bounty Hunters Guild contract from accept to pay. *Survival
+  trek* walks out with no air in the cold until oxygen, heart rate, body
+  temperature, thirst and hunger all have something to say. *Trade loop*
+  flies three buy-and-sell legs with hydrogen running down. Only matters if
+  you use the bench (`bench.ps1`).
 - **The Telemetry page's You card reads like a suit display.** Health,
   oxygen, nutrition and hydration are rings that turn amber and then red at
   the same levels the overlay strip starts mentioning them; heart rate, body
