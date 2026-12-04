@@ -450,8 +450,13 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.16
+### 1.3.17
 
+- **The Target page shows the whole locked ship.** The turning 3D model
+  stood so close that a nose, a tail or a wingtip ran off the frame for
+  part of every turn; a long hull such as the Drake Marauder lost both ends
+  at once. The camera now stands just far enough back for the ship to stay
+  whole all the way round, worked out for each hull and the frame's shape.
 - **A WEAPONS page on the MFD.** Under Live (and on POWER's left side),
   it lists every gun on your ship by its in-game name and size, each with a
   light: ready, powered but not ready, or off. A diamond marks the guns the

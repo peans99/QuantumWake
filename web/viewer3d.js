@@ -1905,6 +1905,43 @@ function isInside(child, parent) {
   return false;
 }
 
+/**
+ * How far from `centre` a camera looking along -`dir` has to stand so every
+ * point stays inside the frame for a whole turn of the turntable (1.2.114).
+ * The Target page used to halve the viewer's framing instead. That fits a
+ * stubby hull, but a long one turning its nose towards the glass runs off
+ * both edges: the Drake Marauder did, on a frame 1.9 wide. A fixed factor
+ * cannot be right for both shapes, so this works the distance out. The turn
+ * is about the vertical axis through `centre`, sampled every 5 degrees.
+ * `fill` is the share of the half-frame the farthest point may reach, which
+ * absorbs the gap between samples. Points are [x, y, z]; plain arithmetic, so
+ * it is tested without three.js.
+ */
+export function turntableDistance(points, centre, dir, fovDeg, aspect, fill = 0.92) {
+  const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+  const u = dir.map(v => v / len);
+  // Right is up x u with up = +y; straight down the axis has no right, so take +x.
+  let r = [u[2], 0, -u[0]];
+  const rl = Math.hypot(r[0], r[2]);
+  r = rl > 1e-6 ? r.map(v => v / rl) : [1, 0, 0];
+  const v = [u[1] * r[2] - u[2] * r[1], u[2] * r[0] - u[0] * r[2], u[0] * r[1] - u[1] * r[0]];
+  const tanV = Math.tan(fovDeg * Math.PI / 360) * fill;
+  const tanH = tanV * (aspect > 0 ? aspect : 1);
+  let need = 0;
+  for (let step = 0; step < 72; step++) {
+    const a = step * Math.PI / 36, cos = Math.cos(a), sin = Math.sin(a);
+    for (const p of points) {
+      const x = p[0] - centre[0], y = p[1] - centre[1], z = p[2] - centre[2];
+      const q = [x * cos + z * sin, y, z * cos - x * sin];
+      const toward = q[0] * u[0] + q[1] * u[1] + q[2] * u[2];
+      const across = Math.abs(q[0] * r[0] + q[2] * r[2]);
+      const upward = Math.abs(q[0] * v[0] + q[1] * v[1] + q[2] * v[2]);
+      need = Math.max(need, toward + across / tanH, toward + upward / tanV);
+    }
+  }
+  return need;
+}
+
 export function closeModel() {
   if (!current) return;
   current.view?.dispose();
@@ -1947,10 +1984,26 @@ export async function mountTarget(host, cls) {
     throw err;
   }
   if (view.disposed) throw new Error('dropped');
-  // Closer than the viewer's framing, which leaves room for a whole turn of
-  // a long hull: on a panel this size the ship is the point, not the space.
+  // As close as a whole turn allows, which is closer than the viewer's
+  // framing for most hulls: on a panel this size the ship is the point, not
+  // the space. Measured on the frame's own shape, so resized first, and on
+  // every part's box rather than the hull's, which would count the empty
+  // corners beside a long nose.
+  view.resize();
   const centre = view.controls.target;
-  view.camera.position.sub(centre).multiplyScalar(0.5).add(centre);
+  const points = [];
+  view.root.updateMatrixWorld(true);
+  view.root.traverseVisible(o => {
+    if (!o.isMesh || !o.geometry.boundingBox) return;
+    const { min, max } = o.geometry.boundingBox;
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+      const p = new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
+      points.push([p.x, p.y, p.z]);
+    }
+  });
+  const dir = view.camera.position.clone().sub(centre);
+  const distance = turntableDistance(points, centre.toArray(), dir.toArray(), view.camera.fov, view.camera.aspect);
+  if (distance > 0) view.camera.position.copy(centre).addScaledVector(dir.normalize(), distance);
   view.controls.update();
   view.invalidate();
   return view;
