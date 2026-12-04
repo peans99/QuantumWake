@@ -5,7 +5,7 @@ const say = QwMfd.say;
 const setupElement = id => document.getElementById(id);
 const host = window.chrome?.webview;
 let monitors = [{ id: 'example', x: 0, y: 0, width: 1920, height: 1080, primary: true }];
-let layout = { enabled: false, blackout: true, brightness: 1, textScale: 1, sleepAfterMinutes: 0, follow: 'right', buttons: null, panels: [
+let layout = { enabled: false, blackout: true, brightness: 1, textScale: 1, sleepAfterMinutes: 0, follow: 'right', followSwitch: ['fight'], buttons: null, panels: [
   { id: 'left', monitor: 'example', x: 360, y: 280, width: 480, height: 480, cougar: 1 },
   { id: 'right', monitor: 'example', x: 960, y: 280, width: 480, height: 480, cougar: 2 }
 ] };
@@ -163,6 +163,11 @@ function showScreen() {
   setupElement('text-scale').value = text;
   setupElement('sleep-after').value = String(layout.sleepAfterMinutes || 0);
   setupElement('follow').value = ['left', 'off'].includes(layout.follow) ? layout.follow : 'right';
+  const ticks = QwMfd.followSwitches(layout.followSwitch);
+  for (const box of setupElement('follow-switch').querySelectorAll('input')) {
+    box.checked = ticks.includes(box.value);
+    box.disabled = layout.follow === 'off';
+  }
   setupElement('text-scale-value').textContent = text + '%';
 }
 setupElement('sleep-after').onchange = event => {
@@ -180,6 +185,16 @@ setupElement('follow').onchange = event => {
   status(layout.follow === 'off'
     ? say('Neither frame changes page on its own. Save to keep it.')
     : say('The {side} frame follows the action. Save to keep it.', { side: layout.follow === 'left' ? say('left') : say('right') }));
+  showScreen();
+};
+/* Which reasons turn the page (1.2.123); the fight alone by default. */
+setupElement('follow-switch').onchange = () => {
+  layout.followSwitch = [...setupElement('follow-switch').querySelectorAll('input')].filter(b => b.checked).map(b => b.value);
+  syncDirty();
+  if (previewing) send('preview');
+  status(layout.followSwitch.length
+    ? say('The frame turns the page by itself for: {reasons}. Save to keep it.', { reasons: layout.followSwitch.join(', ') })
+    : say('The frame never turns the page by itself; it lights the button instead. Save to keep it.'));
 };
 setupElement('text-scale').oninput = event => {
   layout.textScale = Number(event.target.value) / 100;

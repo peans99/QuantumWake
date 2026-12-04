@@ -450,15 +450,24 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.122
+### 1.2.123
 
-- **A BODY page on the MFD, and the MFD turns to it when you stand up.**
-  Health, oxygen, food and water as rings that go amber and red where the
-  overlay starts warning, with heart rate, body temperature, gravity, the
-  outside temperature and whether the air is breathable. The MFD that follows
-  the action switches to it on foot or in EVA and back to your page when you
-  sit down; press away from it and it leaves you alone until you next stand
-  up. It is also under Live on any frame.
+- **The MFD changes page on its own far less.** Out of the box only a fight
+  (a lock, a missile, taking hits) turns the page. Landing, the mining laser
+  charging and being on foot now light the button that leads to their page
+  instead - it glows for a few seconds, then stays lit - and the page stays
+  where you put it. MFD setup has a tick for each under *Follow the action*
+  if you want the old behaviour back for any of them. A ticked reason has to
+  last a moment before it moves the page, the frame waits fifteen seconds
+  after giving your page back before taking it again for anything but a
+  fight, and pressing away from a page it chose means you keep yours until
+  that reason is over - in a fight too, where it used to pull you back.
+- **A BODY page on the MFD.** Health, oxygen, food and water as rings that go
+  amber and red where the overlay starts warning, with heart rate, body
+  temperature, gravity, the outside temperature and whether the air is
+  breathable. It is under Live on any frame; on foot or in EVA its button
+  lights on the frame that follows the action, or, with *On foot* ticked in
+  MFD setup, that frame turns to it and back to your page when you sit down.
 
 - **The test bench can show on your own MFD screens.** `bench.ps1 -MyMfd`
   copies your MFD panels (which monitor, where, which Cougar), the overlay's

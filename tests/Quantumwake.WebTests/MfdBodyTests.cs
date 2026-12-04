@@ -21,8 +21,10 @@ public class MfdBodyTests
             var seated = (extra) => tel(Object.assign({ 'actor.state.locomotion': 'SEATED', 'vehicle.state.class_name': 'ANVL_Hornet_F7C_Mk2' }, extra || {}));
             var t0 = 1000000;
             var memory = QwMfd.followIdle();
+            // On foot turns the page only when ticked (1.2.123).
+            var switches = ['fight', 'foot'];
             var step = (want, screen, now, lastPress) => {
-              const r = QwMfd.followStep(memory, { want, screen, now, lastPress: lastPress ?? t0 - 60000, previous: null, home: 'task' });
+              const r = QwMfd.followStep(memory, { want, screen, now, lastPress: lastPress ?? t0 - 60000, previous: null, home: 'task', switches });
               memory = r.memory;
               return r.go;
             };
@@ -53,10 +55,12 @@ public class MfdBodyTests
     {
         var e = Engine();
 
-        Assert.Equal("body", Eval(e, "step('body', 'fly', t0)"));
-        Assert.Null(Eval(e, "step('body', 'body', t0 + 1000)"));
+        // Five seconds out of the seat first: a step to the hold is not a walk.
+        Assert.Null(Eval(e, "step('body', 'fly', t0)"));
+        Assert.Equal("body", Eval(e, "step('body', 'fly', t0 + 5000)"));
+        Assert.Null(Eval(e, "step('body', 'body', t0 + 6000)"));
         // Seated again: back to FLIGHT at once, not twenty seconds later.
-        Assert.Equal("fly", Eval(e, "step(null, 'body', t0 + 2000)"));
+        Assert.Equal("fly", Eval(e, "step(null, 'body', t0 + 7000)"));
     }
 
     [Fact]
@@ -64,6 +68,7 @@ public class MfdBodyTests
     {
         var e = Engine();
 
+        Eval(e, "step('body', 'nav', t0 - 5000)");
         Assert.Equal("body", Eval(e, "step('body', 'nav', t0)"));
         Assert.Null(Eval(e, "step('body', 'body', t0 + 1000)"));
         // Pressed over to the map, still on foot: the walk can be long, and
@@ -73,7 +78,8 @@ public class MfdBodyTests
         Assert.Null(Eval(e, "step('body', 'map', t0 + 600000)"));
         // Sat down and stood up again: a new walk, so BODY again.
         Assert.Null(Eval(e, "step(null, 'map', t0 + 610000)"));
-        Assert.Equal("body", Eval(e, "step('body', 'map', t0 + 620000)"));
+        Eval(e, "step('body', 'map', t0 + 620000)");
+        Assert.Equal("body", Eval(e, "step('body', 'map', t0 + 625000)"));
     }
 
     [Fact]

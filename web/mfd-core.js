@@ -1316,52 +1316,112 @@ window.QwMfd = (() => {
     return null;
   }
 
+  /* Fewer page changes (1.2.123). "We keep changing the HUD screen, so I'm
+     pondering if we should switch as much as we do" (Nicolas, 2026-12-04):
+     a landing and a walk to the hold was four page changes in a minute
+     without a press, and a frame that moves on its own is a frame the pilot
+     cannot trust at a glance. Real cockpits rarely page a display under the
+     pilot; they light the option and let the pilot press it. So:
+     - Each reason is a tick in MFD setup. Only the fight (a lock, a missile,
+       a hit) turns the page out of the box; landing, mining and on foot
+       light the button that leads there instead (cue), one press away.
+     - A reason has to last (arm) before it moves the page: a step out of
+       the seat to the hold is not a walk.
+     - Once the frame has gone back to the pilot's page, nothing but the
+       fight takes it again for FOLLOW_SETTLE.
+     - A pilot who presses off a page the frame chose keeps the page they
+       chose for as long as that reason lasts (declined), through gaps
+       shorter than the reason's own grace: a lock dropped in a turn is the
+       same fight. Before this only BODY worked that way.
+     gone is how long the reason may lapse before the frame goes back (and
+     before a declined reason counts as over); a fight's return is the
+     lock's own rule below. */
+  const FOLLOW_SETTLE = 15000, CUE_BLINK = 8000;
+  const FOLLOW_REASONS = {
+    target: { tick: 'fight', arm: 0, gone: TARGET_GONE },
+    charge: { tick: 'mining', arm: 1000, gone: FOLLOW_RETURN },
+    fly: { tick: 'landing', arm: 3000, gone: FOLLOW_RETURN },
+    body: { tick: 'foot', arm: 5000, gone: 0 },
+  };
+  const FOLLOW_TICKS = ['fight', 'landing', 'mining', 'foot'];
+  const FOLLOW_SWITCH_DEFAULT = ['fight'];
+  const followSwitches = list => Array.isArray(list) ? FOLLOW_TICKS.filter(t => list.includes(t)) : FOLLOW_SWITCH_DEFAULT.slice();
+
   /* auto: the page the fight or the rock chose; back: where it came from;
      on: the page this memory is about; held: whether a lock was seen while
-     Target was up, which is what makes an empty Target worth leaving. */
-  /* declined (1.2.122): BODY lasts as long as the pilot is on foot, which can
-     be an hour in a station. A fight or a landing is over in a minute, so
-     turning back to it after a press is right; turning back to BODY five
-     seconds after every press would take the frame from the pilot for the
-     whole walk. A pilot who leaves BODY keeps the page they chose until
-     they next sit down and stand up again. */
-  const LASTING = ['body'];
-  const followIdle = () => ({ auto: null, back: null, at: 0, lostAt: null, held: false, on: null, declined: null });
-  const followStep = (memory, { want, locked = false, screen, now, lastPress, previous = null, home = null }) => {
-    let m = memory || followIdle();
-    // Only while the same reason lasts: sitting down forgets it.
-    const declined = m.declined && m.declined === want ? m.declined : null;
+     Target was up, which is what makes an empty Target worth leaving. The
+     rest outlives a trip: wanting/wantSince how long the reason has lasted,
+     declined the reason the pilot pressed away from, movedAt the frame's
+     last move of its own. */
+  const followIdle = () => ({ auto: null, back: null, at: 0, lostAt: null, held: false, on: null,
+    wanting: null, wantSince: null, declined: null, declinedLostAt: null, movedAt: -Infinity });
+  const tripOver = (m, extra = {}) => ({ ...followIdle(), wanting: m.wanting, wantSince: m.wantSince,
+    declined: m.declined, declinedLostAt: m.declinedLostAt, movedAt: m.movedAt, ...extra });
+  const followStep = (memory, { want, locked = false, screen, now, lastPress, previous = null, home = null, switches = FOLLOW_SWITCH_DEFAULT }) => {
+    let m = { ...followIdle(), ...(memory || {}) };
+    if (want !== m.wanting) m = { ...m, wanting: want, wantSince: want ? now : null };
+    // A declined reason lasts through a short lapse, then is over.
+    if (m.declined) {
+      if (want === m.declined) m = { ...m, declinedLostAt: null };
+      else {
+        const lost = m.declinedLostAt ?? now;
+        m = now - lost >= (FOLLOW_REASONS[m.declined]?.gone ?? 0) ? { ...m, declined: null, declinedLostAt: null } : { ...m, declinedLostAt: lost };
+      }
+    }
     // The page changed and not by this: the pilot went somewhere on purpose,
-    // and nothing remembered about the old page applies to the new one.
-    if (m.on !== null && m.on !== screen)
-      m = { ...followIdle(), declined: m.on === m.auto && LASTING.includes(m.auto) && m.auto === want ? want : declined };
-    m = { ...m, on: screen, declined: m.declined === want ? m.declined : null };
-    if (want && want === m.declined) return { memory: m, go: null };
-    if (want) {
+    // and nothing remembered about the old page applies to the new one. Off
+    // a page the frame chose, while its reason lasts, is a no to that reason.
+    if (m.on !== null && m.on !== screen) {
+      const no = m.auto && m.on === m.auto && want === m.auto;
+      m = tripOver(m, no ? { declined: want, declinedLostAt: null } : {});
+    }
+    m = { ...m, on: screen };
+    let cue = null;
+    if (want && want !== m.declined) {
       // Callouts is a combat page too; a pilot reading it is not moved off it.
       if (screen === want || (want === 'target' && screen === 'calls'))
-        return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null };
-      // Mid-press is no time to move the page under the thumb.
-      if (now - lastPress < FOLLOW_HANDS_OFF) return { memory: { ...m, lostAt: null }, go: null };
-      return { memory: { auto: want, back: m.auto ? m.back : screen, at: now, lostAt: null, held: want === 'target' && locked, on: want }, go: want };
+        return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null, cue: null };
+      const reason = FOLLOW_REASONS[want] || { tick: want, arm: 0, gone: 0 };
+      if (switches.includes(reason.tick)) {
+        const danger = want === 'target';
+        // From one page the frame chose to the next is no surprise; leaving
+        // the pilot's own page again just after giving it back is.
+        const settled = danger || m.auto || now - m.movedAt >= FOLLOW_SETTLE;
+        // Mid-press is no time to move the page under the thumb.
+        if (now - m.wantSince >= reason.arm && settled && now - lastPress >= FOLLOW_HANDS_OFF)
+          return { memory: { ...m, auto: want, back: m.auto ? m.back : screen, at: now, lostAt: null,
+            held: want === 'target' && locked, on: want, movedAt: now }, go: want, cue: null };
+        // Coming: whatever the frame chose before stays up meanwhile.
+        return { memory: { ...m, lostAt: null }, go: null, cue: null };
+      }
+      cue = want;
     }
     const backTo = page => page && page !== screen && validScreen(page) ? page : home;
     if (screen === 'target') {
-      if (locked) return { memory: { ...m, held: true, lostAt: null }, go: null };
+      if (locked) return { memory: { ...m, held: true, lostAt: null }, go: null, cue };
       // Opened by hand onto nothing: the pilot is looking, not fighting.
-      if (!m.held && m.auto !== 'target') return { memory: m, go: null };
+      if (!m.held && m.auto !== 'target') return { memory: m, go: null, cue };
       // A lock dropped for a second in a turn is not the end of a fight.
       const lostAt = m.lostAt ?? now;
-      if (now - lostAt < TARGET_GONE || now - lastPress < FOLLOW_HANDS_OFF) return { memory: { ...m, lostAt }, go: null };
-      return { memory: followIdle(), go: backTo(m.auto === 'target' ? m.back : previous) };
+      if (now - lostAt < TARGET_GONE || now - lastPress < FOLLOW_HANDS_OFF) return { memory: { ...m, lostAt }, go: null, cue };
+      return { memory: tripOver(m, { movedAt: now }), go: backTo(m.auto === 'target' ? m.back : previous), cue };
     }
-    if (!m.auto) return { memory: m, go: null };
+    if (!m.auto) return { memory: m, go: null, cue };
     // A rock between bursts of the laser is still the rock being worked.
     // Sitting down is not a pause: BODY goes back at once.
     const lostAt = m.lostAt ?? now;
-    if (now - lostAt < (LASTING.includes(m.auto) ? 0 : FOLLOW_RETURN)) return { memory: { ...m, lostAt }, go: null };
-    return { memory: followIdle(), go: backTo(m.back) };
+    if (now - lostAt < (FOLLOW_REASONS[m.auto]?.gone ?? FOLLOW_RETURN)) return { memory: { ...m, lostAt }, go: null, cue };
+    return { memory: tripOver(m, { movedAt: now }), go: backTo(m.back), cue };
   };
+  /* The button a cue lights: the page's own if it is on the frame, else the
+     nearest menu on the way to it, else Home - always one press closer. */
+  const cueCommand = (page, commands) => {
+    if (!page) return null;
+    const path = trail(page);
+    for (let i = path.length - 1; i >= 0; i--) if (commands.includes(path[i])) return path[i];
+    return null;
+  };
+  const cueBlinks = (memory, now) => !!memory?.wantSince && now - memory.wantSince < CUE_BLINK;
 
   /* Callouts on the glass (1.2.28): every line the voice says - a callout, a
      copilot reply - is put up on the frame that follows the action for a few
@@ -2020,7 +2080,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
