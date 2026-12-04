@@ -60,6 +60,19 @@ air, balance). Only paths that arrived are listed, and the -273.15 °C
 loading placeholder is not an outside temperature. Pressure is left out: its
 unit has not been established.
 
+The You card (1.2.119) draws the four body gauges as rings, coloured with the
+overlay strip's watch levels from `SeatNow.cs` (health 75%, oxygen 50%,
+nutrition and hydration 30%; red under half of each), so a ring changes
+colour when the strip starts naming it. A gauge sent without a max is shown as
+the number the game sent, with an empty ring, rather than a guessed share.
+
+Which parts the page shows is the pilot's pick (1.2.119), from the row of
+switches at its top. It is kept in `localStorage` under
+`qw-telemetry-pane-hidden`, not in the overlay layout, so the overlay's
+WebView and the dashboard's browser each keep their own; what is stored is
+the list of hidden parts, so a part added later arrives shown. POWER still
+(and WEAPONS on 1.3) goes away on foot whatever the pick.
+
 It asks `/api/telemetry` twice a second, only while it is the view on
 screen. The overlay layout records the tabs it offered (`KnownTabs`), so the
 view arrives switched on once in a layout saved before it existed, and a

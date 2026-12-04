@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.21
+### 1.3.22
 
+- **The Telemetry page's You card reads like a suit display.** Health,
+  oxygen, nutrition and hydration are rings that turn amber and then red at
+  the same levels the overlay strip starts mentioning them; heart rate, body
+  temperature, gravity, the outside temperature and the air are tiles, and the
+  heart icon beats at your own rate. Where you are, your role and your balance
+  sit across the top.
+- **Choose what the Telemetry page shows.** A row of switches at the top
+  (Flight, Power, Weapons, Ship, You) hides or brings back each part. The overlay and
+  the dashboard each remember their own choice, so the overlay can show only
+  You while the dashboard shows everything.
 - **A Telemetry page, and an overlay tab for it.** Flight → Telemetry shows
   the whole reading at once: the MFD's FLIGHT, POWER and WEAPONS pictures
   side by side, then your ship (gear, flight mode, lights, doors, fuel, boost, how

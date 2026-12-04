@@ -39933,6 +39933,51 @@ function renderNowInstruments(now = Date.now()) {
    left out rather than shown as zero. Asked twice a second, only while the
    view is the one on screen. */
 let telemetryPaneReading = null, telemetryPaneAt = null, telemetryPaneBusy = false, telemetryPaneDrawn = null;
+let telemetryPaneInShip = false;
+
+/* What the page shows is the pilot's pick (1.2.119): "Allow someone to select
+   what they want to show on that pane". Kept in localStorage rather than the
+   overlay layout, so the overlay's WebView and the dashboard's browser each
+   remember their own - a narrow overlay may want only You while the
+   dashboard shows everything. What is hidden is stored, not what is shown,
+   so a part added later arrives switched on. */
+const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['weapons', 'Weapons'], ['ship', 'Ship'], ['you', 'You']];
+const TELEMETRY_PANE_HIDDEN_KEY = 'qw-telemetry-pane-hidden';
+let telemetryPaneHidden = new Set();
+try { telemetryPaneHidden = new Set(JSON.parse(localStorage.getItem(TELEMETRY_PANE_HIDDEN_KEY) || '[]')); } catch { /* optional */ }
+
+function drawTelemetryPanePick() {
+  const box = $('#telemetry-pane-pick');
+  if (!box) return;
+  box.replaceChildren(el('span', 'telemetry-pane-pick-label', tx('Show')));
+  for (const [id, label] of TELEMETRY_PANE_PARTS) {
+    const shown = !telemetryPaneHidden.has(id);
+    const button = el('button', `telemetry-pane-pick-part${shown ? ' active' : ''}`, tx(label));
+    button.type = 'button';
+    button.dataset.part = id;
+    button.setAttribute('aria-pressed', shown ? 'true' : 'false');
+    button.addEventListener('click', () => {
+      if (telemetryPaneHidden.has(id)) telemetryPaneHidden.delete(id); else telemetryPaneHidden.add(id);
+      try { localStorage.setItem(TELEMETRY_PANE_HIDDEN_KEY, JSON.stringify([...telemetryPaneHidden])); } catch { /* the pick lasts this page */ }
+      drawTelemetryPanePick();
+      applyTelemetryPanePick();
+    });
+    box.append(button);
+  }
+}
+
+function applyTelemetryPanePick() {
+  for (const [id] of TELEMETRY_PANE_PARTS) {
+    const card = $(`#telemetry-pane-${id}-card`);
+    // Off a ship POWER and WEAPONS have nothing to say beyond "not in a ship", which FLIGHT already says.
+    if (card) card.hidden = telemetryPaneHidden.has(id) || ((id === 'power' || id === 'weapons') && !telemetryPaneInShip);
+  }
+  const none = $('#telemetry-pane-none');
+  if (none) {
+    none.hidden = TELEMETRY_PANE_PARTS.some(([id]) => !telemetryPaneHidden.has(id));
+    none.textContent = none.hidden ? '' : tx('Everything is switched off. Pick what to show above.');
+  }
+}
 
 function telemetryPaneWanted() {
   return shownView === 'telemetry' && telemetryOffered() && document.visibilityState !== 'hidden';
@@ -39980,21 +40025,109 @@ function telemetryPaneRows(v) {
       ship.push([tx('Weapons'), tx('{ready} of {count} ready', { ready, count: guns })]);
     }
   }
-  const where = { ON_FOOT: tx('on foot'), EVA: tx('in EVA'), SEATED: tx('seated') }[v['actor.state.locomotion']];
-  if (where) you.push([tx('Where'), `${where}${v['actor.state.crew_role'] ? ` · ${String(v['actor.state.crew_role']).toLowerCase()}` : ''}`]);
-  if (v['actor.vitals.health.current'] != null) you.push([tx('Health'), `${Math.round(v['actor.vitals.health.current'])}`]);
-  if (share('actor.vitals.oxygen')) you.push([tx('Oxygen'), share('actor.vitals.oxygen')]);
-  if (share('actor.vitals.hunger')) you.push([tx('Nutrition'), share('actor.vitals.hunger')]);
-  if (share('actor.vitals.thirst')) you.push([tx('Hydration'), share('actor.vitals.thirst')]);
-  if (v['actor.vitals.body_temperature.current'] != null) you.push([tx('Body temperature'), `${Number(v['actor.vitals.body_temperature.current']).toFixed(1)} °C`]);
-  if (v['actor.vitals.heart_rate'] != null) you.push([tx('Heart rate'), `${Math.round(v['actor.vitals.heart_rate'])} bpm`]);
-  if (v['actor.vitals.gravity'] != null) you.push([tx('Gravity'), `${Number(v['actor.vitals.gravity']).toFixed(2)} g`]);
+  return { ship, you: telemetryPaneYou(v) };
+}
+
+/** The pilot, laid out as a suit readout (1.2.119): where and what as tags,
+    the four body gauges as rings, then the body's and the air's numbers. */
+function telemetryPaneYou(v) {
+  const has = (path) => v[path] !== undefined && v[path] !== null;
+  const tags = [];
+  const where = { ON_FOOT: tx('On foot'), EVA: tx('EVA'), SEATED: tx('Seated') }[v['actor.state.locomotion']];
+  if (where) tags.push(where);
+  if (v['actor.state.crew_role']) {
+    const role = String(v['actor.state.crew_role']).toLowerCase().replace(/_/g, ' ');
+    tags.push(role.charAt(0).toUpperCase() + role.slice(1));
+  }
+  const balance = has('actor.state.uec_balance') ? Number(v['actor.state.uec_balance']).toLocaleString('en-US') : null;
+
+  // Amber under the strip's watch level, red under half of it (SeatNow.cs), so
+  // a ring turns colour exactly when the overlay strip starts mentioning it.
+  const gauges = [];
+  for (const [kind, label, path, watch] of [
+    ['health', tx('Health'), 'actor.vitals.health', 0.75],
+    ['oxygen', tx('Oxygen'), 'actor.vitals.oxygen', 0.50],
+    ['nutrition', tx('Nutrition'), 'actor.vitals.hunger', 0.30],
+    ['hydration', tx('Hydration'), 'actor.vitals.thirst', 0.30],
+  ]) {
+    if (!has(`${path}.current`)) continue;
+    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
+    if (!Number.isFinite(current)) continue;
+    if (!(max > 0)) {
+      // No max in the frame: the number as sent, and no ring to fill.
+      gauges.push({ kind, label, share: null, text: `${Math.round(current)}`, level: 'plain' });
+      continue;
+    }
+    const share = Math.max(0, Math.min(1, current / max));
+    gauges.push({ kind, label, share: Math.round(share * 100) / 100, text: `${Math.round(share * 100)}%`,
+      level: share < watch / 2 ? 'danger' : share < watch ? 'warn' : 'ok' });
+  }
+
+  const tiles = [];
+  if (has('actor.vitals.heart_rate')) {
+    const bpm = Math.round(Number(v['actor.vitals.heart_rate']));
+    tiles.push({ kind: 'heart', label: tx('Heart rate'), value: `${bpm}`, unit: 'bpm', bpm });
+  }
+  if (has('actor.vitals.body_temperature.current'))
+    tiles.push({ kind: 'body', label: tx('Body temp'), value: Number(v['actor.vitals.body_temperature.current']).toFixed(1), unit: '°C' });
+  if (has('actor.vitals.gravity'))
+    tiles.push({ kind: 'gravity', label: tx('Gravity'), value: Number(v['actor.vitals.gravity']).toFixed(2), unit: 'g' });
   // -273.15 is the game's placeholder while the world loads (docs/telemetry.md), not air.
   const outside = Number(v['actor.environment.external_temperature']);
-  if (v['actor.environment.external_temperature'] != null && outside > -273) you.push([tx('Outside'), `${Math.round(outside)} °C`]);
-  if (v['actor.environment.breathable_atmosphere'] !== undefined) you.push([tx('Air'), v['actor.environment.breathable_atmosphere'] ? tx('breathable') : tx('not breathable')]);
-  if (v['actor.state.uec_balance'] != null) you.push([tx('Balance'), `${Number(v['actor.state.uec_balance']).toLocaleString('en-US')} aUEC`]);
-  return { ship, you };
+  if (has('actor.environment.external_temperature') && outside > -273)
+    tiles.push({ kind: 'outside', label: tx('Outside'), value: `${Math.round(outside)}`, unit: '°C' });
+  if (v['actor.environment.breathable_atmosphere'] !== undefined) {
+    const ok = Boolean(v['actor.environment.breathable_atmosphere']);
+    tiles.push({ kind: 'air', label: tx('Air'), value: ok ? tx('Breathable') : tx('Not breathable'), unit: '', level: ok ? 'ok' : 'danger' });
+  }
+  const empty = !tags.length && balance === null && !gauges.length && !tiles.length;
+  return { tags, balance, gauges, tiles, empty };
+}
+
+function drawTelemetryYou(box, you) {
+  box.replaceChildren();
+  if (you.empty) { box.append(el('p', 'telemetry-pane-note', tx('Nothing about you in this frame.'))); return; }
+  if (you.tags.length || you.balance !== null) {
+    const head = el('div', 'you-head');
+    for (const tag of you.tags) head.append(el('span', 'you-tag', tag));
+    if (you.balance !== null) {
+      const money = el('span', 'you-balance', you.balance);
+      money.append(el('small', null, ' aUEC'));
+      head.append(money);
+    }
+    box.append(head);
+  }
+  if (you.gauges.length) {
+    const row = el('div', 'you-gauges');
+    for (const g of you.gauges) {
+      const gauge = el('div', `you-gauge ${g.kind} ${g.level}`);
+      const ring = el('div', 'you-ring');
+      if (g.share !== null) ring.style.setProperty('--share', String(g.share));
+      ring.append(el('b', null, g.text));
+      gauge.append(ring, el('span', 'you-gauge-label', g.label));
+      row.append(gauge);
+    }
+    box.append(row);
+  }
+  if (you.tiles.length) {
+    const row = el('div', 'you-tiles');
+    for (const t of you.tiles) {
+      const tile = el('div', `you-tile ${t.kind}${t.level ? ` ${t.level}` : ''}`);
+      tile.append(el('span', 'you-tile-label', t.label));
+      const value = el('b', null, '');
+      if (t.kind === 'heart') {
+        const heart = el('i', 'you-heart', '♥');
+        // One beat a beat: the icon keeps the pilot's own time, within reason.
+        heart.style.setProperty('--beat', `${(60 / Math.min(220, Math.max(30, t.bpm || 60))).toFixed(2)}s`);
+        value.append(heart);
+      }
+      value.append(el('span', null, t.value));
+      if (t.unit) value.append(el('small', null, ` ${t.unit}`));
+      tile.append(value);
+      row.append(tile);
+    }
+    box.append(row);
+  }
 }
 
 function renderTelemetryPane(now = Date.now()) {
@@ -40007,6 +40140,7 @@ function renderTelemetryPane(now = Date.now()) {
       : telemetryLine(r);
   pane.hidden = !live;
   if (!live) { telemetryPaneDrawn = null; return; }
+  if (!$('#telemetry-pane-pick')?.childNodes?.length) drawTelemetryPanePick();
   const v = r.values || {};
   const fly = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
   // WEAPONS (1.3) names the guns from the game's catalogue, asked for as the card does.
@@ -40042,10 +40176,8 @@ function renderTelemetryPane(now = Date.now()) {
     if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
   });
   drawn('#telemetry-pane-weapons', weapons, (figure, model) => QwMfdDraw.drawWeaponInstruments(figure, model));
-  const inShip = Boolean(v['vehicle.state.class_name']);
-  // Off a ship the pictures have nothing to say beyond "not in a ship": one card says it.
-  $('#telemetry-pane-power-card').hidden = !inShip;
-  $('#telemetry-pane-weapons-card').hidden = !inShip;
+  telemetryPaneInShip = Boolean(v['vehicle.state.class_name']);
+  applyTelemetryPanePick();
   const list = (id, lines, empty) => {
     const box = $(id);
     box.replaceChildren();
@@ -40053,7 +40185,7 @@ function renderTelemetryPane(now = Date.now()) {
     for (const [k, value] of lines) box.append(el('dt', null, k), el('dd', null, value));
   };
   list('#telemetry-pane-ship', rows.ship, tx('Not in a ship.'));
-  list('#telemetry-pane-you', rows.you, tx('Nothing about you in this frame.'));
+  drawTelemetryYou($('#telemetry-pane-you'), rows.you);
 }
 
 setInterval(() => { if (telemetryPaneWanted()) refreshTelemetryPane(); }, 500);
