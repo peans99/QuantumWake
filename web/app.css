@@ -9133,6 +9133,14 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 #settings-telemetry .toggle input { margin-top: 3px; }
 .telemetry-cfg { margin: 8px 0 4px 26px; }
 .telemetry-cfg p { margin: 0; font-size: 12px; }
+.telemetry-cfg code { white-space: pre; }
+.telemetry-cfg .mcp-line { align-items: center; gap: 8px; }
+#telemetry-cfg-path { margin-top: 4px; word-break: break-all; }
+/* The deck's telemetry choice (1.2.116), above the export buttons. */
+.deck-lamps { margin: 12px 0 4px; }
+.deck-lamps .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; }
+.deck-lamps .toggle input { margin-top: 3px; }
+.deck-lamps-setup { margin: 6px 0 0 26px; font-size: 12px; }
 .telemetry-now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0 26px; font-size: 12px; }
 .telemetry-now dt { color: var(--muted); }
 .telemetry-now dd { margin: 0; font-variant-numeric: tabular-nums; }

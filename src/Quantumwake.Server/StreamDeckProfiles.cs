@@ -28,7 +28,9 @@ public sealed record DeckCommand(string Id, string Group, string Label, string K
     public string GameAction => Action ?? Id;
 }
 public sealed record DeckAppearance(string Icon, string Color);
-public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false);
+/// <param name="Lamps">Whether keys ask this app what the game's telemetry says (1.2.116). Off builds a deck
+/// that never asks: the pilot who wants nothing to do with telemetry gets keys that only press.</param>
+public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false, bool Lamps = true);
 
 public static class StreamDeckProfiles
 {
@@ -200,7 +202,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), StateUrl(http)),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
@@ -217,7 +219,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), StateUrl(http));
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null);
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))

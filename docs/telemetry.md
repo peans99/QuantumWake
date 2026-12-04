@@ -44,7 +44,12 @@ drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
   hidden (not dropped, so a save keeps the choice) and the card never
   shows.
 
-## Builds without it (1.2.112)
+## Builds without it (1.2.112, back on in 1.2.116)
+
+**On again from 1.2.116.** Nicolas, 2026-12-04: "lets push telemetry but I
+want the user to be able to enable or disable it". It was opt-in all along,
+so the property is `on` again and the switch stays for a build that needs it
+out. What it was for, and what such a build still does:
 
 CIG switched the service off on the 5.0 PTU (13273298, 25 Nov 2026), and on
 3 Dec 2026 there was still no word of it returning. Nicolas, the same day:
@@ -303,11 +308,32 @@ in Settings, sets `Asked` in `telemetry.json`; a pilot who already turned it
 on is never asked. The switch alone was in Settings only, and on 2026-11-29
 his running copy had it off, so the MFD pages had nothing to show all night.
 
-**Add the line** appends `grpc.client.server.enabled = 1` to the install's
-`user.cfg`, only when pressed and only when the file does not already switch
-it on. The file as it was is kept beside it as `user.cfg.before-quantumwake`
+**Add the lines** appends what is missing of `grpc.client.server.enabled = 1`
+and `server.game.telemetry.enabled = 1` to the install's `user.cfg`, only when
+pressed. The file as it was is kept beside it as `user.cfg.before-quantumwake`
 the first time. Nothing else in the file is touched. The game reads the file
 when it starts, so it takes effect at the next launch.
+
+Both lines since 1.2.116. LIVE reads only the first: this install's file has
+carried both since 2026-11-29, and LIVE's Game.log on 2026-12-04 has
+`[User CFG ] grpc.client.server.enabled=true` and nothing for the second, with
+the service registered. The second is the 5.0 exe's own switch, logged as true
+on the 5.0 PTU. A file with only the first still counts as serving (`serves`
+in `/api/telemetry`), and is offered the second, not told it is broken.
+
+**Take them out** (1.2.116, `DELETE /api/telemetry/user-cfg`) removes every
+line for either setting, the pilot's own included, and leaves the rest byte
+for byte, with the same backup. It is offered whenever the file has a line,
+even with the app's switch off: turning the app off does not stop the game
+serving the stream, and Settings says so while the lines are there. The page
+shows the file's path, so the pilot knows which install the buttons change.
+
+**From the Stream Deck page (1.2.116).** *Light keys from the game's
+telemetry* decides whether the exported keys carry the state address at all
+(`lamps` in the export; false builds keys that never ask). It starts at the
+app's switch and is kept with the deck choice. Ticked while the switch is off
+or the file lacks the LIVE line, it says which, and *Set it up* turns the
+switch on and adds the lines in one press; nothing changes before it.
 
 ## Callouts (1.2.74)
 

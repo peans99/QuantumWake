@@ -230,10 +230,18 @@ public sealed class TelemetryService : BackgroundService
     {
         var settings = _store.Current;
         var cfgPath = _install is null ? null : TelemetryUserCfg.PathIn(_install.RootPath);
-        bool? cfgOn = null;
+        bool? cfgOn = null, cfgServes = null, cfgMentions = null;
+        string[] cfgMissing = [];
         if (cfgPath is not null)
         {
-            try { cfgOn = TelemetryUserCfg.IsOn(File.Exists(cfgPath) ? File.ReadAllText(cfgPath) : null); }
+            try
+            {
+                var text = File.Exists(cfgPath) ? File.ReadAllText(cfgPath) : null;
+                cfgMissing = TelemetryUserCfg.Missing(text);
+                cfgOn = cfgMissing.Length == 0;
+                cfgServes = TelemetryUserCfg.ServesToday(text);
+                cfgMentions = TelemetryUserCfg.Mentions(text);
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
@@ -268,7 +276,11 @@ public sealed class TelemetryService : BackgroundService
                 lit = StreamDeckState.Read(fresh ? _frame : null),
                 figures = StreamDeckState.Values(fresh ? _frame : null),
                 game = new { running = SafeRunning() },
-                userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, line = TelemetryUserCfg.Line },
+                // on: both lines; serves: the one LIVE needs; mentions: anything
+                // to take out (1.2.116). The path is shown, so the pilot knows
+                // which install's file the buttons change.
+                userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, serves = cfgServes, mentions = cfgMentions,
+                    line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing },
             };
         }
     }
@@ -333,6 +345,27 @@ public static class TelemetryEndpoints
             try
             {
                 TelemetryUserCfg.SwitchOn(install.RootPath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Results.Problem($"user.cfg could not be written: {e.Message}", statusCode: 500);
+            }
+            return Results.Ok(service.Describe());
+        });
+
+        // And back out (1.2.116): the lines are taken out again, so turning it
+        // off in the game is a button too rather than a file to find and edit.
+        // Not tied to the app's own switch: a pilot who turned that off first
+        // still has the lines in the game's file to remove.
+        app.MapDelete("/api/telemetry/user-cfg", (TelemetryStore store, TelemetryService service) =>
+        {
+            if (!store.Available)
+                return NotOffered();
+            if (install is null)
+                return Results.Conflict(new { error = "No Star Citizen install was found, so there is no user.cfg to change." });
+            try
+            {
+                TelemetryUserCfg.SwitchOff(install.RootPath);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

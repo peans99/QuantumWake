@@ -342,38 +342,80 @@ public class TelemetryUserCfgTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    private const string Both = "grpc.client.server.enabled = 1\r\nserver.game.telemetry.enabled = 1\r\n";
+
     [Theory]
-    [InlineData("grpc.client.server.enabled = 1", true)]
-    [InlineData("grpc.client.server.enabled=true\r\n", true)]
-    [InlineData("  GRPC.Client.Server.Enabled = \"1\"", true)]
-    [InlineData("grpc.client.server.enabled = 1\r\ngrpc.client.server.enabled = 0", false)]
-    [InlineData("server.game.telemetry.enabled = 1", false)]
-    [InlineData("; grpc.client.server.enabled = 1", false)]
-    [InlineData("", false)]
-    public void It_reads_the_line_the_way_the_game_would(string text, bool on)
+    [InlineData("grpc.client.server.enabled = 1", true, false)]
+    [InlineData("grpc.client.server.enabled=true\r\n", true, false)]
+    [InlineData("  GRPC.Client.Server.Enabled = \"1\"", true, false)]
+    [InlineData("grpc.client.server.enabled = 1\r\ngrpc.client.server.enabled = 0", false, false)]
+    [InlineData("server.game.telemetry.enabled = 1", false, false)]
+    [InlineData("; grpc.client.server.enabled = 1", false, false)]
+    [InlineData("", false, false)]
+    // His LIVE file since 2026-11-29: LIVE reads the first, 5.0 the second.
+    [InlineData("g_language = english\r\nserver.game.telemetry.enabled = 1\r\ngrpc.client.server.enabled = 1\r\n", true, true)]
+    public void It_reads_the_lines_the_way_the_game_would(string text, bool serves, bool on)
     {
+        Assert.Equal(serves, TelemetryUserCfg.ServesToday(text));
         Assert.Equal(on, TelemetryUserCfg.IsOn(text));
     }
 
     [Fact]
-    public void Switching_on_appends_keeps_the_rest_and_a_copy()
+    public void Switching_on_appends_both_lines_keeps_the_rest_and_a_copy()
     {
         var path = TelemetryUserCfg.PathIn(_root);
         File.WriteAllText(path, "g_language = english\r\nr_DisplayInfo = 0");
 
         Assert.True(TelemetryUserCfg.SwitchOn(_root));
 
-        Assert.Equal("g_language = english\r\nr_DisplayInfo = 0\r\ngrpc.client.server.enabled = 1\r\n", File.ReadAllText(path));
+        Assert.Equal("g_language = english\r\nr_DisplayInfo = 0\r\n" + Both, File.ReadAllText(path));
         Assert.Equal("g_language = english\r\nr_DisplayInfo = 0", File.ReadAllText(path + TelemetryUserCfg.BackupSuffix));
         Assert.False(TelemetryUserCfg.SwitchOn(_root));
     }
 
+    /// <summary>A file with only the line LIVE reads gets only the one 5.0 adds.</summary>
     [Fact]
-    public void A_missing_file_is_made_with_just_the_line()
+    public void Switching_on_adds_only_what_is_missing()
+    {
+        var path = TelemetryUserCfg.PathIn(_root);
+        File.WriteAllText(path, "grpc.client.server.enabled = 1\r\n");
+
+        Assert.True(TelemetryUserCfg.SwitchOn(_root));
+
+        Assert.Equal(Both, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void A_missing_file_is_made_with_just_the_lines()
     {
         Assert.True(TelemetryUserCfg.SwitchOn(_root));
 
-        Assert.Equal("grpc.client.server.enabled = 1\r\n", File.ReadAllText(TelemetryUserCfg.PathIn(_root)));
+        Assert.Equal(Both, File.ReadAllText(TelemetryUserCfg.PathIn(_root)));
         Assert.False(File.Exists(TelemetryUserCfg.PathIn(_root) + TelemetryUserCfg.BackupSuffix));
+    }
+
+    /// <summary>
+    /// Taking it out (1.2.116) removes every line for either setting, the
+    /// pilot's own too, and leaves the others byte for byte.
+    /// </summary>
+    [Fact]
+    public void Switching_off_takes_out_every_telemetry_line_and_nothing_else()
+    {
+        var path = TelemetryUserCfg.PathIn(_root);
+        File.WriteAllText(path, "g_language = english\r\nserver.game.telemetry.enabled = 1\r\nr_DisplayInfo = 0\r\n  GRPC.client.server.enabled=true\r\n");
+
+        Assert.True(TelemetryUserCfg.SwitchOff(_root));
+
+        Assert.Equal("g_language = english\r\nr_DisplayInfo = 0\r\n", File.ReadAllText(path));
+        Assert.True(File.Exists(path + TelemetryUserCfg.BackupSuffix));
+        Assert.False(TelemetryUserCfg.Mentions(File.ReadAllText(path)));
+        Assert.False(TelemetryUserCfg.SwitchOff(_root));
+    }
+
+    [Fact]
+    public void Switching_off_with_no_file_changes_nothing()
+    {
+        Assert.False(TelemetryUserCfg.SwitchOff(_root));
+        Assert.False(File.Exists(TelemetryUserCfg.PathIn(_root)));
     }
 }
