@@ -28,4 +28,16 @@ public class CargoGridsTests
         Assert.Equal(58, hull.Scu);
         Assert.Equal(58, GameCargoGrids.Scu(hull.Grids));
     }
+
+    /// <summary>
+    /// A crafting bench's grid is placed like a hold's but is not one: on the
+    /// 5.0 PTU it made the Clipper 14 SCU and the Carrack 457.
+    /// </summary>
+    [Theory]
+    [InlineData("libs/foundry/records/entities/scitem/ships/cargogrid/drak/clipper/drak_clipper_cargogrid_main.xml", true)]
+    [InlineData("libs/foundry/records/entities/scitem/vehicles/cargogrid/argo_mpuv_cargogrid_main.xml", true)]
+    [InlineData("libs/foundry/records/entities/basebuilding/cargogrids/basebuilding_fpscraftingbench_cargogridentity.xml", false)]
+    [InlineData("libs/foundry/records/entities/basebuilding/cargogrids/basebuilding_fpscraftingbench_cargogridentity_1scu.xml", false)]
+    public void A_crafting_bench_grid_is_not_hold_space(string fileName, bool hold) =>
+        Assert.Equal(hold, GameCargoGrids.IsHold(fileName));
 }
