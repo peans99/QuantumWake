@@ -450,8 +450,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.130
+### 1.2.131
 
+- **Cargo holds on Star Citizen 5.0 read right.** On the 5.0 PTU the
+  Clipper, the Ironclad Assault and the Carrack have a crafting bench, and
+  the bench's 1-2 SCU of material storage was being counted as hold space:
+  the Clipper showed 14 SCU, the Ironclad Assault 1,442 and the Carrack 457.
+  They read 12, 1,440 and 456 again. Ships on 4.10 were never affected. The
+  game data is read again once after updating.
 - **Screen reading on the fallback engine updated.** The text recognition
   used where Windows OCR is not available (Linux, or Windows without an
   English language pack) now runs on ONNX Runtime 1.32. The app stays on
