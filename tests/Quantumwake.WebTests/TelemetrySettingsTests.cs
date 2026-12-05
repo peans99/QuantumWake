@@ -197,4 +197,72 @@ public sealed class TelemetrySettingsTests
         Assert.True(page.Truth("__dom.node('#telemetry-cfg-add').hidden"));
         Assert.False(page.Truth("__dom.node('#telemetry-cfg-remove').hidden"));
     }
+
+    // Star Citizen 5.0's passphrase (1.3.34): where it came from, never its value.
+    private static string WithPass(string state, string source, bool typed = false) =>
+        state.TrimEnd()[..^1] + $",\"passphrase\":{{\"source\":\"{source}\",\"typed\":{(typed ? "true" : "false")},\"profile\":\"C:\\\\SC\\\\PTU\\\\user\\\\client\\\\0\\\\Profiles\\\\default\\\\attributes.xml\"}}}}";
+
+    [Fact]
+    public void A_passphrase_read_from_the_profile_needs_nothing_doing()
+    {
+        var page = Load(WithPass(State(), "profile"));
+
+        Assert.False(page.Truth("__dom.node('#telemetry-pass').hidden"));
+        Assert.Contains("saved in its profile", page.NodeText("#telemetry-pass-state"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pass-paste').hidden"));
+    }
+
+    /// <summary>LIVE asks for none: with none found and nothing refused, not a word of it.</summary>
+    [Fact]
+    public void None_found_on_a_game_that_does_not_ask_says_nothing()
+    {
+        var page = Load(WithPass(State(), "none"));
+
+        Assert.True(page.Truth("__dom.node('#telemetry-pass').hidden"));
+    }
+
+    [Fact]
+    public void Switched_off_the_passphrase_is_not_mentioned()
+    {
+        var page = Load(WithPass(State(enabled: false, link: "off"), "none"));
+
+        Assert.True(page.Truth("__dom.node('#telemetry-pass').hidden"));
+    }
+
+    [Fact]
+    public void Refused_with_none_found_asks_for_it_to_be_pasted()
+    {
+        var page = Load(WithPass(State(link: "unauthenticated"), "none"));
+
+        Assert.Contains("none was found", page.NodeText("#telemetry-state"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass-paste').hidden"));
+        Assert.Contains("Game Telemetry Passphrase", page.NodeText("#telemetry-pass-state"));
+
+        var refused = Load(WithPass(State(link: "unauthenticated"), "profile"));
+        Assert.Contains("refused the passphrase", refused.NodeText("#telemetry-state"));
+    }
+
+    [Fact]
+    public void A_pasted_passphrase_is_posted_and_the_box_emptied()
+    {
+        var page = Load(WithPass(State(link: "unauthenticated"), "none"));
+
+        page.Do("__dom.node('#telemetry-pass-input').value = '  q7Xk2mPa '; __dom.node('#telemetry-pass-save').click();");
+
+        Assert.Contains("\"passphrase\":\"q7Xk2mPa\"", page.BodyOf("/api/telemetry"));
+        Assert.Equal("", page.Text("__dom.node('#telemetry-pass-input').value"));
+    }
+
+    [Fact]
+    public void A_pasted_one_can_be_forgotten()
+    {
+        var page = Load(WithPass(State(), "typed", typed: true));
+
+        Assert.Contains("you pasted", page.NodeText("#telemetry-pass-state"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass-paste').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass-forget').hidden"));
+        page.Do("__dom.node('#telemetry-pass-forget').click();");
+        Assert.Contains("\"passphrase\":\"\"", page.BodyOf("/api/telemetry"));
+    }
 }

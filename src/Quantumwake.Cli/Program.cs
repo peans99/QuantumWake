@@ -175,8 +175,14 @@ if (GetOption(args, "--telemetry-replay") is { } replayFile)
 if (args.Contains("--telemetry"))
 {
     var seconds = double.TryParse(GetOption(args, "--telemetry"), CultureInfo.InvariantCulture, out var s) ? s : 10;
+    // Star Citizen 5.0 asks for a passphrase (1.3.34): --passphrase, or the
+    // one the game saved in the profile of the install --path names.
+    var probeInstall = GetOption(args, "--path") is { } probePath ? GameInstallLocator.FromPath(probePath) : GameInstallLocator.Preferred();
+    var (passphrase, passSource) = GetOption(args, "--passphrase") is { } given
+        ? (given, Quantumwake.Core.Telemetry.TelemetryPassphraseSource.Typed)
+        : Quantumwake.Core.Telemetry.TelemetryPassphrase.Find(probeInstall?.RootPath, null);
     return await TelemetryProbe(GetOption(args, "--endpoint") ?? Quantumwake.Core.Telemetry.TelemetrySchema.DefaultEndpoint,
-        seconds, GetOption(args, "--out"));
+        seconds, GetOption(args, "--out"), passphrase, passSource);
 }
 
 var pathArg = GetOption(args, "--path");
@@ -1412,9 +1418,12 @@ static int TelemetryReplay(string file, string? only)
 /// this build, which is what the 5.0 PTU did), a gRPC status is the service
 /// refusing, and a bad frame is a bug here.
 /// </remarks>
-static async Task<int> TelemetryProbe(string endpoint, double seconds, string? outFile)
+static async Task<int> TelemetryProbe(string endpoint, double seconds, string? outFile,
+    string? passphrase = null, Quantumwake.Core.Telemetry.TelemetryPassphraseSource passSource = default)
 {
-    using var client = new Quantumwake.Core.Telemetry.TelemetryClient(endpoint);
+    using var client = new Quantumwake.Core.Telemetry.TelemetryClient(endpoint, passphrase);
+    // Where it came from, not what it is: a probe's output gets pasted into issues.
+    Console.WriteLine($"Passphrase {(passphrase is null ? "none" : passSource.ToString())}");
     using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
     using var raw = outFile is null ? null : File.Create(outFile);
 

@@ -9118,6 +9118,10 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .mcp-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 6px 0; font-size: 12px; }
 .mcp-line b { min-width: 92px; color: var(--cyan-hot, #7fe4ff); }
 .mcp-line code, .mcp-setup p code { word-break: break-all; }
+/* The 5.0 passphrase field (1.3.34): as wide as the line allows, up to a point. */
+.telemetry-pass input { flex: 1 1 260px; min-width: 0; max-width: 460px; }
+/* .mcp-line is display:flex, which beats the hidden attribute. */
+.telemetry-pass .mcp-line[hidden] { display: none; }
 .mcp-try { margin-top: 12px; }
 .mcp-try h4 { margin: 0 0 4px; font-size: 12px; }
 .mcp-try ul { list-style: none; margin: 4px 0 0; padding: 0; }
@@ -9152,10 +9156,10 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 /* Game telemetry (1.2.71): what the game sends now, as label and value. */
 #settings-telemetry .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
 #settings-telemetry .toggle input { margin-top: 3px; }
-.telemetry-cfg { margin: 8px 0 4px 26px; }
-.telemetry-cfg p { margin: 0; font-size: 12px; }
+.telemetry-cfg, .telemetry-pass { margin: 8px 0 4px 26px; }
+.telemetry-cfg p, .telemetry-pass p { margin: 0; font-size: 12px; }
 .telemetry-cfg code { white-space: pre; }
-.telemetry-cfg .mcp-line { align-items: center; gap: 8px; }
+.telemetry-cfg .mcp-line, .telemetry-pass .mcp-line { align-items: center; gap: 8px; }
 #telemetry-cfg-path { margin-top: 4px; word-break: break-all; }
 /* The deck's telemetry choice (1.2.116), above the export buttons. */
 .deck-lamps { margin: 12px 0 4px; }
@@ -9165,7 +9169,7 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .telemetry-now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0 26px; font-size: 12px; }
 .telemetry-now dt { color: var(--muted); }
 .telemetry-now dd { margin: 0; font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) { .telemetry-cfg, .telemetry-now { margin-left: 0; } }
+@media (max-width: 700px) { .telemetry-cfg, .telemetry-pass, .telemetry-now { margin-left: 0; } }
 @media (max-width: 700px) { .mcp-snippet { margin-left: 0; } }
 /* .toggle does not wrap on its own, and these notes are sentences. */
 #settings-mcp .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }

@@ -14,6 +14,8 @@ public enum TelemetryFailure
     NotGrpc,
     /// <summary>The service answered with a gRPC error status.</summary>
     GrpcStatus,
+    /// <summary>The game refused the passphrase, or the call had none (5.0, gRPC status 16).</summary>
+    Unauthenticated,
     /// <summary>A frame arrived that was not a complete gRPC message.</summary>
     BadFrame,
 }
@@ -43,7 +45,13 @@ public sealed class TelemetryUnavailableException(TelemetryFailure failure, stri
 /// gRPC-only listener would drop.
 /// </para>
 /// </remarks>
-public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEndpoint) : IDisposable
+/// <param name="endpoint">The game's address, or a stand-in's.</param>
+/// <param name="passphrase">
+/// Sent as <c>authorization: Bearer</c> when given: Star Citizen 5.0 refuses a
+/// call without it (see <see cref="TelemetryPassphrase"/>). LIVE 4.10 asks for
+/// none, and a call without the header is what it has always had.
+/// </param>
+public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEndpoint, string? passphrase = null) : IDisposable
 {
     private readonly HttpClient _http = new(new SocketsHttpHandler
     {
@@ -80,6 +88,8 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
         request.Headers.TryAddWithoutValidation("te", "trailers");
         request.Headers.TryAddWithoutValidation("grpc-accept-encoding", "identity");
+        if (!string.IsNullOrEmpty(passphrase))
+            request.Headers.TryAddWithoutValidation("authorization", $"Bearer {passphrase}");
 
         HttpResponseMessage response;
         try
@@ -171,7 +181,7 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
     }
 
     private TelemetryUnavailableException StatusError((int Code, string Message) status) =>
-        new(TelemetryFailure.GrpcStatus,
+        new(status.Code == 16 ? TelemetryFailure.Unauthenticated : TelemetryFailure.GrpcStatus,
             $"{Endpoint} refused the call: gRPC status {status.Code} ({StatusName(status.Code)})"
             + (status.Message.Length > 0 ? $": {status.Message}" : "."));
 

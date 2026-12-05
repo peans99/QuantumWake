@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.33
+### 1.3.34
 
+- **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
+  latest 5.0 PTU, the game only lets a program read its telemetry when it
+  sends a passphrase. The game makes this passphrase itself and saves it in
+  your game profile. Quantum Wake now reads it from there, so there is
+  nothing to copy. If it cannot find one, or the game refuses it,
+  Settings → Game telemetry says so and has a box to paste the passphrase
+  from the game's options (Game Telemetry Passphrase). The live game asks
+  for no passphrase and works as before.
 - **Cargo holds on Star Citizen 5.0 read right.** On the 5.0 PTU the
   Clipper, the Ironclad Assault and the Carrack have a crafting bench, and
   the bench's 1-2 SCU of material storage was being counted as hold space:

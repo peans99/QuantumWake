@@ -5060,6 +5060,16 @@
         </div>
         <p class="muted" id="telemetry-cfg-path"></p>
       </div>
+      <!-- Star Citizen 5.0's passphrase (1.3.34): read from the game's
+           profile, or pasted here when it cannot be. -->
+      <div class="telemetry-pass" id="telemetry-pass" hidden>
+        <p class="muted" id="telemetry-pass-state"></p>
+        <div class="mcp-line" id="telemetry-pass-paste">
+          <input type="password" id="telemetry-pass-input" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Paste the game&rsquo;s Game Telemetry Passphrase" aria-label="Game Telemetry Passphrase">
+          <button type="button" class="ghost tiny" id="telemetry-pass-save">Use this one</button>
+          <button type="button" class="ghost tiny" id="telemetry-pass-forget" hidden>Forget it</button>
+        </div>
+      </div>
       <p class="muted" id="telemetry-state" aria-live="polite"></p>
       <dl class="telemetry-now" id="telemetry-now" hidden></dl>
     </div>

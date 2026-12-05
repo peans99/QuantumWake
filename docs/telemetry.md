@@ -165,6 +165,49 @@ compares them field by field with the decoder's table. On the exe above it
 reports 0 differences. Run it after every patch: a renumbered field decodes
 without an error, as the wrong reading.
 
+## The 5.0 passphrase (1.3.34)
+
+PTU 5.0.203.55743 (P4 13359551, 2026-12-04) added a passphrase. The exe's
+cvar `server.game.telemetry.passphrase` describes it as: "Passphrase that
+telemetry clients send as 'authorization: Bearer <passphrase>'. Up to 128
+characters. When empty while Game Telemetry is on, the game generates one and
+saves it in the profile." `CGameTelemetryBackend::Authorize` checks it, and a
+call without it is refused with gRPC status 16, UNAUTHENTICATED. The game's
+own unit test requires that it neither starts nor ends with '-'. Its options
+page offers it to copy ("Apps must send this passphrase to connect"), with a
+Regenerate button that disconnects every app. `TelemetryStreamRequest` is
+still empty, so the passphrase travels only in the header.
+
+The profile is `user\client\0\Profiles\default\attributes.xml`, the file
+that already held `GameTelemetryEnabled`. The build's
+`Data\Libs\Config\defaultProfile.xml` maps the attribute
+`GameTelemetryPassphrase` to the cvar. So the app reads it from there and the
+pilot copies nothing (`TelemetryPassphrase.Find`). It is read again for every
+connection, because Regenerate changes it under a running app. The order is:
+
+1. One pasted into Settings → Game telemetry. It is kept in
+   `telemetry.json`, as plain text, as the game keeps its own copy in the
+   profile on the same PC.
+2. The profile's `GameTelemetryPassphrase`.
+3. A `server.game.telemetry.passphrase` line in `user.cfg`, the last one if
+   there are several. Which of the profile and user.cfg the game keeps when
+   both are set is unchecked.
+
+Without any, the call goes without the header, as LIVE 4.10 has always taken
+it. `GET /api/telemetry` reports `passphrase.source` (`typed`, `profile`,
+`userCfg` or `none`) and never the value. A refused call is its own link
+state, `unauthenticated`, so the page asks for the passphrase rather than
+for a restart. The CLI's `--telemetry` probe takes `--passphrase`, or reads
+the profile of the install `--path` names, and prints only where it came
+from.
+
+**Unchecked:** the PTU has not been run since the passphrase arrived. That
+means three things are still unseen. First, the attribute has never been
+seen written. Second, nobody has checked whether the game writes it at
+start-up or only when the options are saved. Third, a regenerated one may
+reach the file late. If the profile copy lags, the pasted one is the way
+round.
+
 ## What the stream carries
 
 One `TelemetryStreamResponse` per tick, each part optional:
@@ -593,3 +636,6 @@ twice on a LogSim install added one line and kept one copy.
   logged the setting as true, but nothing listened on 2942. A
   `<CVar Config loaded> /cvars/environment:PTU/...` loads from CIG at start-up,
   which is the likely kill switch.
+- **5.0 PTU 5.0.203.55743, 2026-12-04:** the passphrase arrived (see above),
+  with options to copy and regenerate it. The schema is still 47 messages and
+  14 enums, every difference from the LIVE table an addition.

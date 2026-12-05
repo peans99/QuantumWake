@@ -22101,6 +22101,24 @@ function renderTelemetry() {
     ? tx('{path}. Restart the game after a change. The file as it was is kept beside it, ending .before-quantumwake.', { path: cfg.path })
     : '';
 
+  // Star Citizen 5.0's passphrase (1.3.34). Read from the game's profile when
+  // it can be, so most pilots only ever see the line saying so. Nothing at
+  // all while none is found and the game has not asked: that is LIVE, which
+  // takes the call without one. The box comes with a refusal, or to change
+  // or forget one pasted before.
+  const pass = state?.passphrase;
+  const refused = state?.link === 'unauthenticated';
+  $('#telemetry-pass').hidden = !on || !pass || (pass.source === 'none' && !refused);
+  if (pass) {
+    $('#telemetry-pass-paste').hidden = !refused && !pass.typed;
+    $('#telemetry-pass-forget').hidden = !pass.typed;
+    $('#telemetry-pass-state').textContent = {
+      typed: tx('Using the passphrase you pasted. Star Citizen 5.0 asks for it; the live game does not.'),
+      profile: tx('Using the passphrase the game saved in its profile, so there is nothing to copy. Star Citizen 5.0 asks for it; the live game does not.'),
+      userCfg: tx('Using the passphrase in your user.cfg. Star Citizen 5.0 asks for it; the live game does not.'),
+    }[pass.source] || tx('Star Citizen 5.0 asks programs for a passphrase. The game makes one the first time Game Telemetry is on, and Quantum Wake reads it from the game’s profile. If it cannot, copy it from the game’s options (Game Telemetry Passphrase) and paste it here. The live game does not ask.');
+  }
+
   $('#telemetry-state').textContent = telemetryLine(state);
   renderTelemetryNow(state);
 }
@@ -22122,6 +22140,10 @@ function telemetryLine(state) {
       return tx('Waiting for Star Citizen to start.') + at;
     case 'connecting':
       return tx('Connecting…') + at;
+    case 'unauthenticated':
+      return (state.passphrase?.source === 'none'
+        ? tx('The game asks for a passphrase and none was found. Copy it from the game’s options (Game Telemetry Passphrase) and paste it in the box above.')
+        : tx('The game refused the passphrase. If it was regenerated in the game, paste the new one in the box above.')) + at;
     default:
       return (state.message || tx('The stream could not be read.')) + at;
   }
@@ -22191,6 +22213,13 @@ async function postTelemetry(path, change, box, method = 'POST') {
 $('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
 $('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
 $('#telemetry-cfg-remove')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg', null, null, 'DELETE'));
+$('#telemetry-pass-save')?.addEventListener('click', () => {
+  const box = $('#telemetry-pass-input'), value = box.value.trim();
+  if (!value) return;
+  box.value = '';
+  postTelemetry('/api/telemetry', { passphrase: value });
+});
+$('#telemetry-pass-forget')?.addEventListener('click', () => postTelemetry('/api/telemetry', { passphrase: '' }));
 
 // Only while it can be seen: Settings open, the group unfolded, the switch on.
 setInterval(() => {

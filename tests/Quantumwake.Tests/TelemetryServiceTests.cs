@@ -132,6 +132,40 @@ public class TelemetryServiceTests : IDisposable
         return (mock, store, service);
     }
 
+    /// <summary>
+    /// A pasted passphrase reaches a game that checks it, and a wrong one is
+    /// said as refused rather than as a stream that never came (1.3.34).
+    /// </summary>
+    [Fact]
+    public async Task A_pasted_passphrase_opens_a_game_that_asks_and_a_wrong_one_is_refused()
+    {
+        var (app, endpoint) = await TelemetryClientTests.Serve(async context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            if (context.Request.Headers.Authorization.FirstOrDefault() != "Bearer q7Xk2mPa")
+            {
+                context.Response.Headers["grpc-status"] = "16";
+                return;
+            }
+            // Accepted and quiet, as the game is in its menu.
+            await context.Response.Body.FlushAsync();
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { });
+        });
+        await using var _ = app;
+
+        var store = new TelemetryStore(_dir);
+        store.Change(s => s with { Endpoint = endpoint, Enabled = true, Passphrase = "wrong" });
+        var service = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => true);
+        await service.StartAsync(CancellationToken.None);
+
+        await Until(() => service.Link == TelemetryLink.Unauthenticated);
+        Assert.Equal("unauthenticated", TelemetryService.Name(service.Link));
+
+        store.Change(s => s with { Passphrase = "q7Xk2mPa" });
+        await Until(() => service.Link == TelemetryLink.Quiet);
+        await service.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task Off_means_no_connection_at_all()
     {
@@ -314,6 +348,14 @@ public class TelemetrySettingsTests
     public void Only_a_loopback_address_is_kept(string given, string? kept)
     {
         Assert.Equal(kept, TelemetryStore.CleanEndpoint(given));
+    }
+
+    [Fact]
+    public void A_pasted_passphrase_is_kept_trimmed_and_a_bad_one_is_not()
+    {
+        Assert.Equal("q7Xk2mPa", TelemetryStore.CleanPassphrase("  q7Xk2mPa \n"));
+        Assert.Null(TelemetryStore.CleanPassphrase("-q7Xk2mPa"));
+        Assert.Null(TelemetryStore.CleanPassphrase("   "));
     }
 
     [Fact]

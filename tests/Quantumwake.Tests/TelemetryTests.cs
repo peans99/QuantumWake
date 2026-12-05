@@ -165,7 +165,7 @@ public class TelemetryFrameTests
 /// </summary>
 public class TelemetryClientTests
 {
-    private static async Task<(WebApplication App, string Endpoint)> Serve(RequestDelegate handler)
+    internal static async Task<(WebApplication App, string Endpoint)> Serve(RequestDelegate handler)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -298,6 +298,119 @@ public class TelemetryClientTests
         });
 
         Assert.Equal(TelemetryFailure.NotListening, e.Failure);
+    }
+
+    /// <summary>
+    /// Star Citizen 5.0 (PTU 13359551) asks for 'authorization: Bearer
+    /// &lt;passphrase&gt;'; a call without one, as LIVE has always had, sends
+    /// no header at all.
+    /// </summary>
+    [Fact]
+    public async Task The_passphrase_goes_as_a_bearer_header_and_none_goes_without()
+    {
+        var seen = new List<string?>();
+        var (app, endpoint) = await Serve(context =>
+        {
+            lock (seen) seen.Add(context.Request.Headers.Authorization.FirstOrDefault());
+            context.Response.ContentType = "application/grpc";
+            context.Response.AppendTrailer("grpc-status", "0");
+            return Task.CompletedTask;
+        });
+        await using var _ = app;
+
+        using (var with = new TelemetryClient(endpoint, "q7Xk-2mPa"))
+            await foreach (var __ in with.StreamAsync()) { }
+        using (var without = new TelemetryClient(endpoint))
+            await foreach (var __ in without.StreamAsync()) { }
+
+        Assert.Equal(["Bearer q7Xk-2mPa", null], seen);
+    }
+
+    /// <summary>A refused passphrase is its own failure: the fix is a passphrase, not a restart.</summary>
+    [Fact]
+    public async Task A_refused_passphrase_reads_as_unauthenticated()
+    {
+        var (app, endpoint) = await Serve(context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            context.Response.Headers["grpc-status"] = "16";
+            context.Response.Headers["grpc-message"] = "Invalid%20unauthenticated";
+            return Task.CompletedTask;
+        });
+        await using var _ = app;
+
+        using var client = new TelemetryClient(endpoint, "wrong");
+        var e = await Assert.ThrowsAsync<TelemetryUnavailableException>(async () =>
+        {
+            await foreach (var __ in client.StreamAsync()) { }
+        });
+
+        Assert.Equal(TelemetryFailure.Unauthenticated, e.Failure);
+        Assert.Contains("UNAUTHENTICATED", e.Message);
+    }
+}
+
+/// <summary>
+/// Where the 5.0 passphrase is found: pasted, the game's profile, user.cfg.
+/// </summary>
+public class TelemetryPassphraseTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("qw-pass-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    // The shape of the PTU's own user\client\0\Profiles\default\attributes.xml.
+    private const string Profile = """
+        <Attributes Version="1">
+         <Attr name="GameTelemetryEnabled" value="1"/>
+         <Attr name="GameTelemetryPassphrase" value="Wq3&amp;zR8p"/>
+        </Attributes>
+        """;
+
+    [Theory]
+    [InlineData("q7Xk2mPa", true)]
+    [InlineData("a-b-c", true)]
+    [InlineData("-leading", false)]
+    [InlineData("trailing-", false)]
+    [InlineData("", false)]
+    [InlineData(" spaced", false)]
+    [InlineData("tab\there", false)]
+    public void Only_what_the_game_would_take_is_sent(string passphrase, bool sendable) =>
+        Assert.Equal(sendable, TelemetryPassphrase.IsSendable(passphrase));
+
+    [Fact]
+    public void Longer_than_128_is_not_sent() =>
+        Assert.False(TelemetryPassphrase.IsSendable(new string('x', 129)));
+
+    [Fact]
+    public void The_profile_attribute_is_read_with_its_escapes()
+    {
+        Assert.Equal("Wq3&zR8p", TelemetryPassphrase.FromAttributes(Profile));
+        Assert.Null(TelemetryPassphrase.FromAttributes("<Attributes><Attr name=\"GameTelemetryEnabled\" value=\"1\"/></Attributes>"));
+        Assert.Null(TelemetryPassphrase.FromAttributes("not xml <"));
+    }
+
+    [Fact]
+    public void The_last_user_cfg_line_wins_as_in_the_game() =>
+        Assert.Equal("second", TelemetryPassphrase.FromUserCfg(
+            "server.game.telemetry.passphrase = first\r\nr_DisplayInfo = 1\r\nserver.game.telemetry.passphrase=second\r\n"));
+
+    [Fact]
+    public void Pasted_beats_the_profile_which_beats_user_cfg()
+    {
+        Assert.Equal((null, TelemetryPassphraseSource.None), TelemetryPassphrase.Find(_root, null));
+
+        File.WriteAllText(TelemetryUserCfg.PathIn(_root), "server.game.telemetry.passphrase = fromcfg\r\n");
+        Assert.Equal(("fromcfg", TelemetryPassphraseSource.UserCfg), TelemetryPassphrase.Find(_root, null));
+
+        var profile = TelemetryPassphrase.ProfilePath(_root);
+        Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
+        File.WriteAllText(profile, Profile);
+        Assert.Equal(("Wq3&zR8p", TelemetryPassphraseSource.Profile), TelemetryPassphrase.Find(_root, null));
+
+        Assert.Equal(("pasted", TelemetryPassphraseSource.Typed), TelemetryPassphrase.Find(_root, "pasted"));
+        // One the game could not take is passed over, not sent.
+        Assert.Equal(TelemetryPassphraseSource.Profile, TelemetryPassphrase.Find(_root, "-bad-").Source);
     }
 }
 

@@ -7,7 +7,12 @@ namespace Quantumwake.Data;
 /// <param name="Enabled">Off until the pilot turns it on.</param>
 /// <param name="Endpoint">Null for the game's own address; set to read a mock instead.</param>
 /// <param name="Asked">The pilot has answered the start question about it, either way.</param>
-public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = null, bool Asked = false)
+/// <param name="Passphrase">
+/// One pasted into Settings (1.3.34), for Star Citizen 5.0. Null reads it
+/// from the game's profile instead, which is the usual case. Kept in plain
+/// text, as the game keeps it in its own profile on the same PC.
+/// </param>
+public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = null, bool Asked = false, string? Passphrase = null)
 {
     public string Address => Endpoint ?? TelemetrySchema.DefaultEndpoint;
 
@@ -84,7 +89,12 @@ public sealed class TelemetryStore
         return address == TelemetrySchema.DefaultEndpoint ? null : address;
     }
 
-    private static TelemetrySettings Clean(TelemetrySettings s) => s with { Endpoint = CleanEndpoint(s.Endpoint) };
+    /// <summary>A passphrase the game could take, trimmed, or null.</summary>
+    public static string? CleanPassphrase(string? passphrase) =>
+        passphrase?.Trim() is { } trimmed && TelemetryPassphrase.IsSendable(trimmed) ? trimmed : null;
+
+    private static TelemetrySettings Clean(TelemetrySettings s) =>
+        s with { Endpoint = CleanEndpoint(s.Endpoint), Passphrase = CleanPassphrase(s.Passphrase) };
 
     private void Save()
     {

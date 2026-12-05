@@ -18,6 +18,8 @@ public enum TelemetryLink
     /// <summary>Frames stopped arriving on a connection that had them (the game went back to the menu, or stalled).</summary>
     Stalled,
     Refused,
+    /// <summary>Star Citizen 5.0 refused the passphrase, or the call had none.</summary>
+    Unauthenticated,
     NotGrpc,
     BadFrame,
 }
@@ -126,7 +128,10 @@ public sealed class TelemetryService : BackgroundService
         lock (_gate) { _connection = connection; _connects++; }
         Set(TelemetryLink.Connecting, null);
 
-        using var client = new TelemetryClient(settings.Address);
+        // Found again for every connection: Regenerate in the game's options
+        // changes it under a running app.
+        var (passphrase, _) = TelemetryPassphrase.Find(_install?.RootPath, settings.Passphrase);
+        using var client = new TelemetryClient(settings.Address, passphrase);
         var stalled = false;
         try
         {
@@ -165,6 +170,7 @@ public sealed class TelemetryService : BackgroundService
             {
                 TelemetryFailure.NotListening => TelemetryLink.NotListening,
                 TelemetryFailure.GrpcStatus => TelemetryLink.Refused,
+                TelemetryFailure.Unauthenticated => TelemetryLink.Unauthenticated,
                 TelemetryFailure.NotGrpc => TelemetryLink.NotGrpc,
                 _ => TelemetryLink.BadFrame,
             }, e.Message);
@@ -244,6 +250,9 @@ public sealed class TelemetryService : BackgroundService
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        // Where the passphrase comes from, never the passphrase: this answer
+        // is a page's to show and the pilot's to copy, not something to echo.
+        var (_, passSource) = TelemetryPassphrase.Find(_install?.RootPath, settings.Passphrase);
 
         lock (_gate)
         {
@@ -281,6 +290,13 @@ public sealed class TelemetryService : BackgroundService
                 // which install's file the buttons change.
                 userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, serves = cfgServes, mentions = cfgMentions,
                     line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing },
+                // Star Citizen 5.0's passphrase (1.3.34): typed, profile, userCfg or none.
+                passphrase = new
+                {
+                    source = PassSource(passSource),
+                    typed = settings.Passphrase is not null,
+                    profile = _install is null ? null : TelemetryPassphrase.ProfilePath(_install.RootPath),
+                },
             };
         }
     }
@@ -291,6 +307,12 @@ public sealed class TelemetryService : BackgroundService
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
 
+    private static string PassSource(TelemetryPassphraseSource source) => source switch
+    {
+        TelemetryPassphraseSource.UserCfg => "userCfg",
+        _ => source.ToString().ToLowerInvariant(),
+    };
+
     public static string Name(TelemetryLink link) => link switch
     {
         TelemetryLink.NotListening => "not-listening",
@@ -300,7 +322,8 @@ public sealed class TelemetryService : BackgroundService
     };
 }
 
-public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null);
+/// <param name="Passphrase">A passphrase to send instead of the game's profile's; "" forgets it.</param>
+public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null, string? Passphrase = null);
 
 public static class TelemetryEndpoints
 {
@@ -320,11 +343,14 @@ public static class TelemetryEndpoints
             if (body.Endpoint is { Length: > 0 } wanted && TelemetryStore.CleanEndpoint(wanted) is null
                 && wanted.Trim().TrimEnd('/') != TelemetrySchema.DefaultEndpoint)
                 return Results.BadRequest(new { error = "Only an http address on this machine (127.0.0.1 or localhost) can be read." });
+            if (body.Passphrase is { } typed && typed.Trim().Length > 0 && TelemetryStore.CleanPassphrase(typed) is null)
+                return Results.BadRequest(new { error = $"The game's passphrase is 1 to {TelemetryPassphrase.MaxLength} characters and does not start or end with '-'." });
 
             store.Change(s => s with
             {
                 Enabled = body.Enabled ?? s.Enabled,
                 Endpoint = body.Endpoint is null ? s.Endpoint : body.Endpoint,
+                Passphrase = body.Passphrase is null ? s.Passphrase : body.Passphrase,
                 // Any answer to the switch, from the question or from Settings,
                 // means the question has been answered.
                 Asked = s.Asked || body.Enabled is not null,
