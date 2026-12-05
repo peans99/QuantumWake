@@ -13,7 +13,7 @@
     <!-- The only version. AssemblyVersion and FileVersion are left to the SDK,
          which derives both from this one: written out by hand they stayed at
          0.18.11 for four releases, and the app read AssemblyVersion. -->
-    <Version>1.2.129</Version>
+    <Version>1.2.130</Version>
 
     <!-- Whether the app offers the game's telemetry stream (1.2.112): "on" or
          "off". Off from 1.2.112 to 1.2.115 while CIG had the service switched

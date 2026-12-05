@@ -450,6 +450,13 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.2.130
+
+- **Screen reading on the fallback engine updated.** The text recognition
+  used where Windows OCR is not available (Linux, or Windows without an
+  English language pack) now runs on ONNX Runtime 1.32. The app stays on
+  .NET 10.
+
 ### 1.2.129
 
 - **Place Stream Deck keys by dragging them from the list.** In Settings →
