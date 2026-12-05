@@ -168,7 +168,7 @@ running.
 Done in 0.19.13, in `src/Quantumwake.Ocr.Onnx`: `OnnxScreenReader` is the
 `IScreenReader` the server falls back to when the host brought none - the
 Linux server, and a Windows machine whose OCR has no English language pack -
-on Microsoft's ONNX Runtime (1.31.1) running PaddleOCR's models, with
+on Microsoft's ONNX Runtime (1.32.0) running PaddleOCR's models, with
 SkiaSharp (4.154.0, the NoDependencies Linux build, so no fontconfig is
 needed) for decoding, cropping, scaling and shearing. Nothing else: the box
 reading, the CTC decoding, the line grouping and the second look are this

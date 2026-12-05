@@ -10,6 +10,19 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: 'deps'
+    # The app stays on .NET 10 (Nicolas, 2026-12-04: "I want us to stay on
+    # 10"). Packages versioned with .NET itself move to 11.x when .NET 11
+    # does - Microsoft.Data.Sqlite 11.0.0 was offered on 2026-12-01 - so their
+    # major versions are not offered. Patches within 10.x still are.
+    ignore:
+      - dependency-name: 'Microsoft.Data.Sqlite'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'System.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.AspNetCore.*'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: '/'
