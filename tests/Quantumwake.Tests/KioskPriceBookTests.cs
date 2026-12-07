@@ -354,4 +354,27 @@ public sealed class KioskPriceBookTests : IDisposable
         Assert.Equal(["Port Olisar"], plan.Missing);
         Assert.Equal(["A", "B"], plan.Stations);
     }
+
+    [Fact]
+    public void The_pilots_own_sale_raises_a_demand_uex_put_lower()
+    {
+        // 2026-12-07: 320 SCU of Aluminum sold at Everus Harbor in one request,
+        // where UEX said the counter takes 24.
+        var at = new DateTimeOffset(2026, 12, 7, 4, 41, 0, TimeSpan.Zero);
+        KioskQuote Sell(string c, double? demand) => new(c, false, 3500, null, at, 3, 0, null, "unchecked", demand, at.AddDays(-1));
+        var stations = new[] { new KioskStation("Everus Harbor", "Stanton", null, at,
+            [], [Sell("Aluminum", 24), Sell("Ammonia", 2000), Sell("Gold", null)]) };
+        var sold = new Dictionary<(string, string), (int, DateTimeOffset)>
+        {
+            [("Everus Harbor", "Aluminum")] = (320, at),
+            [("Everus Harbor", "Ammonia")] = (1408, at),
+            [("Everus Harbor", "Gold")] = (10, at),
+        };
+
+        var lifted = KioskMarket.LiftDemand(stations, sold)[0].Sell;
+
+        Assert.Equal((320.0, true), (lifted[0].Demand!.Value, lifted[0].DemandSold));
+        Assert.Equal((2000.0, false), (lifted[1].Demand!.Value, lifted[1].DemandSold));
+        Assert.Null(lifted[2].Demand);
+    }
 }

@@ -880,6 +880,19 @@
       <div id="rep-run-body"></div>
     </section>
 
+    <section class="route-run-controls trade-run" id="trade-run" aria-labelledby="trade-run-title" hidden>
+      <div class="route-run-controls-head">
+        <div>
+          <span class="operations-kicker">Flying a run</span>
+          <h3 id="trade-run-title">—</h3>
+        </div>
+        <p class="muted">Followed by the kiosk buys and sells your game log records. After each delivery the rest is planned again from where you are, with what you actually made and the prices your kiosks showed last.</p>
+      </div>
+      <div class="live-read-chip" id="trade-run-live"></div>
+      <div class="trade-run-body" id="trade-run-body"></div>
+      <p class="muted caption kiosk-caption">The log records a kiosk request, not the server's answer, so a sale the game refused still counts here. Where it happened is where the logs put you at that moment.</p>
+    </section>
+
     <section class="route-run-controls kiosk-run" id="kiosk-run" aria-labelledby="kiosk-run-title">
       <div class="route-run-controls-head">
         <div>
@@ -959,6 +972,7 @@
         </div>
         <p class="muted">UEX picks the stations worth standing at, and what to look at on each kiosk, for the capital and hold set above. Fly the list: each price ticks itself when the app reads that kiosk, or type it in by hand. The run at the end is priced from what you saw, not from UEX.</p>
       </div>
+      <div class="live-read-chip" id="recon-live"></div>
       <div class="recon-setup" id="recon-setup">
         <label class="kiosk-field">Stations
           <select id="recon-count" class="select">

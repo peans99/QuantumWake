@@ -9473,3 +9473,20 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .recon-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); }
 .recon-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .recon-route { margin-top: 12px; }
+.recon-kiosk { font-size: 11px; color: var(--cyan); border: 1px solid var(--cyan-deep); padding: 0 6px; }
+
+/* The run being flown (1.2.138) */
+.trade-run[hidden], .trade-run-body:empty { display: none; }
+.trade-run-stats { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.trade-loss { color: var(--amber); }
+.trade-next { border: 1px solid var(--cyan); background: var(--panel); padding: 10px 14px; margin: 6px 0 10px; }
+.trade-next.sell { border-color: var(--green); }
+.trade-next.done { border-color: var(--rule); }
+.trade-next-what { font-size: 16px; font-weight: 600; color: var(--text); margin: 2px 0; }
+.trade-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.kiosk-route-head .kiosk-fly { margin-left: auto; }
+.live-read-chip { display: flex; gap: 10px; align-items: center; font-size: 12px; margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--rule); background: var(--panel); }
+.live-read-chip:empty { display: none; }
+.kiosk-demand.own:not(.tight) { color: var(--green); }
+.live-read-chip.on { border-left-color: var(--green); }
+.live-read-chip.off { border-left-color: var(--amber); }

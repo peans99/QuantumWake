@@ -6,6 +6,7 @@ namespace Quantumwake.Data;
 /// <param name="Oldest">The older of the two prices behind this hop.</param>
 /// <param name="SellDemand">What UEX says the buyer takes, SCU; null when it has no figure.</param>
 /// <param name="Thin">Below what the pilot called worth flying: left out of every run, kept in the list of loads.</param>
+/// <param name="DemandSold">The demand is what the pilot sold there in one visit, not UEX's figure.</param>
 public sealed record KioskLeg(
     string From,
     string To,
@@ -23,7 +24,8 @@ public sealed record KioskLeg(
     DateTimeOffset Oldest,
     double? SellDemand = null,
     DateTimeOffset? DemandAt = null,
-    bool Thin = false);
+    bool Thin = false,
+    bool DemandSold = false);
 
 /// <summary>A run through several of the chosen stations, one load per hop.</summary>
 /// <param name="Stops">The stations in order; a loop ends where it started.</param>
@@ -246,7 +248,7 @@ public static class KioskRoutes
         var oldest = buy.At < sell.At ? buy.At : sell.At;
         return new KioskLeg(from, to, buy.Commodity, buy.Price, sell.Price, margin,
             (int)Math.Min(units, int.MaxValue), units * buy.Price, units * margin, limitedBy, buy.Stock,
-            buy.At, sell.At, oldest, sell.Demand, sell.DemandAt);
+            buy.At, sell.At, oldest, sell.Demand, sell.DemandAt, DemandSold: sell.DemandSold);
     }
 
     private static bool SameShape(KioskRun kept, KioskRun candidate) =>

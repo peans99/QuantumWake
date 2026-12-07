@@ -146,6 +146,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton<ChecklistStore>();
         builder.Services.AddSingleton<TripStore>();
         builder.Services.AddSingleton<ReconStore>();
+        builder.Services.AddSingleton<TradeRunStore>();
         builder.Services.AddSingleton<MapNoteStore>();
         builder.Services.AddSingleton<ShardNoteStore>();
         builder.Services.AddSingleton<BuildStore>();
@@ -4356,10 +4357,10 @@ public static partial class ServerHost
         // Price recon (1.2.136): which stations to stand at before a run,
         // what to look at on each kiosk, and the run that comes out of it.
         // The suggestion is UEX's; the run at the end is the pilot's own.
-        app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, double? capital, double? scu,
+        app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, LiveSessionService live, double? capital, double? scu,
             string? system, string? from, int? stops, double? minFill, double? minProfit) =>
         {
-            var table = uex.MarketTable();
+            var table = TradeRunPicture.LiftedTable(lib, uex, live.LiveSummary);
             if (table.Count == 0)
                 return Results.Ok(new { trouble = "UEX prices are off or not downloaded yet: turn them on in Settings to get stations suggested." });
             var suggestion = KioskRecon.Suggest(table,
@@ -4367,13 +4368,13 @@ public static partial class ServerHost
                 Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
                 string.IsNullOrWhiteSpace(system) ? null : system,
                 string.IsNullOrWhiteSpace(from) ? null : uex.TerminalIdFor(from),
-                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0);
+                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0, uex.TerminalName);
             return Results.Ok(suggestion);
         });
 
         app.MapGet("/api/recon", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
             recon.Current is { } task
-                ? Results.Ok(KioskRecon.Status(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor))
+                ? Results.Ok(KioskRecon.Status(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor, uex.TerminalName))
                 : Results.Ok(new { none = true }));
 
         app.MapPost("/api/recon", (ReconStore recon, ReconTask task) =>
@@ -4403,10 +4404,9 @@ public static partial class ServerHost
             double? capital, double? scu, double? maxHours, double? minFill, double? minProfit) =>
         {
             if (recon.Current is not { } task) return Results.NotFound(new { trouble = "no recon in progress" });
-            var stations = KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor,
-                (id, commodity) => uex.Market(commodity).FirstOrDefault(r => r.TerminalId == id && r.SellScu > 0) is { } row
-                    ? ((double)row.SellScu, row.Seen > 0 ? DateTimeOffset.FromUnixTimeSeconds(row.Seen) : null)
-                    : null);
+            var stations = KioskMarket.LiftDemand(
+                KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor, TradeRunPicture.Demand(uex)),
+                TradeRunPicture.Sold(lib, live.LiveSummary));
             var plan = KioskRoutes.Plan(stations, null,
                 Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
                 maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
@@ -4416,6 +4416,29 @@ public static partial class ServerHost
                 Missing = [.. task.Stops.Select(s => s.Place)
                     .Where(p => !stations.Any(s => string.Equals(s.Place, p, StringComparison.OrdinalIgnoreCase)))],
             });
+        });
+
+        // The run being flown (1.2.138): started from any run card, followed
+        // by the kiosk transactions Game.log records, and planned again from
+        // wherever the pilot is after each delivery.
+        app.MapGet("/api/trade-run", (TradeRunStore runs, ReconStore recon, ScreenReadingStore readings,
+            LogLibrary lib, UexData uex, LiveSessionService live) =>
+            TradeRunPicture.Status(runs, recon, readings, lib, uex, live.LiveSummary) is { } status
+                ? Results.Ok(status)
+                : Results.Ok(new { none = true }));
+
+        app.MapPost("/api/trade-run", (TradeRunStore runs, TradeRun run) =>
+        {
+            if (run.Stops is not { Count: > 0 } || run.Legs is not { Count: > 0 })
+                return Results.BadRequest(new { trouble = "a run needs at least one hop" });
+            runs.Start(run with { Started = DateTimeOffset.Now });
+            return Results.Ok(new { started = true });
+        });
+
+        app.MapDelete("/api/trade-run", (TradeRunStore runs) =>
+        {
+            runs.Clear();
+            return Results.Ok(new { cleared = true });
         });
 
         // The same file through the reader it has now. Every reader here was
@@ -6248,13 +6271,8 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
             .Select(t => (t.At, t.Commodity!, t.Place, t.UnitPrice, t.Scu));
 
     /// <summary>The price book read as visits and stations, each frame placed by the logs.</summary>
-    private static KioskBookReport KioskBook(ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live)
-    {
-        var beliefs = new LibraryBeliefs(lib, acrossWipes: true, live.LiveSummary);
-        return KioskMarket.Read(readings.Prices.Frames(),
-            at => beliefs.WhereAt(at) is { } where ? (where.Name, where.System) : null,
-            uex.TerminalFor, uex.Market, terminalIdFor: uex.TerminalIdFor);
-    }
+    private static KioskBookReport KioskBook(ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
+        TradeRunPicture.Book(readings, lib, uex, live.LiveSummary);
 
     private static IEnumerable<object> ArmouryModeRows(PersonalWeapon w) => w.Modes.Select(m => (object)new
     {

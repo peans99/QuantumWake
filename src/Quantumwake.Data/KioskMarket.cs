@@ -14,6 +14,10 @@ namespace Quantumwake.Data;
 /// shop's own inventory.
 /// </param>
 /// <param name="DemandAt">When UEX was told that demand.</param>
+/// <param name="DemandSold">
+/// The demand is the pilot's own: they sold that much here in one visit, more
+/// than UEX says the counter takes (see <see cref="KioskMarket.LiftDemand"/>).
+/// </param>
 public sealed record KioskQuote(
     string Commodity,
     bool Buying,
@@ -25,7 +29,8 @@ public sealed record KioskQuote(
     double? Uex,
     string Verdict,
     double? Demand = null,
-    DateTimeOffset? DemandAt = null);
+    DateTimeOffset? DemandAt = null,
+    bool DemandSold = false);
 
 /// <summary>Everything one station's kiosk has been read saying, the newest visit's word per price.</summary>
 /// <param name="Terminal">The UEX counter the place matched, when it matched one.</param>
@@ -83,6 +88,42 @@ public static class KioskMarket
 {
     /// <summary>Frames at the same place this close together are one visit.</summary>
     public static readonly TimeSpan VisitGap = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Raises UEX's demand to what the pilot has sold at a counter in one visit,
+    /// where that is more.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// UEX's demand is one report of what a counter had room for at one moment,
+    /// and the pilot's own sales say it can be far off. On 2026-12-07 this
+    /// install's log sold 320 SCU of Aluminum at Everus Harbor in a single
+    /// kiosk request, where UEX said the counter takes 24, and 1,408 SCU of
+    /// Ammonia where it said 941. The kiosk will not take more than it has room
+    /// for, so a sale of that size is evidence the counter can take it again
+    /// once it refills - better evidence than a stranger's report.
+    /// </para>
+    /// <para>
+    /// Only ever raised, and only where UEX gave a figure: a counter UEX has no
+    /// demand for is not capped at whatever the pilot happened to sell there.
+    /// </para>
+    /// </remarks>
+    /// <param name="sold">The most sold at one place in one visit, by place and commodity.</param>
+    public static IReadOnlyList<KioskStation> LiftDemand(
+        IReadOnlyList<KioskStation> stations,
+        IReadOnlyDictionary<(string Place, string Commodity), (int Units, DateTimeOffset At)> sold)
+    {
+        if (sold.Count == 0) return stations;
+        return [.. stations.Select(station => station with
+        {
+            Sell = [.. station.Sell.Select(q =>
+                q.Demand is { } demand
+                && sold.TryGetValue((station.Place, q.Commodity), out var own)
+                && own.Units > demand
+                    ? q with { Demand = own.Units, DemandAt = own.At, DemandSold = true }
+                    : q)],
+        })];
+    }
 
     public static KioskBookReport Read(
         IReadOnlyList<KioskPriceFrame> frames,

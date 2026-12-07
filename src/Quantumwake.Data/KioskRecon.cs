@@ -10,12 +10,14 @@ public sealed record ReconCheck(string Commodity, bool Buying, double? Uex, stri
 /// <param name="TerminalId">UEX's id for the counter - what a kiosk visit is matched to.</param>
 /// <param name="Terminal">UEX's name for the counter.</param>
 /// <param name="Place">Where the counter is, as the map names it.</param>
+/// <param name="Kiosk">The kiosk's name in game, "Admin - Seraphim": the terminal to open so it is read.</param>
 public sealed record ReconStop(
     int TerminalId,
     string Terminal,
     string Place,
     string? System,
-    IReadOnlyList<ReconCheck> Checks);
+    IReadOnlyList<ReconCheck> Checks,
+    string? Kiosk = null);
 
 /// <summary>What <c>/api/recon/suggest</c> says.</summary>
 /// <param name="Stops">In the order the best expected run visits them.</param>
@@ -68,7 +70,8 @@ public sealed record ReconStopState(
     DateTimeOffset? LastRead,
     int Done,
     int Extra,
-    IReadOnlyList<ReconCheckState> Checks);
+    IReadOnlyList<ReconCheckState> Checks,
+    string? Kiosk = null);
 
 /// <summary>What <c>/api/recon</c> says.</summary>
 /// <param name="Next">The first stop with a check still open.</param>
@@ -129,7 +132,8 @@ public static class KioskRecon
         int stops,
         DateTimeOffset now,
         double minFill = 0,
-        double minProfit = 0)
+        double minProfit = 0,
+        Func<int, string?>? kioskName = null)
     {
         stops = Math.Clamp(stops, 2, 6);
         var table = matrix.ToList();
@@ -266,13 +270,14 @@ public static class KioskRecon
         }
 
         var stopList = order.Select(id => new ReconStop(id, names[id], label[id], where.GetValueOrDefault(id)?.System,
-            [.. checks[id].OrderBy(c => c.Buying ? 0 : 1)])).ToList();
+            [.. checks[id].OrderBy(c => c.Buying ? 0 : 1)], kioskName?.Invoke(id))).ToList();
 
         return new ReconSuggestion(stopList, run, inside.Count, system, dropped, capital, hold);
     }
 
     /// <summary>Where each check stands: read off a kiosk, set by hand, or still to look at.</summary>
-    public static ReconStatus Status(ReconTask task, IReadOnlyList<KioskStation> stations, Func<string, int?> terminalIdFor)
+    public static ReconStatus Status(ReconTask task, IReadOnlyList<KioskStation> stations, Func<string, int?> terminalIdFor,
+        Func<int, string?>? kioskNameFor = null)
     {
         var byId = Kiosks(task, stations, terminalIdFor);
         var since = task.Created - Grace;
@@ -305,7 +310,8 @@ public static class KioskRecon
                                 && !stop.Checks.Any(c => c.Buying == p.Item1 && Same(c.Commodity, p.q.Commodity)));
 
             stops.Add(new ReconStopState(stop.TerminalId, stop.Terminal, stop.Place, stop.System,
-                kiosk?.Place, kiosk?.LastAt, states.Count(s => s.State != "todo"), extra, states));
+                kiosk?.Place, kiosk?.LastAt, states.Count(s => s.State != "todo"), extra, states,
+                stop.Kiosk ?? kioskNameFor?.Invoke(stop.TerminalId)));
         }
 
         return new ReconStatus(task.Created, task.Capital, task.Hold, task.Ship, task.System, stops,

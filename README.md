@@ -450,7 +450,30 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.137
+### 1.2.138
+
+- **Fly a run and it follows you.** Every run on Routes now has *Fly this
+  run*. From then on, the kiosk buys and sells your game log records move it
+  along on their own: the load you bought shows as aboard, and a sale marks
+  the hop delivered with what it actually made beside what was planned. A
+  hold sold box by box counts as one delivery. After each delivery the rest
+  is planned again from the station you are at, with the money you now have
+  and the prices your kiosks showed last. The next step, buy or sell, where,
+  and how much, is on the Routes page, on the MFD's CARGO page, and in a
+  *Delivered* toast. The log records the kiosk request, not the game's answer,
+  so a sale the game refused would still count.
+- **Each stop names its kiosk.** Recon stops and the next step of a run say
+  which terminal to open ("Admin - Seraphim"). Routes now says whether live
+  screen reading is on, since that is what reads a kiosk the moment you open
+  it, and offers to turn it on.
+- **Your own sales beat UEX's demand.** The demand cap from 1.2.137 used
+  UEX's figure alone, and on this install that figure was far off. On 7
+  December the log sold 320 SCU of Aluminum at Everus Harbor in one kiosk
+  request, where UEX said the counter takes 24, and 1,408 SCU of Ammonia
+  where it said 941. The kiosk will not take more than it has room for, so
+  the most you have sold of a commodity at a station in one visit over the
+  last 60 days now raises UEX's figure. Runs that use it say "buyer took 320
+  SCU from you". It never adds a cap where UEX has none.
 
 - **Runs no longer sell more than the buyer takes.** A kiosk's sell tab shows
   the shop's own stock, not how much it will buy, so runs used to assume the

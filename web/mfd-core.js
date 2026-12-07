@@ -1611,6 +1611,14 @@ window.QwMfd = (() => {
               s.prices.sell ? say('{count} sell', { count: s.prices.sell }) : null,
               s.prices.buy ? say('{count} buy', { count: s.prices.buy }) : null].filter(Boolean).join(' · ')
             : say('No kiosk read yet'), s.prices?.to],
+          // The run being flown (1.2.138): the one thing to do next, and
+          // the kiosk to open for it.
+          ...(s.run ? [['RUN', s.run.next === 'done'
+            ? say('Run complete · {money} aUEC made', { money: Math.round(s.run.realized).toLocaleString() })
+            : [say(s.run.next === 'sell' ? 'Sell {scu} SCU {commodity} at {place}' : 'Buy {scu} SCU {commodity} at {place}',
+                { scu: s.run.units, commodity: s.run.commodity, place: s.run.place }),
+              s.run.kiosk, say('{money} aUEC made', { money: Math.round(s.run.realized).toLocaleString() })]
+              .filter(Boolean).join(' · ')]] : []),
           // The price recon (1.2.136), so the list ticks where the pilot is
           // looking: how far it has got, and where to fly next.
           ...(s.recon ? [['RECON', [
