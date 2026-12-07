@@ -5168,7 +5168,7 @@ public static partial class ServerHost
             var ship = community.GarageShip(cls);
             if (ship is null) return Results.NotFound();
 
-            var fit = GaragePhotograph.Latest(ship, readings.LatestLoadouts(), community.Parts, community.Ships);
+            var fit = GaragePhotograph.Latest(ship, readings.LatestLoadouts(), community.Parts, community.Ships, lib.Items());
             return fit is null
                 ? Results.NotFound(new { message = $"No loadout screenshot of the {ship.Name} has been read." })
                 : Results.Ok(new

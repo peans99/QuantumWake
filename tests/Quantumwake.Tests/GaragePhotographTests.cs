@@ -210,4 +210,38 @@ public class GaragePhotographTests
         Assert.Equal("ScreenShot-2026-09-12_21-55-29.jpg", fit.Shot);
         Assert.Equal("COOL_Glacier", fit.Swaps["p-cool-l"]);
     }
+
+    /// <summary>
+    /// Readings taken before the reader knew the "[S1B]" tag were kept with
+    /// no class, and the frames are not kept to read again. The text is, so
+    /// the bench matches it afresh rather than waiting for a new screenshot.
+    /// </summary>
+    [Fact]
+    public void A_reading_kept_without_a_class_is_matched_again_from_its_text()
+    {
+        ItemReference Item(string cls, string type, string name) =>
+            new(cls, name, type, null, 1, 2, "Aegis Dynamics", null, "test");
+
+        var items = new[]
+        {
+            Item("COOL_Glacier", "Cooler", "Glacier"),
+            Item("COOL_Bracer", "Cooler", "Bracer"),
+            Item("POWR_Regulus", "PowerPlant", "Regulus"),
+        };
+
+        var frame = Frame("Aegis Gladius",
+            new ScreenFitting("Cooler I", "G1acier [SIB]", null, null, "None", [], []),
+            new ScreenFitting("Power Plant", "Regu1us [SIBI", null, null, "None", [], []));
+
+        var stored = GaragePhotograph.Match(Gladius(), frame, Parts, Ships);
+        Assert.NotNull(stored);
+        Assert.Empty(stored.Swaps);
+
+        var fit = GaragePhotograph.Match(Gladius(), frame, Parts, Ships, items);
+
+        Assert.NotNull(fit);
+        Assert.Equal("COOL_Glacier", fit.Swaps["p-cool-l"]);
+        Assert.Equal("POWR_Regulus", fit.Swaps["p-plant"]);
+        Assert.Equal(2, fit.Applied);
+    }
 }

@@ -346,6 +346,21 @@ current panel.
   than hiding the section. Nothing is written: the swaps are the bench's,
   and *Reset to stock* takes them back.
 
+  **The tag that moved (1.2.132).** By 3 Dec 2026 the Vehicle Loadout
+  Manager printed `VaporBlock [S1B]` where it had printed
+  `Civ/1/B VaporBlock`, and the reader knew only the prefix. On this
+  install's frames that day the Intrepid matched 1 of its 4 parts (the
+  Cloak, whose tag was cut off) and the Clipper 1 of 6, so a pilot who had
+  re-fitted both saw stock. `ScreenFrames.Undecorate` now takes the tag off
+  the end as well, as the engine reads it (`[SIBI`, `tS3A1`, `1S4A]`), and
+  the endpoint passes the catalogue to `GaragePhotograph.Match`, which
+  matches any fitting kept without a class again from its text: frames are
+  not kept, readings are, so this is the only way an old screenshot benefits
+  from a better reader. Both ships come out 4 of 4 and 6 of 6 against a copy
+  of this install's data. `Cooler I` - the Clipper's 1 read as an I - is
+  Cooler 1. Still not applied: missile racks the screen labels by wing
+  (`Missile Rack - Left Wing`), which carry no number to order them by.
+
 ## Build order
 
 1. ~~Digest: the two new files, the version check, the refresh sentence.~~ Done: `CommunityData.Garage.cs`, `HasGarage`.

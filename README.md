@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.34
+### 1.3.35
 
 - **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
   latest 5.0 PTU, the game only lets a program read its telemetry when it
@@ -460,6 +460,15 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   Settings → Game telemetry says so and has a box to paste the passphrase
   from the game's options (Game Telemetry Passphrase). The live game asks
   for no passphrase and works as before.
+- **The Garage starts from the fit you photographed again.** The game's
+  Vehicle Loadout Manager now prints a part's size and grade after its name
+  (`VaporBlock [S1B]`), and the screen reader did not recognise that, so
+  nearly every part on a loadout screenshot was read as no part at all and
+  the Garage stayed on the ship's stock components. Those parts are read now,
+  and screenshots you already took count too: an Intrepid photographed on
+  3 December goes from 1 of 4 components to 4 of 4, and a Clipper from 1 of 6
+  to 6 of 6. Missile racks labelled by wing (`Missile Rack - Left Wing`) are
+  still left at stock and listed with the reason.
 - **Cargo holds on Star Citizen 5.0 read right.** On the 5.0 PTU the
   Clipper, the Ironclad Assault and the Carrack have a crafting bench, and
   the bench's 1-2 SCU of material storage was being counted as hold space:

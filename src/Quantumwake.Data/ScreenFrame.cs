@@ -697,6 +697,25 @@ private static MapReading? ReadMap(IReadOnlyList<ScreenTextLine> lines)
     [GeneratedRegex(@"^(?:[LI|]\s*[—–-]?\s*|[—–-]+\s*)(?=[A-Z@(])")]
     private static partial Regex ConnectorRegex();
 
+    /// <summary>
+    /// A stored fitting matched to the catalogue again, when it was kept
+    /// without a class.
+    /// </summary>
+    /// <remarks>
+    /// Readings are kept with the match made when they were taken, and the
+    /// frame itself is not kept, so a reader that learns a new decoration
+    /// would otherwise help only screenshots taken after it. The text read is
+    /// kept, and is all the match ever used.
+    /// </remarks>
+    public static ScreenFitting Rematch(ScreenFitting fitting, IReadOnlyList<ItemReference> items)
+    {
+        if (fitting.ClassName is not null || fitting.Read is null || fitting.IsEmpty)
+            return fitting;
+
+        var again = Fitting(fitting.Slot, fitting.Read, items);
+        return again.Tier == "None" ? fitting : again with { Stock = fitting.Stock };
+    }
+
     /// <summary>A port and the part read under it, matched to the catalogue.</summary>
     private static ScreenFitting Fitting(string slot, string read, IReadOnlyList<ItemReference> items)
     {
@@ -812,20 +831,33 @@ private static MapReading? ReadMap(IReadOnlyList<ScreenTextLine> lines)
     /// carries the seeker and the size and the catalogue spells the size out as
     /// a numeral instead: <c>'Chaos' III Missile</c>. Neither is a misreading,
     /// and no amount of glyph folding bridges either.
+    /// <para>
+    /// By 3 Dec 2026 the Vehicle Loadout Manager had moved the size and grade
+    /// behind the name, <c>VaporBlock [S1B]</c>, for components, racks,
+    /// missiles and guns alike. Nothing stripped it, so every part on the
+    /// Intrepid's and the Clipper's frames that day read as no part at all and
+    /// the Garage opened at stock - "Cloak" matched only because its tag was
+    /// cut off. The brackets come back as <c>t</c>, <c>1</c> and <c>I</c> and
+    /// the 1 as an I (<c>tS3A1</c>, <c>1S4A]</c>, <c>[SIBI</c>), so the tag is
+    /// recognised by its S, size and grade letter with whatever stands either
+    /// side, and only at the end of the line after a space.
+    /// </para>
     /// </remarks>
     internal static (string Name, int? Size, int? Grade) Undecorate(string read)
     {
+        var suffix = SizeGradeSuffixRegex().Match(read);
+
+        if (suffix.Success)
+        {
+            var (inner, innerSize, innerGrade) = Undecorate(read[..suffix.Index]);
+            return (inner, Digit(suffix.Groups["size"].Value) ?? innerSize, Grade(suffix.Groups["grade"].Value) ?? innerGrade);
+        }
+
         var component = ComponentPrefixRegex().Match(read);
 
         if (component.Success)
         {
-            var size = Digit(component.Groups["size"].Value);
-            var grade = component.Groups["grade"].Value.ToUpperInvariant() switch
-            {
-                "A" => 1, "B" => 2, "C" => 3, "D" => 4, _ => (int?)null,
-            };
-
-            return (read[component.Length..].Trim(), size, grade);
+            return (read[component.Length..].Trim(), Digit(component.Groups["size"].Value), Grade(component.Groups["grade"].Value));
         }
 
         var missile = MissileTagRegex().Match(read);
@@ -843,6 +875,17 @@ private static MapReading? ReadMap(IReadOnlyList<ScreenTextLine> lines)
         "O" or "o" => 0,
         _ => int.TryParse(text, out var n) ? n : null,
     };
+
+    private static int? Grade(string letter) => letter.ToUpperInvariant() switch
+    {
+        "A" => 1, "B" => 2, "C" => 3, "D" => 4, _ => null,
+    };
+
+    // " [S1B]" at the end of the line, as read: "[SIB]", "[SIBI", "tS3A1",
+    // "1S4A]", "[SIB)". The space in front keeps a name that merely ends in
+    // S-digit-letter from losing it.
+    [GeneratedRegex(@"\s+[\[(tlI1|]\s*S\s*(?<size>[0-9IlO])\s*(?<grade>[A-Da-d])\s*[\])1lI|]?\s*$")]
+    private static partial Regex SizeGradeSuffixRegex();
 
     /// <summary>The catalogue name without its roman-numeral size.</summary>
     private static string WithoutNumeral(string name) =>
