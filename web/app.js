@@ -21075,6 +21075,8 @@ const KIOSK_STATIONS_KEY = 'qw-kiosk-stations';
 const KIOSK_CAPITAL_KEY = 'qw-kiosk-capital';
 const KIOSK_HOLD_KEY = 'qw-kiosk-hold';
 const KIOSK_AGE_KEY = 'qw-kiosk-age';
+const KIOSK_FILL_KEY = 'qw-kiosk-fill';
+const KIOSK_MIN_PROFIT_KEY = 'qw-kiosk-min-profit';
 
 /* Ten thousand to ten million on a log scale: a slider that is linear to ten
  * million gives the first million a tenth of its travel, and that is where
@@ -21120,6 +21122,13 @@ function kioskHold() {
   const typed = Number($('#kiosk-hold')?.value);
   if (typed > 0) return typed;
   return Number(planningCargo()) || 0;
+}
+
+/* What the pilot calls worth flying, as the query every planner here takes. */
+function kioskWorth() {
+  const fill = Number($('#kiosk-fill')?.value) || 0;
+  const least = Math.max(0, Number($('#kiosk-min-profit')?.value) || 0);
+  return `minFill=${fill}&minProfit=${least}`;
 }
 
 function kioskSetCapital(capital, from) {
@@ -21287,7 +21296,7 @@ async function planKioskRoutes() {
   const request = ++kioskRequest;
   // Written out rather than through URLSearchParams: the stations repeat one
   // key, and the order is fixed so the same choice asks the same URL.
-  const query = [`capital=${capital}`, `scu=${hold}`, `maxHours=${age}`,
+  const query = [`capital=${capital}`, `scu=${hold}`, `maxHours=${age}`, kioskWorth(),
     ...picked.map((place) => `place=${encodeURIComponent(place)}`)].join('&');
   let plan;
   try {
@@ -21311,9 +21320,24 @@ function kioskLegLine(leg) {
     el('b', 'kiosk-profit', `+${kioskMoney(leg.profit)}`),
     el('span', `kiosk-limit ${leg.limitedBy}`, ({
       hold: tx('hold full'), capital: tx('limited by capital'), stock: tx('limited by the shop’s stock'),
+      demand: tx('limited by what the buyer takes'),
     })[leg.limitedBy] || leg.limitedBy),
+    kioskDemandNote(leg),
     el('span', 'muted', tx('prices {age}', { age: ago(leg.oldest) })));
   return line;
+}
+
+/* The buyer's side of a load: UEX's demand and its age, or that there is none
+ * - the one number in a run that is not the pilot's own. */
+function kioskDemandNote(leg) {
+  if (leg.sellDemand) {
+    return el('span', `kiosk-demand${leg.sellDemand < leg.units * 1.5 ? ' tight' : ''}`,
+      tx('buyer takes {scu} SCU · UEX {age}', {
+        scu: Math.round(leg.sellDemand).toLocaleString(),
+        age: leg.demandAt ? ago(leg.demandAt) : tx('undated'),
+      }));
+  }
+  return el('span', 'kiosk-demand unknown', tx('buyer’s demand unknown'));
 }
 
 /* Drawn into the kiosk section by default; the price recon passes its own
@@ -21328,6 +21352,9 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
   if (plan.missing?.length) notes.push(tx('No kiosk read at {places}.', { places: plan.missing.join(', ') }));
   if (plan.misread) notes.push(txn(plan.misread, '{count} price left out as a misread.', '{count} prices left out as misreads.'));
   if (plan.stale) notes.push(txn(plan.stale, '{count} price left out as too old.', '{count} prices left out as too old.'));
+  if (plan.thin) notes.push(txn(plan.thin,
+    '{count} load left out as not worth flying: the shop or the buyer allows too little, or it pays too little.',
+    '{count} loads left out as not worth flying: the shop or the buyer allows too little, or they pay too little.'));
   if (!plan.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
 
   if (!plan.runs?.length) {
@@ -21353,7 +21380,8 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
   });
 
   for (const leg of body ? plan.legs || [] : []) {
-    const tr = el('tr');
+    const tr = el('tr', leg.thin ? 'kiosk-thin' : null);
+    if (leg.thin) tr.title = tx('Not worth flying by your setting: left out of every run');
     const cell = (text, cls) => tr.append(el('td', cls, text));
     cell(leg.commodity);
     cell(leg.from);
@@ -21361,7 +21389,7 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
     cell(leg.to);
     cell(Math.round(leg.sellPrice).toLocaleString(), 'num');
     cell(Math.round(leg.margin).toLocaleString(), 'num');
-    cell(leg.units.toLocaleString(), 'num');
+    cell(leg.units.toLocaleString() + (leg.limitedBy === 'demand' ? ' ⇣' : ''), 'num');
     cell(Math.round(leg.outlay).toLocaleString(), 'num');
     cell(`+${Math.round(leg.profit).toLocaleString()}`, 'num');
     cell(ago(leg.oldest), 'muted');
@@ -21410,6 +21438,20 @@ function wireKioskRun() {
   $('#kiosk-age').addEventListener('change', (event) => {
     try { localStorage.setItem(KIOSK_AGE_KEY, event.target.value); } catch { /* optional */ }
     planKioskRoutes().catch(() => {});
+  });
+  try {
+    const fill = localStorage.getItem(KIOSK_FILL_KEY);
+    if (fill !== null) $('#kiosk-fill').value = fill;
+    $('#kiosk-min-profit').value = localStorage.getItem(KIOSK_MIN_PROFIT_KEY) || '';
+  } catch { /* optional */ }
+  $('#kiosk-fill').addEventListener('change', (event) => {
+    try { localStorage.setItem(KIOSK_FILL_KEY, event.target.value); } catch { /* optional */ }
+    planKioskRoutes().catch(() => {});
+  });
+  $('#kiosk-min-profit').addEventListener('input', (event) => {
+    try { localStorage.setItem(KIOSK_MIN_PROFIT_KEY, event.target.value); } catch { /* optional */ }
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => planKioskRoutes().catch(() => {}), 300);
   });
 
   const presets = $('#kiosk-presets');
@@ -21522,7 +21564,7 @@ async function suggestRecon() {
   const capital = kioskCapital();
   const hold = kioskHold();
   const count = $('#recon-count')?.value || '4';
-  const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`];
+  const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`, kioskWorth()];
   const system = reconSystem();
   if (system) parts.push(`system=${encodeURIComponent(system)}`);
   if ($('#recon-from')?.checked && nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
@@ -21808,7 +21850,7 @@ async function planRecon() {
   const request = ++reconRequest;
   let plan;
   try {
-    plan = await getJson(`/api/recon/route?capital=${capital}&scu=${hold}`);
+    plan = await getJson(`/api/recon/route?capital=${capital}&scu=${hold}&${kioskWorth()}`);
   } catch {
     if (request === reconRequest) setWorkspaceState('#recon-route-state', 'error', tx('Could not plan the run.'));
     return;

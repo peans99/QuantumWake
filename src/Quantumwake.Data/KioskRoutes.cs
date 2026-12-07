@@ -1,9 +1,11 @@
 namespace Quantumwake.Data;
 
 /// <summary>One hop: buy a commodity at one station, sell it at the next.</summary>
-/// <param name="Units">SCU bought, after the hold, the wallet and the shop's stock.</param>
-/// <param name="LimitedBy"><c>hold</c>, <c>capital</c> or <c>stock</c> - whichever bit first.</param>
+/// <param name="Units">SCU bought, after the hold, the wallet, the shop's stock and the buyer's demand.</param>
+/// <param name="LimitedBy"><c>hold</c>, <c>capital</c>, <c>stock</c> or <c>demand</c> - whichever bit first.</param>
 /// <param name="Oldest">The older of the two prices behind this hop.</param>
+/// <param name="SellDemand">What UEX says the buyer takes, SCU; null when it has no figure.</param>
+/// <param name="Thin">Below what the pilot called worth flying: left out of every run, kept in the list of loads.</param>
 public sealed record KioskLeg(
     string From,
     string To,
@@ -18,7 +20,10 @@ public sealed record KioskLeg(
     double? BuyStock,
     DateTimeOffset BuyAt,
     DateTimeOffset SellAt,
-    DateTimeOffset Oldest);
+    DateTimeOffset Oldest,
+    double? SellDemand = null,
+    DateTimeOffset? DemandAt = null,
+    bool Thin = false);
 
 /// <summary>A run through several of the chosen stations, one load per hop.</summary>
 /// <param name="Stops">The stations in order; a loop ends where it started.</param>
@@ -36,6 +41,7 @@ public sealed record KioskRun(
 /// <param name="Missing">Chosen stations no kiosk reading covers.</param>
 /// <param name="Misread">Prices left out because UEX puts them beyond a factor of two.</param>
 /// <param name="Stale">Prices left out for being older than asked.</param>
+/// <param name="Thin">Profitable loads left out as not worth flying.</param>
 public sealed record KioskRoutePlan(
     IReadOnlyList<KioskRun> Runs,
     IReadOnlyList<KioskLeg> Legs,
@@ -44,7 +50,10 @@ public sealed record KioskRoutePlan(
     int Misread,
     int Stale,
     double Capital,
-    double Hold);
+    double Hold,
+    int Thin = 0,
+    double MinFill = 0,
+    double MinProfit = 0);
 
 /// <summary>
 /// Trade routes through a list of stations, priced only from what the pilot's
@@ -67,9 +76,19 @@ public sealed record KioskRoutePlan(
 /// </para>
 /// <para>
 /// What the sell tab cannot say is how much the counter will take. Its figure
-/// beside the price is the shop's own inventory, so selling is not capped and
-/// a full hold sold into a counter near its limit will fetch less than shown.
-/// The page says so.
+/// beside the price is the shop's own inventory, so the sale is capped at the
+/// demand UEX last heard for that counter, the one number here that is not
+/// the pilot's own; with no figure the sale is not capped, and the page says
+/// which. UEX reports demand on 1,588 of its 1,884 sell rows (2026-12-07),
+/// and 878 of those take less than a 96 SCU hold: sold without it, a full C2
+/// was a promise larger than the buyer at more than half of them.
+/// </para>
+/// <para>
+/// A load the market keeps small can still rank: 18 SCU of something dear
+/// outearns 96 of something cheap. The pilot sets what is worth flying - a
+/// share of the hold the shop or the buyer must allow, and a least profit per
+/// hop - and a load below it is left out of every run. A load the wallet keeps
+/// small is not thin: that is the pilot's capital, which the slider moves.
 /// </para>
 /// </remarks>
 public static class KioskRoutes
@@ -85,8 +104,14 @@ public static class KioskRoutes
         TimeSpan? maxAge,
         DateTimeOffset now,
         int legs = 30,
-        int runs = 8)
+        int runs = 8,
+        double minFill = 0,
+        double minProfit = 0)
     {
+        minFill = Math.Clamp(minFill, 0, 1);
+        bool IsThin(KioskLeg leg) => leg.Profit < minProfit
+            || (hold > 0 && minFill > 0 && leg.LimitedBy is "stock" or "demand" && leg.Units < minFill * hold);
+
         var picked = chosen is { Count: > 0 }
             ? stations.Where(s => chosen.Contains(s.Place, StringComparer.OrdinalIgnoreCase)).ToList()
             : [.. stations];
@@ -115,7 +140,7 @@ public static class KioskRoutes
                 var s = sell[to].FirstOrDefault(q => string.Equals(q.Commodity, b.Commodity, StringComparison.OrdinalIgnoreCase));
                 if (s is null || s.Price <= b.Price) continue;
                 var leg = Size(from, to, b, s, wallet, hold);
-                if (leg.Units <= 0) continue;
+                if (leg.Units <= 0 || IsThin(leg)) continue;
                 if (best is null || leg.Profit > best.Profit) best = leg;
             }
             return best;
@@ -135,7 +160,7 @@ public static class KioskRoutes
                 var s = sell[to].FirstOrDefault(q => string.Equals(q.Commodity, b.Commodity, StringComparison.OrdinalIgnoreCase));
                 if (s is null || s.Price <= b.Price) continue;
                 var leg = Size(from, to, b, s, capital, hold);
-                if (leg.Units > 0) allLegs.Add(leg);
+                if (leg.Units > 0) allLegs.Add(IsThin(leg) ? leg with { Thin = true } : leg);
             }
         }
 
@@ -189,32 +214,39 @@ public static class KioskRoutes
 
         return new KioskRoutePlan(
             chosenRuns,
-            [.. allLegs.OrderByDescending(l => l.Profit).ThenByDescending(l => l.Margin).Take(legs)],
+            [.. allLegs.OrderBy(l => l.Thin).ThenByDescending(l => l.Profit).ThenByDescending(l => l.Margin).Take(legs)],
             names,
             missing,
             misread,
             stale,
             capital,
-            hold);
+            hold,
+            allLegs.Count(l => l.Thin),
+            minFill,
+            minProfit);
     }
 
-    /// <summary>The load a wallet and a hold allow, and which of them stopped it.</summary>
+    /// <summary>The load a wallet, a hold, the shop and the buyer allow, and which of them stopped it.</summary>
     public static KioskLeg Size(string from, string to, KioskQuote buy, KioskQuote sell, double wallet, double hold)
     {
         var byWallet = buy.Price > 0 ? Math.Floor(wallet / buy.Price) : 0;
         var byHold = hold > 0 ? Math.Floor(hold) : double.PositiveInfinity;
         var byStock = buy.Stock is { } stock ? Math.Floor(stock) : double.PositiveInfinity;
+        var byDemand = sell.Demand is > 0 ? Math.Floor(sell.Demand.Value) : double.PositiveInfinity;
 
-        var units = Math.Max(0, Math.Min(byWallet, Math.Min(byHold, byStock)));
-        var limitedBy = units == byStock && byStock < byHold && byStock <= byWallet ? "stock"
-            : units == byWallet && byWallet < byHold ? "capital"
-            : "hold";
+        var units = Math.Max(0, Math.Min(Math.Min(byWallet, byHold), Math.Min(byStock, byDemand)));
+        // On a tie the hold is named first - a full hold is the good news - then
+        // the market, then the wallet: the slider can fix the wallet.
+        var limitedBy = units == byHold ? "hold"
+            : units == byDemand ? "demand"
+            : units == byStock ? "stock"
+            : "capital";
 
         var margin = sell.Price - buy.Price;
         var oldest = buy.At < sell.At ? buy.At : sell.At;
         return new KioskLeg(from, to, buy.Commodity, buy.Price, sell.Price, margin,
             (int)Math.Min(units, int.MaxValue), units * buy.Price, units * margin, limitedBy, buy.Stock,
-            buy.At, sell.At, oldest);
+            buy.At, sell.At, oldest, sell.Demand, sell.DemandAt);
     }
 
     private static bool SameShape(KioskRun kept, KioskRun candidate) =>

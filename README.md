@@ -450,7 +450,29 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.136
+### 1.2.137
+
+- **Runs no longer sell more than the buyer takes.** A kiosk's sell tab shows
+  the shop's own stock, not how much it will buy, so runs used to assume the
+  whole hold sold. Each sale is now capped at the demand UEX last heard for
+  that counter, shown with its age ("buyer takes 24 SCU · UEX 3h ago"). A load
+  with no UEX figure says the buyer's demand is unknown. UEX reports demand
+  for 1,588 of its 1,884 selling counters, and 878 of those take less than a
+  96 SCU hold. On a test
+  install, Seraphim → Everus Harbor Aluminum went from 96 SCU and +20,640 to
+  24 SCU and +5,160.
+- **Choose what is worth flying.** *Your kiosk prices* has two new settings:
+  how much of the hold the shop's stock and the buyer's demand must allow
+  (any, a quarter, half or three quarters), and a least profit per hop. Loads
+  below them are left out of every run, greyed in the list of loads, and
+  counted on the page. A load your capital keeps small is never left out:
+  the capital slider decides that. The price recon uses the same settings to
+  pick its stations, and its *UEX expects* figure is capped by demand too.
+- **Prices are checked against the right UEX counter.** UEX's price table and
+  terminal list name the same kiosk differently ("Everus Harbor" and "Admin -
+  Everus Harbor"). The match is now made by UEX's own counter number, so a
+  kiosk price is compared with that counter's figure rather than the nearest
+  one anywhere.
 
 - **Price recon: know which stations to check before a run.** On Routes,
   *Price recon* picks the stations worth standing at for the capital and

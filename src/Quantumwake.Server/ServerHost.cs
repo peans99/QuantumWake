@@ -4339,13 +4339,13 @@ public static partial class ServerHost
         // Routes through stations the pilot picks, priced only from their own
         // kiosks. Repeated ?place= names the stations; none means all of them.
         app.MapGet("/api/kiosk-book/routes", (ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
-            [FromQuery] string[]? place, double? capital, double? scu, double? maxHours) =>
+            [FromQuery] string[]? place, double? capital, double? scu, double? maxHours, double? minFill, double? minProfit) =>
         {
             var book = KioskBook(readings, lib, uex, live);
             return Results.Ok(KioskRoutes.Plan(book.Stations, place,
                 Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
                 maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
-                DateTimeOffset.Now));
+                DateTimeOffset.Now, minFill: minFill ?? 0, minProfit: minProfit ?? 0));
         });
 
         // Forget one visit the pilot does not trust - a kiosk read while the
@@ -4357,7 +4357,7 @@ public static partial class ServerHost
         // what to look at on each kiosk, and the run that comes out of it.
         // The suggestion is UEX's; the run at the end is the pilot's own.
         app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, double? capital, double? scu,
-            string? system, string? from, int? stops) =>
+            string? system, string? from, int? stops, double? minFill, double? minProfit) =>
         {
             var table = uex.MarketTable();
             if (table.Count == 0)
@@ -4367,7 +4367,7 @@ public static partial class ServerHost
                 Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
                 string.IsNullOrWhiteSpace(system) ? null : system,
                 string.IsNullOrWhiteSpace(from) ? null : uex.TerminalIdFor(from),
-                stops ?? 4, DateTimeOffset.Now);
+                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0);
             return Results.Ok(suggestion);
         });
 
@@ -4400,14 +4400,17 @@ public static partial class ServerHost
         // The run through the recon's stops, from what their kiosks showed and
         // what the pilot typed - never UEX.
         app.MapGet("/api/recon/route", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
-            double? capital, double? scu, double? maxHours) =>
+            double? capital, double? scu, double? maxHours, double? minFill, double? minProfit) =>
         {
             if (recon.Current is not { } task) return Results.NotFound(new { trouble = "no recon in progress" });
-            var stations = KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor);
+            var stations = KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor,
+                (id, commodity) => uex.Market(commodity).FirstOrDefault(r => r.TerminalId == id && r.SellScu > 0) is { } row
+                    ? ((double)row.SellScu, row.Seen > 0 ? DateTimeOffset.FromUnixTimeSeconds(row.Seen) : null)
+                    : null);
             var plan = KioskRoutes.Plan(stations, null,
                 Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
                 maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
-                DateTimeOffset.Now);
+                DateTimeOffset.Now, minFill: minFill ?? 0, minProfit: minProfit ?? 0);
             return Results.Ok(plan with
             {
                 Missing = [.. task.Stops.Select(s => s.Place)
@@ -6250,7 +6253,7 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
         var beliefs = new LibraryBeliefs(lib, acrossWipes: true, live.LiveSummary);
         return KioskMarket.Read(readings.Prices.Frames(),
             at => beliefs.WhereAt(at) is { } where ? (where.Name, where.System) : null,
-            uex.TerminalFor, uex.Market);
+            uex.TerminalFor, uex.Market, terminalIdFor: uex.TerminalIdFor);
     }
 
     private static IEnumerable<object> ArmouryModeRows(PersonalWeapon w) => w.Modes.Select(m => (object)new

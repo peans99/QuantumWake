@@ -127,7 +127,9 @@ public static class KioskRecon
         string? system,
         int? fromTerminal,
         int stops,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        double minFill = 0,
+        double minProfit = 0)
     {
         stops = Math.Clamp(stops, 2, 6);
         var table = matrix.ToList();
@@ -156,11 +158,15 @@ public static class KioskRecon
                 foreach (var s in sells)
                 {
                     if (s.TerminalId == b.TerminalId || s.Sell <= b.Buy) continue;
-                    var units = Units((double)b.Buy, (double)b.BuyScu, (double)s.SellScu, capital, hold);
+                    var (units, market) = Units((double)b.Buy, (double)b.BuyScu, (double)s.SellScu, capital, hold);
                     if (units <= 0) continue;
+                    // Not worth flying by the pilot's own measure: such a load
+                    // must not pull a station into the set or a check onto it.
+                    var profit = units * (double)(s.Sell - b.Buy);
+                    if (profit < minProfit) continue;
+                    if (market && hold > 0 && units < Math.Clamp(minFill, 0, 1) * hold) continue;
                     Where(b); Where(s);
-                    loads.Add(new Load(b.TerminalId, s.TerminalId, commodity, (double)b.Buy, (double)s.Sell,
-                        units * (double)(s.Sell - b.Buy)));
+                    loads.Add(new Load(b.TerminalId, s.TerminalId, commodity, (double)b.Buy, (double)s.Sell, profit));
                 }
             }
             return loads;
@@ -220,7 +226,7 @@ public static class KioskRecon
 
         // The run UEX expects through the set, by the same planner the end of
         // the recon uses - so the two numbers can be put side by side.
-        var expected = Expected(table, set, label, capital, hold, now);
+        var expected = Expected(table, set, label, capital, hold, now, minFill, minProfit);
         var fromName = fromTerminal is { } f && label.TryGetValue(f, out var fn) ? fn : null;
         var run = expected.Runs
             .Where(r => fromName is null || string.Equals(r.Stops[0], fromName, StringComparison.OrdinalIgnoreCase))
@@ -313,7 +319,9 @@ public static class KioskRecon
     /// showed, with what the pilot typed laid over it and anything marked
     /// missing taken out.
     /// </summary>
-    public static IReadOnlyList<KioskStation> Stations(ReconTask task, IReadOnlyList<KioskStation> stations, Func<string, int?> terminalIdFor)
+    /// <param name="demandAt">UEX's demand at a counter for a commodity, for the sell prices that came without one.</param>
+    public static IReadOnlyList<KioskStation> Stations(ReconTask task, IReadOnlyList<KioskStation> stations, Func<string, int?> terminalIdFor,
+        Func<int, string, (double Scu, DateTimeOffset? At)?>? demandAt = null)
     {
         var byId = Kiosks(task, stations, terminalIdFor);
         var list = new List<KioskStation>();
@@ -336,6 +344,9 @@ public static class KioskRecon
             }
 
             if (buy.Count == 0 && sell.Count == 0) continue;
+            if (demandAt is not null)
+                sell = [.. sell.Select(q => q.Demand is null && demandAt(stop.TerminalId, q.Commodity) is { } d
+                    ? q with { Demand = d.Scu, DemandAt = d.At } : q)];
             list.Add(new KioskStation(stop.Place, stop.System, stop.Terminal,
                 new[] { kiosk?.LastAt ?? DateTimeOffset.MinValue }.Concat(task.Marks.Where(m => m.TerminalId == stop.TerminalId).Select(m => m.At)).Max(),
                 buy, sell));
@@ -363,7 +374,7 @@ public static class KioskRecon
 
     private static KioskRoutePlan Expected(
         List<KeyValuePair<string, List<UexMarketRow>>> table, List<int> set, Dictionary<int, string> label,
-        double capital, double hold, DateTimeOffset now)
+        double capital, double hold, DateTimeOffset now, double minFill, double minProfit)
     {
         var stations = set.Select(id =>
         {
@@ -371,8 +382,10 @@ public static class KioskRecon
             {
                 var price = (double)(buying ? row.Buy : row.Sell);
                 var stock = buying && row.BuyScu > 0 ? (double?)row.BuyScu : null;
+                var demand = !buying && row.SellScu > 0 ? (double?)row.SellScu : null;
                 var at = row.Seen > 0 ? DateTimeOffset.FromUnixTimeSeconds(row.Seen) : now;
-                return new KioskQuote(commodity, buying, price, stock, at, 1, 0, price, "uex");
+                return new KioskQuote(commodity, buying, price, stock, at, 1, 0, price, "uex",
+                    demand, demand is null ? null : at);
             }
 
             var buy = new List<KioskQuote>();
@@ -386,18 +399,24 @@ public static class KioskRecon
             return new KioskStation(label[id], null, null, now, buy, sell);
         }).ToList();
 
-        return KioskRoutes.Plan(stations, null, capital > 0 ? capital : 1e9, hold, null, now, legs: 0, runs: 12);
+        return KioskRoutes.Plan(stations, null, capital > 0 ? capital : 1e9, hold, null, now, legs: 0, runs: 12,
+            minFill: minFill, minProfit: minProfit);
     }
 
-    /// <summary>SCU of one load: the hold, the wallet, the shop's stock and the buyer's demand, whichever is least.</summary>
-    private static double Units(double buy, double stock, double demand, double capital, double hold)
+    /// <summary>
+    /// SCU of one load: the hold, the wallet, the shop's stock and the buyer's
+    /// demand, whichever is least - and whether the market was what stopped it.
+    /// </summary>
+    private static (double Units, bool Market) Units(double buy, double stock, double demand, double capital, double hold)
     {
-        var units = double.PositiveInfinity;
-        if (hold > 0) units = Math.Floor(hold);
-        if (capital > 0) units = Math.Min(units, Math.Floor(capital / buy));
-        if (stock > 0) units = Math.Min(units, Math.Floor(stock));
-        if (demand > 0) units = Math.Min(units, Math.Floor(demand));
-        return double.IsPositiveInfinity(units) ? 1 : units;
+        var mine = double.PositiveInfinity;
+        if (hold > 0) mine = Math.Floor(hold);
+        if (capital > 0) mine = Math.Min(mine, Math.Floor(capital / buy));
+        var market = double.PositiveInfinity;
+        if (stock > 0) market = Math.Min(market, Math.Floor(stock));
+        if (demand > 0) market = Math.Min(market, Math.Floor(demand));
+        var units = Math.Min(mine, market);
+        return (double.IsPositiveInfinity(units) ? 1 : units, market < mine);
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

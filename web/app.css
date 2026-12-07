@@ -9431,6 +9431,11 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .kiosk-visit-items { font-size: 11px; margin-top: 2px; }
 /* .caption pulls itself up under a heading; here it follows a details row and would overlap it. */
 .kiosk-caption { margin-top: 12px; }
+.kiosk-demand { font-size: 11px; color: var(--dim); }
+.kiosk-demand.tight { color: var(--amber); }
+.kiosk-demand.unknown { font-style: italic; }
+.kiosk-limit.demand { color: var(--amber); }
+#kiosk-legs tr.kiosk-thin td { opacity: .45; }
 
 /* Price recon (1.2.136) */
 .recon-setup { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }

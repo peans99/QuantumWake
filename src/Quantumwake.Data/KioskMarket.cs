@@ -8,6 +8,12 @@ namespace Quantumwake.Data;
 /// <param name="Disagreed">Frames on that visit that read a different price - a misread outvoted.</param>
 /// <param name="Uex">UEX's figure for the same side, at the station's counter when it matched one, otherwise the nearest.</param>
 /// <param name="Verdict">As <see cref="KioskPrices.Verdict"/>: a <c>misread</c> is never used in a route.</param>
+/// <param name="Demand">
+/// On the sell tab, how much UEX last heard this counter would take, SCU; null
+/// when UEX has no figure for it. The kiosk cannot say: its sell tab prints the
+/// shop's own inventory.
+/// </param>
+/// <param name="DemandAt">When UEX was told that demand.</param>
 public sealed record KioskQuote(
     string Commodity,
     bool Buying,
@@ -17,7 +23,9 @@ public sealed record KioskQuote(
     int Frames,
     int Disagreed,
     double? Uex,
-    string Verdict);
+    string Verdict,
+    double? Demand = null,
+    DateTimeOffset? DemandAt = null);
 
 /// <summary>Everything one station's kiosk has been read saying, the newest visit's word per price.</summary>
 /// <param name="Terminal">The UEX counter the place matched, when it matched one.</param>
@@ -81,7 +89,8 @@ public static class KioskMarket
         Func<DateTimeOffset, (string Name, string? System)?> placeAt,
         Func<string, string?> terminalFor,
         Func<string, IReadOnlyList<UexMarketRow>> market,
-        int visits = 60)
+        int visits = 60,
+        Func<string, int?>? terminalIdFor = null)
     {
         var placed = frames
             .OrderBy(f => f.At)
@@ -104,6 +113,9 @@ public static class KioskMarket
         var terminals = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         string? Terminal(string place) =>
             terminals.TryGetValue(place, out var known) ? known : terminals[place] = terminalFor(place);
+        var ids = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+        int? TerminalId(string place) =>
+            ids.TryGetValue(place, out var known) ? known : ids[place] = terminalIdFor?.Invoke(place);
 
         var visitList = new List<KioskVisit>();
         var stations = new Dictionary<string, (string? System, DateTimeOffset LastAt, Dictionary<(bool, string), KioskQuote> Quotes)>(StringComparer.OrdinalIgnoreCase);
@@ -113,7 +125,8 @@ public static class KioskMarket
         {
             var place = group[0].Place;
             var terminal = place is { Name: var at } ? Terminal(at) : null;
-            var settled = Settle(group.Select(g => g.Frame), q => Checked(q, terminal, market));
+            var terminalId = place is { Name: var atId } ? TerminalId(atId) : null;
+            var settled = Settle(group.Select(g => g.Frame), q => Checked(q, terminal, terminalId, market));
             var from = group.Min(g => g.Frame.At);
             var to = group.Max(g => g.Frame.Last);
 
@@ -198,7 +211,14 @@ public static class KioskMarket
     }
 
     /// <summary>The quote beside UEX's figure for the same side: at the station's counter, or the nearest anywhere.</summary>
-    private static KioskQuote Checked(KioskQuote q, string? terminal, Func<string, IReadOnlyList<UexMarketRow>> market)
+    /// <remarks>
+    /// The counter is found by UEX's id first. Its price table and its terminal
+    /// list name the same counter differently - "Everus Harbor" in one,
+    /// "Admin - Everus Harbor" in the other - so matching by name found no
+    /// counter at most stations and fell back to the nearest price anywhere,
+    /// which also left nothing to read the counter's demand from.
+    /// </remarks>
+    private static KioskQuote Checked(KioskQuote q, string? terminal, int? terminalId, Func<string, IReadOnlyList<UexMarketRow>> market)
     {
         var rows = market(q.Commodity)
             .Select(m => (Row: m, Price: (double)(q.Buying ? m.Buy : m.Sell)))
@@ -206,9 +226,13 @@ public static class KioskMarket
             .ToList();
         if (rows.Count == 0) return q;
 
-        var here = terminal is null ? default
-            : rows.FirstOrDefault(m => string.Equals(m.Row.Terminal, terminal, StringComparison.OrdinalIgnoreCase));
+        var here = terminalId is { } id ? rows.FirstOrDefault(m => m.Row.TerminalId == id) : default;
+        if (here.Row is null && terminal is not null)
+            here = rows.FirstOrDefault(m => string.Equals(m.Row.Terminal, terminal, StringComparison.OrdinalIgnoreCase));
         var uex = here.Row is not null ? here.Price : rows.MinBy(m => Math.Abs(Math.Log(q.Price / m.Price))).Price;
-        return q with { Uex = uex, Verdict = KioskPrices.Verdict(q.Price, uex) };
+        var checkedQ = q with { Uex = uex, Verdict = KioskPrices.Verdict(q.Price, uex) };
+        return !q.Buying && here.Row is { SellScu: > 0 } row
+            ? checkedQ with { Demand = (double)row.SellScu, DemandAt = row.Seen > 0 ? DateTimeOffset.FromUnixTimeSeconds(row.Seen) : null }
+            : checkedQ;
     }
 }

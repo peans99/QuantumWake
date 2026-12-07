@@ -86,6 +86,36 @@ public class KioskReconTests
         Assert.Equal("Charlie Station", got.Stops[0].Place);
     }
 
+    [Fact]
+    public void A_buyer_that_takes_too_little_does_not_pull_a_station_into_the_recon()
+    {
+        // Ruin pays 9,000 for Gold but takes 40 SCU: 40 × 3,000 = 120,000
+        // beats Alpha→Bravo's 100 × 1,000. Below half the hold, it is not
+        // worth flying, and Bravo is chosen instead.
+        var table = Table();
+        table[0] = new("Gold", [Row(1, "Admin - Alpha", 6000, 0), Row(2, "Admin - Bravo", 0, 7000),
+            Row(5, "Admin - Ruin", 0, 9000) with { SellScu = 40 }]);
+
+        var any = KioskRecon.Suggest(table, PlaceOf, 1_000_000, 100, null, null, 2, Now);
+        var worth = KioskRecon.Suggest(table, PlaceOf, 1_000_000, 100, null, null, 2, Now, minFill: 0.5);
+
+        Assert.Contains(any.Stops, s => s.Place == "Ruin Station");
+        Assert.DoesNotContain(worth.Stops, s => s.Place == "Ruin Station");
+        Assert.Contains(worth.Stops, s => s.Place == "Bravo Station");
+    }
+
+    [Fact]
+    public void The_run_uex_expects_sells_no_more_than_the_buyer_takes()
+    {
+        var table = Table();
+        table[1] = new("Steel", [Row(2, "Admin - Bravo", 1000, 0), Row(3, "Admin - Charlie", 0, 1600) with { SellScu = 30 }]);
+
+        var got = KioskRecon.Suggest(table, PlaceOf, 1_000_000, 100, "Stanton", null, 3, Now);
+
+        var steel = got.Expected!.Legs.Single(l => l.Commodity == "Steel");
+        Assert.Equal(("demand", 30), (steel.LimitedBy, steel.Units));
+    }
+
     private static ReconTask Task() =>
         new(Now.AddMinutes(-30), 100_000, 96, "C2 Hercules", "Stanton", Suggest().Stops, []);
 

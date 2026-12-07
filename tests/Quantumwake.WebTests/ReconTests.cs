@@ -54,11 +54,11 @@ public class ReconTests
     public void Suggesting_asks_with_the_capital_hold_system_and_count()
     {
         var page = Fresh();
-        page.Serve("/api/recon/suggest?capital=100000&scu=96&stops=4&system=Stanton", Suggestion);
+        page.Serve("/api/recon/suggest?capital=100000&scu=96&stops=4&minFill=0.25&minProfit=0&system=Stanton", Suggestion);
 
         page.Do("await suggestRecon();");
 
-        Assert.Contains("GET /api/recon/suggest?capital=100000&scu=96&stops=4&system=Stanton", page.Fetched());
+        Assert.Contains("GET /api/recon/suggest?capital=100000&scu=96&stops=4&minFill=0.25&minProfit=0&system=Stanton", page.Fetched());
         var body = page.NodeText("#recon-body");
         Assert.Contains("UEX expects Everus Harbor → Seraphim Station", body);
         Assert.Contains("+59,904 aUEC", body);
@@ -71,9 +71,9 @@ public class ReconTests
     public void Starting_sends_the_ticked_stations_with_the_capital_and_hold()
     {
         var page = Fresh();
-        page.Serve("/api/recon/suggest?capital=100000&scu=96&stops=4&system=Stanton", Suggestion);
+        page.Serve("/api/recon/suggest?capital=100000&scu=96&stops=4&minFill=0.25&minProfit=0&system=Stanton", Suggestion);
         page.Serve("/api/recon", Status);
-        page.Serve("/api/recon/route?capital=100000&scu=96", Route);
+        page.Serve("/api/recon/route?capital=100000&scu=96&minFill=0.25&minProfit=0", Route);
 
         page.Do("""
             await suggestRecon();
@@ -93,7 +93,7 @@ public class ReconTests
     {
         var page = Fresh();
         page.Serve("/api/recon", Status);
-        page.Serve("/api/recon/route?capital=100000&scu=96", Route);
+        page.Serve("/api/recon/route?capital=100000&scu=96&minFill=0.25&minProfit=0", Route);
 
         page.Do("await loadRecon();");
 
@@ -115,11 +115,11 @@ public class ReconTests
     {
         var page = Fresh();
         page.Serve("/api/recon", Status);
-        page.Serve("/api/recon/route?capital=100000&scu=96", Route);
+        page.Serve("/api/recon/route?capital=100000&scu=96&minFill=0.25&minProfit=0", Route);
 
         page.Do("await loadRecon();");
 
-        Assert.Contains("GET /api/recon/route?capital=100000&scu=96", page.Fetched());
+        Assert.Contains("GET /api/recon/route?capital=100000&scu=96&minFill=0.25&minProfit=0", page.Fetched());
         var runs = page.NodeText("#recon-runs");
         Assert.Contains("Everus Harbor → Seraphim Station", runs);
         Assert.Contains("+67,200 aUEC", runs);
@@ -132,7 +132,7 @@ public class ReconTests
     {
         var page = Fresh();
         page.Serve("/api/recon", Status);
-        page.Serve("/api/recon/route?capital=100000&scu=96", Route);
+        page.Serve("/api/recon/route?capital=100000&scu=96&minFill=0.25&minProfit=0", Route);
         page.Serve("/api/recon/mark", """{"marked":true}""");
 
         page.Do("""

@@ -1081,7 +1081,7 @@ public sealed partial class LiveSessionService : BackgroundService
         var beliefs = new LibraryBeliefs(_library, acrossWipes: true, live);
         var report = KioskMarket.Read(book.Frames(),
             at => beliefs.WhereAt(at) is { } where ? (where.Name, where.System) : null,
-            _uex.TerminalFor, _uex.Market, visits: 5);
+            _uex.TerminalFor, _uex.Market, visits: 5, terminalIdFor: _uex.TerminalIdFor);
         var status = KioskRecon.Status(task, report.Stations, _uex.TerminalIdFor);
 
         var newest = report.Visits.FirstOrDefault();
