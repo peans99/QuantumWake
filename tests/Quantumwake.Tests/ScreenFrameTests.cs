@@ -206,6 +206,28 @@ public class ScreenFrameTests
         Assert.Equal(grade, gotGrade);
     }
 
+    // As read off the Vehicle Loadout Manager on 3 Dec 2026, where the size
+    // and grade had moved behind the name and nothing matched until they
+    // were taken off.
+    [Theory]
+    [InlineData("VaporB10ck [SIB]", "VaporB10ck", 1, 2)]
+    [InlineData("Zephyr [SIBI", "Zephyr", 1, 2)]
+    [InlineData("BlastChi11 [SIDI", "BlastChi11", 1, 4)]
+    [InlineData("Palisade [SIA]", "Palisade", 1, 1)]
+    [InlineData("MSD-341 Missile Rack 1S3A1", "MSD-341 Missile Rack", 3, 1)]
+    [InlineData("Viper Ill Missile tS3A1", "Viper Ill Missile", 3, 1)]
+    [InlineData("CF-447 Rhino Repeater 1S4A]", "CF-447 Rhino Repeater", 4, 1)]
+    [InlineData("DeltaMax [SIB)", "DeltaMax", 1, 2)]
+    [InlineData("Helios IP-IO", "Helios IP-IO", null, null)]
+    public void The_size_and_grade_behind_the_name_are_taken_off(string read, string name, int? size, int? grade)
+    {
+        var (got, gotSize, gotGrade) = ScreenFrames.Undecorate(read);
+
+        Assert.Equal(name, got);
+        Assert.Equal(size, gotSize);
+        Assert.Equal(grade, gotGrade);
+    }
+
     [Theory]
     [InlineData("[IR31 •chaos' Missile", "•chaos' Missile", 3)]
     [InlineData("tCS31 Arrester Missile", "Arrester Missile", 3)]
