@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.37
+### 1.3.38
 
 - **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
   latest 5.0 PTU, the game only lets a program read its telemetry when it
@@ -1095,6 +1095,32 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   whether a patch changed the format. What the stream carries, and what it
   cannot do (no position, no quantum fuel, no actions on 4.10.3), is in
   [docs/telemetry.md](docs/telemetry.md).
+
+- **See that a kiosk's prices were captured.** Open a commodity kiosk with
+  live screen reading on, or screenshot one, and a *Prices captured* toast
+  says where you are and how many prices it took (for example *Everus
+  Harbor · 6 sell prices*). It appears once per visit, and the count grows as
+  you scroll the list. The same entry goes in the Activity feed and on the
+  MFD's FEED page. The MFD's CARGO page has a *PRICES READ* line for the last
+  kiosk.
+- **Plan trade runs from your own kiosk prices.** Routes has a new *Your
+  kiosk prices* section. Tick the stations you will fly between, set your
+  starting capital with the slider (10,000 to 10 million aUEC), the number
+  box, a preset or *My balance*, and it ranks the best runs between them.
+  Prices come only from kiosks you read, never UEX. Runs can be one hop,
+  several stops, or a loop back to where you started. Each hop is bought
+  with what the hops before it earned, and says whether the hold, your
+  capital or the shop's stock limited it. The hold comes from your planning
+  ship unless you type one. You can leave out prices older than an hour, six
+  hours, a day or a week. *Prices read, visit by visit* lists every kiosk
+  visit and what changed since the last one, with *Forget* for a visit you
+  do not trust.
+- **Scrolled kiosk lists are kept whole.** Live reading used to keep one
+  frame per kiosk visit, so commodities you scrolled down to were read and
+  then dropped. Every frame's prices now count. A price misread on one frame
+  is outvoted by the frames that read it right, and a price UEX puts beyond
+  a factor of two is left out of routes as a misread. Kiosks you already
+  read are carried over.
 
 ### 1.2.69
 

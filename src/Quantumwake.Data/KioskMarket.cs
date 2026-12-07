@@ -1,0 +1,214 @@
+namespace Quantumwake.Data;
+
+/// <summary>One commodity's price at one station, as the pilot's own kiosk showed it.</summary>
+/// <param name="Buying">True: what the kiosk charges. False: what it pays.</param>
+/// <param name="Stock">What the kiosk printed beside the price, SCU, when read.</param>
+/// <param name="At">The last frame that read this price.</param>
+/// <param name="Frames">Frames that read this price on that visit.</param>
+/// <param name="Disagreed">Frames on that visit that read a different price - a misread outvoted.</param>
+/// <param name="Uex">UEX's figure for the same side, at the station's counter when it matched one, otherwise the nearest.</param>
+/// <param name="Verdict">As <see cref="KioskPrices.Verdict"/>: a <c>misread</c> is never used in a route.</param>
+public sealed record KioskQuote(
+    string Commodity,
+    bool Buying,
+    double Price,
+    double? Stock,
+    DateTimeOffset At,
+    int Frames,
+    int Disagreed,
+    double? Uex,
+    string Verdict);
+
+/// <summary>Everything one station's kiosk has been read saying, the newest visit's word per price.</summary>
+/// <param name="Terminal">The UEX counter the place matched, when it matched one.</param>
+public sealed record KioskStation(
+    string Place,
+    string? System,
+    string? Terminal,
+    DateTimeOffset LastAt,
+    IReadOnlyList<KioskQuote> Buy,
+    IReadOnlyList<KioskQuote> Sell);
+
+/// <summary>One stop at a kiosk: the frames read there in one go.</summary>
+/// <param name="Place">Where the logs put the pilot; null when no session covers the moment.</param>
+/// <param name="Buy">Commodities priced on the buy tab.</param>
+/// <param name="Sell">Commodities priced on the sell tab.</param>
+/// <param name="Changed">Prices that differ from the station's previous visit; null on a first visit.</param>
+/// <param name="Sources">The screenshots, or <c>live</c>, the frames came from.</param>
+public sealed record KioskVisit(
+    string? Place,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int Buy,
+    int Sell,
+    int Frames,
+    int? Changed,
+    IReadOnlyList<string> Commodities,
+    IReadOnlyList<string> Sources);
+
+/// <summary>What <c>/api/kiosk-book</c> says.</summary>
+/// <param name="Visits">Newest first.</param>
+/// <param name="Unplaced">Visits no session places, so no station can be credited with them.</param>
+public sealed record KioskBookReport(
+    IReadOnlyList<KioskVisit> Visits,
+    IReadOnlyList<KioskStation> Stations,
+    int Unplaced);
+
+/// <summary>
+/// The price book read as stations and visits: where each frame was taken,
+/// which price a visit settled on, and what UEX says beside it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A visit's price is the one most of its frames read, not the newest. The
+/// Windows engine read Party Favors 5,100 as "100/SCU" on one frame of the
+/// 2026-12-06 Everus Harbor visit and correctly on the others; taking the
+/// newest frame would have let whichever came last decide.
+/// </para>
+/// <para>
+/// A station's price is its newest visit's. Kiosks move; a visit last week is
+/// what the station said then, and it carries its date so the pilot can see
+/// that rather than have it hidden behind a newer, different station.
+/// </para>
+/// </remarks>
+public static class KioskMarket
+{
+    /// <summary>Frames at the same place this close together are one visit.</summary>
+    public static readonly TimeSpan VisitGap = TimeSpan.FromMinutes(15);
+
+    public static KioskBookReport Read(
+        IReadOnlyList<KioskPriceFrame> frames,
+        Func<DateTimeOffset, (string Name, string? System)?> placeAt,
+        Func<string, string?> terminalFor,
+        Func<string, IReadOnlyList<UexMarketRow>> market,
+        int visits = 60)
+    {
+        var placed = frames
+            .OrderBy(f => f.At)
+            .Select(f => (Frame: f, Place: placeAt(f.At)))
+            .ToList();
+
+        // Consecutive frames at the same place, no more than VisitGap apart.
+        var groups = new List<List<(KioskPriceFrame Frame, (string Name, string? System)? Place)>>();
+        foreach (var item in placed)
+        {
+            var last = groups.Count > 0 ? groups[^1] : null;
+            if (last is not null
+                && string.Equals(last[^1].Place?.Name, item.Place?.Name, StringComparison.OrdinalIgnoreCase)
+                && item.Frame.At - last.Max(x => x.Frame.Last) <= VisitGap)
+                last.Add(item);
+            else
+                groups.Add([item]);
+        }
+
+        var terminals = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        string? Terminal(string place) =>
+            terminals.TryGetValue(place, out var known) ? known : terminals[place] = terminalFor(place);
+
+        var visitList = new List<KioskVisit>();
+        var stations = new Dictionary<string, (string? System, DateTimeOffset LastAt, Dictionary<(bool, string), KioskQuote> Quotes)>(StringComparer.OrdinalIgnoreCase);
+        var unplaced = 0;
+
+        foreach (var group in groups)
+        {
+            var place = group[0].Place;
+            var terminal = place is { Name: var at } ? Terminal(at) : null;
+            var settled = Settle(group.Select(g => g.Frame), q => Checked(q, terminal, market));
+            var from = group.Min(g => g.Frame.At);
+            var to = group.Max(g => g.Frame.Last);
+
+            int? changed = null;
+            if (place is { Name: var name })
+            {
+                if (!stations.TryGetValue(name, out var station))
+                    stations[name] = station = (place.Value.System, to, new());
+                else
+                    changed = settled.Count(q => station.Quotes.TryGetValue((q.Buying, q.Commodity.ToLowerInvariant()), out var before)
+                                                 && Math.Abs(before.Price - q.Price) >= 0.5);
+
+                foreach (var q in settled)
+                    station.Quotes[(q.Buying, q.Commodity.ToLowerInvariant())] = q;
+                stations[name] = station with { LastAt = to > station.LastAt ? to : station.LastAt };
+            }
+            else
+            {
+                unplaced++;
+            }
+
+            visitList.Add(new KioskVisit(
+                place?.Name, from, to,
+                settled.Count(q => q.Buying), settled.Count(q => !q.Buying),
+                group.Sum(g => g.Frame.Frames),
+                changed,
+                [.. settled.Select(q => q.Commodity).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)],
+                [.. group.Select(g => g.Frame.Source).Distinct(StringComparer.OrdinalIgnoreCase)]));
+        }
+
+        var stationList = stations
+            .Select(pair =>
+            {
+                var quotes = pair.Value.Quotes.Values.ToList();
+                return new KioskStation(pair.Key, pair.Value.System, Terminal(pair.Key), pair.Value.LastAt,
+                    [.. quotes.Where(q => q.Buying).OrderBy(q => q.Commodity, StringComparer.OrdinalIgnoreCase)],
+                    [.. quotes.Where(q => !q.Buying).OrderBy(q => q.Commodity, StringComparer.OrdinalIgnoreCase)]);
+            })
+            .OrderByDescending(s => s.LastAt)
+            .ToList();
+
+        return new KioskBookReport(
+            [.. visitList.OrderByDescending(v => v.From).Take(visits)],
+            stationList,
+            unplaced);
+    }
+
+    /// <summary>The price each commodity's frames agree on, per side.</summary>
+    /// <remarks>
+    /// A price UEX calls a misread loses to any price it does not, however the
+    /// votes fall: the three Nyx Castra screenshots of 10 Sep 2026 read Scrap
+    /// as 43,265 on one frame and 3,265 on another, one vote each, and the
+    /// tie went to whichever was newer - the misread.
+    /// </remarks>
+    private static List<KioskQuote> Settle(IEnumerable<KioskPriceFrame> frames, Func<KioskQuote, KioskQuote> check)
+    {
+        var votes = frames
+            .SelectMany(f => f.Rows.Select(r => (f.Buying, Row: r, f.Frames, f.Last)))
+            .GroupBy(x => (x.Buying, Commodity: x.Row.Commodity.ToLowerInvariant()));
+
+        var quotes = new List<KioskQuote>();
+        foreach (var side in votes)
+        {
+            var byPrice = side
+                .GroupBy(x => Math.Round(x.Row.Price, 2))
+                .Select(g =>
+                {
+                    var newest = g.MaxBy(x => x.Last);
+                    var votes = g.Sum(x => x.Frames);
+                    var quote = check(new KioskQuote(newest.Row.Commodity, side.Key.Buying, g.Key, newest.Row.Stock,
+                        newest.Last, votes, 0, null, "unchecked"));
+                    return (Quote: quote, Votes: votes);
+                })
+                .OrderBy(p => p.Quote.Verdict == "misread")
+                .ThenByDescending(p => p.Votes)
+                .ThenByDescending(p => p.Quote.At)
+                .ToList();
+
+            quotes.Add(byPrice[0].Quote with { Disagreed = byPrice.Skip(1).Sum(p => p.Votes) });
+        }
+        return quotes;
+    }
+
+    /// <summary>The quote beside UEX's figure for the same side: at the station's counter, or the nearest anywhere.</summary>
+    private static KioskQuote Checked(KioskQuote q, string? terminal, Func<string, IReadOnlyList<UexMarketRow>> market)
+    {
+        var rows = market(q.Commodity)
+            .Select(m => (Row: m, Price: (double)(q.Buying ? m.Buy : m.Sell)))
+            .Where(m => m.Price > 0)
+            .ToList();
+        if (rows.Count == 0) return q;
+
+        var here = terminal is null ? default
+            : rows.FirstOrDefault(m => string.Equals(m.Row.Terminal, terminal, StringComparison.OrdinalIgnoreCase));
+        var uex = here.Row is not null ? here.Price : rows.MinBy(m => Math.Abs(Math.Log(q.Price / m.Price))).Price;
+        return q with { Uex = uex, Verdict = KioskPrices.Verdict(q.Price, uex) };
+    }
+}

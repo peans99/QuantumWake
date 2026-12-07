@@ -881,6 +881,68 @@
       <div id="rep-run-body"></div>
     </section>
 
+    <section class="route-run-controls kiosk-run" id="kiosk-run" aria-labelledby="kiosk-run-title">
+      <div class="route-run-controls-head">
+        <div>
+          <span class="operations-kicker">Your kiosk prices</span>
+          <h3 id="kiosk-run-title">Trade between stations you have priced</h3>
+        </div>
+        <p class="muted">Every commodity kiosk the app reads, live or from a screenshot, lands here, one entry per visit. Tick the stations you will fly between and set what you start with: the runs are priced from your own kiosks alone, never UEX.</p>
+      </div>
+      <div class="kiosk-latest" id="kiosk-latest" aria-live="polite"></div>
+      <div class="kiosk-run-grid">
+        <div class="kiosk-stations-wrap">
+          <div class="kiosk-stations-head">
+            <span class="card-label">Stations</span>
+            <span class="kiosk-stations-actions">
+              <button class="ghost tiny" id="kiosk-all" type="button">All</button>
+              <button class="ghost tiny" id="kiosk-none" type="button">None</button>
+            </span>
+          </div>
+          <div class="kiosk-stations" id="kiosk-stations"></div>
+        </div>
+        <div class="kiosk-controls">
+          <label class="kiosk-capital-label" for="kiosk-capital-range">Starting capital <output id="kiosk-capital-out">—</output></label>
+          <input type="range" id="kiosk-capital-range" min="0" max="1000" step="1" value="500" aria-describedby="kiosk-capital-out">
+          <div class="kiosk-capital-row">
+            <input type="number" id="kiosk-capital" class="search" min="0" step="1000" placeholder="aUEC">
+            <span class="kiosk-presets" id="kiosk-presets"></span>
+          </div>
+          <label class="kiosk-field">Hold, SCU <input type="number" id="kiosk-hold" class="search" min="0" step="1" placeholder="SCU"></label>
+          <label class="kiosk-field">Prices no older than
+            <select id="kiosk-age" class="select">
+              <option value="0">any age</option>
+              <option value="1">an hour</option>
+              <option value="6">six hours</option>
+              <option value="24" selected>a day</option>
+              <option value="168">a week</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <p class="workspace-state" id="kiosk-state" aria-live="polite">Reading your kiosk prices…</p>
+      <div class="kiosk-runs" id="kiosk-runs"></div>
+      <details class="kiosk-more" id="kiosk-legs-wrap">
+        <summary>Every load between them</summary>
+        <div class="table-wrap">
+          <table id="kiosk-legs">
+            <thead>
+              <tr>
+                <th>Commodity</th><th>Buy at</th><th class="num">Buy</th><th>Sell at</th><th class="num">Sell</th>
+                <th class="num">Margin</th><th class="num">SCU</th><th class="num">Outlay</th><th class="num">Profit</th><th>Prices from</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+      <details class="kiosk-more" id="kiosk-visits-wrap">
+        <summary>Prices read, visit by visit</summary>
+        <ul class="kiosk-visits" id="kiosk-visits"></ul>
+      </details>
+      <p class="muted caption kiosk-caption">A kiosk's sell tab prints the shop's own inventory, not how much it will take, so a load is never capped at the sell end: a full hold sold into a counter near its limit fetches less than shown. A price UEX puts beyond a factor of two is taken for a misread and left out.</p>
+    </section>
+
     <section class="route-dashboard" id="route-dashboard" hidden>
       <div class="route-dashboard-head">
         <div>

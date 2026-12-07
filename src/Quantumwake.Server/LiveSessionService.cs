@@ -77,6 +77,9 @@ public sealed record NowState
     /// <summary>The newest screenshot reading, or null when none has been taken.</summary>
     public NowScreen? Screen { get; init; }
 
+    /// <summary>The newest kiosk visit the price book has, or null when no kiosk has been read.</summary>
+    public NowPrices? Prices { get; init; }
+
     /// <summary>
     /// Contracts still open in this session, newest first.
     /// </summary>
@@ -264,6 +267,21 @@ public sealed record NowKioskMove(
 /// every second to every client, and seventy lines of OCR per push is a great
 /// deal of nothing. The full reading is a fetch away on the settings page.
 /// </remarks>
+/// <summary>
+/// The kiosk visit the price book heard last: where, when, and how many
+/// prices it took on each tab - what tells a pilot at the kiosk that the app
+/// got the numbers.
+/// </summary>
+/// <param name="Place">Where the pilot stood; null when the logs cannot say.</param>
+/// <param name="Commodities">Every commodity priced on the visit, either tab.</param>
+public sealed record NowPrices(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    string? Place,
+    int Buy,
+    int Sell,
+    IReadOnlyList<string> Commodities);
+
 public sealed record NowScreen(
     string Shot,
     DateTimeOffset ShotAt,
@@ -364,6 +382,18 @@ public sealed partial class LiveSessionService : BackgroundService
     /// a saved session's history.
     /// </remarks>
     private readonly List<TimelineEntry> _screenNotes = [];
+
+    /// <summary>One feed entry per kiosk visit, updated in place as its frames arrive.</summary>
+    /// <remarks>
+    /// Updated rather than added to: scrolling a kiosk's list is a new frame
+    /// every second, and a toast apiece would bury the one that matters. The
+    /// text is fixed when the visit is first heard, so the toast key does not
+    /// move and the visit is announced once; the detail carries the count as
+    /// it grows.
+    /// </remarks>
+    private readonly List<TimelineEntry> _priceNotes = [];
+    private long _pricesVersion = -1;
+    private NowPrices? _prices;
 
     /// <summary>
     /// The process check, replaceable so a test does not depend on whether
@@ -564,6 +594,7 @@ public sealed partial class LiveSessionService : BackgroundService
             // _lastScreenShot is deliberately kept: the readings themselves did
             // not rotate, and clearing it would announce the newest one again.
             _screenNotes.Clear();
+            _priceNotes.Clear();
         }
 
         // Outside the lock: a backup can take a second or two to parse, and the
@@ -643,6 +674,7 @@ public sealed partial class LiveSessionService : BackgroundService
         // it was written for - which the two-second tick hid, and which the
         // next reordering of these lines would not have.
         var screen = ScreenNow();
+        var prices = PricesNow(location.Current?.DisplayName);
 
         // Looked up per snapshot rather than cached on the join: the pilot
         // may write the note *because* of what this stay is doing to them, and
@@ -697,6 +729,7 @@ public sealed partial class LiveSessionService : BackgroundService
             Kills = summary.Kills,
             RecentEvents = Feed(),
             Screen = screen,
+            Prices = prices,
             Contracts = NowContract.OpenIn(summary, EventsPaid(), _library.IssuerOf),
             Cargo = NowCargo.From(summary, _library.CommodityName),
             Party = ReadParty(summary.PartyNotes),
@@ -753,7 +786,7 @@ public sealed partial class LiveSessionService : BackgroundService
     }
 
     private IReadOnlyList<TimelineEntry> Feed() =>
-        [.. _recent.Concat(_screenNotes)
+        [.. _recent.Concat(_screenNotes).Concat(_priceNotes)
             .OrderByDescending(entry => entry.At)
             .Take(40)
             .Select(Named)
@@ -918,6 +951,73 @@ public sealed partial class LiveSessionService : BackgroundService
     }
 
     /// <summary>
+    /// The newest kiosk visit in the price book, and a feed entry for it when
+    /// it is happening now.
+    /// </summary>
+    /// <remarks>
+    /// A visit is the newest run of frames no more than
+    /// <see cref="KioskMarket.VisitGap"/> apart. The place is where the pilot
+    /// is now when the visit is fresh - the live session knows that before
+    /// the library does - and the logs' word at the time otherwise. Only a
+    /// fresh visit goes in the feed: one from last week found on start-up is
+    /// not news, and the Routes page lists it anyway.
+    /// </remarks>
+    private NowPrices? PricesNow(string? here)
+    {
+        if (_screen?.Prices is not { } book) return null;
+        if (book.Version == _pricesVersion) return _prices;
+        _pricesVersion = book.Version;
+
+        var frames = book.Frames();
+        if (frames.Count == 0) return _prices = null;
+
+        var visit = new List<KioskPriceFrame> { frames[0] };
+        var from = frames[0].At;
+        foreach (var f in frames.Skip(1))
+        {
+            if (from - f.Last > KioskMarket.VisitGap) break;
+            visit.Add(f);
+            if (f.At < from) from = f.At;
+        }
+        var to = visit.Max(f => f.Last);
+
+        var fresh = DateTimeOffset.Now - to <= TimeSpan.FromMinutes(10);
+        var place = fresh && _prices is { } before && before.From == from && before.Place is not null ? before.Place
+            : fresh && here is not null ? here
+            : new LibraryBeliefs(_library, acrossWipes: true).WhereAt(from)?.Name;
+
+        int Count(bool buying) => visit.Where(f => f.Buying == buying)
+            .SelectMany(f => f.Rows).Select(r => r.Commodity.ToLowerInvariant()).Distinct().Count();
+        var commodities = visit.SelectMany(f => f.Rows).Select(r => r.Commodity)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+        _prices = new NowPrices(from, to, place, Count(true), Count(false), commodities);
+
+        if (fresh)
+        {
+            var detail = string.Join(" · ", new[]
+            {
+                _prices.Sell > 0 ? $"{_prices.Sell} sell price{(_prices.Sell == 1 ? "" : "s")}" : null,
+                _prices.Buy > 0 ? $"{_prices.Buy} buy price{(_prices.Buy == 1 ? "" : "s")}" : null,
+                string.Join(", ", commodities.Take(8)) + (commodities.Count > 8 ? $" and {commodities.Count - 8} more" : ""),
+            }.Where(p => !string.IsNullOrEmpty(p)));
+
+            var at = _priceNotes.FindIndex(n => n.At == from);
+            var text = at >= 0 ? _priceNotes[at].Text
+                : place is null ? "Kiosk prices read" : $"Kiosk prices read at {place}";
+            var note = new TimelineEntry(from, "prices-read", text, detail);
+            if (at >= 0) _priceNotes[at] = note;
+            else
+            {
+                _priceNotes.Add(note);
+                if (_priceNotes.Count > 10) _priceNotes.RemoveAt(0);
+            }
+        }
+
+        return _prices;
+    }
+
+    /// <summary>
     /// The party channel's latest word on each player, shaped for the client.
     /// </summary>
     private static IReadOnlyList<PartySighting> ReadParty(IReadOnlyList<PartyNote> notes) =>
@@ -941,7 +1041,8 @@ public sealed partial class LiveSessionService : BackgroundService
             lock (_gate)
             {
                 var screen = ScreenNow();
-                snapshot = Current = new NowState { Screen = screen, RecentEvents = Feed() };
+                var prices = PricesNow(null);
+                snapshot = Current = new NowState { Screen = screen, Prices = prices, RecentEvents = Feed() };
             }
 
             await _hub.Clients.All.SendAsync("now", snapshot, token);
