@@ -1938,6 +1938,48 @@ bring them in: the log keeps text, not boxes, so they cannot be re-read from
 the log. Repeats of one price at one place within half an hour are one row,
 with the frames counted - the three 10 Sep shots were five seconds apart.
 
+### The other tab: LOCAL MARKET VALUE (1.2.134)
+
+On 6 Dec 2026, at Everus Harbor, the pilot photographed the kiosk's second
+tab five times looking for Aluminum, and every frame came back as "a kiosk
+buying, 0 commodities listed". The tab is what the counter **pays**: its list
+is headed SELLABLE CARGO / IN DEMAND, and each row prints the shop's stock on
+the name's own line at the right, the state under the name, the price under
+the stock, then AVAILABLE CARGO SIZE and the sell buttons. It prints no SHOP
+QUANTITY, which is what every buy-tab row was anchored on, so nothing was
+read. Both tab names are on the screen whichever is open, and the shop's
+heading is over both, which is why the empty readings still said buying.
+
+`ScreenFrames.MarketRows` anchors on the stock instead, and only when no row
+carries SHOP QUANTITY. A row whose stock has no name on its own line is not
+taken, which keeps a buy frame that lost its labels from being filed as
+selling (on the buy tab the stock sits a line under the name) and drops a
+row whose top has scrolled out of the panel. The side is false - what it
+pays - and the price goes beside UEX's sell figure.
+
+Through the app's own pipeline (the bundled engine, on a copy of this
+install's data), three of the frames gave 13 rows, every figure as the
+picture prints it. The four set beside UEX on the commodity page each agree
+with what UEX lists Everus Harbor's counters paying, to the aUEC: Aluminum
+3,500 (2,564 SCU in stock, low inventory), Party Favors 5,100, Hephaestanite
+4,600 and Construction Materials 12,000. The rest were checked against the
+picture only.
+
+The Windows engine on the same frames read fewer prices and one wrong.
+Groups came back as `Ä4, IOO` and `Äl, 000`, where an I or an l is a 1 (now
+mended, checked against the picture: 4,100 and 1,000). Out-of-stock rows came
+back as `o SCU`, now 0. One price lost its leading digit and its separator
+with it: Party Favors ¤5,100 read `100/SCU`. Nothing in the text tells that
+from a real ¤100 - Carbon's ¤269 read as `269/scu` with no currency mark on a
+live frame the same evening - so it is not caught here. It is 51 times
+UEX's figure and is struck as a misread by the check above, which is what
+that check is for.
+
+`KioskReader` stays 2. Raising it would hide every buy-tab reading kept so
+far, including the live ones, which cannot be read again. The empty
+market-tab readings are already harmless: no rows, so no price was taken
+from them. Read again on their screenshots fills them in.
+
 ### How the feature reaches the dashboard and HUD
 
 `ScreenInsightService` is the join between the saved file, the OCR adapter,

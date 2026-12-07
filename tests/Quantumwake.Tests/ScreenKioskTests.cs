@@ -17,7 +17,9 @@ public class ScreenKioskTests
     private static readonly string[] Commodities =
         ["Hephaestanite", "Corundum", "Titanium", "Carbon", "Dymantium", "Aluminum", "Quartz",
          // As the install's catalogue names them: every ammunition size is "Ship Ammunition".
-         "Scrap", "Methane", "Ship Ammunition"];
+         "Scrap", "Methane", "Ship Ammunition",
+         // The LOCAL MARKET VALUE frames of 6 Dec 2026.
+         "Ammonia", "Fluorine", "Waste", "Processed Food", "Hydrogen", "Stims"];
 
     private static readonly string[] Ships = ["MISC Hull A", "Drake Caterpillar", "Drake Corsair"];
 
@@ -251,5 +253,60 @@ public class ScreenKioskTests
         var frame = Read([new("COMMODITIES", 100, 40, 54), new("WELCOME TO PORT OLISAR", 100, 200, 30)]);
 
         Assert.NotEqual(ScreenKind.Kiosk, frame.Kind);
+    }
+
+    /// <summary>
+    /// The LOCAL MARKET VALUE tab, which printed no SHOP QUANTITY and so gave
+    /// no rows at all until 1.2.134: Aluminum was on screen at ¤3,500 and the
+    /// pilot was told nothing. It is what the counter pays, so the selling side.
+    /// </summary>
+    [Fact]
+    public void The_local_market_value_tab_is_the_selling_side_read_row_by_row()
+    {
+        var kiosk = Read(ScreenKioskFixtures.MarketAluminum).Kiosk!;
+
+        Assert.False(kiosk.Buying);
+        Assert.Equal(["Ammonia", "Aluminum", "Corundum", "Fluorine"], kiosk.Rows.Select(r => r.Commodity));
+
+        var aluminum = kiosk.Rows.Single(r => r.Commodity == "Aluminum");
+        Assert.Equal((2564d, "SCU", 3500d, "SCU"), (aluminum.Quantity, aluminum.QuantityUnit, aluminum.Price, aluminum.PriceUnit));
+        Assert.EndsWith("INVENTORY", aluminum.State);
+
+        // "o SCU", "Äl, 000" and "Ä4, IOO", as the picture prints them.
+        Assert.Equal((0d, 1000d), (kiosk.Rows[0].Quantity, kiosk.Rows[0].Price));
+        Assert.Equal(4100d, kiosk.Rows.Single(r => r.Commodity == "Corundum").Price);
+
+        // ".300/SCU" lost Fluorine's leading 1: no price rather than ¤300.
+        Assert.Null(kiosk.Rows.Single(r => r.Commodity == "Fluorine").Price);
+    }
+
+    /// <summary>
+    /// The top of the same list: a heading whose icon read as a letter, and a
+    /// price that lost its leading digit and must not be taken.
+    /// </summary>
+    [Fact]
+    public void The_sellable_cargo_list_is_a_kiosk_even_with_a_mark_before_its_heading()
+    {
+        var frame = Read(ScreenKioskFixtures.MarketSellable);
+
+        Assert.Equal(ScreenKind.Kiosk, frame.Kind);
+        Assert.False(frame.Kiosk!.Buying);
+        Assert.Equal(
+            [("Waste", 450d), ("Processed Food", 1500d), ("Hydrogen", 1100d)],
+            frame.Kiosk.Rows.Where(r => r.Price is not null).Select(r => (r.Commodity!, r.Price!.Value)));
+        Assert.Null(frame.Kiosk.Rows.Single(r => r.Commodity == "Stims").Price);
+        Assert.All(frame.Kiosk.Rows, r => Assert.Equal(0d, r.Quantity));
+    }
+
+    /// <summary>
+    /// The buy tab still reads as it did: the market tab's rows are only
+    /// looked for when no row carries SHOP QUANTITY.
+    /// </summary>
+    [Fact]
+    public void The_buy_tab_is_untouched_by_the_market_tab()
+    {
+        var kiosk = Read(ScreenKioskFixtures.OwnBuySide).Kiosk!;
+        Assert.True(kiosk.Buying);
+        Assert.NotEmpty(kiosk.Rows);
     }
 }

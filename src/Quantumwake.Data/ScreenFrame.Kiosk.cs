@@ -93,7 +93,9 @@ public static partial class ScreenFrames
     private static KioskReading? ReadKiosk(
         IReadOnlyList<ScreenTextLine> lines, IReadOnlyList<string> commodities, IReadOnlyList<string> shipNames)
     {
-        if (!lines.Any(line => Is(line.Text, "COMMODITIES"))) return null;
+        // The heading's icon came back as a letter on this install's
+        // 6 Dec frame - "é COMMODITIES" - and the kiosk was filed as unknown.
+        if (!lines.Any(line => Is(line.Text, "COMMODITIES") || Is(LeadingMark().Replace(line.Text, ""), "COMMODITIES"))) return null;
 
         // "SHOP QUANTIT", not the whole word: this install's kiosk read the Y
         // as a V on two of its seven rows (SHOP OUANTITV), and those rows -
@@ -124,6 +126,22 @@ public static partial class ScreenFrames
         // same commodity, to the unit (6,868 / 7,126 / 7,384 / 7,641 aUEC for
         // ammunition sizes 1-4).
         bool? buying = shop || anchors.Count > 0 ? true : mine ? false : null;
+
+        // The shop's other tab, LOCAL MARKET VALUE (seen 6 Dec 2026, 4.10.3):
+        // what this counter pays for what it wants, which is the selling side
+        // even though the shop's heading is printed over it. Both tab names
+        // are on the screen whichever is open, so the side comes from the
+        // rows: this tab has no SHOP QUANTITY, and prints the stock on the
+        // name's own line rather than under it. A buy frame that lost every
+        // SHOP QUANTITY label therefore yields no rows here rather than being
+        // filed as selling. "SELLABLE CARGO", the tab's list heading, is the
+        // tell when it is in view.
+        if (anchors.Count == 0 && heading is not null)
+        {
+            var market = MarketRows(lines, heading, commodities);
+            if (market.Count > 0 || lines.Any(line => Is(line.Text, "SELLABLE CARGO")))
+                return Finish(false, market);
+        }
 
         // The shop's own panel. A kiosk has two, and the pilot's inventory on
         // the left prints a ship and a cargo grid on the very rows the shop
@@ -219,47 +237,127 @@ public static partial class ScreenFrames
                 price?.Groups["unit"].Value is { Length: > 0 } pu ? Unit(pu) : null));
         }
 
-        // The left panel: the ship the cargo would go in, and how full it is.
-        var capacity = lines.FirstOrDefault(line => Opens(line.Text, "CARGO CAPACITY"));
-        Match? fill = null;
+        return Finish(buying, rows);
 
-        if (capacity is not null)
+        KioskReading Finish(bool? side, IReadOnlyList<KioskRow> found)
         {
-            fill = lines
-                .Where(line => Math.Abs(line.Top - capacity.Top) <= capacity.Height * 1.2)
-                .Select(line => FillRegex().Match(line.Text))
+            // The left panel: the ship the cargo would go in, and how full it is.
+            var capacity = lines.FirstOrDefault(line => Opens(line.Text, "CARGO CAPACITY"));
+            Match? fill = null;
+
+            if (capacity is not null)
+            {
+                fill = lines
+                    .Where(line => Math.Abs(line.Top - capacity.Top) <= capacity.Height * 1.2)
+                    .Select(line => FillRegex().Match(line.Text))
+                    .FirstOrDefault(m => m.Success);
+            }
+
+            var inventories = lines.FirstOrDefault(line => Is(line.Text, "YOUR INVENTORIES"));
+
+            var shipRead = inventories is null ? null : lines
+                .Where(line => line.Top > inventories.Top && line.Top < inventories.Top + inventories.Height * 4)
+                .Where(line => Math.Abs(line.Left - inventories.Left) <= inventories.Height * 2)
+                .OrderBy(line => line.Top)
+                .FirstOrDefault()?.Text;
+
+            var (ship, _) = shipRead is null ? (null, []) : NameShip(shipRead, shipNames);
+
+            // The figure sits under its label, not beside it, on both kiosks
+            // photographed - and on this install's the close button's "x" sat
+            // beside the label instead, so asking for what is beside it first
+            // returned that and the balance was never looked for. The unit is
+            // the tell: the balance is the highest line that carries it.
+            var balance = lines
+                .Where(line => Fold(line.Text).EndsWith("AUEC", StringComparison.Ordinal))
+                .OrderBy(line => line.Top)
+                .Select(line => line.Text)
+                .FirstOrDefault()
+                ?? Beside(lines, "CURRENT BALANCE");
+
+            return new KioskReading(
+                side, shipRead, ship,
+                fill is null ? null : Number(fill.Groups["used"].Value),
+                fill is null ? null : Number(fill.Groups["of"].Value),
+                balance,
+                found,
+                KioskReader);
+        }
+    }
+
+    /// <summary>
+    /// The rows of the LOCAL MARKET VALUE tab: each commodity with the shop's
+    /// stock on the name's own line at the right, the state under the name,
+    /// the price under the stock, then AVAILABLE CARGO SIZE and the sell
+    /// buttons.
+    /// </summary>
+    /// <remarks>
+    /// Anchored on the stock, the one figure every row prints on the name's
+    /// line. A row whose top has scrolled out of the panel - "HIGH INVENTORY
+    /// ¤12,000/SCU" with no name or stock above it, on 6 Dec - has nothing to
+    /// anchor on and is left out rather than given the next row's name.
+    /// </remarks>
+    private static List<KioskRow> MarketRows(
+        IReadOnlyList<ScreenTextLine> lines, ScreenTextLine heading, IReadOnlyList<string> commodities)
+    {
+        var panelLeft = heading.Left - heading.Height;
+
+        var stocks = lines
+            .Where(line => line.Left > panelLeft)
+            .Select(line => (Line: line, Match: QuantityRegex().Match(Zeroes(line.Text))))
+            .Where(found => found.Match.Success)
+            .OrderBy(found => found.Line.Top)
+            .ToList();
+
+        var rows = new List<KioskRow>();
+
+        for (var i = 0; i < stocks.Count; i++)
+        {
+            var (anchor, stock) = stocks[i];
+            var bottom = i + 1 < stocks.Count ? stocks[i + 1].Line.Top : double.MaxValue;
+
+            var named = lines
+                .Where(line => line.Left >= panelLeft && line.Left < anchor.Left - anchor.Height)
+                .Where(line => Math.Abs(line.Top - anchor.Top) <= anchor.Height * 1.2)
+                .Select(line => (Line: line, Text: LeadingGlyph().Replace(line.Text, "").Trim()))
+                // The state is under the name, but on the last row of 6 Dec
+                // it sat nearer the stock's line than the name did, and
+                // Fluorine was named "OUT OF STOCK".
+                .Where(found => found.Text.Length >= 3 && !PriceRegex().IsMatch(Zeroes(found.Text)) && !IsState(found.Text))
+                .OrderBy(found => Math.Abs(found.Line.Top - anchor.Top))
+                .FirstOrDefault();
+
+            // No name on the stock's line is not this tab's row: on the buy
+            // tab the stock sits a line below the name, under its label.
+            if (named.Line is not { } name) continue;
+
+            bool Below(ScreenTextLine line) => line.Top > anchor.Top && line.Top < bottom;
+
+            var price = lines
+                .Where(Below)
+                .Where(line => Math.Abs(line.Left - anchor.Left) <= anchor.Height * 4)
+                .Select(line => PriceRegex().Match(Zeroes(line.Text)))
                 .FirstOrDefault(m => m.Success);
+            if (price is not null && price.Groups["lead"].Value.TrimEnd() is { Length: > 0 } lead && lead[^1] is ',' or '.')
+                price = null;
+
+            var state = lines
+                .Where(line => line.Top > name.Top && line.Top < bottom)
+                .Where(line => Math.Abs(line.Left - name.Left) <= name.Height * 3)
+                .Select(line => line.Text)
+                .FirstOrDefault(IsState);
+
+            rows.Add(new KioskRow(
+                named.Text,
+                NameCommodity(named.Text, commodities),
+                state,
+                Money(stock.Groups["n"].Value, ""),
+                stock.Groups["unit"].Value.ToUpperInvariant(),
+                price is null ? null : Money(price.Groups["n"].Value, price.Groups["suffix"].Value),
+                price?.Groups["unit"].Value is { Length: > 0 } pu ? Unit(pu) : null));
         }
 
-        var inventories = lines.FirstOrDefault(line => Is(line.Text, "YOUR INVENTORIES"));
-
-        var shipRead = inventories is null ? null : lines
-            .Where(line => line.Top > inventories.Top && line.Top < inventories.Top + inventories.Height * 4)
-            .Where(line => Math.Abs(line.Left - inventories.Left) <= inventories.Height * 2)
-            .OrderBy(line => line.Top)
-            .FirstOrDefault()?.Text;
-
-        var (ship, _) = shipRead is null ? (null, []) : NameShip(shipRead, shipNames);
-
-        // The figure sits under its label, not beside it, on both kiosks
-        // photographed - and on this install's the close button's "x" sat
-        // beside the label instead, so asking for what is beside it first
-        // returned that and the balance was never looked for. The unit is
-        // the tell: the balance is the highest line that carries it.
-        var balance = lines
-            .Where(line => Fold(line.Text).EndsWith("AUEC", StringComparison.Ordinal))
-            .OrderBy(line => line.Top)
-            .Select(line => line.Text)
-            .FirstOrDefault()
-            ?? Beside(lines, "CURRENT BALANCE");
-
-        return new KioskReading(
-            buying, shipRead, ship,
-            fill is null ? null : Number(fill.Groups["used"].Value),
-            fill is null ? null : Number(fill.Groups["of"].Value),
-            balance,
-            rows,
-            KioskReader);
+        return rows;
     }
 
     /// <summary>A whole number of aUEC, or null when a suffix or anything else stands in for digits.</summary>
@@ -374,12 +472,38 @@ public static partial class ScreenFrames
     [GeneratedRegex(@"^\s*S[I1l]ZE\s*(?<n>\d{1,2})\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex SizeRegex();
 
-    /// <summary>"18, ooo SCU" as the figure it is: an o in a thousands group is a zero.</summary>
-    private static string Zeroes(string text) =>
-        ZeroGroupRegex().Replace(text, m => m.Value.Replace('o', '0').Replace('O', '0'));
+    /// <summary>A row's state as printed under its name: LOW INVENTORY, OUT OF STOCK.</summary>
+    private static bool IsState(string text) => Fold(text) is var f
+        && (f.EndsWith("INVENTORY", StringComparison.Ordinal) || f.StartsWith("OUTOF", StringComparison.Ordinal) || f == "INSTOCK");
 
-    [GeneratedRegex(@"(?<=\d\s?[,.]\s?)[oO0]{3}\b")]
+    /// <summary>
+    /// "18, ooo SCU" as the figure it is: an o in a thousands group is a zero.
+    /// </summary>
+    /// <remarks>
+    /// And an I or an l is a one, in the group and in front of it: the 6 Dec
+    /// kiosk read ¤4,100 as "Ä4, IOO", ¤1,100 as "Äl, IOO" and ¤1,000 as
+    /// "Äl, 000", every one checked against the picture. A stock of nothing
+    /// read as "o SCU" on every out-of-stock row.
+    /// </remarks>
+    private static string Zeroes(string text)
+    {
+        text = LeadingOneRegex().Replace(text, m => m.Groups["lead"].Value + "1");
+        text = ZeroGroupRegex().Replace(text, m => m.Value.Replace('o', '0').Replace('O', '0').Replace('I', '1').Replace('l', '1'));
+        return NoStockRegex().Replace(text, "0");
+    }
+
+    [GeneratedRegex(@"(?<=\d\s?[,.]\s?)[oO0Il1]{3}\b")]
     private static partial Regex ZeroGroupRegex();
+
+    [GeneratedRegex(@"^(?<lead>\D{0,2}?)[Il](?=\s?[,.]\s?[\doOIl]{3}\b)")]
+    private static partial Regex LeadingOneRegex();
+
+    [GeneratedRegex(@"^[oO](?=\s*(?:SCU|UNITS?)\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex NoStockRegex();
+
+    // A mark in front of a heading that is not a letter of it: "é COMMODITIES".
+    [GeneratedRegex(@"^[^A-Za-z0-9]\s+")]
+    private static partial Regex LeadingMark();
 
     // "0 / 64 SCU".
     [GeneratedRegex(@"(?<used>[\d,]+(?:\.\d+)?)\s*/\s*(?<of>[\d,]+(?:\.\d+)?)\s*SCU", RegexOptions.IgnoreCase)]

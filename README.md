@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.36
+### 1.3.37
 
 - **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
   latest 5.0 PTU, the game only lets a program read its telemetry when it
@@ -460,6 +460,15 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   Settings → Game telemetry says so and has a box to paste the passphrase
   from the game's options (Game Telemetry Passphrase). The live game asks
   for no passphrase and works as before.
+- **Kiosk prices on the Local Market Value tab are read.** The commodity
+  kiosk's second tab, which lists what the terminal pays for what it wants,
+  came back with nothing on it: a screenshot of Aluminum at ¤3,500/SCU was
+  read as an empty kiosk. Each commodity's stock and price are read now,
+  filed as what the counter pays, and set beside UEX's sell price on the
+  commodity page - at Everus Harbor the four checked matched UEX to the
+  aUEC. Screenshots you already took fill in when you press Read again on
+  them. Prices printed as `¤4,100` that the screen reader saw as `4, IOO`
+  now read right on both tabs.
 - **Stream Deck keys to open a jump point and to undock.** The Flight
   folder gains *Request Jump*, the game key that opens a jump point once you
   are at it, and *Dock / Undock*, the game's docking key, which is also how a

@@ -162,4 +162,109 @@ internal static class ScreenKioskFixtures
         new("SHOP OUANTITV", 2506, 1189, 13),
         new("12,000 scu", 2496, 1211, 22),
     ];
+
+    /// <summary>
+    /// The LOCAL MARKET VALUE tab on this install, 6 Dec 2026 - what the
+    /// counter pays - scrolled to Aluminum.
+    /// </summary>
+    /// <remarks>
+    /// The Windows engine's own lines and boxes for
+    /// <c>ScreenShot-2026-12-06_22-45-36-4B5.jpg</c>. What the picture says:
+    /// a row cut off at the top (HIGH INVENTORY, ¤12,000/SCU, no name); Ammonia
+    /// 0 SCU at ¤1,000, out of stock; Aluminum 2,564 SCU at ¤3,500, low
+    /// inventory; Corundum 0 at ¤4,100; Fluorine 0 at ¤1,300. The engine's
+    /// misreadings: "o SCU", "Äl, 000", "Ä4, IOO" and ".300" for 1,300.
+    /// </remarks>
+    public static readonly ScreenTextLine[] MarketAluminum =
+    [
+        new("CURRENT BALANCE:", 2269, 186, 21),
+        new("AUEC", 2440, 215, 17),
+        new("COMMODITIES", 922, 251, 36),
+        new("INVENTORY", 2066, 292, 18),
+        new("SHOP", 2008, 296, 16),
+        new("LOCAL MARKET VALUE", 2194, 333, 19),
+        new("BUY", 2025, 343, 17),
+        new("YOUR INVENTORIES", 899, 347, 15),
+        new("SELECT LOCATION", 909, 387, 13),
+        new("A12, OOO/SCU", 2381, 406, 15),
+        new("INVENTORY", 2139, 409, 14),
+        new("HIGH", 2090, 411, 12),
+        new("IN DEMAND", 890, 426, 13),
+        new("AVAILABLE CARGO SIZE", 2269, 443, 13),
+        new("NO DENAND", 888, 491, 12),
+        new("CANNOT SELL", 887, 523, 13),
+        new("o SCU", 2431, 540, 19),
+        new("AMMONIA", 2088, 542, 18),
+        new("OUT OF STOCK", 2087, 570, 13),
+        new("Äl, 000/SCU", 2389, 572, 14),
+        new("AVAILABLE CARGO SIZE cscuj", 2266, 607, 13),
+        new("ALUMINUM", 2086, 702, 18),
+        new("2, 564 SCU", 2377, 706, 20),
+        new("PLEASE SELECT A VALID INVENTORY", 1451, 722, 18),
+        new("I Lou INVENTORY", 2070, 729, 20),
+        new("n 3, 500/SCU", 2386, 737, 15),
+        new("TO NAKE A TRANSACTION", 1506, 748, 17),
+        new("AVAILABLE CARGO SIZE", 2264, 770, 13),
+        new("CORUNDUM", 2083, 861, 20),
+        new("o SCU", 2426, 872, 19),
+        new("OUT OF STOCK", 2082, 889, 14),
+        new("Ä4, IOO/SCU", 2384, 902, 15),
+        new("AVAILABLE CARGO SIZE (scun", 2261, 933, 15),
+        new("2 4 8 16 24 32", 2241, 963, 17),
+        new("FLUORINE", 2081, 1020, 23),
+        new("o scu", 2424, 1038, 20),
+        new("OUT OF STOCK", 2079, 1048, 15),
+        new(".300/SCU", 2408, 1068, 17),
+        new("AVAILABLE CARGO SIZE (SCU)", 2258, 1096, 16),
+    ];
+
+    /// <summary>
+    /// The same tab at the top of its list, under its SELLABLE CARGO and
+    /// IN DEMAND headings: <c>ScreenShot-2026-12-06_22-44-36-C53.jpg</c>.
+    /// </summary>
+    /// <remarks>
+    /// Waste ¤450, Processed Food ¤1,500, Hydrogen ¤1,100 and Stims ¤5,700,
+    /// all 0 SCU and out of stock. The heading read "é COMMODITIES", and
+    /// Stims' price "us, 700" - a figure that lost its leading digit.
+    /// </remarks>
+    public static readonly ScreenTextLine[] MarketSellable =
+    [
+        new("CURRENT BALANCE:", 2269, 186, 21),
+        new("AUEC", 2440, 215, 17),
+        new("é COMMODITIES", 871, 244, 52),
+        new("SHOP INVENTORY", 2008, 292, 18),
+        new("LOCAL MARKET VALUE", 2194, 333, 19),
+        new("BUY", 2025, 343, 17),
+        new("YOUR INVENTORIES", 899, 346, 16),
+        new("SELECT LOCATION", 909, 387, 13),
+        new("SELLABLE CARGO", 2005, 413, 17),
+        new("IN DEMAND", 890, 426, 13),
+        new("NO DENAND", 888, 491, 12),
+        new("IN OENAND", 2004, 494, 16),
+        new("CANNOT SELL", 887, 523, 13),
+        new("o SCU", 2431, 543, 18),
+        new("WASTE", 2089, 544, 18),
+        new("OUT OF", 2087, 572, 13),
+        new("STOCK", 2156, 572, 13),
+        new("Ä450/SCU", 2409, 574, 14),
+        new("AVAILABLE CARGO SIZE (SCIJ)", 2266, 610, 14),
+        new("PROCESSED FOOD", 2086, 704, 19),
+        new("o SCU", 2428, 708, 19),
+        new("PLEASE SELECT A VALID INVENTORY", 1451, 725, 17),
+        new("OUT OF STOCH", 2085, 732, 13),
+        new("a 1 , 500/SCU", 2386, 739, 15),
+        new("TO NAKE A TRANSACTION", 1506, 748, 17),
+        new("AVAILABLE CARGO SIZE (SCU)", 2264, 772, 15),
+        new("HYDROGEN", 2083, 863, 20),
+        new("o SCU", 2426, 874, 19),
+        new("OUT OF STOCK", 2082, 891, 14),
+        new("Äl, IOO/SCU", 2384, 904, 15),
+        new("AVAILABLE CARGO SIZE csctJ)", 2261, 935, 16),
+        new("2 4 8 16 24 32", 2241, 965, 17),
+        new("STIMS", 2080, 1023, 19),
+        new("o scu", 2424, 1040, 20),
+        new("OUT OF STOCK", 2079, 1051, 15),
+        new("us, 700/SCU", 2381, 1069, 17),
+        new("AVAILABLE CARGO SIZE (SCU)", 2258, 1098, 16),
+    ];
 }
