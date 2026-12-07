@@ -450,7 +450,31 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.135
+### 1.2.136
+
+- **Price recon: know which stations to check before a run.** On Routes,
+  *Price recon* picks the stations worth standing at for the capital and
+  hold you set, in one system or any, optionally starting where you are. It
+  uses UEX's table and chooses them as a set, so every stop has something to
+  carry onward. Each station lists what to look at on its kiosk, buy tab and
+  sell tab, with UEX's figure beside it and the load that put it there.
+- **The recon ticks itself as you fly it.** Start it and each price is checked
+  off when the app reads that kiosk, live or from a screenshot, showing what
+  you saw against UEX. When the app cannot read one, type the price in or
+  mark it *Not here*. The *Prices captured* toast says how far you are at the
+  station you are standing at and names the next one, and the MFD's CARGO page
+  has a *RECON* line.
+- **The run comes from what you saw.** Under the checklist, the best run
+  through the recon's stations is priced only from your own kiosks and the
+  prices you typed. It is redrawn as the list fills in and as you move the
+  capital and hold above it. Travel distance is not weighed: UEX's table has
+  none.
+- **Kiosk reads land at the right station straight away.** The app re-reads
+  your logs when it starts and when the game opens a new log, so a kiosk read
+  later in a session went uncredited until then, or was credited to the
+  station before. It now uses where the live session puts you. Prices read at
+  Seraphim Station are now checked against UEX too: UEX names that kiosk
+  without the word "Station".
 
 - **See that a kiosk's prices were captured.** Open a commodity kiosk with
   live screen reading on, or screenshot one, and a *Prices captured* toast

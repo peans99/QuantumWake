@@ -17,7 +17,13 @@ namespace Quantumwake.Data;
 /// checks, which compare against what the app counts now; on for where a kiosk
 /// stood, which no wipe moves.
 /// </param>
-public sealed class LibraryBeliefs(LogLibrary library, bool acrossWipes = false) : IScreenBeliefs
+/// <param name="live">
+/// The session being played, which the library holds only as of its last scan
+/// of Game.log. A kiosk read a minute after docking is later than anything
+/// that scan saw, so without this the visit went unplaced, or was credited to
+/// the station before.
+/// </param>
+public sealed class LibraryBeliefs(LogLibrary library, bool acrossWipes = false, SessionSummary? live = null) : IScreenBeliefs
 {
     public (string Id, string Name, string? System)? WhereAt(DateTimeOffset at) =>
         Placed(at) is { } belief ? (belief.Id, belief.Name, belief.System) : null;
@@ -139,8 +145,10 @@ public sealed class LibraryBeliefs(LogLibrary library, bool acrossWipes = false)
             .Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private SessionSummary? Session(DateTimeOffset at) =>
-        (acrossWipes ? library.EverySession() : library.Sessions())
-            .FirstOrDefault(s => s.StartedAt <= at && at <= s.EndedAt.AddMinutes(5));
+        live is { Locations.Count: > 0 } && live.StartedAt > DateTimeOffset.MinValue && live.StartedAt <= at
+            ? live
+            : (acrossWipes ? library.EverySession() : library.Sessions())
+                .FirstOrDefault(s => s.StartedAt <= at && at <= s.EndedAt.AddMinutes(5));
 }
 
 /// <summary>The line a place belief rests on.</summary>

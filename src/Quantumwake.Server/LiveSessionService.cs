@@ -80,6 +80,9 @@ public sealed record NowState
     /// <summary>The newest kiosk visit the price book has, or null when no kiosk has been read.</summary>
     public NowPrices? Prices { get; init; }
 
+    /// <summary>The price recon in progress, or null when none is.</summary>
+    public NowRecon? Recon { get; init; }
+
     /// <summary>
     /// Contracts still open in this session, newest first.
     /// </summary>
@@ -282,6 +285,21 @@ public sealed record NowPrices(
     int Sell,
     IReadOnlyList<string> Commodities);
 
+/// <summary>
+/// Where the price recon stands, for the MFD and the feed: how much is ticked,
+/// and which stop is next.
+/// </summary>
+/// <param name="Here">The stop the newest kiosk visit was at, when it is one of the recon's.</param>
+public sealed record NowRecon(
+    int Done,
+    int Total,
+    int Stops,
+    int StopsDone,
+    string? Next,
+    string? Here,
+    int HereDone,
+    int HereTotal);
+
 public sealed record NowScreen(
     string Shot,
     DateTimeOffset ShotAt,
@@ -392,8 +410,12 @@ public sealed partial class LiveSessionService : BackgroundService
     /// it grows.
     /// </remarks>
     private readonly List<TimelineEntry> _priceNotes = [];
+    private readonly ReconStore? _reconStore;
+    private readonly UexData? _uex;
     private long _pricesVersion = -1;
     private NowPrices? _prices;
+    private (long Book, int Task) _reconVersion = (-1, -1);
+    private NowRecon? _recon;
 
     /// <summary>
     /// The process check, replaceable so a test does not depend on whether
@@ -451,8 +473,12 @@ public sealed partial class LiveSessionService : BackgroundService
         NearbyHulls? nearby = null,
         LiveScreenStore? liveScreen = null,
         ICalloutVoice? voice = null,
-        TelemetryService? telemetry = null)
+        TelemetryService? telemetry = null,
+        ReconStore? recon = null,
+        UexData? uex = null)
     {
+        _reconStore = recon;
+        _uex = uex;
         _telemetry = telemetry;
         _liveScreen = liveScreen;
         _voice = voice;
@@ -674,7 +700,8 @@ public sealed partial class LiveSessionService : BackgroundService
         // it was written for - which the two-second tick hid, and which the
         // next reordering of these lines would not have.
         var screen = ScreenNow();
-        var prices = PricesNow(location.Current?.DisplayName);
+        var recon = ReconNow(summary);
+        var prices = PricesNow(location.Current?.DisplayName, recon);
 
         // Looked up per snapshot rather than cached on the join: the pilot
         // may write the note *because* of what this stay is doing to them, and
@@ -730,6 +757,7 @@ public sealed partial class LiveSessionService : BackgroundService
             RecentEvents = Feed(),
             Screen = screen,
             Prices = prices,
+            Recon = recon,
             Contracts = NowContract.OpenIn(summary, EventsPaid(), _library.IssuerOf),
             Cargo = NowCargo.From(summary, _library.CommodityName),
             Party = ReadParty(summary.PartyNotes),
@@ -962,7 +990,7 @@ public sealed partial class LiveSessionService : BackgroundService
     /// fresh visit goes in the feed: one from last week found on start-up is
     /// not news, and the Routes page lists it anyway.
     /// </remarks>
-    private NowPrices? PricesNow(string? here)
+    private NowPrices? PricesNow(string? here, NowRecon? recon = null)
     {
         if (_screen?.Prices is not { } book) return null;
         if (book.Version == _pricesVersion) return _prices;
@@ -1000,6 +1028,13 @@ public sealed partial class LiveSessionService : BackgroundService
                 _prices.Sell > 0 ? $"{_prices.Sell} sell price{(_prices.Sell == 1 ? "" : "s")}" : null,
                 _prices.Buy > 0 ? $"{_prices.Buy} buy price{(_prices.Buy == 1 ? "" : "s")}" : null,
                 string.Join(", ", commodities.Take(8)) + (commodities.Count > 8 ? $" and {commodities.Count - 8} more" : ""),
+                // The recon's word on this stop, so a pilot at the kiosk sees
+                // the list tick without leaving the game.
+                recon is { Here: { } stop } && place is not null
+                    && string.Equals(stop, place, StringComparison.OrdinalIgnoreCase)
+                    ? $"recon {recon.HereDone} of {recon.HereTotal} here"
+                      + (recon.HereDone >= recon.HereTotal && recon.Next is { } next ? $", next {next}" : "")
+                    : null,
             }.Where(p => !string.IsNullOrEmpty(p)));
 
             var at = _priceNotes.FindIndex(n => n.At == from);
@@ -1028,6 +1063,37 @@ public sealed partial class LiveSessionService : BackgroundService
                 note.At))];
 
     /// <summary>
+    /// The recon's progress, rebuilt when the price book or the recon moves.
+    /// </summary>
+    /// <remarks>
+    /// The live session places the frames this session read: the library has
+    /// Game.log only as of its last scan, and a kiosk read since docking is
+    /// newer than that. Caller holds the lock.
+    /// </remarks>
+    private NowRecon? ReconNow(SessionSummary? live)
+    {
+        if (_reconStore is null || _uex is null || _screen?.Prices is not { } book) return null;
+        if (_reconStore.Current is not { } task) return _recon = null;
+        var version = (book.Version, _reconStore.Version);
+        if (version == _reconVersion) return _recon;
+        _reconVersion = version;
+
+        var beliefs = new LibraryBeliefs(_library, acrossWipes: true, live);
+        var report = KioskMarket.Read(book.Frames(),
+            at => beliefs.WhereAt(at) is { } where ? (where.Name, where.System) : null,
+            _uex.TerminalFor, _uex.Market, visits: 5);
+        var status = KioskRecon.Status(task, report.Stations, _uex.TerminalIdFor);
+
+        var newest = report.Visits.FirstOrDefault();
+        var here = newest?.Place is { } place
+            ? status.Stops.FirstOrDefault(s => string.Equals(s.KioskPlace, place, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        return _recon = new NowRecon(status.Done, status.Total, status.Stops.Count, status.StopsDone, status.Next,
+            here?.KioskPlace, here?.Done ?? 0, here?.Checks.Count ?? 0);
+    }
+
+    /// <summary>
     /// Pushes snapshots on an install with no Game.log, where the only thing
     /// that can change is what the pilot has shown the app.
     /// </summary>
@@ -1041,8 +1107,9 @@ public sealed partial class LiveSessionService : BackgroundService
             lock (_gate)
             {
                 var screen = ScreenNow();
-                var prices = PricesNow(null);
-                snapshot = Current = new NowState { Screen = screen, Prices = prices, RecentEvents = Feed() };
+                var recon = ReconNow(null);
+                var prices = PricesNow(null, recon);
+                snapshot = Current = new NowState { Screen = screen, Prices = prices, Recon = recon, RecentEvents = Feed() };
             }
 
             await _hub.Clients.All.SendAsync("now", snapshot, token);
