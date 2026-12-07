@@ -35,14 +35,14 @@ but one built yesterday does.
   sits top left on every page, and a category with more commands than fit gets
   More at the bottom right. Shields and Power are laid out by where their keys
   act rather than in list order (below).
-- **136 preset commands in 11 categories:** Flight 12, Combat 13, Power 12,
-  Shields 7, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
+- **144 preset commands in 12 categories:** Flight 14, Combat 13, Power 12,
+  Shields 7, Doors 6, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
   Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
   Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
   original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
-  each tied to one action-map id; all 136 name an action this install's game
-  defines. Extended is off by default, so a first profile offers 123 commands in
-  10 folders, less any your bindings cannot reach (below). Any of the game's
+  each tied to one action-map id; all 144 name an action this install's game
+  defines. Extended is off by default, so a first profile offers 131 commands in
+  11 folders, less any your bindings cannot reach (below). Any of the game's
   other actions can be added from "All game commands".
 - **The game as its application.** The profile names `Bin64\StarCitizen.exe`
   from the selected install, so Stream Deck switches to it when the game is in
@@ -126,6 +126,22 @@ Locks) with the two ways either side: Open and Unlock on the left, Close and
 Lock on the right. On this install (2026-12-04) the toggle is RAlt+F1, open
 RCtrl+Numpad 8, close RCtrl+Numpad 9 and the lock toggle RAlt+F8; Lock All
 and Unlock All have no key, which is what the next section is for.
+
+### Jump and docking (1.2.133)
+
+*Request Jump* and *Dock / Undock* fill the last two keys of Flight, beside
+Request Landing, so on a 15-key deck the folder is still one page. Each is
+one game action: `v_toggle_jump_request` (Jump Drive - Request Jump) is the
+key that opens a jump point once you are at it, and
+`v_toggle_docking_request` is the docking key, whose own labels in the
+5.0 PTU strings are *Docking (Initiate)*, *(Cancel)* and *(Undock)*. There is
+no separate undock action in 4.10.3 or on the 5.0 PTU, so undocking a
+command module or a snub is that same key. Both actions are `tap` in
+`defaultProfile.xml`, so both keys tap. On 4.10.3 Request Jump has no default
+key (it was `mouse1` in 4.10.193); on this install it is RAlt+F9, and where
+it has none the page offers one as below. The 5.0 strings also carry
+*Jump Drive - Engage Jump*, which no installed build here defines as an
+action yet, so it is not offered.
 
 ### Commands with no key (1.2.117)
 

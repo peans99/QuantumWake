@@ -67,6 +67,24 @@
     "tap": false
   },
   {
+    "id": "Flight/jump",
+    "action": "spaceship_movement/v_toggle_jump_request",
+    "group": "Flight",
+    "label": "Request\nJump",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.133"
+  },
+  {
+    "id": "Flight/dock",
+    "action": "spaceship_docking/v_toggle_docking_request",
+    "group": "Flight",
+    "label": "Dock\nUndock",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.133"
+  },
+  {
     "id": "Flight/power_engines",
     "action": "spaceship_power/v_power_toggle_thrusters",
     "group": "Flight",
