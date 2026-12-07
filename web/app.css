@@ -9442,3 +9442,40 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .kiosk-visit-items { font-size: 11px; margin-top: 2px; }
 /* .caption pulls itself up under a heading; here it follows a details row and would overlap it. */
 .kiosk-caption { margin-top: 12px; }
+
+/* Price recon (1.2.136) */
+.recon-setup { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.recon-setup[hidden], .recon-route[hidden] { display: none; }
+.recon-setup .kiosk-field select { min-width: 90px; }
+.recon-from { display: flex; gap: 6px; align-items: center; }
+.recon-expected { margin: 6px 0 10px; padding: 8px 12px; border-left: 3px solid var(--cyan-deep); background: var(--panel); }
+.recon-stops { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
+.recon-stop { border: 1px solid var(--rule); background: var(--panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.recon-stop.next { border-color: var(--cyan); }
+.recon-stop.done { border-color: var(--green); }
+.recon-stop-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.recon-stop-head button { margin-left: auto; }
+.recon-step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--rule-hot); color: var(--text); font-size: 11px; font-weight: 600; flex: none; }
+.recon-stop.done .recon-step { background: var(--green); color: var(--bg, #000); }
+.recon-stop-sub { font-size: 11px; }
+.recon-check { display: grid; grid-template-columns: 16px 36px minmax(0, 1fr); column-gap: 6px; row-gap: 2px; align-items: baseline; font-size: 12px; padding: 5px 0; border-top: 1px solid var(--rule); }
+.recon-sub { grid-column: 3 / -1; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.recon-why { font-size: 11px; }
+.recon-mark { text-align: center; color: var(--dim); }
+.recon-check.read .recon-mark, .recon-check.typed .recon-mark { color: var(--green); }
+.recon-check.missing .recon-mark { color: var(--amber); }
+.recon-side { font-size: 10px; letter-spacing: .06em; color: var(--dim); }
+.recon-side.buy { color: var(--cyan); }
+.recon-side.sell { color: var(--green); }
+.recon-what { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
+.recon-price { font-variant-numeric: tabular-nums; }
+.recon-delta.up { color: var(--green); }
+.recon-delta.down { color: var(--amber); }
+.recon-actions { display: flex; gap: 4px; align-items: center; flex: none; }
+.recon-actions input.recon-typed { min-width: 0; width: 84px; padding: 3px 6px; }
+.recon-actions button { white-space: nowrap; }
+.recon-progress { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.recon-bar { flex: 1 1 160px; max-width: 280px; height: 6px; background: var(--rule); position: relative; }
+.recon-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); }
+.recon-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.recon-route { margin-top: 12px; }

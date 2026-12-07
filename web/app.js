@@ -524,6 +524,7 @@ function showView(name) {
     loadRoutes().catch(() => {});
     loadRepRun().catch(() => {});
     loadKioskRun().catch(() => {});
+    loadRecon().catch(() => {});
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
@@ -1462,6 +1463,7 @@ let liveFeedPrimed = false;
 function renderNow(state) {
   nowState = state;
   kioskNowChanged(state.prices);
+  reconNowChanged(state);
   $('#link').classList.toggle('live', !!state.connected);
   $('#link').title = state.connected ? tx('live') : tx('disconnected');
   renderFlightTelemetry(state);
@@ -21468,6 +21470,7 @@ function renderKioskVisits() {
 }
 
 async function planKioskRoutes() {
+  reconCapitalChanged();
   if (!$('#kiosk-run') || !kioskBook) return;
   const stations = kioskBook.stations || [];
   const picked = stations.map((s) => s.place).filter(kioskIsPicked);
@@ -21527,11 +21530,13 @@ function kioskLegLine(leg) {
   return line;
 }
 
-function renderKioskPlan(plan) {
-  const runs = $('#kiosk-runs');
-  const body = $('#kiosk-legs tbody');
+/* Drawn into the kiosk section by default; the price recon passes its own
+ * places and has no table of every load. */
+function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs tbody', state: '#kiosk-state' }) {
+  const runs = $(into.runs);
+  const body = into.body ? $(into.body) : null;
   runs.textContent = '';
-  body.textContent = '';
+  if (body) body.textContent = '';
 
   const notes = [];
   if (plan.missing?.length) notes.push(tx('No kiosk read at {places}.', { places: plan.missing.join(', ') }));
@@ -21540,11 +21545,11 @@ function renderKioskPlan(plan) {
   if (!plan.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
 
   if (!plan.runs?.length) {
-    setWorkspaceState('#kiosk-state', 'empty', [tx('Nothing these stations sell is bought for more at another of them.'), ...notes].join(' '));
+    setWorkspaceState(into.state, 'empty', [tx('Nothing these stations sell is bought for more at another of them.'), ...notes].join(' '));
     return;
   }
-  setWorkspaceState('#kiosk-state', notes.length ? 'note' : 'ready', notes.join(' '));
-  if (notes.length) $('#kiosk-state').hidden = false;
+  setWorkspaceState(into.state, notes.length ? 'note' : 'ready', notes.join(' '));
+  if (notes.length) $(into.state).hidden = false;
 
   plan.runs.forEach((run, index) => {
     const card = el('article', `kiosk-route${index === 0 ? ' best' : ''}`);
@@ -21561,7 +21566,7 @@ function renderKioskPlan(plan) {
     runs.append(card);
   });
 
-  for (const leg of plan.legs || []) {
+  for (const leg of body ? plan.legs || [] : []) {
     const tr = el('tr');
     const cell = (text, cls) => tr.append(el('td', cls, text));
     cell(leg.commodity);
@@ -21657,6 +21662,421 @@ function wireKioskRun() {
 }
 
 wireKioskRun();
+
+/* ---------- price recon (1.2.136) ---------- */
+
+/*
+ * Which stations to stand at before committing to a run, what to look at on
+ * each kiosk, and the run that comes out of what was seen. UEX picks the
+ * stations - it knows where the money has been - and the pilot's own kiosks
+ * price the run, because UEX's numbers are crowd-reported and often days old.
+ *
+ * Its state is `var`, not `let`: planKioskRoutes, further up, calls into this
+ * part, and a `let` read before this line has run stops the script.
+ */
+var reconStatus = null;      // the recon in progress, or null
+var reconSuggestion = null;  // stations suggested, before a recon starts
+var reconLeftOut = new Set(); // suggested stations the pilot unticked
+var reconDoneSeen = null;    // the tick count the page last drew
+var reconRequest = 0;
+var reconRefreshTimer = null;
+var reconPlanTimer = null;
+var reconHereDrawn = null;
+var RECON_COUNT_KEY = 'qw-recon-count';
+var RECON_SYSTEM_KEY = 'qw-recon-system';
+
+function reconOption(value, text) {
+  const o = el('option', null, text);
+  o.value = value;
+  return o;
+}
+
+/* The system to look in: where the pilot is, a named one, or anywhere. */
+function reconSystem() {
+  const value = $('#recon-system')?.value || 'here';
+  if (value === 'here') return nowState?.locationSystem || '';
+  return value === 'any' ? '' : value;
+}
+
+function renderReconSystems() {
+  const select = $('#recon-system');
+  if (!select) return;
+  let keep = select.value;
+  if (!keep) {
+    try { keep = localStorage.getItem(RECON_SYSTEM_KEY) || 'here'; } catch { keep = 'here'; }
+  }
+  const here = nowState?.locationSystem;
+  select.textContent = '';
+  select.append(reconOption('here', here ? tx('Where I am ({system})', { system: here }) : tx('Where I am')));
+  for (const system of ['Stanton', 'Pyro', 'Nyx']) select.append(reconOption(system, system));
+  select.append(reconOption('any', tx('Any system')));
+  select.value = keep;
+  if (!select.value) select.value = 'here';
+  const label = $('#recon-from-label');
+  if (label) label.textContent = nowState?.location ? tx('Start from {place}', { place: nowState.location }) : tx('Start from where I am');
+}
+
+async function loadRecon() {
+  if (!$('#recon')) return;
+  renderReconSystems();
+  let got;
+  try {
+    got = await getJson('/api/recon');
+  } catch {
+    setWorkspaceState('#recon-state', 'error', tx('Could not read the recon.'));
+    return;
+  }
+  reconStatus = got && !got.none ? got : null;
+  reconDoneSeen = reconStatus ? reconStatus.done : null;
+  renderRecon();
+  if (reconStatus) await planRecon();
+}
+
+async function suggestRecon() {
+  const capital = kioskCapital();
+  const hold = kioskHold();
+  const count = $('#recon-count')?.value || '4';
+  const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`];
+  const system = reconSystem();
+  if (system) parts.push(`system=${encodeURIComponent(system)}`);
+  if ($('#recon-from')?.checked && nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
+
+  const request = ++reconRequest;
+  setWorkspaceState('#recon-state', 'loading', tx('Looking through UEX’s prices…'));
+  $('#recon-state').hidden = false;
+  let got;
+  try {
+    got = await getJson(`/api/recon/suggest?${parts.join('&')}`);
+  } catch {
+    if (request === reconRequest) setWorkspaceState('#recon-state', 'error', tx('Could not suggest stations.'));
+    return;
+  }
+  if (request !== reconRequest) return;
+  reconLeftOut = new Set();
+  if (got?.trouble) {
+    reconSuggestion = null;
+    renderRecon();
+    setWorkspaceState('#recon-state', 'empty', got.trouble);
+    return;
+  }
+  reconSuggestion = got;
+  renderRecon();
+}
+
+function renderRecon() {
+  const body = $('#recon-body');
+  if (!body) return;
+  body.textContent = '';
+  $('#recon-setup').hidden = !!reconStatus;
+  $('#recon-route').hidden = !reconStatus;
+  if (reconStatus) renderReconTask(body);
+  else if (reconSuggestion) renderReconSuggestion(body);
+  else setWorkspaceState('#recon-state', 'empty', tx('Pick how many stations and where, then ask for a suggestion.'));
+}
+
+function reconSideTag(check) {
+  return el('span', `recon-side ${check.buying ? 'buy' : 'sell'}`, check.buying ? tx('BUY') : tx('SELL'));
+}
+
+function renderReconSuggestion(host) {
+  const got = reconSuggestion;
+  if (!got.stops?.length) {
+    setWorkspaceState('#recon-state', 'empty', got.system
+      ? tx('UEX has no load worth carrying in {system} for this capital and hold.', { system: got.system })
+      : tx('UEX has no load worth carrying for this capital and hold.'));
+    return;
+  }
+  const notes = [];
+  if (got.systemDropped) notes.push(tx('No station in {system} has a load worth carrying, so every system was looked at.', { system: got.system }));
+  if (!got.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
+  setWorkspaceState('#recon-state', notes.length ? 'note' : 'ready', notes.join(' '));
+  if (notes.length) $('#recon-state').hidden = false;
+
+  if (got.expected) {
+    const line = el('div', 'recon-expected');
+    line.append(
+      el('b', null, tx('UEX expects {stops}', { stops: got.expected.stops.join(' → ') })),
+      el('span', null, ' · '),
+      el('b', 'kiosk-profit', `+${kioskMoney(got.expected.profit)}`),
+      el('span', 'muted', ` · ${tx('for {scu} SCU and {money}', { scu: got.hold || '—', money: kioskMoney(got.capital) })}. ${tx('These are the prices the recon checks.')}`));
+    host.append(line);
+  }
+
+  const list = el('div', 'recon-stops');
+  got.stops.forEach((stop, index) => {
+    const card = el('div', 'recon-stop');
+    const head = el('label', 'recon-stop-head');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = !reconLeftOut.has(stop.terminalId);
+    box.addEventListener('change', () => {
+      if (box.checked) reconLeftOut.delete(stop.terminalId);
+      else reconLeftOut.add(stop.terminalId);
+    });
+    head.append(box, el('span', 'recon-step', String(index + 1)), el('b', null, stop.place));
+    if (stop.system) head.append(el('span', 'muted', stop.system));
+    card.append(head);
+    for (const check of stop.checks || []) {
+      const row = el('div', 'recon-check todo');
+      const what = el('span', 'recon-what');
+      what.append(el('span', null, check.commodity));
+      if (check.uex) what.append(el('span', 'recon-price muted', tx('UEX {price}', { price: Math.round(check.uex).toLocaleString() })));
+      row.append(el('span', 'recon-mark', '○'), reconSideTag(check), what);
+      if (check.why) {
+        const sub = el('div', 'recon-sub');
+        sub.append(el('span', 'recon-why muted', check.why));
+        row.append(sub);
+      }
+      card.append(row);
+    }
+    list.append(card);
+  });
+  host.append(list);
+
+  const foot = el('div', 'recon-foot');
+  const start = el('button', 'primary', tx('Start this recon'));
+  start.type = 'button';
+  start.addEventListener('click', () => startRecon().catch(() => {}));
+  foot.append(start);
+  host.append(foot);
+}
+
+async function startRecon() {
+  const got = reconSuggestion;
+  if (!got?.stops?.length) return;
+  const stops = got.stops.filter((stop) => !reconLeftOut.has(stop.terminalId));
+  if (!stops.length) {
+    setWorkspaceState('#recon-state', 'empty', tx('Tick at least one station to check.'));
+    $('#recon-state').hidden = false;
+    return;
+  }
+  const task = {
+    created: new Date().toISOString(),
+    capital: kioskCapital(),
+    hold: kioskHold(),
+    ship: activePlanningShip()?.ship?.name || null,
+    system: got.system || null,
+    stops,
+    marks: [],
+  };
+  const response = await fetch('/api/recon', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(task),
+  }).catch(() => null);
+  if (!response?.ok) {
+    setWorkspaceState('#recon-state', 'error', tx('Could not start the recon.'));
+    $('#recon-state').hidden = false;
+    return;
+  }
+  reconSuggestion = null;
+  await loadRecon();
+}
+
+function renderReconTask(host) {
+  const recon = reconStatus;
+  setWorkspaceState('#recon-state', 'ready');
+
+  const progress = el('div', 'recon-progress');
+  const bar = el('div', 'recon-bar');
+  const fill = el('span');
+  fill.style.width = `${recon.total ? Math.round(100 * recon.done / recon.total) : 0}%`;
+  bar.append(fill);
+  progress.append(
+    el('b', null, tx('{done} of {total} prices checked', { done: recon.done, total: recon.total })),
+    bar,
+    el('span', 'muted', [
+      tx('{done} of {count} stations done', { done: recon.stopsDone, count: recon.stops.length }),
+      recon.next ? tx('next: {place}', { place: recon.next }) : tx('every station checked'),
+      [recon.ship, recon.hold ? tx('{scu} SCU', { scu: recon.hold }) : null, kioskMoney(recon.capital)].filter(Boolean).join(', '),
+      tx('started {when}', { when: ago(recon.created) }),
+    ].join(' · ')));
+  host.append(progress);
+
+  const list = el('div', 'recon-stops');
+  recon.stops.forEach((stop, index) => {
+    const done = stop.done === stop.checks.length;
+    const card = el('article', `recon-stop${done ? ' done' : ''}${!done && stop.place === recon.next ? ' next' : ''}`);
+    const head = el('div', 'recon-stop-head');
+    head.append(el('span', 'recon-step', done ? '✓' : String(index + 1)), el('b', null, stop.place));
+    if (stop.system) head.append(el('span', 'muted', stop.system));
+    const drop = el('button', 'ghost tiny', tx('Skip'));
+    drop.type = 'button';
+    drop.title = tx('Take this station off the recon');
+    // Two clicks rather than a dialog: a browser dialog stops the overlay.
+    drop.addEventListener('click', async () => {
+      if (drop.dataset.armed !== '1') {
+        drop.dataset.armed = '1';
+        drop.textContent = tx('Click again to skip');
+        return;
+      }
+      drop.disabled = true;
+      await fetch(`/api/recon/stop?terminalId=${stop.terminalId}`, { method: 'DELETE' }).catch(() => {});
+      loadRecon().catch(() => {});
+    });
+    head.append(drop);
+    card.append(head);
+    card.append(el('div', 'recon-stop-sub muted', [
+      tx('{done} of {total} checked', { done: stop.done, total: stop.checks.length }),
+      stop.lastRead ? tx('kiosk last read {when}', { when: ago(stop.lastRead) }) : tx('no kiosk read here yet'),
+      stop.extra ? txn(stop.extra, '{count} other price read here', '{count} other prices read here') : null,
+    ].filter(Boolean).join(' · ')));
+
+    for (const check of stop.checks) card.append(reconCheckRow(stop, check));
+    list.append(card);
+  });
+  host.append(list);
+
+  const foot = el('div', 'recon-foot');
+  const plan = el('button', 'primary', tx('Plan the run now'));
+  plan.type = 'button';
+  plan.addEventListener('click', () => planRecon().catch(() => {}));
+  const over = el('button', 'ghost', tx('Start over'));
+  over.type = 'button';
+  over.addEventListener('click', async () => {
+    if (over.dataset.armed !== '1') {
+      over.dataset.armed = '1';
+      over.textContent = tx('Click again to end this recon');
+      return;
+    }
+    over.disabled = true;
+    await fetch('/api/recon', { method: 'DELETE' }).catch(() => {});
+    reconStatus = null;
+    reconDoneSeen = null;
+    $('#recon-runs').textContent = '';
+    renderRecon();
+  });
+  foot.append(plan, over);
+  host.append(foot);
+}
+
+function reconCheckRow(stop, check) {
+  const row = el('div', `recon-check ${check.state}`);
+  const mark = { read: '✓', typed: '✓', missing: '✗' }[check.state] || '○';
+  row.append(el('span', 'recon-mark', mark), reconSideTag(check));
+
+  const what = el('span', 'recon-what');
+  what.append(el('span', null, check.commodity));
+  if (check.price) {
+    what.append(el('b', 'recon-price', Math.round(check.price).toLocaleString()));
+    if (check.uex) {
+      // Which way a difference cuts depends on the tab: dearer to buy is
+      // worse, dearer to sell to is better.
+      const diff = (check.price - check.uex) / check.uex;
+      if (Math.abs(diff) >= 0.005) {
+        const good = check.buying ? diff < 0 : diff > 0;
+        what.append(el('span', `recon-delta ${good ? 'up' : 'down'}`,
+          tx('{pct} vs UEX', { pct: `${diff > 0 ? '+' : '−'}${Math.abs(Math.round(diff * 100))}%` })));
+      } else {
+        what.append(el('span', 'muted', tx('as UEX said')));
+      }
+    }
+    what.append(el('span', 'muted', check.state === 'typed'
+      ? tx('typed {when}', { when: ago(check.at) }) : tx('read {when}', { when: ago(check.at) })));
+  } else if (check.state === 'missing') {
+    what.append(el('span', 'muted', tx('not on this kiosk')));
+  } else if (check.uex) {
+    what.append(el('span', 'recon-price muted', tx('UEX {price}', { price: Math.round(check.uex).toLocaleString() })));
+  }
+  row.append(what);
+
+  const actions = el('span', 'recon-actions');
+  const send = async (price, missing) => {
+    await fetch('/api/recon/mark', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ terminalId: stop.terminalId, commodity: check.commodity, buying: check.buying, price, missing }),
+    }).catch(() => {});
+    loadRecon().catch(() => {});
+  };
+  if (check.state === 'todo') {
+    const input = el('input', 'search recon-typed');
+    input.type = 'number';
+    input.min = '0';
+    input.placeholder = tx('price');
+    input.title = tx('Type the price the kiosk shows, when the app did not read it');
+    input.addEventListener('change', () => {
+      const price = Number(input.value);
+      if (price > 0) send(price, false);
+    });
+    const none = el('button', 'ghost tiny', tx('Not here'));
+    none.type = 'button';
+    none.title = tx('This kiosk does not list it');
+    none.addEventListener('click', () => send(null, true));
+    actions.append(input, none);
+  } else if (check.state !== 'read') {
+    const undo = el('button', 'ghost tiny', tx('Undo'));
+    undo.type = 'button';
+    undo.addEventListener('click', () => send(null, false));
+    actions.append(undo);
+  }
+  // The reason and the hand controls share the second line, so the first
+  // stays one line wide enough for the commodity and both prices.
+  const sub = el('div', 'recon-sub');
+  sub.append(el('span', 'recon-why muted', check.why || ''), actions);
+  row.append(sub);
+  return row;
+}
+
+async function planRecon() {
+  if (!reconStatus) return;
+  const capital = kioskCapital() || reconStatus.capital;
+  const hold = kioskHold() || reconStatus.hold;
+  const request = ++reconRequest;
+  let plan;
+  try {
+    plan = await getJson(`/api/recon/route?capital=${capital}&scu=${hold}`);
+  } catch {
+    if (request === reconRequest) setWorkspaceState('#recon-route-state', 'error', tx('Could not plan the run.'));
+    return;
+  }
+  if (request !== reconRequest) return;
+  if (!plan.stations?.length) {
+    $('#recon-runs').textContent = '';
+    setWorkspaceState('#recon-route-state', 'empty', tx('No price checked yet. The run appears here as the kiosks are read.'));
+    return;
+  }
+  renderKioskPlan(plan, { runs: '#recon-runs', body: null, state: '#recon-route-state' });
+}
+
+/* The capital or hold moved above: the recon's run is sized with them too. */
+function reconCapitalChanged() {
+  if (!reconStatus) return;
+  clearTimeout(reconPlanTimer);
+  reconPlanTimer = setTimeout(() => planRecon().catch(() => {}), 150);
+}
+
+/* A kiosk read in game ticks the list: redraw when the tick count the live
+ * state carries moves, and keep the "where I am" choices current. */
+function reconNowChanged(state) {
+  if (!$('#recon')) return;
+  const here = `${state?.location || ''}|${state?.locationSystem || ''}`;
+  if (here !== reconHereDrawn) {
+    reconHereDrawn = here;
+    renderReconSystems();
+  }
+  const done = state?.recon ? state.recon.done : null;
+  if (done === reconDoneSeen || (done === null && !reconStatus)) return;
+  if (!$('#view-routes')?.classList.contains('active')) return;
+  reconDoneSeen = done;
+  clearTimeout(reconRefreshTimer);
+  reconRefreshTimer = setTimeout(() => loadRecon().catch(() => {}), 1500);
+}
+
+function wireRecon() {
+  if (!$('#recon')) return;
+  try {
+    const count = localStorage.getItem(RECON_COUNT_KEY);
+    if (count) $('#recon-count').value = count;
+  } catch { /* optional */ }
+  renderReconSystems();
+  $('#recon-count').addEventListener('change', (event) => {
+    try { localStorage.setItem(RECON_COUNT_KEY, event.target.value); } catch { /* optional */ }
+  });
+  $('#recon-system').addEventListener('change', (event) => {
+    try { localStorage.setItem(RECON_SYSTEM_KEY, event.target.value); } catch { /* optional */ }
+  });
+  $('#recon-suggest').addEventListener('click', () => suggestRecon().catch(() => {}));
+}
+
+wireRecon();
 
 /**
  * "Wake up at" on the dashboard: where the last death put you, which is as

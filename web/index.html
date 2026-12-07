@@ -943,6 +943,37 @@
       <p class="muted caption kiosk-caption">A kiosk's sell tab prints the shop's own inventory, not how much it will take, so a load is never capped at the sell end: a full hold sold into a counter near its limit fetches less than shown. A price UEX puts beyond a factor of two is taken for a misread and left out.</p>
     </section>
 
+    <section class="route-run-controls recon" id="recon" aria-labelledby="recon-title">
+      <div class="route-run-controls-head">
+        <div>
+          <span class="operations-kicker">Price recon</span>
+          <h3 id="recon-title">Check the prices before you commit</h3>
+        </div>
+        <p class="muted">UEX picks the stations worth standing at, and what to look at on each kiosk, for the capital and hold set above. Fly the list: each price ticks itself when the app reads that kiosk, or type it in by hand. The run at the end is priced from what you saw, not from UEX.</p>
+      </div>
+      <div class="recon-setup" id="recon-setup">
+        <label class="kiosk-field">Stations
+          <select id="recon-count" class="select">
+            <option value="3">3</option>
+            <option value="4" selected>4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+          </select>
+        </label>
+        <label class="kiosk-field">System <select id="recon-system" class="select"></select></label>
+        <label class="recon-from"><input type="checkbox" id="recon-from"> <span id="recon-from-label">Start from where I am</span></label>
+        <button class="primary" id="recon-suggest" type="button">Suggest stations</button>
+      </div>
+      <p class="workspace-state" id="recon-state" aria-live="polite" hidden></p>
+      <div class="recon-body" id="recon-body"></div>
+      <div class="recon-route" id="recon-route" hidden>
+        <div class="card-label">The run, from your own prices</div>
+        <p class="workspace-state" id="recon-route-state" aria-live="polite"></p>
+        <div class="kiosk-runs" id="recon-runs"></div>
+      </div>
+      <p class="muted caption kiosk-caption">Distance is not weighed: UEX's table has none, so keep to one system to keep the flying short. A kiosk read up to an hour before the recon began still ticks its prices, and anything else that kiosk showed prices the run too.</p>
+    </section>
+
     <section class="route-dashboard" id="route-dashboard" hidden>
       <div class="route-dashboard-head">
         <div>

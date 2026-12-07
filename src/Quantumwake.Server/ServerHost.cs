@@ -145,6 +145,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton<JobStore>();
         builder.Services.AddSingleton<ChecklistStore>();
         builder.Services.AddSingleton<TripStore>();
+        builder.Services.AddSingleton<ReconStore>();
         builder.Services.AddSingleton<MapNoteStore>();
         builder.Services.AddSingleton<ShardNoteStore>();
         builder.Services.AddSingleton<BuildStore>();
@@ -4348,15 +4349,15 @@ public static partial class ServerHost
         // The price book (1.2.135): every kiosk visit, newest first, and each
         // station's newest prices beside UEX's. What the Routes page lists as
         // "prices read", so a pilot at a kiosk can see the numbers landed.
-        app.MapGet("/api/kiosk-book", (ScreenReadingStore readings, LogLibrary lib, UexData uex) =>
-            Results.Ok(KioskBook(readings, lib, uex)));
+        app.MapGet("/api/kiosk-book", (ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
+            Results.Ok(KioskBook(readings, lib, uex, live)));
 
         // Routes through stations the pilot picks, priced only from their own
         // kiosks. Repeated ?place= names the stations; none means all of them.
-        app.MapGet("/api/kiosk-book/routes", (ScreenReadingStore readings, LogLibrary lib, UexData uex,
+        app.MapGet("/api/kiosk-book/routes", (ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
             [FromQuery] string[]? place, double? capital, double? scu, double? maxHours) =>
         {
-            var book = KioskBook(readings, lib, uex);
+            var book = KioskBook(readings, lib, uex, live);
             return Results.Ok(KioskRoutes.Plan(book.Stations, place,
                 Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
                 maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
@@ -4367,6 +4368,68 @@ public static partial class ServerHost
         // logs placed them somewhere else, or a list the reader got wrong.
         app.MapDelete("/api/kiosk-book/visit", (ScreenReadingStore readings, DateTimeOffset from, DateTimeOffset to) =>
             Results.Ok(new { forgotten = readings.Prices.Forget(from, to) }));
+
+        // Price recon (1.2.136): which stations to stand at before a run,
+        // what to look at on each kiosk, and the run that comes out of it.
+        // The suggestion is UEX's; the run at the end is the pilot's own.
+        app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, double? capital, double? scu,
+            string? system, string? from, int? stops) =>
+        {
+            var table = uex.MarketTable();
+            if (table.Count == 0)
+                return Results.Ok(new { trouble = "UEX prices are off or not downloaded yet: turn them on in Settings to get stations suggested." });
+            var suggestion = KioskRecon.Suggest(table,
+                terminal => lib.Terminals.Resolve(terminal) is { } place ? (place.Name, place.System) : null,
+                Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
+                string.IsNullOrWhiteSpace(system) ? null : system,
+                string.IsNullOrWhiteSpace(from) ? null : uex.TerminalIdFor(from),
+                stops ?? 4, DateTimeOffset.Now);
+            return Results.Ok(suggestion);
+        });
+
+        app.MapGet("/api/recon", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
+            recon.Current is { } task
+                ? Results.Ok(KioskRecon.Status(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor))
+                : Results.Ok(new { none = true }));
+
+        app.MapPost("/api/recon", (ReconStore recon, ReconTask task) =>
+        {
+            if (task.Stops is not { Count: > 0 })
+                return Results.BadRequest(new { trouble = "a recon needs at least one station" });
+            return Results.Ok(recon.Start(task with { Created = DateTimeOffset.Now }));
+        });
+
+        app.MapPost("/api/recon/mark", (ReconStore recon, ReconMarkRequest mark) =>
+            recon.Mark(mark.TerminalId, mark.Commodity, mark.Buying, mark.Price, mark.Missing, DateTimeOffset.Now)
+                ? Results.Ok(new { marked = true })
+                : Results.NotFound(new { trouble = "no recon has that station" }));
+
+        app.MapDelete("/api/recon/stop", (ReconStore recon, int terminalId) =>
+            recon.Drop(terminalId) ? Results.Ok(new { dropped = true }) : Results.NotFound());
+
+        app.MapDelete("/api/recon", (ReconStore recon) =>
+        {
+            recon.Clear();
+            return Results.Ok(new { cleared = true });
+        });
+
+        // The run through the recon's stops, from what their kiosks showed and
+        // what the pilot typed - never UEX.
+        app.MapGet("/api/recon/route", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
+            double? capital, double? scu, double? maxHours) =>
+        {
+            if (recon.Current is not { } task) return Results.NotFound(new { trouble = "no recon in progress" });
+            var stations = KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor);
+            var plan = KioskRoutes.Plan(stations, null,
+                Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
+                maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
+                DateTimeOffset.Now);
+            return Results.Ok(plan with
+            {
+                Missing = [.. task.Stops.Select(s => s.Place)
+                    .Where(p => !stations.Any(s => string.Equals(s.Place, p, StringComparison.OrdinalIgnoreCase)))],
+            });
+        });
 
         // The same file through the reader it has now. Every reader here was
         // written from a frame already in the log, and the frame that taught
@@ -6198,9 +6261,9 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
             .Select(t => (t.At, t.Commodity!, t.Place, t.UnitPrice, t.Scu));
 
     /// <summary>The price book read as visits and stations, each frame placed by the logs.</summary>
-    private static KioskBookReport KioskBook(ScreenReadingStore readings, LogLibrary lib, UexData uex)
+    private static KioskBookReport KioskBook(ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live)
     {
-        var beliefs = new LibraryBeliefs(lib, acrossWipes: true);
+        var beliefs = new LibraryBeliefs(lib, acrossWipes: true, live.LiveSummary);
         return KioskMarket.Read(readings.Prices.Frames(),
             at => beliefs.WhereAt(at) is { } where ? (where.Name, where.System) : null,
             uex.TerminalFor, uex.Market);
@@ -7108,6 +7171,9 @@ public sealed record ReadingDismissRequest(string Shot, bool Dismissed = true);
 
 /// <summary>Which screenshot to put through the reader again.</summary>
 public sealed record ReadingRereadRequest(string Shot);
+
+/// <summary>A hand mark on a recon check: a typed price, "not on this kiosk", or neither to take it back.</summary>
+public sealed record ReconMarkRequest(int TerminalId, string Commodity, bool Buying, double? Price, bool Missing);
 
 /// <summary>Body of POST /api/mining/crack: the rock as the HUD scanned it, and the fit.</summary>
 public sealed record MiningCrackRequest(double MassKg, double Resistance, double Instability, List<MiningHeadRequest>? Heads, string? Gadget, string? Ship = null);

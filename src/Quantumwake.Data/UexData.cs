@@ -360,6 +360,16 @@ public sealed class UexData
     /// <summary>The matched UEX terminal name for a place, for the UI to show.</summary>
     public string? TerminalFor(string place) => MatchTerminal(place)?.Name;
 
+    /// <summary>UEX's id for the counter a place matches, the key a recon stop and a kiosk visit meet on.</summary>
+    public int? TerminalIdFor(string place) => MatchTerminal(place)?.Id;
+
+    /// <summary>
+    /// Every commodity's rows, for a caller that weighs counters against each
+    /// other rather than asking about one - the price recon picks a set of
+    /// stations, which no single-route question answers.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, List<UexMarketRow>>> MarketTable() => [.. _matrix];
+
     /// <summary>
     /// Every counter named by the enabled price tables.
     /// </summary>
@@ -1047,6 +1057,16 @@ public sealed class UexData
         var matches = _terminals
             .Where(t => Compact(t.Name).Contains(wanted, StringComparison.OrdinalIgnoreCase))
             .ToList();
+
+        // UEX names some station counters without the word: the kiosk at
+        // Seraphim Station is "Admin - Seraphim", so the full name matched
+        // nothing and every price read there went unchecked.
+        if (matches.Count == 0 && place.EndsWith(" Station", StringComparison.OrdinalIgnoreCase))
+        {
+            var bare = Compact(place[..^" Station".Length]);
+            if (bare.Length >= 5)
+                matches = [.. _terminals.Where(t => Compact(t.Name).Contains(bare, StringComparison.OrdinalIgnoreCase))];
+        }
 
         if (matches.Count == 1)
             return matches[0];

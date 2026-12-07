@@ -1681,6 +1681,13 @@ window.QwMfd = (() => {
               s.prices.sell ? say('{count} sell', { count: s.prices.sell }) : null,
               s.prices.buy ? say('{count} buy', { count: s.prices.buy }) : null].filter(Boolean).join(' · ')
             : say('No kiosk read yet'), s.prices?.to],
+          // The price recon (1.2.136), so the list ticks where the pilot is
+          // looking: how far it has got, and where to fly next.
+          ...(s.recon ? [['RECON', [
+            say('{done} of {total} prices', { done: s.recon.done, total: s.recon.total }),
+            s.recon.here ? say('{done} of {total} here', { done: s.recon.hereDone, total: s.recon.hereTotal }) : null,
+            s.recon.next ? say('next {place}', { place: s.recon.next }) : say('every station checked')]
+            .filter(Boolean).join(' · ')]] : []),
           // The dashboard's "Trade from here" card, folded in: it is a lead
           // about the counter you are standing at, which is this page's subject.
           ...(briefing?.trade?.length ? [['TRADE FROM HERE', briefing.trade.slice(0, 2)
