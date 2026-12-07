@@ -364,6 +364,12 @@ public sealed class UexData
     public int? TerminalIdFor(string place) => MatchTerminal(place)?.Id;
 
     /// <summary>
+    /// The terminal list's name for a counter - "Admin - Seraphim", where the
+    /// price table says "Seraphim" - which is what the kiosk is called in game.
+    /// </summary>
+    public string? TerminalName(int id) => _terminals.FirstOrDefault(t => t.Id == id) is { Name: { } name } ? name : null;
+
+    /// <summary>
     /// Every commodity's rows, for a caller that weighs counters against each
     /// other rather than asking about one - the price recon picks a set of
     /// stations, which no single-route question answers.

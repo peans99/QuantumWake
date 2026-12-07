@@ -525,6 +525,8 @@ function showView(name) {
     loadRepRun().catch(() => {});
     loadKioskRun().catch(() => {});
     loadRecon().catch(() => {});
+    loadTradeRun().catch(() => {});
+    renderLiveReadChips().catch(() => {});
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
@@ -1464,6 +1466,7 @@ function renderNow(state) {
   nowState = state;
   kioskNowChanged(state.prices);
   reconNowChanged(state);
+  tradeRunNowChanged(state);
   $('#link').classList.toggle('live', !!state.connected);
   $('#link').title = state.connected ? tx('live') : tx('disconnected');
   renderFlightTelemetry(state);
@@ -1635,7 +1638,7 @@ const FEED_KINDS = {
   quantum: 'quantum', incapacitated: 'incapacitated', party: 'party', contract: 'contract',
   payout: 'payout', medbed: 'medbed', refinery: 'refinery', blueprint: 'blueprint',
   'contract-done': 'contract-done', death: 'death', kill: 'kill', 'screen-differs': 'screen-differs',
-  'prices-read': 'prices',
+  'prices-read': 'prices', 'run-step': 'run',
 };
 
 const feedKind = (kind) => (FEED_KINDS[kind] ? tx(FEED_KINDS[kind]) : kind);
@@ -1665,6 +1668,9 @@ const TOAST_KINDS = {
   // visit and only its detail grows as the list is scrolled. Standing at the
   // kiosk, this is how a pilot knows the prices landed without alt-tabbing.
   'prices-read': tx('Prices captured'),
+
+  // A delivery on the run being flown, with what it made and the next step.
+  'run-step': tx('Delivered'),
 };
 
 /**
@@ -21289,6 +21295,8 @@ const KIOSK_STATIONS_KEY = 'qw-kiosk-stations';
 const KIOSK_CAPITAL_KEY = 'qw-kiosk-capital';
 const KIOSK_HOLD_KEY = 'qw-kiosk-hold';
 const KIOSK_AGE_KEY = 'qw-kiosk-age';
+const KIOSK_FILL_KEY = 'qw-kiosk-fill';
+const KIOSK_MIN_PROFIT_KEY = 'qw-kiosk-min-profit';
 
 /* Ten thousand to ten million on a log scale: a slider that is linear to ten
  * million gives the first million a tenth of its travel, and that is where
@@ -21334,6 +21342,13 @@ function kioskHold() {
   const typed = Number($('#kiosk-hold')?.value);
   if (typed > 0) return typed;
   return Number(planningCargo()) || 0;
+}
+
+/* What the pilot calls worth flying, as the query every planner here takes. */
+function kioskWorth() {
+  const fill = Number($('#kiosk-fill')?.value) || 0;
+  const least = Math.max(0, Number($('#kiosk-min-profit')?.value) || 0);
+  return `minFill=${fill}&minProfit=${least}`;
 }
 
 function kioskSetCapital(capital, from) {
@@ -21501,7 +21516,7 @@ async function planKioskRoutes() {
   const request = ++kioskRequest;
   // Written out rather than through URLSearchParams: the stations repeat one
   // key, and the order is fixed so the same choice asks the same URL.
-  const query = [`capital=${capital}`, `scu=${hold}`, `maxHours=${age}`,
+  const query = [`capital=${capital}`, `scu=${hold}`, `maxHours=${age}`, kioskWorth(),
     ...picked.map((place) => `place=${encodeURIComponent(place)}`)].join('&');
   let plan;
   try {
@@ -21525,9 +21540,33 @@ function kioskLegLine(leg) {
     el('b', 'kiosk-profit', `+${kioskMoney(leg.profit)}`),
     el('span', `kiosk-limit ${leg.limitedBy}`, ({
       hold: tx('hold full'), capital: tx('limited by capital'), stock: tx('limited by the shop’s stock'),
+      demand: tx('limited by what the buyer takes'),
     })[leg.limitedBy] || leg.limitedBy),
+    kioskDemandNote(leg),
     el('span', 'muted', tx('prices {age}', { age: ago(leg.oldest) })));
   return line;
+}
+
+/* The buyer's side of a load: UEX's demand and its age, or that there is none
+ * - the one number in a run that is not the pilot's own. */
+function kioskDemandNote(leg) {
+  // The pilot's own sale there beat UEX's figure (1.2.138): say so, since it
+  // is the one demand on the page that is not a stranger's report.
+  if (leg.sellDemand && leg.demandSold) {
+    return el('span', `kiosk-demand own${leg.sellDemand < leg.units * 1.5 ? ' tight' : ''}`,
+      tx('buyer took {scu} SCU from you {age}', {
+        scu: Math.round(leg.sellDemand).toLocaleString(),
+        age: leg.demandAt ? ago(leg.demandAt) : '',
+      }).trim());
+  }
+  if (leg.sellDemand) {
+    return el('span', `kiosk-demand${leg.sellDemand < leg.units * 1.5 ? ' tight' : ''}`,
+      tx('buyer takes {scu} SCU · UEX {age}', {
+        scu: Math.round(leg.sellDemand).toLocaleString(),
+        age: leg.demandAt ? ago(leg.demandAt) : tx('undated'),
+      }));
+  }
+  return el('span', 'kiosk-demand unknown', tx('buyer’s demand unknown'));
 }
 
 /* Drawn into the kiosk section by default; the price recon passes its own
@@ -21542,6 +21581,9 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
   if (plan.missing?.length) notes.push(tx('No kiosk read at {places}.', { places: plan.missing.join(', ') }));
   if (plan.misread) notes.push(txn(plan.misread, '{count} price left out as a misread.', '{count} prices left out as misreads.'));
   if (plan.stale) notes.push(txn(plan.stale, '{count} price left out as too old.', '{count} prices left out as too old.'));
+  if (plan.thin) notes.push(txn(plan.thin,
+    '{count} load left out as not worth flying: the shop or the buyer allows too little, or it pays too little.',
+    '{count} loads left out as not worth flying: the shop or the buyer allows too little, or they pay too little.'));
   if (!plan.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
 
   if (!plan.runs?.length) {
@@ -21563,11 +21605,17 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
         tx('ends with {money}', { money: kioskMoney(run.endCapital) }),
       ].filter(Boolean).join(' · ')));
     card.append(head, ...run.legs.map(kioskLegLine));
+    const fly = el('button', 'ghost tiny kiosk-fly', tx('Fly this run'));
+    fly.type = 'button';
+    fly.title = tx('Follow it as you buy and sell: the rest is planned again after each delivery');
+    fly.addEventListener('click', () => flyKioskRun(run, plan, into.recon).catch(() => {}));
+    head.append(fly);
     runs.append(card);
   });
 
   for (const leg of body ? plan.legs || [] : []) {
-    const tr = el('tr');
+    const tr = el('tr', leg.thin ? 'kiosk-thin' : null);
+    if (leg.thin) tr.title = tx('Not worth flying by your setting: left out of every run');
     const cell = (text, cls) => tr.append(el('td', cls, text));
     cell(leg.commodity);
     cell(leg.from);
@@ -21575,7 +21623,7 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
     cell(leg.to);
     cell(Math.round(leg.sellPrice).toLocaleString(), 'num');
     cell(Math.round(leg.margin).toLocaleString(), 'num');
-    cell(leg.units.toLocaleString(), 'num');
+    cell(leg.units.toLocaleString() + (leg.limitedBy === 'demand' ? ' ⇣' : ''), 'num');
     cell(Math.round(leg.outlay).toLocaleString(), 'num');
     cell(`+${Math.round(leg.profit).toLocaleString()}`, 'num');
     cell(ago(leg.oldest), 'muted');
@@ -21624,6 +21672,20 @@ function wireKioskRun() {
   $('#kiosk-age').addEventListener('change', (event) => {
     try { localStorage.setItem(KIOSK_AGE_KEY, event.target.value); } catch { /* optional */ }
     planKioskRoutes().catch(() => {});
+  });
+  try {
+    const fill = localStorage.getItem(KIOSK_FILL_KEY);
+    if (fill !== null) $('#kiosk-fill').value = fill;
+    $('#kiosk-min-profit').value = localStorage.getItem(KIOSK_MIN_PROFIT_KEY) || '';
+  } catch { /* optional */ }
+  $('#kiosk-fill').addEventListener('change', (event) => {
+    try { localStorage.setItem(KIOSK_FILL_KEY, event.target.value); } catch { /* optional */ }
+    planKioskRoutes().catch(() => {});
+  });
+  $('#kiosk-min-profit').addEventListener('input', (event) => {
+    try { localStorage.setItem(KIOSK_MIN_PROFIT_KEY, event.target.value); } catch { /* optional */ }
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => planKioskRoutes().catch(() => {}), 300);
   });
 
   const presets = $('#kiosk-presets');
@@ -21736,7 +21798,7 @@ async function suggestRecon() {
   const capital = kioskCapital();
   const hold = kioskHold();
   const count = $('#recon-count')?.value || '4';
-  const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`];
+  const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`, kioskWorth()];
   const system = reconSystem();
   if (system) parts.push(`system=${encodeURIComponent(system)}`);
   if ($('#recon-from')?.checked && nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
@@ -21815,6 +21877,7 @@ function renderReconSuggestion(host) {
     });
     head.append(box, el('span', 'recon-step', String(index + 1)), el('b', null, stop.place));
     if (stop.system) head.append(el('span', 'muted', stop.system));
+    if (stop.kiosk) head.append(el('span', 'recon-kiosk', stop.kiosk));
     card.append(head);
     for (const check of stop.checks || []) {
       const row = el('div', 'recon-check todo');
@@ -21898,6 +21961,7 @@ function renderReconTask(host) {
     const head = el('div', 'recon-stop-head');
     head.append(el('span', 'recon-step', done ? '✓' : String(index + 1)), el('b', null, stop.place));
     if (stop.system) head.append(el('span', 'muted', stop.system));
+    if (stop.kiosk) head.append(el('span', 'recon-kiosk', stop.kiosk));
     const drop = el('button', 'ghost tiny', tx('Skip'));
     drop.type = 'button';
     drop.title = tx('Take this station off the recon');
@@ -22022,7 +22086,7 @@ async function planRecon() {
   const request = ++reconRequest;
   let plan;
   try {
-    plan = await getJson(`/api/recon/route?capital=${capital}&scu=${hold}`);
+    plan = await getJson(`/api/recon/route?capital=${capital}&scu=${hold}&${kioskWorth()}`);
   } catch {
     if (request === reconRequest) setWorkspaceState('#recon-route-state', 'error', tx('Could not plan the run.'));
     return;
@@ -22033,7 +22097,7 @@ async function planRecon() {
     setWorkspaceState('#recon-route-state', 'empty', tx('No price checked yet. The run appears here as the kiosks are read.'));
     return;
   }
-  renderKioskPlan(plan, { runs: '#recon-runs', body: null, state: '#recon-route-state' });
+  renderKioskPlan(plan, { runs: '#recon-runs', body: null, state: '#recon-route-state', recon: true });
 }
 
 /* The capital or hold moved above: the recon's run is sized with them too. */
@@ -22077,6 +22141,216 @@ function wireRecon() {
 }
 
 wireRecon();
+
+/* ---------- the run being flown (1.2.138) ---------- */
+
+/*
+ * A run the pilot said they are flying, followed by the kiosk transactions
+ * Game.log records rather than ticked by hand, and planned again from where
+ * they are after each delivery - with what they actually made and the prices
+ * their kiosks showed last. State is `var` for the same reason as the
+ * recon's: renderKioskPlan, further up, reaches into this part.
+ */
+var tradeRun = null;
+var tradeRunSeen = null;
+var tradeRunTimer = null;
+
+async function flyKioskRun(run, plan, recon) {
+  const body = {
+    started: new Date().toISOString(),
+    capital: plan.capital,
+    hold: plan.hold,
+    stops: [...new Set(run.stops)],
+    legs: run.legs,
+    recon: !!recon,
+    minFill: Number($('#kiosk-fill')?.value) || 0,
+    minProfit: Math.max(0, Number($('#kiosk-min-profit')?.value) || 0),
+  };
+  const response = await fetch('/api/trade-run', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!response?.ok) return;
+  await loadTradeRun();
+  $('#trade-run')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+
+async function loadTradeRun() {
+  const host = $('#trade-run');
+  if (!host) return;
+  let got;
+  try {
+    got = await getJson('/api/trade-run');
+  } catch {
+    return;
+  }
+  tradeRun = got && !got.none ? got : null;
+  tradeRunSeen = tradeRun ? tradeRunKey(tradeRun) : null;
+  renderTradeRun();
+}
+
+function tradeRunKey(run) {
+  return `${run.delivered?.length || 0}|${run.aboard?.length || 0}|${run.next?.kind}|${run.next?.commodity}|${run.next?.place}`;
+}
+
+function tradeNextLine(next) {
+  if (!next || next.kind === 'done') return tx('Run complete.');
+  const what = tx('{scu} SCU {commodity}', { scu: next.units.toLocaleString(), commodity: next.commodity });
+  return next.kind === 'sell'
+    ? tx('Sell {what} at {place}', { what, place: next.place || tx('a buyer') })
+    : tx('Buy {what} at {place}, for {to}', { what, place: next.place, to: next.to });
+}
+
+function renderTradeRun() {
+  const host = $('#trade-run');
+  const body = $('#trade-run-body');
+  if (!host || !body) return;
+  host.hidden = !tradeRun;
+  body.textContent = '';
+  if (!tradeRun) return;
+  const run = tradeRun;
+
+  $('#trade-run-title').textContent = run.stops.join(' → ');
+
+  const stats = el('div', 'trade-run-stats');
+  const made = run.realized || 0;
+  stats.append(
+    // Off-plan sales count too, so more deliveries than planned hops is a
+    // real state, not a bug to hide.
+    el('b', null, run.delivered.length > run.planned.length
+      ? tx('{done} deliveries, {total} planned', { done: run.delivered.length, total: run.planned.length })
+      : tx('{done} of {total} hops delivered', { done: run.delivered.length, total: run.planned.length })),
+    el('b', made >= 0 ? 'kiosk-profit' : 'trade-loss', `${made >= 0 ? '+' : '−'}${kioskMoney(Math.abs(made))}`),
+    el('span', 'muted', [
+      tx('wallet {money}', { money: kioskMoney(run.wallet) }),
+      run.hold ? tx('{scu} SCU hold', { scu: run.hold }) : null,
+      tx('started {when}', { when: ago(run.started) }),
+    ].filter(Boolean).join(' · ')));
+  body.append(stats);
+
+  // The one thing to do, with the kiosk to open so live reading takes its prices.
+  const next = run.next;
+  const card = el('div', `trade-next ${next?.kind || 'done'}`);
+  card.append(el('div', 'card-label', next?.kind === 'done' ? tx('Done') : tx('Next')),
+    el('div', 'trade-next-what', tradeNextLine(next)));
+  if (next && next.kind !== 'done') {
+    card.append(el('div', 'muted', [
+      next.kiosk ? tx('open the {kiosk} kiosk', { kiosk: next.kiosk }) : tx('open the commodity kiosk there'),
+      next.price ? tx('your kiosk said {price}/SCU', { price: Math.round(next.price).toLocaleString() }) : null,
+      next.demand ? tx('buyer takes {scu} SCU per UEX', { scu: Math.round(next.demand).toLocaleString() }) : null,
+    ].filter(Boolean).join(' · ')));
+  }
+  body.append(card);
+
+  if (run.aboard?.length) {
+    body.append(el('div', 'card-label', tx('Aboard')));
+    const list = el('ul', 'trade-list');
+    for (const load of run.aboard) {
+      list.append(el('li', null, tx('{scu} SCU {commodity} from {place} · cost {money}', {
+        scu: load.units, commodity: load.commodity, place: load.from || tx('somewhere'), money: kioskMoney(load.cost) })));
+    }
+    body.append(list);
+  }
+
+  if (run.delivered?.length) {
+    body.append(el('div', 'card-label', tx('Delivered')));
+    const list = el('ul', 'trade-list');
+    const unmatched = [...run.planned];
+    run.delivered.forEach((d) => {
+      // Set against the planned hop for the same commodity, not the same
+      // position: a run flown out of order still compares like with like.
+      const at = unmatched.findIndex((p) => p.commodity?.toLowerCase() === d.commodity?.toLowerCase());
+      const planned = at >= 0 ? unmatched.splice(at, 1)[0] : null;
+      const li = el('li');
+      li.append(el('span', null, tx('{scu} SCU {commodity} {from}→ {to}', {
+        scu: d.units, commodity: d.commodity, from: d.from ? `${d.from} ` : '', to: d.to || tx('somewhere') })));
+      if (d.profit !== null && d.profit !== undefined) {
+        li.append(el('b', d.profit >= 0 ? 'kiosk-profit' : 'trade-loss', ` ${d.profit >= 0 ? '+' : '−'}${kioskMoney(Math.abs(d.profit))}`));
+        if (planned && Math.abs(planned.profit - d.profit) >= 1) {
+          li.append(el('span', 'muted', ` · ${tx('planned {money}', { money: `+${kioskMoney(planned.profit)}` })}`));
+        }
+      } else {
+        li.append(el('span', 'muted', ` · ${tx('bought before the run: sold for {money}', { money: kioskMoney(d.revenue) })}`));
+      }
+      list.append(li);
+    });
+    body.append(list);
+  }
+
+  if (run.rest?.legs?.length) {
+    const rest = el('article', 'kiosk-route best');
+    const head = el('div', 'kiosk-route-head');
+    head.append(
+      el('span', 'kiosk-route-stops', run.rest.stops.join(' → ')),
+      el('b', 'kiosk-profit', `+${kioskMoney(run.rest.profit)}`),
+      el('span', 'muted', run.delivered.length
+        ? tx('the rest, planned again from here with your latest prices')
+        : tx('the run, with your latest prices')));
+    rest.append(head, ...run.rest.legs.map(kioskLegLine));
+    body.append(rest);
+  }
+
+  const foot = el('div', 'recon-foot');
+  const stop = el('button', 'ghost', tx('Stop flying this run'));
+  stop.type = 'button';
+  stop.addEventListener('click', async () => {
+    if (stop.dataset.armed !== '1') {
+      stop.dataset.armed = '1';
+      stop.textContent = tx('Click again to stop');
+      return;
+    }
+    await fetch('/api/trade-run', { method: 'DELETE' }).catch(() => {});
+    tradeRun = null;
+    tradeRunSeen = null;
+    renderTradeRun();
+  });
+  foot.append(stop);
+  body.append(foot);
+}
+
+/* A delivery or a kiosk read in game moves the run on: redraw when the live
+ * state's next step changes. */
+function tradeRunNowChanged(state) {
+  const run = state?.run;
+  const key = run ? `${run.delivered}|${run.next}|${run.commodity}|${run.place}|${run.units}` : null;
+  if (key === tradeRunNowChanged.last) return;
+  tradeRunNowChanged.last = key;
+  if (!run && !tradeRun) return;
+  if (!$('#view-routes')?.classList.contains('active')) return;
+  clearTimeout(tradeRunTimer);
+  tradeRunTimer = setTimeout(() => loadTradeRun().catch(() => {}), 1500);
+}
+
+/* Whether kiosks will be read without a screenshot: live screen reading is
+ * what takes a kiosk's prices the moment it is opened. */
+async function renderLiveReadChips() {
+  const chips = [$('#trade-run-live'), $('#recon-live')].filter(Boolean);
+  if (!chips.length) return;
+  const live = await getJson('/api/live').catch(() => null);
+  for (const chip of chips) {
+    chip.textContent = '';
+    if (!live) continue;
+    chip.className = `live-read-chip ${live.enabled ? 'on' : 'off'}`;
+    if (live.enabled) {
+      chip.append(el('span', null, tx('Live screen reading is on: open a kiosk and its prices are read.')));
+      continue;
+    }
+    if (!live.available) {
+      chip.append(el('span', null, tx('Live screen reading cannot run here ({why}): screenshot each kiosk instead.', {
+        why: live.unavailable || tx('not available') })));
+      continue;
+    }
+    chip.append(el('span', null, tx('Live screen reading is off: kiosks are read only from screenshots.')));
+    const on = el('button', 'ghost tiny', tx('Turn it on'));
+    on.type = 'button';
+    on.addEventListener('click', async () => {
+      await fetch('/api/live', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }),
+      }).catch(() => {});
+      renderLiveReadChips().catch(() => {});
+    });
+    chip.append(on);
+  }
+}
 
 /**
  * "Wake up at" on the dashboard: where the last death put you, which is as

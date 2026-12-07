@@ -120,6 +120,27 @@ public sealed class KioskPriceBookTests : IDisposable
         KioskMarket.Read(book.Frames(), Place, _ => null, market ?? NoUex);
 
     [Fact]
+    public void A_sell_price_carries_the_demand_uex_has_for_that_counter_matched_by_id()
+    {
+        // UEX's price table calls the counter "Everus Harbor", its terminal
+        // list "Admin - Everus Harbor": matched by name, nothing was found.
+        var book = new KioskPriceBook(_dir);
+        book.Record(KioskPriceBook.Live, T0, Tab(false, Row("Aluminum", 3500)));
+        var seen = T0.AddHours(-2);
+        IReadOnlyList<UexMarketRow> Market(string _) =>
+        [
+            new(25, "Everus Harbor", 0, 3500, SellScu: 40, Seen: seen.ToUnixTimeSeconds()),
+            new(12, "TDD Area 18", 0, 3800, SellScu: 900),
+        ];
+
+        var quote = Assert.Single(Assert.Single(KioskMarket.Read(book.Frames(), Place,
+            _ => "Admin - Everus Harbor", Market, terminalIdFor: _ => 25).Stations).Sell);
+
+        Assert.Equal((40.0, seen), (quote.Demand!.Value, quote.DemandAt!.Value));
+        Assert.Equal("matches", quote.Verdict);
+    }
+
+    [Fact]
     public void A_misread_on_one_frame_is_outvoted_by_the_frames_that_read_it_right()
     {
         // 2026-12-06: the Windows engine read Party Favors 5,100 as "100/SCU"
@@ -246,6 +267,57 @@ public sealed class KioskPriceBookTests : IDisposable
     }
 
     [Fact]
+    public void The_buyers_demand_caps_a_sale_and_is_named()
+    {
+        var leg = KioskRoutes.Size("A", "B", Q("Scrap", true, 1000, 400),
+            Q("Scrap", false, 1500) with { Demand = 29, DemandAt = T0 }, 1_000_000, 96);
+
+        Assert.Equal(29, leg.Units);
+        Assert.Equal("demand", leg.LimitedBy);
+        Assert.Equal(29, leg.SellDemand);
+        Assert.Equal(29 * 500, leg.Profit);
+    }
+
+    [Fact]
+    public void A_full_hold_is_named_before_a_wallet_that_buys_exactly_as_much()
+    {
+        var leg = KioskRoutes.Size("A", "B", Q("Scrap", true, 1000), Q("Scrap", false, 1500), 96_000, 96);
+
+        Assert.Equal(("hold", 96), (leg.LimitedBy, leg.Units));
+    }
+
+    [Fact]
+    public void A_load_the_market_keeps_small_is_left_out_of_runs_but_one_the_wallet_keeps_small_is_not()
+    {
+        // Gold pays twice Scrap's margin, but its buyer takes 10 SCU of a
+        // 100 SCU hold: below a quarter, so not worth flying.
+        var stations = new[]
+        {
+            Station("A", [Q("Scrap", true, 1000, 500), Q("Gold", true, 6000, 500)], []),
+            Station("B", [], [Q("Scrap", false, 1500), Q("Gold", false, 7000) with { Demand = 10 }]),
+        };
+
+        var plan = KioskRoutes.Plan(stations, null, 1_000_000, 100, null, T0, minFill: 0.25);
+        Assert.Equal("Scrap", Assert.Single(plan.Runs).Legs.Single().Commodity);
+        Assert.Equal(1, plan.Thin);
+        Assert.True(plan.Legs.Single(l => l.Commodity == "Gold").Thin);
+        Assert.Equal("Scrap", plan.Legs[0].Commodity);
+
+        // 20,000 aUEC buys 20 SCU of Scrap: small, but the wallet's doing.
+        var poor = KioskRoutes.Plan(stations, null, 20_000, 100, null, T0, minFill: 0.25);
+        Assert.Contains(poor.Runs, r => r.Legs[0].Commodity == "Scrap");
+    }
+
+    [Fact]
+    public void A_least_profit_per_hop_leaves_out_what_pays_less()
+    {
+        var plan = KioskRoutes.Plan(Three, ["A", "B"], 1_000_000, 100, null, T0, minProfit: 60_000);
+
+        Assert.All(plan.Runs.SelectMany(r => r.Legs), l => Assert.True(l.Profit >= 60_000));
+        Assert.True(plan.Thin > 0);
+    }
+
+    [Fact]
     public void A_loop_carries_both_ways_and_the_second_hop_spends_what_the_first_earned()
     {
         var plan = KioskRoutes.Plan(Three, ["A", "B"], 120_000, 100, null, T0);
@@ -281,5 +353,28 @@ public sealed class KioskPriceBookTests : IDisposable
         var plan = KioskRoutes.Plan(Three, ["A", "B", "Port Olisar"], 100_000, 100, null, T0);
         Assert.Equal(["Port Olisar"], plan.Missing);
         Assert.Equal(["A", "B"], plan.Stations);
+    }
+
+    [Fact]
+    public void The_pilots_own_sale_raises_a_demand_uex_put_lower()
+    {
+        // 2026-12-07: 320 SCU of Aluminum sold at Everus Harbor in one request,
+        // where UEX said the counter takes 24.
+        var at = new DateTimeOffset(2026, 12, 7, 4, 41, 0, TimeSpan.Zero);
+        KioskQuote Sell(string c, double? demand) => new(c, false, 3500, null, at, 3, 0, null, "unchecked", demand, at.AddDays(-1));
+        var stations = new[] { new KioskStation("Everus Harbor", "Stanton", null, at,
+            [], [Sell("Aluminum", 24), Sell("Ammonia", 2000), Sell("Gold", null)]) };
+        var sold = new Dictionary<(string, string), (int, DateTimeOffset)>
+        {
+            [("Everus Harbor", "Aluminum")] = (320, at),
+            [("Everus Harbor", "Ammonia")] = (1408, at),
+            [("Everus Harbor", "Gold")] = (10, at),
+        };
+
+        var lifted = KioskMarket.LiftDemand(stations, sold)[0].Sell;
+
+        Assert.Equal((320.0, true), (lifted[0].Demand!.Value, lifted[0].DemandSold));
+        Assert.Equal((2000.0, false), (lifted[1].Demand!.Value, lifted[1].DemandSold));
+        Assert.Null(lifted[2].Demand);
     }
 }

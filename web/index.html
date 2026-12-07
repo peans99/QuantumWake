@@ -881,6 +881,19 @@
       <div id="rep-run-body"></div>
     </section>
 
+    <section class="route-run-controls trade-run" id="trade-run" aria-labelledby="trade-run-title" hidden>
+      <div class="route-run-controls-head">
+        <div>
+          <span class="operations-kicker">Flying a run</span>
+          <h3 id="trade-run-title">—</h3>
+        </div>
+        <p class="muted">Followed by the kiosk buys and sells your game log records. After each delivery the rest is planned again from where you are, with what you actually made and the prices your kiosks showed last.</p>
+      </div>
+      <div class="live-read-chip" id="trade-run-live"></div>
+      <div class="trade-run-body" id="trade-run-body"></div>
+      <p class="muted caption kiosk-caption">The log records a kiosk request, not the server's answer, so a sale the game refused still counts here. Where it happened is where the logs put you at that moment.</p>
+    </section>
+
     <section class="route-run-controls kiosk-run" id="kiosk-run" aria-labelledby="kiosk-run-title">
       <div class="route-run-controls-head">
         <div>
@@ -918,6 +931,15 @@
               <option value="168">a week</option>
             </select>
           </label>
+          <label class="kiosk-field" title="A load the shop's stock or the buyer's demand keeps smaller than this is left out of every run. A load your capital keeps small is not.">Worth flying if the market allows
+            <select id="kiosk-fill" class="select">
+              <option value="0">any load</option>
+              <option value="0.25" selected>a quarter of the hold</option>
+              <option value="0.5">half the hold</option>
+              <option value="0.75">three quarters</option>
+            </select>
+          </label>
+          <label class="kiosk-field">Least profit per hop <input type="number" id="kiosk-min-profit" class="search" min="0" step="1000" placeholder="aUEC"></label>
         </div>
       </div>
       <p class="workspace-state" id="kiosk-state" aria-live="polite">Reading your kiosk prices…</p>
@@ -940,7 +962,7 @@
         <summary>Prices read, visit by visit</summary>
         <ul class="kiosk-visits" id="kiosk-visits"></ul>
       </details>
-      <p class="muted caption kiosk-caption">A kiosk's sell tab prints the shop's own inventory, not how much it will take, so a load is never capped at the sell end: a full hold sold into a counter near its limit fetches less than shown. A price UEX puts beyond a factor of two is taken for a misread and left out.</p>
+      <p class="muted caption kiosk-caption">A kiosk's sell tab prints the shop's own inventory, not how much it will take, so each sale is capped at the demand UEX last heard for that counter - the one number here that is not your own, with its age beside it. Where UEX has no figure the sale is not capped and the load says so. A price UEX puts beyond a factor of two is taken for a misread and left out.</p>
     </section>
 
     <section class="route-run-controls recon" id="recon" aria-labelledby="recon-title">
@@ -951,6 +973,7 @@
         </div>
         <p class="muted">UEX picks the stations worth standing at, and what to look at on each kiosk, for the capital and hold set above. Fly the list: each price ticks itself when the app reads that kiosk, or type it in by hand. The run at the end is priced from what you saw, not from UEX.</p>
       </div>
+      <div class="live-read-chip" id="recon-live"></div>
       <div class="recon-setup" id="recon-setup">
         <label class="kiosk-field">Stations
           <select id="recon-count" class="select">

@@ -35,7 +35,7 @@ public class KioskRunTests
          "stations":["Everus Harbor","Baijini Point"],"missing":[],"misread":1,"stale":0,"capital":100000,"hold":96}
         """;
 
-    private const string Both = "/api/kiosk-book/routes?capital=100000&scu=96&maxHours=24&place=Everus%20Harbor&place=Baijini%20Point";
+    private const string Both = "/api/kiosk-book/routes?capital=100000&scu=96&maxHours=24&minFill=0.25&minProfit=0&place=Everus%20Harbor&place=Baijini%20Point";
 
     private static Page Loaded()
     {
@@ -82,6 +82,37 @@ public class KioskRunTests
         Assert.Contains("33 SCU Aluminum", runs);
         Assert.Contains("limited by capital", runs);
         Assert.Contains("1 price left out as a misread.", page.NodeText("#kiosk-state"));
+    }
+
+    [Fact]
+    public void A_load_says_what_the_buyer_takes_and_the_page_counts_what_was_not_worth_flying()
+    {
+        var page = new Page();
+        page.Serve("/api/kiosk-book", Book);
+        page.Serve(Both, Plan
+            .Replace("\"limitedBy\":\"capital\"", "\"limitedBy\":\"demand\",\"sellDemand\":33,\"demandAt\":\"2026-12-06T18:00:00Z\"")
+            .Replace("\"misread\":1", "\"misread\":0,\"thin\":2"));
+        page.Do("""
+            __dom.node('#kiosk-hold').value = '96';
+            await loadKioskRun();
+            """);
+
+        var runs = page.NodeText("#kiosk-runs");
+        Assert.Contains("limited by what the buyer takes", runs);
+        Assert.Contains("buyer takes 33 SCU · UEX", runs);
+        Assert.Contains("2 loads left out as not worth flying", page.NodeText("#kiosk-state"));
+    }
+
+    [Fact]
+    public void Worth_flying_settings_go_with_every_plan()
+    {
+        var page = new Page();
+        page.Do("""
+            __dom.node('#kiosk-fill').value = '0.5';
+            __dom.node('#kiosk-min-profit').value = '20000';
+            """);
+
+        Assert.Equal("minFill=0.5&minProfit=20000", page.Text("kioskWorth()"));
     }
 
     [Fact]

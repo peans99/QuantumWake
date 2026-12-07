@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.39
+### 1.3.40
 
 - **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
   latest 5.0 PTU, the game only lets a program read its telemetry when it
@@ -1144,6 +1144,51 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   station before. It now uses where the live session puts you. Prices read at
   Seraphim Station are now checked against UEX too: UEX names that kiosk
   without the word "Station".
+
+- **Fly a run and it follows you.** Every run on Routes now has *Fly this
+  run*. From then on, the kiosk buys and sells your game log records move it
+  along on their own: the load you bought shows as aboard, and a sale marks
+  the hop delivered with what it actually made beside what was planned. A
+  hold sold box by box counts as one delivery. After each delivery the rest
+  is planned again from the station you are at, with the money you now have
+  and the prices your kiosks showed last. The next step, buy or sell, where,
+  and how much, is on the Routes page, on the MFD's CARGO page, and in a
+  *Delivered* toast. The log records the kiosk request, not the game's answer,
+  so a sale the game refused would still count.
+- **Each stop names its kiosk.** Recon stops and the next step of a run say
+  which terminal to open ("Admin - Seraphim"). Routes now says whether live
+  screen reading is on, since that is what reads a kiosk the moment you open
+  it, and offers to turn it on.
+- **Your own sales beat UEX's demand.** The demand cap from 1.2.137 used
+  UEX's figure alone, and on this install that figure was far off. On 7
+  December the log sold 320 SCU of Aluminum at Everus Harbor in one kiosk
+  request, where UEX said the counter takes 24, and 1,408 SCU of Ammonia
+  where it said 941. The kiosk will not take more than it has room for, so
+  the most you have sold of a commodity at a station in one visit over the
+  last 60 days now raises UEX's figure. Runs that use it say "buyer took 320
+  SCU from you". It never adds a cap where UEX has none.
+
+- **Runs no longer sell more than the buyer takes.** A kiosk's sell tab shows
+  the shop's own stock, not how much it will buy, so runs used to assume the
+  whole hold sold. Each sale is now capped at the demand UEX last heard for
+  that counter, shown with its age ("buyer takes 24 SCU · UEX 3h ago"). A load
+  with no UEX figure says the buyer's demand is unknown. UEX reports demand
+  for 1,588 of its 1,884 selling counters, and 878 of those take less than a
+  96 SCU hold. On a test
+  install, Seraphim → Everus Harbor Aluminum went from 96 SCU and +20,640 to
+  24 SCU and +5,160.
+- **Choose what is worth flying.** *Your kiosk prices* has two new settings:
+  how much of the hold the shop's stock and the buyer's demand must allow
+  (any, a quarter, half or three quarters), and a least profit per hop. Loads
+  below them are left out of every run, greyed in the list of loads, and
+  counted on the page. A load your capital keeps small is never left out:
+  the capital slider decides that. The price recon uses the same settings to
+  pick its stations, and its *UEX expects* figure is capped by demand too.
+- **Prices are checked against the right UEX counter.** UEX's price table and
+  terminal list name the same kiosk differently ("Everus Harbor" and "Admin -
+  Everus Harbor"). The match is now made by UEX's own counter number, so a
+  kiosk price is compared with that counter's figure rather than the nearest
+  one anywhere.
 
 ### 1.2.69
 
