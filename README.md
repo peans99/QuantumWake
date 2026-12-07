@@ -450,8 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.132
+### 1.2.133
 
+- **Stream Deck keys to open a jump point and to undock.** The Flight
+  folder gains *Request Jump*, the game key that opens a jump point once you
+  are at it, and *Dock / Undock*, the game's docking key, which is also how a
+  command module or a snub undocks. If you already use a Stream Deck profile
+  they are ticked for you the next time you open Settings → Stream Deck; on a
+  15-key deck they fill Flight's two free keys. If Request Jump has no key in
+  your bindings (Star Citizen 4.10.3 gives it none), the page offers one.
 - **The Garage starts from the fit you photographed again.** The game's
   Vehicle Loadout Manager now prints a part's size and grade after its name
   (`VaporBlock [S1B]`), and the screen reader did not recognise that, so

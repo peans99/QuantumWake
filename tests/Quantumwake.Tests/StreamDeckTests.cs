@@ -240,6 +240,36 @@ public class StreamDeckTests
     }
 
     /// <summary>
+    /// Opening a jump point and undocking (a command module, a snub) are one
+    /// key each in the game: Request Jump, and the docking key, whose own
+    /// labels are Initiate, Cancel and Undock - there is no separate undock
+    /// action in 4.10.3 or on the 5.0 PTU. Both fire on a tap, so the keys tap.
+    /// </summary>
+    [Fact] public void Flight_has_keys_to_request_a_jump_and_to_dock_or_undock()
+    {
+        var jump = new ActionInfo("spaceship_movement", "v_toggle_jump_request", "Jump Drive - Request Jump", "", "ralt+f9", "", "", "", "tap", "");
+        var dock = new ActionInfo("spaceship_docking", "v_toggle_docking_request", "Docking (Initiate)", "", "ralt+n", "", "", "", "tap", "");
+        var catalogue = new ControlCatalogue(
+            [new("spaceship_movement", "Flight - Movement", "FLIGHT"), new("spaceship_docking", "Flight - Docking", "FLIGHT")], [jump, dock], Modes);
+        var commands = StreamDeckProfiles.Commands(catalogue, null).Where(c => c.Preset).ToDictionary(c => c.Id);
+
+        var request = commands["preset/Flight/jump"];
+        var undock = commands["preset/Flight/dock"];
+
+        Assert.Equal("spaceship_movement/v_toggle_jump_request", request.Action);
+        Assert.Equal("ralt+f9", request.Key);
+        Assert.Equal("spaceship_docking/v_toggle_docking_request", undock.Action);
+        Assert.Equal("ralt+n", undock.Key);
+        Assert.All([request, undock], c =>
+        {
+            Assert.True(c.Tap);
+            Assert.Null(c.Problem);
+            Assert.Equal("Flight", c.Group);
+            Assert.Equal("1.2.133", c.Since);
+        });
+    }
+
+    /// <summary>
     /// The server ships the packed .streamDeckPlugin, not the source beside it,
     /// so an edit to keys.js that was never repacked would ship the old sender
     /// without a word. Line endings are compared loosely: git checks text out
