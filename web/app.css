@@ -6040,6 +6040,8 @@ button.event-tier-head:hover .what, button.event-tier-head:focus-visible .what {
 .feed .k.unchecked { color: var(--dim); border-color: var(--rule-hot); }
 .feed .k.screen-differs { color: var(--amber); border-color: #6d4715; }
 .toast.screen-differs { border-left-color: var(--amber); }
+.feed .k.prices-read { color: var(--green); border-color: #1f5c3d; }
+.toast.prices-read { border-left-color: var(--green); }
 .feed.screen-fittings .what { color: var(--text); font-size: 12px; }
 
 /* The MFD block is documentation, not settings: every control it describes is
@@ -9377,3 +9379,55 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .now-instruments-lamp.minor { color: #1a1000; background: #ffb054; border-color: #ffb054; }
 .now-instruments-lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
 .now-instruments-off { color: #ffb054; letter-spacing: .08em; font-size: 11px; margin: 0; }
+
+/* ---------- your kiosk prices (1.2.135) ---------- */
+.kiosk-latest {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 4px 0 12px; padding: 8px 12px;
+  border: 1px solid var(--rule); border-left: 3px solid var(--rule-hot);
+  background: var(--panel-2); font-size: 13px;
+}
+.kiosk-latest.fresh { border-left-color: var(--green); }
+.kiosk-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+.kiosk-dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.kiosk-run-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 16px; margin-bottom: 12px; }
+@media (max-width: 900px) { .kiosk-run-grid { grid-template-columns: 1fr; } }
+.kiosk-stations-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.kiosk-stations-actions { display: flex; gap: 6px; }
+.kiosk-stations { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
+.kiosk-station {
+  display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--panel);
+}
+.kiosk-station:has(input:checked) { border-color: var(--cyan-deep); }
+.kiosk-station-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kiosk-station-text .muted { font-size: 11px; }
+.kiosk-controls { display: flex; flex-direction: column; gap: 8px; }
+.kiosk-capital-label { display: flex; justify-content: space-between; gap: 8px; }
+.kiosk-capital-label output { color: var(--cyan); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kiosk-controls input[type=range] { width: 100%; accent-color: var(--cyan); }
+.kiosk-capital-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kiosk-capital-row input { width: 150px; }
+.kiosk-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.kiosk-field { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kiosk-field input { width: 150px; }
+.kiosk-runs { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.kiosk-route { border: 1px solid var(--rule); background: var(--panel); padding: 8px 12px; }
+.kiosk-route.best { border-color: var(--green); }
+.kiosk-route-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.kiosk-route-stops { font-weight: 600; color: var(--text); }
+.kiosk-profit { color: var(--green); font-variant-numeric: tabular-nums; }
+.kiosk-leg { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; font-size: 12px; padding: 3px 0 3px 12px; border-left: 2px solid var(--rule-hot); }
+.kiosk-leg-what { color: var(--text); min-width: 150px; }
+.kiosk-limit { font-size: 11px; color: var(--dim); }
+.kiosk-limit.capital { color: var(--amber); }
+.kiosk-limit.stock { color: var(--amber); }
+.kiosk-more { margin-top: 8px; }
+.kiosk-more > summary { cursor: pointer; color: var(--cyan); }
+.kiosk-visits { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.kiosk-visit { padding: 6px 8px; border: 1px solid var(--rule); background: var(--panel); }
+.kiosk-visit-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kiosk-visit-head button { margin-left: auto; }
+.kiosk-visit-items { font-size: 11px; margin-top: 2px; }
+/* .caption pulls itself up under a heading; here it follows a details row and would overlap it. */
+.kiosk-caption { margin-top: 12px; }

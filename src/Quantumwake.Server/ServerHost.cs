@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Quantumwake.Core.GameData;
@@ -4328,6 +4329,29 @@ public static partial class ServerHost
                 at => beliefs.WhereAt(at)?.Name, uex.TerminalFor, uex.Market));
         });
 
+        // The price book (1.2.135): every kiosk visit, newest first, and each
+        // station's newest prices beside UEX's. What the Routes page lists as
+        // "prices read", so a pilot at a kiosk can see the numbers landed.
+        app.MapGet("/api/kiosk-book", (ScreenReadingStore readings, LogLibrary lib, UexData uex) =>
+            Results.Ok(KioskBook(readings, lib, uex)));
+
+        // Routes through stations the pilot picks, priced only from their own
+        // kiosks. Repeated ?place= names the stations; none means all of them.
+        app.MapGet("/api/kiosk-book/routes", (ScreenReadingStore readings, LogLibrary lib, UexData uex,
+            [FromQuery] string[]? place, double? capital, double? scu, double? maxHours) =>
+        {
+            var book = KioskBook(readings, lib, uex);
+            return Results.Ok(KioskRoutes.Plan(book.Stations, place,
+                Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
+                maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
+                DateTimeOffset.Now));
+        });
+
+        // Forget one visit the pilot does not trust - a kiosk read while the
+        // logs placed them somewhere else, or a list the reader got wrong.
+        app.MapDelete("/api/kiosk-book/visit", (ScreenReadingStore readings, DateTimeOffset from, DateTimeOffset to) =>
+            Results.Ok(new { forgotten = readings.Prices.Forget(from, to) }));
+
         // The same file through the reader it has now. Every reader here was
         // written from a frame already in the log, and the frame that taught
         // it is the first one worth reading again - the log otherwise keeps
@@ -6157,20 +6181,15 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
             .Where(t => t.IsSell && t.Commodity is not null && t.Scu > 0)
             .Select(t => (t.At, t.Commodity!, t.Place, t.UnitPrice, t.Scu));
 
-    /// <summary>
-    /// Where to go, rather than what to shoot. Each place is worth the sum of
-    /// what spawns there: every deposit's share of the place times what a SCU
-    /// of that rock sells for. Ranked, so the question has an answer rather
-    /// than a table to read down.
-    /// </summary>
-    /// <remarks>
-    /// Shared with the Now page's mining focus, which asks this same question
-    /// narrowed to the system the pilot is standing in. Two rankings drifting
-    /// apart would have the briefing recommending a place the Mining page does
-    /// not rate, which is the kind of disagreement nobody reports and everybody
-    /// stops trusting.
-    /// </remarks>
-    /// <summary>A gun's fire modes with the figures the Armoury derives from them, as the page reads them.</summary>
+    /// <summary>The price book read as visits and stations, each frame placed by the logs.</summary>
+    private static KioskBookReport KioskBook(ScreenReadingStore readings, LogLibrary lib, UexData uex)
+    {
+        var beliefs = new LibraryBeliefs(lib, acrossWipes: true);
+        return KioskMarket.Read(readings.Prices.Frames(),
+            at => beliefs.WhereAt(at) is { } where ? (where.Name, where.System) : null,
+            uex.TerminalFor, uex.Market);
+    }
+
     private static IEnumerable<object> ArmouryModeRows(PersonalWeapon w) => w.Modes.Select(m => (object)new
     {
         m.Name, m.Kind, m.RoundsPerMinute, m.Pellets, m.AmmoPerShot, m.BurstShots, m.BurstCooldown,
@@ -7439,4 +7458,18 @@ public sealed class ResourcePlaceComparer : IEqualityComparer<(string Resource, 
 
         return trimmed.Trim().ToLowerInvariant();
     }
-}
+}    /// <summary>
+    /// Where to go, rather than what to shoot. Each place is worth the sum of
+    /// what spawns there: every deposit's share of the place times what a SCU
+    /// of that rock sells for. Ranked, so the question has an answer rather
+    /// than a table to read down.
+    /// </summary>
+    /// <remarks>
+    /// Shared with the Now page's mining focus, which asks this same question
+    /// narrowed to the system the pilot is standing in. Two rankings drifting
+    /// apart would have the briefing recommending a place the Mining page does
+    /// not rate, which is the kind of disagreement nobody reports and everybody
+    /// stops trusting.
+    /// </remarks>
+    /// <summary>A gun's fire modes with the figures the Armoury derives from them, as the page reads them.</summary>
+

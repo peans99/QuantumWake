@@ -523,6 +523,7 @@ function showView(name) {
   if (name === 'routes') {
     loadRoutes().catch(() => {});
     loadRepRun().catch(() => {});
+    loadKioskRun().catch(() => {});
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
@@ -1460,6 +1461,7 @@ let liveFeedPrimed = false;
 
 function renderNow(state) {
   nowState = state;
+  kioskNowChanged(state.prices);
   $('#link').classList.toggle('live', !!state.connected);
   $('#link').title = state.connected ? tx('live') : tx('disconnected');
   renderFlightTelemetry(state);
@@ -1631,6 +1633,7 @@ const FEED_KINDS = {
   quantum: 'quantum', incapacitated: 'incapacitated', party: 'party', contract: 'contract',
   payout: 'payout', medbed: 'medbed', refinery: 'refinery', blueprint: 'blueprint',
   'contract-done': 'contract-done', death: 'death', kill: 'kill', 'screen-differs': 'screen-differs',
+  'prices-read': 'prices',
 };
 
 const feedKind = (kind) => (FEED_KINDS[kind] ? tx(FEED_KINDS[kind]) : kind);
@@ -1655,6 +1658,11 @@ const TOAST_KINDS = {
   // The game's own word that a refinery order finished - unless the pilot
   // asked for the terminal's clock only, or for nothing; see refineryNotifyMode.
   refinery: tx('Refinery order complete'),
+
+  // Once per kiosk visit, not per frame: the server keeps one feed entry a
+  // visit and only its detail grows as the list is scrolled. Standing at the
+  // kiosk, this is how a pilot knows the prices landed without alt-tabbing.
+  'prices-read': tx('Prices captured'),
 };
 
 /**
@@ -21051,6 +21059,390 @@ $('#routes-history-clear')?.addEventListener('click', () => {
 });
 renderRouteProfiles();
 loadRouteProfiles().catch(() => {});
+
+/* ---------- your kiosk prices (1.2.135) ---------- */
+
+/*
+ * Routes through stations the pilot picks, priced from their own kiosks. The
+ * UEX planner above ranks the verse; this answers "of the places I have stood
+ * at, what do I carry, and how far does this wallet go" - with the wallet as a
+ * slider, because the best load changes with it: 120,000 aUEC fills a hold
+ * with Scrap and buys a fifth of one with Gold.
+ */
+const KIOSK_STATIONS_KEY = 'qw-kiosk-stations';
+const KIOSK_CAPITAL_KEY = 'qw-kiosk-capital';
+const KIOSK_HOLD_KEY = 'qw-kiosk-hold';
+const KIOSK_AGE_KEY = 'qw-kiosk-age';
+
+/* Ten thousand to ten million on a log scale: a slider that is linear to ten
+ * million gives the first million a tenth of its travel, and that is where
+ * most pilots start. */
+const KIOSK_CAPITAL_MIN = 10_000;
+
+/* Its own formatter: wireKioskRun runs as the script loads, and the shared
+ * money() is a const declared further down the file - not yet initialised
+ * when this part runs, which stops the whole script there. */
+function kioskMoney(n) {
+  return `${Math.round(Number(n) || 0).toLocaleString()} aUEC`;
+}
+const KIOSK_CAPITAL_MAX = 10_000_000;
+
+let kioskBook = null;
+let kioskRequest = 0;
+let kioskPicked = null;   // null: never chosen, so every station counts
+let kioskBookTo = null;   // the last visit's end the page was drawn for
+try {
+  const saved = JSON.parse(localStorage.getItem(KIOSK_STATIONS_KEY) || 'null');
+  if (Array.isArray(saved)) kioskPicked = saved;
+} catch { /* optional */ }
+
+function kioskCapitalFromSlider(v) {
+  const raw = KIOSK_CAPITAL_MIN * Math.pow(KIOSK_CAPITAL_MAX / KIOSK_CAPITAL_MIN, Math.max(0, Math.min(1000, v)) / 1000);
+  // Round to two significant figures so the readout is a number a pilot says.
+  const step = Math.pow(10, Math.max(3, Math.floor(Math.log10(raw)) - 1));
+  return Math.round(raw / step) * step;
+}
+
+function kioskSliderFromCapital(capital) {
+  const c = Math.max(KIOSK_CAPITAL_MIN, Math.min(KIOSK_CAPITAL_MAX, Number(capital) || KIOSK_CAPITAL_MIN));
+  return Math.round(1000 * Math.log(c / KIOSK_CAPITAL_MIN) / Math.log(KIOSK_CAPITAL_MAX / KIOSK_CAPITAL_MIN));
+}
+
+/* The capital the page asks with: the number box wins, the slider follows. */
+function kioskCapital() {
+  return Math.max(0, Number($('#kiosk-capital')?.value) || 0);
+}
+
+/* The hold: what the pilot typed here, else the planning ship's grid. */
+function kioskHold() {
+  const typed = Number($('#kiosk-hold')?.value);
+  if (typed > 0) return typed;
+  return Number(planningCargo()) || 0;
+}
+
+function kioskSetCapital(capital, from) {
+  const value = Math.max(0, Math.round(Number(capital) || 0));
+  if (from !== 'box') $('#kiosk-capital').value = value || '';
+  if (from !== 'slider') $('#kiosk-capital-range').value = kioskSliderFromCapital(value);
+  $('#kiosk-capital-out').textContent = value ? kioskMoney(value) : tx('none');
+  try { localStorage.setItem(KIOSK_CAPITAL_KEY, String(value)); } catch { /* optional */ }
+}
+
+function kioskIsPicked(place) {
+  return kioskPicked === null || kioskPicked.some((p) => p.toLowerCase() === place.toLowerCase());
+}
+
+function kioskSavePicked() {
+  try { localStorage.setItem(KIOSK_STATIONS_KEY, JSON.stringify(kioskPicked)); } catch { /* optional */ }
+}
+
+async function loadKioskRun() {
+  if (!$('#kiosk-run')) return;
+  try {
+    kioskBook = await getJson('/api/kiosk-book');
+  } catch {
+    setWorkspaceState('#kiosk-state', 'error', tx('Could not read your kiosk prices.'));
+    return;
+  }
+  kioskBookTo = kioskBook.visits?.[0]?.to || null;
+  renderKioskLatest();
+  renderKioskStations();
+  renderKioskVisits();
+  await planKioskRoutes();
+}
+
+/* The line that answers "did it get the prices?" at a glance. */
+function renderKioskLatest() {
+  const host = $('#kiosk-latest');
+  if (!host) return;
+  host.textContent = '';
+  const visit = kioskBook?.visits?.[0];
+  if (!visit) {
+    host.append(el('span', 'muted', tx('No kiosk read yet. Open a commodity kiosk with live screen reading on, or take a screenshot of one, and it shows up here.')));
+    return;
+  }
+  const fresh = Date.now() - new Date(visit.to).getTime() < 10 * 60000;
+  host.classList.toggle('fresh', fresh);
+  host.append(
+    el('span', `kiosk-dot ${fresh ? 'on' : ''}`),
+    el('b', null, fresh ? tx('Prices captured') : tx('Last prices read')),
+    el('span', null, ` ${visit.place || tx('place unknown')} · ${ago(visit.to)} · ${kioskCounts(visit)}`));
+}
+
+function kioskCounts(visit) {
+  return [
+    visit.sell ? txn(visit.sell, '{count} sell price', '{count} sell prices') : null,
+    visit.buy ? txn(visit.buy, '{count} buy price', '{count} buy prices') : null,
+  ].filter(Boolean).join(' · ') || tx('no prices');
+}
+
+function renderKioskStations() {
+  const host = $('#kiosk-stations');
+  if (!host) return;
+  host.textContent = '';
+  const stations = kioskBook?.stations || [];
+  if (!stations.length) {
+    host.append(el('p', 'muted', kioskBook?.unplaced
+      ? txn(kioskBook.unplaced,
+        '{count} kiosk visit was read, but no session in your logs says where you were, so it cannot be credited to a station.',
+        '{count} kiosk visits were read, but no session in your logs says where you were, so they cannot be credited to a station.')
+      : tx('No station priced yet.')));
+    return;
+  }
+  for (const station of stations) {
+    const label = el('label', 'kiosk-station');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = kioskIsPicked(station.place);
+    box.addEventListener('change', () => {
+      const all = stations.map((s) => s.place);
+      const current = kioskPicked === null ? all : kioskPicked.slice();
+      kioskPicked = box.checked
+        ? [...new Set([...current, station.place])]
+        : current.filter((p) => p.toLowerCase() !== station.place.toLowerCase());
+      kioskSavePicked();
+      planKioskRoutes().catch(() => {});
+    });
+    const text = el('span', 'kiosk-station-text');
+    text.append(el('b', null, station.place),
+      el('span', 'muted', [station.system,
+        txn((station.buy?.length || 0) + (station.sell?.length || 0), '{count} price', '{count} prices'),
+        ago(station.lastAt)].filter(Boolean).join(' · ')));
+    label.append(box, text);
+    host.append(label);
+  }
+}
+
+function renderKioskVisits() {
+  const host = $('#kiosk-visits');
+  if (!host) return;
+  host.textContent = '';
+  const visits = kioskBook?.visits || [];
+  if (!visits.length) {
+    host.append(el('li', 'muted', tx('Nothing read yet.')));
+    return;
+  }
+  for (const visit of visits) {
+    const li = el('li', 'kiosk-visit');
+    const head = el('div', 'kiosk-visit-head');
+    head.append(
+      el('b', null, visit.place || tx('Place unknown')),
+      el('span', 'muted', `${relative(visit.from)} · ${kioskCounts(visit)}`
+        + (visit.changed === null || visit.changed === undefined ? ` · ${tx('first visit')}`
+          : visit.changed ? ` · ${txn(visit.changed, '{count} changed since the last visit', '{count} changed since the last visit')}`
+          : ` · ${tx('unchanged since the last visit')}`)
+        + ` · ${(visit.sources || []).some((s) => s !== 'live') ? tx('screenshot') : tx('live')}`));
+    const forget = el('button', 'ghost tiny', tx('Forget'));
+    forget.type = 'button';
+    forget.title = tx('Take this visit’s prices out of every route');
+    // Two clicks rather than a dialog: a browser dialog stops the overlay.
+    forget.addEventListener('click', async () => {
+      if (forget.dataset.armed !== '1') {
+        forget.dataset.armed = '1';
+        forget.textContent = tx('Click again to forget');
+        return;
+      }
+      forget.disabled = true;
+      const query = `from=${encodeURIComponent(visit.from)}&to=${encodeURIComponent(visit.to)}`;
+      await fetch(`/api/kiosk-book/visit?${query}`, { method: 'DELETE' }).catch(() => {});
+      loadKioskRun().catch(() => {});
+    });
+    head.append(forget);
+    li.append(head, el('div', 'kiosk-visit-items muted', (visit.commodities || []).join(', ')));
+    host.append(li);
+  }
+}
+
+async function planKioskRoutes() {
+  if (!$('#kiosk-run') || !kioskBook) return;
+  const stations = kioskBook.stations || [];
+  const picked = stations.map((s) => s.place).filter(kioskIsPicked);
+  const capital = kioskCapital();
+  const hold = kioskHold();
+  const age = Number($('#kiosk-age')?.value) || 0;
+
+  $('#kiosk-hold').placeholder = planningCargo() > 0
+    ? tx('{scu} SCU, planning ship', { scu: planningCargo() }) : tx('SCU');
+
+  if (stations.length && picked.length < 2) {
+    setWorkspaceState('#kiosk-state', 'empty', tx('Tick at least two stations to plan between them.'));
+    $('#kiosk-runs').textContent = '';
+    $('#kiosk-legs tbody').textContent = '';
+    return;
+  }
+  if (!stations.length) {
+    setWorkspaceState('#kiosk-state', 'empty', tx('Read a kiosk at two stations and the runs between them show up here.'));
+    $('#kiosk-runs').textContent = '';
+    $('#kiosk-legs tbody').textContent = '';
+    return;
+  }
+  if (!capital) {
+    setWorkspaceState('#kiosk-state', 'empty', tx('Set your starting capital to size the loads.'));
+    return;
+  }
+
+  const request = ++kioskRequest;
+  // Written out rather than through URLSearchParams: the stations repeat one
+  // key, and the order is fixed so the same choice asks the same URL.
+  const query = [`capital=${capital}`, `scu=${hold}`, `maxHours=${age}`,
+    ...picked.map((place) => `place=${encodeURIComponent(place)}`)].join('&');
+  let plan;
+  try {
+    plan = await getJson(`/api/kiosk-book/routes?${query}`);
+  } catch {
+    if (request === kioskRequest) setWorkspaceState('#kiosk-state', 'error', tx('Could not plan the runs.'));
+    return;
+  }
+  if (request !== kioskRequest) return;
+  renderKioskPlan(plan);
+}
+
+function kioskLegLine(leg) {
+  const line = el('div', 'kiosk-leg');
+  line.append(
+    el('span', 'kiosk-leg-what', tx('{scu} SCU {commodity}', { scu: leg.units.toLocaleString(), commodity: leg.commodity })),
+    el('span', null, tx('{from} at {buy} → {to} at {sell}', {
+      from: leg.from, buy: Math.round(leg.buyPrice).toLocaleString(),
+      to: leg.to, sell: Math.round(leg.sellPrice).toLocaleString() })),
+    el('span', 'muted', tx('outlay {outlay}', { outlay: kioskMoney(leg.outlay) })),
+    el('b', 'kiosk-profit', `+${kioskMoney(leg.profit)}`),
+    el('span', `kiosk-limit ${leg.limitedBy}`, ({
+      hold: tx('hold full'), capital: tx('limited by capital'), stock: tx('limited by the shop’s stock'),
+    })[leg.limitedBy] || leg.limitedBy),
+    el('span', 'muted', tx('prices {age}', { age: ago(leg.oldest) })));
+  return line;
+}
+
+function renderKioskPlan(plan) {
+  const runs = $('#kiosk-runs');
+  const body = $('#kiosk-legs tbody');
+  runs.textContent = '';
+  body.textContent = '';
+
+  const notes = [];
+  if (plan.missing?.length) notes.push(tx('No kiosk read at {places}.', { places: plan.missing.join(', ') }));
+  if (plan.misread) notes.push(txn(plan.misread, '{count} price left out as a misread.', '{count} prices left out as misreads.'));
+  if (plan.stale) notes.push(txn(plan.stale, '{count} price left out as too old.', '{count} prices left out as too old.'));
+  if (!plan.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
+
+  if (!plan.runs?.length) {
+    setWorkspaceState('#kiosk-state', 'empty', [tx('Nothing these stations sell is bought for more at another of them.'), ...notes].join(' '));
+    return;
+  }
+  setWorkspaceState('#kiosk-state', notes.length ? 'note' : 'ready', notes.join(' '));
+  if (notes.length) $('#kiosk-state').hidden = false;
+
+  plan.runs.forEach((run, index) => {
+    const card = el('article', `kiosk-route${index === 0 ? ' best' : ''}`);
+    const head = el('div', 'kiosk-route-head');
+    head.append(
+      el('span', 'kiosk-route-stops', run.stops.join(' → ')),
+      el('b', 'kiosk-profit', `+${kioskMoney(run.profit)}`),
+      el('span', 'muted', [
+        txn(run.legs.length, '{count} hop', '{count} hops'),
+        run.loop ? tx('back where you started') : null,
+        tx('ends with {money}', { money: kioskMoney(run.endCapital) }),
+      ].filter(Boolean).join(' · ')));
+    card.append(head, ...run.legs.map(kioskLegLine));
+    runs.append(card);
+  });
+
+  for (const leg of plan.legs || []) {
+    const tr = el('tr');
+    const cell = (text, cls) => tr.append(el('td', cls, text));
+    cell(leg.commodity);
+    cell(leg.from);
+    cell(Math.round(leg.buyPrice).toLocaleString(), 'num');
+    cell(leg.to);
+    cell(Math.round(leg.sellPrice).toLocaleString(), 'num');
+    cell(Math.round(leg.margin).toLocaleString(), 'num');
+    cell(leg.units.toLocaleString(), 'num');
+    cell(Math.round(leg.outlay).toLocaleString(), 'num');
+    cell(`+${Math.round(leg.profit).toLocaleString()}`, 'num');
+    cell(ago(leg.oldest), 'muted');
+    body.append(tr);
+  }
+}
+
+/* Redrawn when a new kiosk visit lands while the page is open, so the pilot
+ * standing at a kiosk with the dashboard on a second screen sees it arrive. */
+let kioskRefreshTimer = null;
+function kioskNowChanged(prices) {
+  if (!prices || prices.to === kioskBookTo) return;
+  if (!$('#view-routes')?.classList.contains('active')) return;
+  clearTimeout(kioskRefreshTimer);
+  kioskRefreshTimer = setTimeout(() => loadKioskRun().catch(() => {}), 2500);
+}
+
+function wireKioskRun() {
+  if (!$('#kiosk-run')) return;
+
+  let capital = 0;
+  try { capital = Number(localStorage.getItem(KIOSK_CAPITAL_KEY)) || 0; } catch { /* optional */ }
+  kioskSetCapital(capital || 100_000);
+  try { $('#kiosk-hold').value = localStorage.getItem(KIOSK_HOLD_KEY) || ''; } catch { /* optional */ }
+  try {
+    const age = localStorage.getItem(KIOSK_AGE_KEY);
+    if (age !== null) $('#kiosk-age').value = age;
+  } catch { /* optional */ }
+
+  let slideTimer = null;
+  $('#kiosk-capital-range').addEventListener('input', (event) => {
+    kioskSetCapital(kioskCapitalFromSlider(Number(event.target.value)), 'slider');
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => planKioskRoutes().catch(() => {}), 120);
+  });
+  $('#kiosk-capital').addEventListener('input', (event) => {
+    kioskSetCapital(event.target.value, 'box');
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => planKioskRoutes().catch(() => {}), 250);
+  });
+  $('#kiosk-hold').addEventListener('input', (event) => {
+    try { localStorage.setItem(KIOSK_HOLD_KEY, event.target.value); } catch { /* optional */ }
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => planKioskRoutes().catch(() => {}), 250);
+  });
+  $('#kiosk-age').addEventListener('change', (event) => {
+    try { localStorage.setItem(KIOSK_AGE_KEY, event.target.value); } catch { /* optional */ }
+    planKioskRoutes().catch(() => {});
+  });
+
+  const presets = $('#kiosk-presets');
+  for (const amount of [50_000, 250_000, 1_000_000, 5_000_000]) {
+    const b = el('button', 'ghost tiny', amount >= 1_000_000 ? `${amount / 1_000_000}M` : `${amount / 1000}k`);
+    b.type = 'button';
+    b.addEventListener('click', () => { kioskSetCapital(amount); planKioskRoutes().catch(() => {}); });
+    presets.append(b);
+  }
+  // The balance the Ledger believes, when it believes one.
+  const mine = el('button', 'ghost tiny', tx('My balance'));
+  mine.type = 'button';
+  mine.title = tx('Start with the balance the Ledger last read');
+  mine.addEventListener('click', async () => {
+    const got = await getJson('/api/ledger/wallet').catch(() => null);
+    const read = got?.read;
+    const balance = Number(read?.movementsSince ? read.estimate : read?.balance) || 0;
+    if (!balance) { mine.textContent = tx('No balance read'); return; }
+    kioskSetCapital(balance);
+    planKioskRoutes().catch(() => {});
+  });
+  presets.append(mine);
+
+  $('#kiosk-all').addEventListener('click', () => {
+    kioskPicked = null;
+    kioskSavePicked();
+    renderKioskStations();
+    planKioskRoutes().catch(() => {});
+  });
+  $('#kiosk-none').addEventListener('click', () => {
+    kioskPicked = [];
+    kioskSavePicked();
+    renderKioskStations();
+    planKioskRoutes().catch(() => {});
+  });
+}
+
+wireKioskRun();
 
 /**
  * "Wake up at" on the dashboard: where the last death put you, which is as

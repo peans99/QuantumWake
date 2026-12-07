@@ -1604,6 +1604,13 @@ window.QwMfd = (() => {
           ['THIS SESSION', cargo
             ? say('{bought} SCU bought · {sold} SCU sold', { bought: cargo.boughtScu, sold: cargo.soldScu })
             : say('Nothing bought or sold at a commodity counter yet')],
+          // The last kiosk the price book heard (1.2.135): standing at one,
+          // this is the pilot's word that the prices landed.
+          ['PRICES READ', s.prices
+            ? [s.prices.place || say('Place unknown'),
+              s.prices.sell ? say('{count} sell', { count: s.prices.sell }) : null,
+              s.prices.buy ? say('{count} buy', { count: s.prices.buy }) : null].filter(Boolean).join(' · ')
+            : say('No kiosk read yet'), s.prices?.to],
           // The dashboard's "Trade from here" card, folded in: it is a lead
           // about the counter you are standing at, which is this page's subject.
           ...(briefing?.trade?.length ? [['TRADE FROM HERE', briefing.trade.slice(0, 2)
