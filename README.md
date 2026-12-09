@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.138
+### 1.2.139
 
+- **Built on the December .NET security release.** Quantum Wake carries its
+  own copy of .NET, so Windows Update and the .NET on your PC never patch it;
+  only a new build does. This one carries .NET 10.0.16, released on 8
+  December 2026 with fixes for twenty-three security issues.
 - **Fly a run and it follows you.** Every run on Routes now has *Fly this
   run*. From then on, the kiosk buys and sells your game log records move it
   along on their own: the load you bought shows as aboard, and a sale marks
