@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.40
+### 1.3.41
 
+- **Built on the December .NET security release.** Quantum Wake carries its
+  own copy of .NET, so Windows Update and the .NET on your PC never patch it;
+  only a new build does. This one carries .NET 10.0.16, released on 8
+  December 2026 with fixes for twenty-three security issues.
 - **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
   latest 5.0 PTU, the game only lets a program read its telemetry when it
   sends a passphrase. The game makes this passphrase itself and saves it in
