@@ -481,6 +481,16 @@ not what sits in them. The four the install does not answer - the
 Hammerhead, the Nomad, the 135c and the rest of the 890 Jump's hold - have
 no grid in any loadout or vehicle file; the dump stays their source.
 
+**Not every grid a loadout places is hold space (1.2.131).** On the 5.0
+PTU a crafting bench keeps its materials in a grid of its own, placed by
+the ship's loadout the same way: the Carrack carries a 1 SCU one, and from
+5.0.203.55743 the Clipper and the Ironclad Assault a 2 SCU one, so they
+read 457, 14 and 1,442 SCU against 456, 12 and 1,440. All 185 hold grids
+on that build are under `entities/scitem/`, and the two bench grids are the
+only ones under `entities/basebuilding/`, so the folder is what decides.
+The MPUV's 2 → 4 SCU on the same build is real: its grid grew to 2 x 2 x 1
+cells and now hangs outside the hull.
+
 ## What came of it
 
 All of the following now comes out of this file instead of a 110 MB download,

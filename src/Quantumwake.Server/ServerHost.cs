@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Quantumwake.Core.GameData;
@@ -144,6 +145,8 @@ public static partial class ServerHost
         builder.Services.AddSingleton<JobStore>();
         builder.Services.AddSingleton<ChecklistStore>();
         builder.Services.AddSingleton<TripStore>();
+        builder.Services.AddSingleton<ReconStore>();
+        builder.Services.AddSingleton<TradeRunStore>();
         builder.Services.AddSingleton<MapNoteStore>();
         builder.Services.AddSingleton<ShardNoteStore>();
         builder.Services.AddSingleton<BuildStore>();
@@ -833,6 +836,50 @@ public static partial class ServerHost
         // copy on disk is the one summarised, and the runs themselves. The Log
         // page's answer to "did it actually read my logs, and which ones".
         app.MapGet("/api/scan/history", (LogLibrary lib) => ScanHistory.Build(install, lib.Store));
+
+        // Folders of old logs to read besides the install's own: a copy kept
+        // through a Windows reinstall, an old drive's logbackups. Listing one
+        // does not read it; the page asks for a scan straight after.
+        app.MapGet("/api/logs/folders", (LogLibrary lib) => lib.Store.LogFolders().Select(path => new
+        {
+            path,
+            exists = Directory.Exists(path),
+            logs = LogLibrary.GameLogsIn(path).Count,
+        }));
+
+        app.MapPost("/api/logs/folders", (LogLibrary lib, LogFolderRequest body) =>
+        {
+            // "Copy as path" in Explorer wraps the path in quotes.
+            var raw = body.Path?.Trim().Trim('"').Trim();
+            if (string.IsNullOrEmpty(raw))
+                return Results.BadRequest(new { message = "Name a folder." });
+
+            string path;
+            try { path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw)); }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return Results.BadRequest(new { message = "That is not a folder path." });
+            }
+
+            if (!Directory.Exists(path))
+                return Results.BadRequest(new { message = "No folder by that name." });
+
+            var logs = LogLibrary.GameLogsIn(path).Count;
+            if (logs == 0)
+                return Results.BadRequest(new { message = "No Star Citizen logs in that folder, or in the three below it." });
+
+            // Logs the install already has are read from there, so a folder of
+            // nothing else adds nothing - worth saying, rather than a silence
+            // that looks like the scan failed.
+            var added = install is null ? logs
+                : LogLibrary.LogFiles(install, [path]).Count - LogLibrary.LogFiles(install).Count;
+
+            lib.Store.AddLogFolder(path, DateTimeOffset.UtcNow);
+            return Results.Ok(new { path, logs, added });
+        });
+
+        app.MapDelete("/api/logs/folders", (LogLibrary lib, string path) =>
+            lib.Store.RemoveLogFolder(path) ? Results.Ok(new { removed = path }) : Results.NotFound(new { message = "That folder is not listed." }));
 
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
@@ -2454,12 +2501,9 @@ public static partial class ServerHost
             // join is a contains either way round rather than an equality.
             var received = lib.Blueprints();
 
-            object Owned(string output) => new
-            {
-                owned = received.Any(r =>
-                    output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-                    || r.Name.Contains(output, StringComparison.OrdinalIgnoreCase))
-            };
+            // Said apart on the page, because "the log saw you get it" and "you
+            // said you have it" are different kinds of knowing.
+            var byHand = lib.BlueprintsMarkedByHand();
 
             // The install describes the recipe itself; the download adds how a
             // blueprint is obtained, which is not in the game files this reads.
@@ -2468,9 +2512,7 @@ public static partial class ServerHost
                 return lib.GameCommodities.Blueprints.Select(b =>
                 {
                     var facts = lib.GameCommodities.Item(b.OutputClass);
-                    var mine = received.FirstOrDefault(r =>
-                        b.Output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-                        || r.Name.Contains(b.Output, StringComparison.OrdinalIgnoreCase));
+                    var mine = received.FirstOrDefault(r => LogLibrary.BlueprintIs(b.Output, r.Name));
 
                     return (object)new
                     {
@@ -2487,6 +2529,7 @@ public static partial class ServerHost
                         shopPrice = uex.ItemPrice(lib.ItemUuid(b.OutputClass)),
                         owned = mine is not null,
                         receivedAt = mine?.At,
+                        byHand = mine is not null && byHand.Contains(mine.Name),
                         source = "install"
                     };
                 });
@@ -2494,9 +2537,7 @@ public static partial class ServerHost
 
             return lib.Community.Blueprints.Select(b =>
             {
-                var mine = received.FirstOrDefault(r =>
-                    b.Output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-                    || r.Name.Contains(b.Output, StringComparison.OrdinalIgnoreCase));
+                var mine = received.FirstOrDefault(r => LogLibrary.BlueprintIs(b.Output, r.Name));
 
                 return (object)new
                 {
@@ -2511,6 +2552,7 @@ public static partial class ServerHost
                     shopPrice = uex.ItemPrice(b.OutputUuid),
                     owned = mine is not null,
                     receivedAt = mine?.At,
+                    byHand = mine is not null && byHand.Contains(mine.Name),
                     source = "dataset"
                 };
             });
@@ -2519,6 +2561,19 @@ public static partial class ServerHost
         // What the logs say you were given, whether or not the catalogue
         // recognises the name.
         app.MapGet("/api/blueprints/owned", (LogLibrary lib) => lib.Blueprints());
+
+        // The pilot's own word on a blueprint, for when the logs cannot know:
+        // the ones that said so were lost with a reinstall, or a toast named
+        // something they do not hold.
+        app.MapPost("/api/blueprints/mine", (LogLibrary lib, BlueprintMineRequest body) =>
+        {
+            var output = body.Output?.Trim();
+            if (string.IsNullOrEmpty(output) || output.Length > 200)
+                return Results.BadRequest(new { message = "Name the blueprint." });
+
+            lib.SetBlueprintOwned(output, body.Owned, DateTimeOffset.UtcNow);
+            return Results.Ok(new { owned = lib.Blueprints().Any(r => LogLibrary.BlueprintIs(output, r.Name)) });
+        });
 
         // The starmap's own paragraph about one place, for the map detail card.
         // The install carries the star map's own account of a place - its
@@ -4328,6 +4383,116 @@ public static partial class ServerHost
                 at => beliefs.WhereAt(at)?.Name, uex.TerminalFor, uex.Market));
         });
 
+        // The price book (1.2.135): every kiosk visit, newest first, and each
+        // station's newest prices beside UEX's. What the Routes page lists as
+        // "prices read", so a pilot at a kiosk can see the numbers landed.
+        app.MapGet("/api/kiosk-book", (ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
+            Results.Ok(KioskBook(readings, lib, uex, live)));
+
+        // Routes through stations the pilot picks, priced only from their own
+        // kiosks. Repeated ?place= names the stations; none means all of them.
+        app.MapGet("/api/kiosk-book/routes", (ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
+            [FromQuery] string[]? place, double? capital, double? scu, double? maxHours, double? minFill, double? minProfit) =>
+        {
+            var book = KioskBook(readings, lib, uex, live);
+            return Results.Ok(KioskRoutes.Plan(book.Stations, place,
+                Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
+                maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
+                DateTimeOffset.Now, minFill: minFill ?? 0, minProfit: minProfit ?? 0));
+        });
+
+        // Forget one visit the pilot does not trust - a kiosk read while the
+        // logs placed them somewhere else, or a list the reader got wrong.
+        app.MapDelete("/api/kiosk-book/visit", (ScreenReadingStore readings, DateTimeOffset from, DateTimeOffset to) =>
+            Results.Ok(new { forgotten = readings.Prices.Forget(from, to) }));
+
+        // Price recon (1.2.136): which stations to stand at before a run,
+        // what to look at on each kiosk, and the run that comes out of it.
+        // The suggestion is UEX's; the run at the end is the pilot's own.
+        app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, LiveSessionService live, double? capital, double? scu,
+            string? system, string? from, int? stops, double? minFill, double? minProfit) =>
+        {
+            var table = TradeRunPicture.LiftedTable(lib, uex, live.LiveSummary);
+            if (table.Count == 0)
+                return Results.Ok(new { trouble = "UEX prices are off or not downloaded yet: turn them on in Settings to get stations suggested." });
+            var suggestion = KioskRecon.Suggest(table,
+                terminal => lib.Terminals.Resolve(terminal) is { } place ? (place.Name, place.System) : null,
+                Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
+                string.IsNullOrWhiteSpace(system) ? null : system,
+                string.IsNullOrWhiteSpace(from) ? null : uex.TerminalIdFor(from),
+                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0, uex.TerminalName);
+            return Results.Ok(suggestion);
+        });
+
+        app.MapGet("/api/recon", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
+            recon.Current is { } task
+                ? Results.Ok(KioskRecon.Status(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor, uex.TerminalName))
+                : Results.Ok(new { none = true }));
+
+        app.MapPost("/api/recon", (ReconStore recon, ReconTask task) =>
+        {
+            if (task.Stops is not { Count: > 0 })
+                return Results.BadRequest(new { trouble = "a recon needs at least one station" });
+            return Results.Ok(recon.Start(task with { Created = DateTimeOffset.Now }));
+        });
+
+        app.MapPost("/api/recon/mark", (ReconStore recon, ReconMarkRequest mark) =>
+            recon.Mark(mark.TerminalId, mark.Commodity, mark.Buying, mark.Price, mark.Missing, DateTimeOffset.Now)
+                ? Results.Ok(new { marked = true })
+                : Results.NotFound(new { trouble = "no recon has that station" }));
+
+        app.MapDelete("/api/recon/stop", (ReconStore recon, int terminalId) =>
+            recon.Drop(terminalId) ? Results.Ok(new { dropped = true }) : Results.NotFound());
+
+        app.MapDelete("/api/recon", (ReconStore recon) =>
+        {
+            recon.Clear();
+            return Results.Ok(new { cleared = true });
+        });
+
+        // The run through the recon's stops, from what their kiosks showed and
+        // what the pilot typed - never UEX.
+        app.MapGet("/api/recon/route", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
+            double? capital, double? scu, double? maxHours, double? minFill, double? minProfit) =>
+        {
+            if (recon.Current is not { } task) return Results.NotFound(new { trouble = "no recon in progress" });
+            var stations = KioskMarket.LiftDemand(
+                KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor, TradeRunPicture.Demand(uex)),
+                TradeRunPicture.Sold(lib, live.LiveSummary));
+            var plan = KioskRoutes.Plan(stations, null,
+                Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
+                maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
+                DateTimeOffset.Now, minFill: minFill ?? 0, minProfit: minProfit ?? 0);
+            return Results.Ok(plan with
+            {
+                Missing = [.. task.Stops.Select(s => s.Place)
+                    .Where(p => !stations.Any(s => string.Equals(s.Place, p, StringComparison.OrdinalIgnoreCase)))],
+            });
+        });
+
+        // The run being flown (1.2.138): started from any run card, followed
+        // by the kiosk transactions Game.log records, and planned again from
+        // wherever the pilot is after each delivery.
+        app.MapGet("/api/trade-run", (TradeRunStore runs, ReconStore recon, ScreenReadingStore readings,
+            LogLibrary lib, UexData uex, LiveSessionService live) =>
+            TradeRunPicture.Status(runs, recon, readings, lib, uex, live.LiveSummary) is { } status
+                ? Results.Ok(status)
+                : Results.Ok(new { none = true }));
+
+        app.MapPost("/api/trade-run", (TradeRunStore runs, TradeRun run) =>
+        {
+            if (run.Stops is not { Count: > 0 } || run.Legs is not { Count: > 0 })
+                return Results.BadRequest(new { trouble = "a run needs at least one hop" });
+            runs.Start(run with { Started = DateTimeOffset.Now });
+            return Results.Ok(new { started = true });
+        });
+
+        app.MapDelete("/api/trade-run", (TradeRunStore runs) =>
+        {
+            runs.Clear();
+            return Results.Ok(new { cleared = true });
+        });
+
         // The same file through the reader it has now. Every reader here was
         // written from a frame already in the log, and the frame that taught
         // it is the first one worth reading again - the log otherwise keeps
@@ -5152,7 +5317,7 @@ public static partial class ServerHost
             var ship = community.GarageShip(cls);
             if (ship is null) return Results.NotFound();
 
-            var fit = GaragePhotograph.Latest(ship, readings.LatestLoadouts(), community.Parts, community.Ships);
+            var fit = GaragePhotograph.Latest(ship, readings.LatestLoadouts(), community.Parts, community.Ships, lib.Items());
             return fit is null
                 ? Results.NotFound(new { message = $"No loadout screenshot of the {ship.Name} has been read." })
                 : Results.Ok(new
@@ -6157,20 +6322,10 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
             .Where(t => t.IsSell && t.Commodity is not null && t.Scu > 0)
             .Select(t => (t.At, t.Commodity!, t.Place, t.UnitPrice, t.Scu));
 
-    /// <summary>
-    /// Where to go, rather than what to shoot. Each place is worth the sum of
-    /// what spawns there: every deposit's share of the place times what a SCU
-    /// of that rock sells for. Ranked, so the question has an answer rather
-    /// than a table to read down.
-    /// </summary>
-    /// <remarks>
-    /// Shared with the Now page's mining focus, which asks this same question
-    /// narrowed to the system the pilot is standing in. Two rankings drifting
-    /// apart would have the briefing recommending a place the Mining page does
-    /// not rate, which is the kind of disagreement nobody reports and everybody
-    /// stops trusting.
-    /// </remarks>
-    /// <summary>A gun's fire modes with the figures the Armoury derives from them, as the page reads them.</summary>
+    /// <summary>The price book read as visits and stations, each frame placed by the logs.</summary>
+    private static KioskBookReport KioskBook(ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live) =>
+        TradeRunPicture.Book(readings, lib, uex, live.LiveSummary);
+
     private static IEnumerable<object> ArmouryModeRows(PersonalWeapon w) => w.Modes.Select(m => (object)new
     {
         m.Name, m.Kind, m.RoundsPerMinute, m.Pellets, m.AmmoPerShot, m.BurstShots, m.BurstCooldown,
@@ -7033,6 +7188,12 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
 /// <summary>Body of POST /api/uex/credentials. Empty values clear the store.</summary>
 public sealed record UexCredentialsRequest(string? Token, string? Secret);
 
+/// <summary>Body of POST /api/blueprints/mine: a recipe's output, and whether the pilot holds it.</summary>
+public sealed record BlueprintMineRequest(string? Output, bool Owned);
+
+/// <summary>Body of POST /api/logs/folders.</summary>
+public sealed record LogFolderRequest(string? Path);
+
 /// <summary>Body of POST /api/install/path. Empty clears the override.</summary>
 public sealed record InstallPathRequest(string? Path);
 
@@ -7071,6 +7232,9 @@ public sealed record ReadingDismissRequest(string Shot, bool Dismissed = true);
 
 /// <summary>Which screenshot to put through the reader again.</summary>
 public sealed record ReadingRereadRequest(string Shot);
+
+/// <summary>A hand mark on a recon check: a typed price, "not on this kiosk", or neither to take it back.</summary>
+public sealed record ReconMarkRequest(int TerminalId, string Commodity, bool Buying, double? Price, bool Missing);
 
 /// <summary>Body of POST /api/mining/crack: the rock as the HUD scanned it, and the fit.</summary>
 public sealed record MiningCrackRequest(double MassKg, double Resistance, double Instability, List<MiningHeadRequest>? Heads, string? Gadget, string? Ship = null);
@@ -7439,4 +7603,18 @@ public sealed class ResourcePlaceComparer : IEqualityComparer<(string Resource, 
 
         return trimmed.Trim().ToLowerInvariant();
     }
-}
+}    /// <summary>
+    /// Where to go, rather than what to shoot. Each place is worth the sum of
+    /// what spawns there: every deposit's share of the place times what a SCU
+    /// of that rock sells for. Ranked, so the question has an answer rather
+    /// than a table to read down.
+    /// </summary>
+    /// <remarks>
+    /// Shared with the Now page's mining focus, which asks this same question
+    /// narrowed to the system the pilot is standing in. Two rankings drifting
+    /// apart would have the briefing recommending a place the Mining page does
+    /// not rate, which is the kind of disagreement nobody reports and everybody
+    /// stops trusting.
+    /// </remarks>
+    /// <summary>A gun's fire modes with the figures the Armoury derives from them, as the page reads them.</summary>
+

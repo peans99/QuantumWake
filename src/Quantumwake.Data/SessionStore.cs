@@ -127,6 +127,15 @@ public sealed class SessionStore : IDisposable
             );
             CREATE INDEX IF NOT EXISTS ix_sessions_started ON sessions(started_at DESC);
             CREATE INDEX IF NOT EXISTS ix_sessions_file    ON sessions(source_file);
+            CREATE TABLE IF NOT EXISTS blueprint_claims (
+                name         TEXT PRIMARY KEY COLLATE NOCASE,
+                owned        INTEGER NOT NULL,
+                at           TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS log_folders (
+                path         TEXT PRIMARY KEY COLLATE NOCASE,
+                added_at     TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS scans (
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
                 started_at   TEXT NOT NULL,
@@ -355,6 +364,94 @@ public sealed class SessionStore : IDisposable
         return results;
     }
 
+    /// <summary>
+    /// What the pilot has said about their own blueprints, by hand: ones they
+    /// hold that no log here mentions, and ones a log named that they do not.
+    /// </summary>
+    /// <remarks>
+    /// Kept beside the sessions rather than in a settings file so it is scoped
+    /// the way the sessions are, one channel at a time - a blueprint marked on
+    /// PTU is not a LIVE one. A separate table, so neither a forced rescan nor
+    /// a <see cref="SchemaVersion"/> bump, which drop sessions only, takes it.
+    /// </remarks>
+    public IReadOnlyList<BlueprintClaim> BlueprintClaims()
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "SELECT name, owned, at FROM blueprint_claims ORDER BY at";
+
+        var results = new List<BlueprintClaim>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+            results.Add(new BlueprintClaim(reader.GetString(0), reader.GetInt32(1) != 0, DateTimeOffset.Parse(reader.GetString(2))));
+
+        return results;
+    }
+
+    /// <summary>Records one claim, replacing any earlier one for the same name.</summary>
+    public void SetBlueprintClaim(string name, bool owned, DateTimeOffset at)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText =
+            """
+            INSERT INTO blueprint_claims (name, owned, at) VALUES ($name, $owned, $at)
+            ON CONFLICT(name) DO UPDATE SET owned = excluded.owned, at = excluded.at
+            """;
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$owned", owned ? 1 : 0);
+        command.Parameters.AddWithValue("$at", at.UtcDateTime.ToString("o"));
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Forgets a claim, so the logs alone answer for that name again.</summary>
+    public void ClearBlueprintClaim(string name)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "DELETE FROM blueprint_claims WHERE name = $name";
+        command.Parameters.AddWithValue("$name", name);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Folders of logs to read besides the install's own, in the order added.
+    /// </summary>
+    /// <remarks>
+    /// For logs the game no longer has: a copy kept from before Windows was
+    /// reinstalled, or an old drive's logbackups. Scoped like the sessions, so
+    /// a PTU folder added here is never read into LIVE.
+    /// </remarks>
+    public IReadOnlyList<string> LogFolders()
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "SELECT path FROM log_folders ORDER BY added_at";
+
+        var results = new List<string>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+            results.Add(reader.GetString(0));
+
+        return results;
+    }
+
+    public void AddLogFolder(string path, DateTimeOffset at)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "INSERT INTO log_folders (path, added_at) VALUES ($path, $at) ON CONFLICT(path) DO NOTHING";
+        command.Parameters.AddWithValue("$path", path);
+        command.Parameters.AddWithValue("$at", at.UtcDateTime.ToString("o"));
+        command.ExecuteNonQuery();
+    }
+
+    /// <returns>Whether the folder was listed.</returns>
+    public bool RemoveLogFolder(string path)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "DELETE FROM log_folders WHERE path = $path";
+        command.Parameters.AddWithValue("$path", path);
+        return command.ExecuteNonQuery() > 0;
+    }
+
     /// <summary>Runs several saves in one transaction, which matters for a full backfill.</summary>
     public void SaveAll(IEnumerable<(SessionSummary Session, string Fingerprint)> sessions)
     {
@@ -415,6 +512,16 @@ public sealed class SessionStore : IDisposable
 
     public void Dispose() => _connection.Dispose();
 }
+
+/// <summary>One thing the pilot said about a blueprint by hand.</summary>
+/// <param name="Name">
+/// For a blueprint they hold, the recipe's name as the catalogue writes it.
+/// For one they do not, the name exactly as the log's toast wrote it, since
+/// that is the receipt being set aside.
+/// </param>
+/// <param name="Owned">True: "I have this". False: "the log is wrong, I do not".</param>
+/// <param name="At">When they said so.</param>
+public sealed record BlueprintClaim(string Name, bool Owned, DateTimeOffset At);
 
 /// <summary>One pass over the install's logs, as the store remembers it.</summary>
 /// <param name="Files">How many log files the install had at the time.</param>

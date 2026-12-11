@@ -80,8 +80,10 @@ public static class GaragePhotograph
     /// A port label as the Vehicle Loadout Manager prints it - <c>Cooler 2</c>,
     /// an ordinal - or as the loadout estimate does - <c>Cooler ×2</c>, a
     /// count of ports carrying the same part.
+    /// The Clipper's first cooler read as <c>Cooler I</c>: a lone I or l after
+    /// a space is the 1 it was drawn as.
     /// </summary>
-    private static readonly Regex Label = new(@"^(?<kind>.+?)\s*(?:×\s*(?<count>\d+)|(?<n>\d+))?$", RegexOptions.Compiled);
+    private static readonly Regex Label = new(@"^(?<kind>.+?)\s*(?:×\s*(?<count>\d+)|(?<n>\d+)|(?<=\s)(?<n>[Il|]))?$", RegexOptions.Compiled);
 
     /// <summary>
     /// The dump's group for a screen's word, or null. The estimate's type
@@ -105,11 +107,17 @@ public static class GaragePhotograph
     /// Matches a reading to a ship. Null when the reading is not of this ship:
     /// the name has to have read exactly, a resemblance is not enough.
     /// </summary>
+    /// <param name="items">
+    /// The catalogue, to match again any fitting the reading kept without a
+    /// class - see <see cref="ScreenFrames.Rematch"/>. Null takes the reading
+    /// as it was stored.
+    /// </param>
     public static PhotographedFit? Match(
         ShipBase ship,
         ScreenSighting sighting,
         IReadOnlyDictionary<string, PartStats> parts,
-        IReadOnlyDictionary<string, ShipInfo> ships)
+        IReadOnlyDictionary<string, ShipInfo> ships,
+        IReadOnlyList<ItemReference>? items = null)
     {
         var reading = sighting.Loadout;
         if (reading?.Ship is null || !IsShip(reading.Ship, ship, ships))
@@ -126,8 +134,9 @@ public static class GaragePhotograph
         var swaps = new Dictionary<string, string?>(StringComparer.Ordinal);
         var ports = new List<PhotographedPort>();
 
-        foreach (var fitting in reading.Fittings)
+        foreach (var stored in reading.Fittings)
         {
+            var fitting = items is null ? stored : ScreenFrames.Rematch(stored, items);
             var match = Label.Match(fitting.Slot.Trim());
             var kind = KindOf(match.Groups["kind"].Value);
 
@@ -152,7 +161,7 @@ public static class GaragePhotograph
             }
             else
             {
-                var ordinal = match.Groups["n"].Success ? int.Parse(match.Groups["n"].Value) : 1;
+                var ordinal = match.Groups["n"].Success ? Ordinal(match.Groups["n"].Value) : 1;
                 if (ordinal >= 1 && ordinal <= list.Count) targets.Add(list[ordinal - 1]);
                 if (targets.Count == 0)
                 {
@@ -222,10 +231,11 @@ public static class GaragePhotograph
         ShipBase ship,
         IEnumerable<ScreenSighting> latestLoadouts,
         IReadOnlyDictionary<string, PartStats> parts,
-        IReadOnlyDictionary<string, ShipInfo> ships) =>
+        IReadOnlyDictionary<string, ShipInfo> ships,
+        IReadOnlyList<ItemReference>? items = null) =>
         latestLoadouts
             .OrderByDescending(s => s.ShotAt)
-            .Select(s => Match(ship, s, parts, ships))
+            .Select(s => Match(ship, s, parts, ships, items))
             .FirstOrDefault(fit => fit is not null);
 
     /// <summary>
@@ -284,6 +294,8 @@ public static class GaragePhotograph
 
     /// <summary>The first number in a hardpoint name: cooler_01, shield_generator_02_hermes, class_2.</summary>
     private static readonly Regex HardpointNumber = new(@"_(?<n>\d{1,2})(?=_|$)", RegexOptions.Compiled);
+
+    private static int Ordinal(string text) => int.TryParse(text, out var n) ? n : 1;
 
     private static PhotographedPort Skipped(ScreenFitting fitting, string why, string? portId = null) =>
         new(fitting.Slot, portId, fitting.Name, fitting.ClassName, false, false, why);

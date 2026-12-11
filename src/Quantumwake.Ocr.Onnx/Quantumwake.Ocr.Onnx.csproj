@@ -13,7 +13,7 @@
   <ItemGroup>
     <!-- Microsoft's runtime for the models (MIT), with the native library for
          win-x64 and linux-x64 in the package. -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
 
     <!-- Decoding, cropping, scaling (MIT, .NET Foundation). The
          NoDependencies Linux build links no fontconfig, which a server on a

@@ -585,6 +585,12 @@ public sealed class LiveScreenService(
             return;
         }
 
+        // Every kiosk frame goes to the price book, kept or not: the screen
+        // log below keeps one reading per kiosk visit, and the rows a pilot
+        // scrolls down to are on frames it does not keep.
+        if (sighting.Kiosk is { } kiosk)
+            readings.Prices.Record(KioskPriceBook.Live, at, kiosk);
+
         // The HUD's warnings are the flight view's (1.2.49). The Fleet
         // Manager's loadout lists "MSD-212 Missile Rack" and "Missiles: IXS2"
         // across the middle of the screen, where the missile warning is drawn,

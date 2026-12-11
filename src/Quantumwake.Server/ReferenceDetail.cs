@@ -53,9 +53,7 @@ public static partial class ServerHost
     /// so the match is a contains either way round, as on the Crafting page.
     /// </summary>
     static BlueprintReceipt? BlueprintReceived(LogLibrary lib, string output) =>
-        lib.Blueprints().FirstOrDefault(r =>
-            output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-            || r.Name.Contains(output, StringComparison.OrdinalIgnoreCase));
+        lib.Blueprints().FirstOrDefault(r => LogLibrary.BlueprintIs(output, r.Name));
 
     /// <summary>One way to get a blueprint, the variants of one contract folded together.</summary>
     /// <param name="Mission">A contract way's first debug name, which opens its mission window; null for an event tier.</param>

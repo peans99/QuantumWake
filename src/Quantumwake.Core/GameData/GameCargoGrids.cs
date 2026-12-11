@@ -60,7 +60,8 @@ public static class GameCargoGrids
             if (grids.TryGetValue(cls, out var known)) return known;
             CargoGrid? grid = null;
             if (byClass.TryGetValue(cls, out var record)
-                && !cls.Contains("Template", StringComparison.OrdinalIgnoreCase))
+                && !cls.Contains("Template", StringComparison.OrdinalIgnoreCase)
+                && IsHold(record.FileName))
                 grid = ReadGrid(core, record, attachComponent, containerComponent, byHash);
             grids[cls] = grid;
             return grid;
@@ -110,6 +111,18 @@ public static class GameCargoGrids
             }
         }
     }
+
+    /// <summary>
+    /// Whether a grid record is hold space. A crafting bench keeps its
+    /// materials in a grid of its own, placed by the ship's loadout like any
+    /// hold - the Carrack's 1 SCU on the 5.0 PTU, and from 5.0.203.55743 a
+    /// 2 SCU one on the Clipper and the Ironclad Assault, which read 14 and
+    /// 1,442 SCU with it. Every hold grid on that build is under
+    /// <c>entities/scitem/</c> (185 of them); the two bench grids are the only
+    /// ones under <c>entities/basebuilding/</c>.
+    /// </summary>
+    public static bool IsHold(string fileName) =>
+        !fileName.Contains("/entities/basebuilding/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The cargo capacity of a set of grids: whole cells, the way the game counts SCU.</summary>
     public static double Scu(IEnumerable<CargoGrid> grids) => grids.Sum(g => g.Scu);

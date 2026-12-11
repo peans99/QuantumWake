@@ -3519,6 +3519,12 @@ td.with-track { display: flex; align-items: center; gap: 9px; }
 .no-install p { margin: 6px 0 10px; font-size: 12.5px; line-height: 1.5; }
 
 .no-install-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.log-folder-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.log-folder-list:empty { display: none; }
+/* The path can be long and has no spaces to break at, so it wraps anywhere. */
+.log-folder { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.log-folder code { overflow-wrap: anywhere; font-size: 12px; }
+.crafting-mine { margin-left: 6px; }
 .no-install-row input {
   flex: 1 1 340px;
   background: rgba(8, 18, 30, .9);
@@ -6040,6 +6046,8 @@ button.event-tier-head:hover .what, button.event-tier-head:focus-visible .what {
 .feed .k.unchecked { color: var(--dim); border-color: var(--rule-hot); }
 .feed .k.screen-differs { color: var(--amber); border-color: #6d4715; }
 .toast.screen-differs { border-left-color: var(--amber); }
+.feed .k.prices-read { color: var(--green); border-color: #1f5c3d; }
+.toast.prices-read { border-left-color: var(--green); }
 .feed.screen-fittings .what { color: var(--text); font-size: 12px; }
 
 /* The MFD block is documentation, not settings: every control it describes is
@@ -9377,3 +9385,114 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .now-instruments-lamp.minor { color: #1a1000; background: #ffb054; border-color: #ffb054; }
 .now-instruments-lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
 .now-instruments-off { color: #ffb054; letter-spacing: .08em; font-size: 11px; margin: 0; }
+
+/* ---------- your kiosk prices (1.2.135) ---------- */
+.kiosk-latest {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 4px 0 12px; padding: 8px 12px;
+  border: 1px solid var(--rule); border-left: 3px solid var(--rule-hot);
+  background: var(--panel-2); font-size: 13px;
+}
+.kiosk-latest.fresh { border-left-color: var(--green); }
+.kiosk-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+.kiosk-dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.kiosk-run-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 16px; margin-bottom: 12px; }
+@media (max-width: 900px) { .kiosk-run-grid { grid-template-columns: 1fr; } }
+.kiosk-stations-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.kiosk-stations-actions { display: flex; gap: 6px; }
+.kiosk-stations { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
+.kiosk-station {
+  display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--panel);
+}
+.kiosk-station:has(input:checked) { border-color: var(--cyan-deep); }
+.kiosk-station-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kiosk-station-text .muted { font-size: 11px; }
+.kiosk-controls { display: flex; flex-direction: column; gap: 8px; }
+.kiosk-capital-label { display: flex; justify-content: space-between; gap: 8px; }
+.kiosk-capital-label output { color: var(--cyan); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kiosk-controls input[type=range] { width: 100%; accent-color: var(--cyan); }
+.kiosk-capital-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kiosk-capital-row input { width: 150px; }
+.kiosk-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.kiosk-field { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kiosk-field input { width: 150px; }
+.kiosk-runs { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.kiosk-route { border: 1px solid var(--rule); background: var(--panel); padding: 8px 12px; }
+.kiosk-route.best { border-color: var(--green); }
+.kiosk-route-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.kiosk-route-stops { font-weight: 600; color: var(--text); }
+.kiosk-profit { color: var(--green); font-variant-numeric: tabular-nums; }
+.kiosk-leg { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; font-size: 12px; padding: 3px 0 3px 12px; border-left: 2px solid var(--rule-hot); }
+.kiosk-leg-what { color: var(--text); min-width: 150px; }
+.kiosk-limit { font-size: 11px; color: var(--dim); }
+.kiosk-limit.capital { color: var(--amber); }
+.kiosk-limit.stock { color: var(--amber); }
+.kiosk-more { margin-top: 8px; }
+.kiosk-more > summary { cursor: pointer; color: var(--cyan); }
+.kiosk-visits { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.kiosk-visit { padding: 6px 8px; border: 1px solid var(--rule); background: var(--panel); }
+.kiosk-visit-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kiosk-visit-head button { margin-left: auto; }
+.kiosk-visit-items { font-size: 11px; margin-top: 2px; }
+/* .caption pulls itself up under a heading; here it follows a details row and would overlap it. */
+.kiosk-caption { margin-top: 12px; }
+.kiosk-demand { font-size: 11px; color: var(--dim); }
+.kiosk-demand.tight { color: var(--amber); }
+.kiosk-demand.unknown { font-style: italic; }
+.kiosk-limit.demand { color: var(--amber); }
+#kiosk-legs tr.kiosk-thin td { opacity: .45; }
+
+/* Price recon (1.2.136) */
+.recon-setup { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.recon-setup[hidden], .recon-route[hidden] { display: none; }
+.recon-setup .kiosk-field select { min-width: 90px; }
+.recon-from { display: flex; gap: 6px; align-items: center; }
+.recon-expected { margin: 6px 0 10px; padding: 8px 12px; border-left: 3px solid var(--cyan-deep); background: var(--panel); }
+.recon-stops { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
+.recon-stop { border: 1px solid var(--rule); background: var(--panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.recon-stop.next { border-color: var(--cyan); }
+.recon-stop.done { border-color: var(--green); }
+.recon-stop-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.recon-stop-head button { margin-left: auto; }
+.recon-step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--rule-hot); color: var(--text); font-size: 11px; font-weight: 600; flex: none; }
+.recon-stop.done .recon-step { background: var(--green); color: var(--bg, #000); }
+.recon-stop-sub { font-size: 11px; }
+.recon-check { display: grid; grid-template-columns: 16px 36px minmax(0, 1fr); column-gap: 6px; row-gap: 2px; align-items: baseline; font-size: 12px; padding: 5px 0; border-top: 1px solid var(--rule); }
+.recon-sub { grid-column: 3 / -1; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.recon-why { font-size: 11px; }
+.recon-mark { text-align: center; color: var(--dim); }
+.recon-check.read .recon-mark, .recon-check.typed .recon-mark { color: var(--green); }
+.recon-check.missing .recon-mark { color: var(--amber); }
+.recon-side { font-size: 10px; letter-spacing: .06em; color: var(--dim); }
+.recon-side.buy { color: var(--cyan); }
+.recon-side.sell { color: var(--green); }
+.recon-what { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
+.recon-price { font-variant-numeric: tabular-nums; }
+.recon-delta.up { color: var(--green); }
+.recon-delta.down { color: var(--amber); }
+.recon-actions { display: flex; gap: 4px; align-items: center; flex: none; }
+.recon-actions input.recon-typed { min-width: 0; width: 84px; padding: 3px 6px; }
+.recon-actions button { white-space: nowrap; }
+.recon-progress { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.recon-bar { flex: 1 1 160px; max-width: 280px; height: 6px; background: var(--rule); position: relative; }
+.recon-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); }
+.recon-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.recon-route { margin-top: 12px; }
+.recon-kiosk { font-size: 11px; color: var(--cyan); border: 1px solid var(--cyan-deep); padding: 0 6px; }
+
+/* The run being flown (1.2.138) */
+.trade-run[hidden], .trade-run-body:empty { display: none; }
+.trade-run-stats { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.trade-loss { color: var(--amber); }
+.trade-next { border: 1px solid var(--cyan); background: var(--panel); padding: 10px 14px; margin: 6px 0 10px; }
+.trade-next.sell { border-color: var(--green); }
+.trade-next.done { border-color: var(--rule); }
+.trade-next-what { font-size: 16px; font-weight: 600; color: var(--text); margin: 2px 0; }
+.trade-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.kiosk-route-head .kiosk-fly { margin-left: auto; }
+.live-read-chip { display: flex; gap: 10px; align-items: center; font-size: 12px; margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--rule); background: var(--panel); }
+.live-read-chip:empty { display: none; }
+.kiosk-demand.own:not(.tight) { color: var(--green); }
+.live-read-chip.on { border-left-color: var(--green); }
+.live-read-chip.off { border-left-color: var(--amber); }

@@ -450,6 +450,156 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.2.140
+
+- **Built on the December .NET security release.** Quantum Wake carries its
+  own copy of .NET, so Windows Update and the .NET on your PC never patch it;
+  only a new build does. This one carries .NET 10.0.16, released on 8
+  December 2026 with fixes for twenty-three security issues.
+- **Tell it which blueprints you have.** The app learns about a blueprint
+  from the game's notice when you are given one, so logs lost to a Windows
+  reinstall took that record with them. Reference → Crafting now has *I have
+  it* on every recipe, marked *yours · by hand* once you do, and *Not mine*
+  to take one off the list when a notice named something you do not hold.
+  What you mark survives a full re-read and stays with the channel you marked
+  it on.
+- **Read old logs from another folder.** Settings → Log maintenance → *Older
+  logs kept elsewhere* takes any folder of Star Citizen logs — a copy you
+  kept through a reinstall, an old drive's `logbackups` — and reads it
+  straight away, then with every scan. A log the game's own folder still has
+  is not counted twice, a loose `Game.log` is filed as the session it was,
+  and anything in the folder that is not a game log is left alone.
+- **Fly a run and it follows you.** Every run on Routes now has *Fly this
+  run*. From then on, the kiosk buys and sells your game log records move it
+  along on their own: the load you bought shows as aboard, and a sale marks
+  the hop delivered with what it actually made beside what was planned. A
+  hold sold box by box counts as one delivery. After each delivery the rest
+  is planned again from the station you are at, with the money you now have
+  and the prices your kiosks showed last. The next step, buy or sell, where,
+  and how much, is on the Routes page, on the MFD's CARGO page, and in a
+  *Delivered* toast. The log records the kiosk request, not the game's answer,
+  so a sale the game refused would still count.
+- **Each stop names its kiosk.** Recon stops and the next step of a run say
+  which terminal to open ("Admin - Seraphim"). Routes now says whether live
+  screen reading is on, since that is what reads a kiosk the moment you open
+  it, and offers to turn it on.
+- **Your own sales beat UEX's demand.** The demand cap from 1.2.137 used
+  UEX's figure alone, and on this install that figure was far off. On 7
+  December the log sold 320 SCU of Aluminum at Everus Harbor in one kiosk
+  request, where UEX said the counter takes 24, and 1,408 SCU of Ammonia
+  where it said 941. The kiosk will not take more than it has room for, so
+  the most you have sold of a commodity at a station in one visit over the
+  last 60 days now raises UEX's figure. Runs that use it say "buyer took 320
+  SCU from you". It never adds a cap where UEX has none.
+
+- **Runs no longer sell more than the buyer takes.** A kiosk's sell tab shows
+  the shop's own stock, not how much it will buy, so runs used to assume the
+  whole hold sold. Each sale is now capped at the demand UEX last heard for
+  that counter, shown with its age ("buyer takes 24 SCU · UEX 3h ago"). A load
+  with no UEX figure says the buyer's demand is unknown. UEX reports demand
+  for 1,588 of its 1,884 selling counters, and 878 of those take less than a
+  96 SCU hold. On a test
+  install, Seraphim → Everus Harbor Aluminum went from 96 SCU and +20,640 to
+  24 SCU and +5,160.
+- **Choose what is worth flying.** *Your kiosk prices* has two new settings:
+  how much of the hold the shop's stock and the buyer's demand must allow
+  (any, a quarter, half or three quarters), and a least profit per hop. Loads
+  below them are left out of every run, greyed in the list of loads, and
+  counted on the page. A load your capital keeps small is never left out:
+  the capital slider decides that. The price recon uses the same settings to
+  pick its stations, and its *UEX expects* figure is capped by demand too.
+- **Prices are checked against the right UEX counter.** UEX's price table and
+  terminal list name the same kiosk differently ("Everus Harbor" and "Admin -
+  Everus Harbor"). The match is now made by UEX's own counter number, so a
+  kiosk price is compared with that counter's figure rather than the nearest
+  one anywhere.
+
+- **Price recon: know which stations to check before a run.** On Routes,
+  *Price recon* picks the stations worth standing at for the capital and
+  hold you set, in one system or any, optionally starting where you are. It
+  uses UEX's table and chooses them as a set, so every stop has something to
+  carry onward. Each station lists what to look at on its kiosk, buy tab and
+  sell tab, with UEX's figure beside it and the load that put it there.
+- **The recon ticks itself as you fly it.** Start it and each price is checked
+  off when the app reads that kiosk, live or from a screenshot, showing what
+  you saw against UEX. When the app cannot read one, type the price in or
+  mark it *Not here*. The *Prices captured* toast says how far you are at the
+  station you are standing at and names the next one, and the MFD's CARGO page
+  has a *RECON* line.
+- **The run comes from what you saw.** Under the checklist, the best run
+  through the recon's stations is priced only from your own kiosks and the
+  prices you typed. It is redrawn as the list fills in and as you move the
+  capital and hold above it. Travel distance is not weighed: UEX's table has
+  none.
+- **Kiosk reads land at the right station straight away.** The app re-reads
+  your logs when it starts and when the game opens a new log, so a kiosk read
+  later in a session went uncredited until then, or was credited to the
+  station before. It now uses where the live session puts you. Prices read at
+  Seraphim Station are now checked against UEX too: UEX names that kiosk
+  without the word "Station".
+
+- **See that a kiosk's prices were captured.** Open a commodity kiosk with
+  live screen reading on, or screenshot one, and a *Prices captured* toast
+  says where you are and how many prices it took (for example *Everus
+  Harbor · 6 sell prices*). It appears once per visit, and the count grows as
+  you scroll the list. The same entry goes in the Activity feed and on the
+  MFD's FEED page. The MFD's CARGO page has a *PRICES READ* line for the last
+  kiosk.
+- **Plan trade runs from your own kiosk prices.** Routes has a new *Your
+  kiosk prices* section. Tick the stations you will fly between, set your
+  starting capital with the slider (10,000 to 10 million aUEC), the number
+  box, a preset or *My balance*, and it ranks the best runs between them.
+  Prices come only from kiosks you read, never UEX. Runs can be one hop,
+  several stops, or a loop back to where you started. Each hop is bought
+  with what the hops before it earned, and says whether the hold, your
+  capital or the shop's stock limited it. The hold comes from your planning
+  ship unless you type one. You can leave out prices older than an hour, six
+  hours, a day or a week. *Prices read, visit by visit* lists every kiosk
+  visit and what changed since the last one, with *Forget* for a visit you
+  do not trust.
+- **Scrolled kiosk lists are kept whole.** Live reading used to keep one
+  frame per kiosk visit, so commodities you scrolled down to were read and
+  then dropped. Every frame's prices now count. A price misread on one frame
+  is outvoted by the frames that read it right, and a price UEX puts beyond
+  a factor of two is left out of routes as a misread. Kiosks you already
+  read are carried over.
+
+- **Kiosk prices on the Local Market Value tab are read.** The commodity
+  kiosk's second tab, which lists what the terminal pays for what it wants,
+  came back with nothing on it: a screenshot of Aluminum at ¤3,500/SCU was
+  read as an empty kiosk. Each commodity's stock and price are read now,
+  filed as what the counter pays, and set beside UEX's sell price on the
+  commodity page - at Everus Harbor the four checked matched UEX to the
+  aUEC. Screenshots you already took fill in when you press Read again on
+  them. Prices printed as `¤4,100` that the screen reader saw as `4, IOO`
+  now read right on both tabs.
+- **Stream Deck keys to open a jump point and to undock.** The Flight
+  folder gains *Request Jump*, the game key that opens a jump point once you
+  are at it, and *Dock / Undock*, the game's docking key, which is also how a
+  command module or a snub undocks. If you already use a Stream Deck profile
+  they are ticked for you the next time you open Settings → Stream Deck; on a
+  15-key deck they fill Flight's two free keys. If Request Jump has no key in
+  your bindings (Star Citizen 4.10.3 gives it none), the page offers one.
+- **The Garage starts from the fit you photographed again.** The game's
+  Vehicle Loadout Manager now prints a part's size and grade after its name
+  (`VaporBlock [S1B]`), and the screen reader did not recognise that, so
+  nearly every part on a loadout screenshot was read as no part at all and
+  the Garage stayed on the ship's stock components. Those parts are read now,
+  and screenshots you already took count too: an Intrepid photographed on
+  3 December goes from 1 of 4 components to 4 of 4, and a Clipper from 1 of 6
+  to 6 of 6. Missile racks labelled by wing (`Missile Rack - Left Wing`) are
+  still left at stock and listed with the reason.
+- **Cargo holds on Star Citizen 5.0 read right.** On the 5.0 PTU the
+  Clipper, the Ironclad Assault and the Carrack have a crafting bench, and
+  the bench's 1-2 SCU of material storage was being counted as hold space:
+  the Clipper showed 14 SCU, the Ironclad Assault 1,442 and the Carrack 457.
+  They read 12, 1,440 and 456 again. Ships on 4.10 were never affected. The
+  game data is read again once after updating.
+- **Screen reading on the fallback engine updated.** The text recognition
+  used where Windows OCR is not available (Linux, or Windows without an
+  English language pack) now runs on ONNX Runtime 1.32. The app stays on
+  .NET 10.
+
 ### 1.2.129
 
 - **Place Stream Deck keys by dragging them from the list.** In Settings →

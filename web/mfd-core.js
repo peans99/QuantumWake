@@ -1604,6 +1604,28 @@ window.QwMfd = (() => {
           ['THIS SESSION', cargo
             ? say('{bought} SCU bought · {sold} SCU sold', { bought: cargo.boughtScu, sold: cargo.soldScu })
             : say('Nothing bought or sold at a commodity counter yet')],
+          // The last kiosk the price book heard (1.2.135): standing at one,
+          // this is the pilot's word that the prices landed.
+          ['PRICES READ', s.prices
+            ? [s.prices.place || say('Place unknown'),
+              s.prices.sell ? say('{count} sell', { count: s.prices.sell }) : null,
+              s.prices.buy ? say('{count} buy', { count: s.prices.buy }) : null].filter(Boolean).join(' · ')
+            : say('No kiosk read yet'), s.prices?.to],
+          // The run being flown (1.2.138): the one thing to do next, and
+          // the kiosk to open for it.
+          ...(s.run ? [['RUN', s.run.next === 'done'
+            ? say('Run complete · {money} aUEC made', { money: Math.round(s.run.realized).toLocaleString() })
+            : [say(s.run.next === 'sell' ? 'Sell {scu} SCU {commodity} at {place}' : 'Buy {scu} SCU {commodity} at {place}',
+                { scu: s.run.units, commodity: s.run.commodity, place: s.run.place }),
+              s.run.kiosk, say('{money} aUEC made', { money: Math.round(s.run.realized).toLocaleString() })]
+              .filter(Boolean).join(' · ')]] : []),
+          // The price recon (1.2.136), so the list ticks where the pilot is
+          // looking: how far it has got, and where to fly next.
+          ...(s.recon ? [['RECON', [
+            say('{done} of {total} prices', { done: s.recon.done, total: s.recon.total }),
+            s.recon.here ? say('{done} of {total} here', { done: s.recon.hereDone, total: s.recon.hereTotal }) : null,
+            s.recon.next ? say('next {place}', { place: s.recon.next }) : say('every station checked')]
+            .filter(Boolean).join(' · ')]] : []),
           // The dashboard's "Trade from here" card, folded in: it is a lead
           // about the counter you are standing at, which is this page's subject.
           ...(briefing?.trade?.length ? [['TRADE FROM HERE', briefing.trade.slice(0, 2)

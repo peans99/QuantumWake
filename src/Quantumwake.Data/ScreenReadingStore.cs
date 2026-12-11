@@ -170,8 +170,17 @@ public sealed class ScreenReadingStore
         _clipboardPath = Path.Combine(directory ?? AppPaths.Root, "screen-clipboard.json");
         _pinsPath = Path.Combine(directory ?? AppPaths.Root, "pinned-locations.json");
         _reputationPath = Path.Combine(directory ?? AppPaths.Root, "screen-reputation.json");
+        Prices = new KioskPriceBook(directory);
         Load();
     }
+
+    /// <summary>Every kiosk price read, frame by frame - see <see cref="KioskPriceBook"/>.</summary>
+    /// <remarks>
+    /// Owned here so that every way a kiosk reading arrives - a screenshot, a
+    /// re-read, a live reading kept - lands in it without each caller having to
+    /// remember. The live reader also feeds it frames it does not keep.
+    /// </remarks>
+    public KioskPriceBook Prices { get; }
 
     /// <summary>
     /// Every Rep app reading ever kept, newest first - including the ones the
@@ -483,6 +492,12 @@ public sealed class ScreenReadingStore
 
             Save();
 
+            // Not a live one: the live reader hands the book every kiosk frame
+            // itself, the kept one included, and counting it twice would give
+            // the kept frame two votes against a scrolled one.
+            if (sighting.Kiosk is { } kiosk && !sighting.Dismissed && PriceSource(sighting.Shot) != KioskPriceBook.Live)
+                Prices.Record(sighting.Shot, sighting.ShotAt, kiosk);
+
             // A shot read again replaces its old reading here too, or goes
             // when it no longer reads as the Rep app at all.
             var removed = _reputation.RemoveAll(r => string.Equals(r.Shot, sighting.Shot, StringComparison.OrdinalIgnoreCase));
@@ -512,6 +527,15 @@ public sealed class ScreenReadingStore
             _sightings[at] = _sightings[at] with { Dismissed = dismissed };
             Save();
 
+            // A kiosk the pilot says misread takes its prices out of every
+            // route with it, and believing it again puts them back.
+            if (_sightings[at] is { Kiosk: { } kiosk } reading)
+            {
+                if (!dismissed) Prices.Record(PriceSource(reading.Shot), reading.ShotAt, kiosk);
+                else if (PriceSource(reading.Shot) == KioskPriceBook.Live) Prices.Forget(reading.SeenAt, reading.ShotAt);
+                else Prices.Forget(reading.Shot);
+            }
+
             var rep = _reputation.FindIndex(r => string.Equals(r.Shot, shot, StringComparison.OrdinalIgnoreCase));
             if (rep >= 0)
             {
@@ -530,6 +554,7 @@ public sealed class ScreenReadingStore
             _sightings.Clear();
             _clipboard.Clear();
             _reputation.Clear();
+            Prices.Clear();
             Save();
             SaveClipboard();
             SaveReputation();
@@ -542,7 +567,23 @@ public sealed class ScreenReadingStore
         LoadClipboard();
         LoadPins();
         LoadReputation();
+        SeedPrices();
     }
+
+    /// <summary>
+    /// The kiosks this log already holds, into a price book that has never
+    /// been written - the first start after the book existed.
+    /// </summary>
+    private void SeedPrices()
+    {
+        if (Prices.Existed) return;
+        foreach (var s in _sightings.Where(s => s.Kiosk is not null && !s.Dismissed).OrderBy(s => s.ShotAt))
+            Prices.Record(PriceSource(s.Shot), s.ShotAt, s.Kiosk!);
+    }
+
+    /// <summary>Live readings are named for the moment they were first kept; the book calls them all live.</summary>
+    private static string PriceSource(string shot) =>
+        shot.StartsWith("live-", StringComparison.OrdinalIgnoreCase) ? KioskPriceBook.Live : shot;
 
     private void LoadReputation()
     {
