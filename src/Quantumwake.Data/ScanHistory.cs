@@ -45,7 +45,7 @@ public static class ScanHistory
 
         if (install is not null)
         {
-            foreach (var path in LogLibrary.LogFiles(install))
+            foreach (var path in LogLibrary.LogFiles(install, store.LogFolders()))
             {
                 var info = new FileInfo(path);
                 if (!info.Exists)

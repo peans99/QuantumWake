@@ -1026,7 +1026,8 @@ public sealed class LogLibrary : IDisposable
     public int Scan(GameInstall install, IProgress<ScanProgress>? progress = null, bool force = false)
     {
         var startedAt = DateTimeOffset.UtcNow;
-        var files = LogFiles(install);
+        var listed = LogFileList(install, _store.LogFolders());
+        var files = listed.Select(f => f.Path).ToList();
         var parsed = 0;
         var pending = new List<(SessionSummary, string)>();
 
@@ -1045,7 +1046,11 @@ public sealed class LogLibrary : IDisposable
             if (cached)
                 continue;
 
-            pending.Add((BuildSession(file, _unread), fingerprint));
+            var summary = BuildSession(file, _unread);
+            if (listed[i].SessionId is { } id)
+                summary = summary with { Id = id };
+
+            pending.Add((summary, fingerprint));
             parsed++;
 
             // Commit in batches so a long scan is not one giant transaction.
@@ -1074,6 +1079,161 @@ public sealed class LogLibrary : IDisposable
         if (install.HasGameLog)
             files.Add(install.GameLogPath);
         return files;
+    }
+
+    /// <summary>
+    /// The install's own logs, then every game log in the extra folders that is
+    /// not already one of them.
+    /// </summary>
+    public static List<string> LogFiles(GameInstall install, IReadOnlyList<string> folders) =>
+        [.. LogFileList(install, folders).Select(f => f.Path)];
+
+    /// <summary>
+    /// The files a scan walks, each with the session id to file it under when
+    /// its own name would not do.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A session's id is its file name, which is what makes a copied log safe:
+    /// the same backup found in the install and in a folder of old copies is
+    /// one session, saved over itself, not two. So a copy whose name the
+    /// install already has is left out here rather than read twice a scan.
+    /// </para>
+    /// <para>
+    /// A file's name is not always its session's, though. A loose Game.log is
+    /// called "Game" like the live one, and a copy may have picked up " -
+    /// Copy" on the way. Every log's first line carries the name the game
+    /// gives its backup (<c>BackupNameAttachment=" Build(13220821) 10 Dec 26
+    /// (20 46 26)"</c>), and 340 of the 342 backups on this machine are named
+    /// exactly "Game" and that. So a file whose name does not end in its own
+    /// attachment is filed under "Game" and the attachment - the id its backup
+    /// has, wherever that turns up. The other two are PSOCacheGen logs, which
+    /// share a game log's attachment under a name of their own, and keep it.
+    /// </para>
+    /// <para>
+    /// Only files that open the way a game log does are taken. A folder a
+    /// pilot points at may hold anything, and a stranger's .log parsed here
+    /// would be an empty session dated whenever it was written.
+    /// </para>
+    /// </remarks>
+    internal static List<(string Path, string? SessionId)> LogFileList(GameInstall install, IReadOnlyList<string> folders)
+    {
+        var own = LogFiles(install);
+        var files = own.Select(f => (f, (string?)null)).ToList();
+
+        if (folders.Count == 0)
+            return files;
+
+        var seenPaths = new HashSet<string>(own.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
+        var seenIds = new HashSet<string>(own.Select(Path.GetFileNameWithoutExtension)!, StringComparer.OrdinalIgnoreCase);
+        var extra = new List<(string Path, string? SessionId, DateTime Written)>();
+
+        foreach (var folder in folders)
+        {
+            foreach (var path in GameLogsIn(folder))
+            {
+                if (!seenPaths.Add(Path.GetFullPath(path)))
+                    continue;
+
+                var name = Path.GetFileNameWithoutExtension(path);
+                var id = BackupName(path) switch
+                {
+                    { } backup when name.EndsWith(backup, StringComparison.OrdinalIgnoreCase) => name,
+                    { } backup => "Game" + backup,
+                    // No attachment to go by: its own name, unless that is the live log's.
+                    null when name.Equals("Game", StringComparison.OrdinalIgnoreCase) => $"Game {Path.GetFullPath(path)}",
+                    null => name,
+                };
+
+                if (!seenIds.Add(id))
+                    continue;
+
+                extra.Add((path, id == name ? null : id, SafeWriteTime(path)));
+            }
+        }
+
+        // Old copies before the install's own, oldest first, as a scan of a
+        // single folder runs: a session read later overwrites nothing earlier.
+        return [.. extra.OrderBy(e => e.Written).Select(e => (e.Path, e.SessionId)), .. files];
+    }
+
+    /// <summary>
+    /// The game logs in one folder, a few levels down: a pilot may point at
+    /// the copied logbackups, the channel folder that held it, or the
+    /// StarCitizen folder above that.
+    /// </summary>
+    public static IReadOnlyList<string> GameLogsIn(string folder)
+    {
+        if (!Directory.Exists(folder))
+            return [];
+
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = 3,
+                IgnoreInaccessible = true,
+                MatchCasing = MatchCasing.CaseInsensitive,
+            };
+
+            return [.. Directory.EnumerateFiles(folder, "*.log", options).Where(LooksLikeGameLog)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Whether a file opens the way every Game.log and its backups do.</summary>
+    internal static bool LooksLikeGameLog(string path)
+    {
+        try
+        {
+            foreach (var line in File.ReadLines(path).Take(6))
+                if (line.Contains("BackupNameAttachment=", StringComparison.Ordinal)
+                    || line.Contains("> Log started on ", StringComparison.Ordinal))
+                    return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The " Build(…) dd Mon yy (hh mm ss)" the game appends to a log's name
+    /// when it rotates it, read from the log's first lines.
+    /// </summary>
+    internal static string? BackupName(string path)
+    {
+        try
+        {
+            foreach (var line in File.ReadLines(path).Take(6))
+            {
+                const string marker = "BackupNameAttachment=\"";
+                var start = line.IndexOf(marker, StringComparison.Ordinal);
+                if (start < 0)
+                    continue;
+
+                start += marker.Length;
+                var end = line.IndexOf('"', start);
+                if (end > start)
+                    return line[start..end];
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return null;
+    }
+
+    private static DateTime SafeWriteTime(string path)
+    {
+        try { return File.GetLastWriteTimeUtc(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return DateTime.MinValue; }
     }
 
     /// <summary>Parses one log file into a summary.</summary>
@@ -2060,16 +2220,87 @@ public sealed class LogLibrary : IDisposable
     public IReadOnlyList<RefineryCompletion> RefineryCompletions() =>
         [.. Counted(WipeScope.Inventory).SelectMany(s => s.RefineryCompletions).OrderBy(c => c.At)];
 
+    /// <remarks>
+    /// The logs' word, corrected by the pilot's own. A log only knows what it
+    /// saw, and a pilot whose older logs are gone - Windows reinstalled, the
+    /// game moved to a new drive - holds blueprints no log here can name. So a
+    /// blueprint marked by hand joins the list, and one the log named but the
+    /// pilot says they do not have leaves it. A hand-marked one obeys the wipe
+    /// line like any other: it is dated when it was marked.
+    /// </remarks>
     public IReadOnlyList<BlueprintReceipt> Blueprints()
     {
-        return
-        [
-            .. Counted(WipeScope.Inventory)
-                .SelectMany(s => s.Blueprints)
-                .GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(g => new BlueprintReceipt(g.Min(b => b.At), g.Key))
-                .OrderBy(b => b.At)
-        ];
+        var claims = _store.BlueprintClaims();
+        var setAside = claims.Where(c => !c.Owned).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var received = ReceivedBlueprints().Where(b => !setAside.Contains(b.Name)).ToList();
+
+        var since = WipedAt is { } wiped && Wipe!.Scope.HasFlag(WipeScope.Inventory) ? wiped : DateTimeOffset.MinValue;
+
+        foreach (var claim in claims.Where(c => c.Owned && c.At >= since))
+            if (!received.Any(r => r.Name.Equals(claim.Name, StringComparison.OrdinalIgnoreCase)))
+                received.Add(new BlueprintReceipt(claim.At, claim.Name));
+
+        return [.. received.OrderBy(b => b.At)];
+    }
+
+    /// <summary>What the logs alone say was received, before any correction by hand.</summary>
+    private IReadOnlyList<BlueprintReceipt> ReceivedBlueprints() =>
+    [
+        .. Counted(WipeScope.Inventory)
+            .SelectMany(s => s.Blueprints)
+            .GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new BlueprintReceipt(g.Min(b => b.At), g.Key))
+            .OrderBy(b => b.At)
+    ];
+
+    /// <summary>The names of blueprints the pilot marked as theirs by hand.</summary>
+    public IReadOnlySet<string> BlueprintsMarkedByHand() =>
+        _store.BlueprintClaims().Where(c => c.Owned).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether a received blueprint is the recipe of that name. The toast names
+    /// a blueprint loosely ("Defiant"), the catalogue names its output fully
+    /// ("Defiant Ballistic Repeater"), so it is a contains either way round.
+    /// </summary>
+    public static bool BlueprintIs(string output, string received) =>
+        output.Contains(received, StringComparison.OrdinalIgnoreCase)
+        || received.Contains(output, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The pilot says they do, or do not, hold the blueprint for one recipe.
+    /// </summary>
+    /// <param name="output">The recipe's output, as the catalogue names it.</param>
+    /// <remarks>
+    /// "I have it" first takes back any earlier "I do not" for a toast that
+    /// names this recipe, and only marks the recipe itself when no log does -
+    /// so a blueprint the logs already know keeps the date they give it.
+    /// "I do not" forgets a hand mark and sets aside every toast that names the
+    /// recipe. Because the toast names loosely, one toast can stand for two
+    /// recipes, and setting it aside takes both; that is the same join the
+    /// page draws "yours" with, so the page and the list cannot disagree.
+    /// </remarks>
+    public void SetBlueprintOwned(string output, bool owned, DateTimeOffset at)
+    {
+        var claims = _store.BlueprintClaims();
+        var toasts = ReceivedBlueprints().Where(r => BlueprintIs(output, r.Name)).ToList();
+
+        if (owned)
+        {
+            foreach (var claim in claims.Where(c => !c.Owned && BlueprintIs(output, c.Name)))
+                _store.ClearBlueprintClaim(claim.Name);
+
+            if (toasts.Count == 0)
+                _store.SetBlueprintClaim(output, owned: true, at);
+
+            return;
+        }
+
+        foreach (var claim in claims.Where(c => c.Owned && BlueprintIs(output, c.Name)))
+            _store.ClearBlueprintClaim(claim.Name);
+
+        foreach (var toast in toasts)
+            _store.SetBlueprintClaim(toast.Name, owned: false, at);
     }
 
     /// <summary>

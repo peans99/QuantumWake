@@ -450,12 +450,25 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.41
+### 1.3.42
 
 - **Built on the December .NET security release.** Quantum Wake carries its
   own copy of .NET, so Windows Update and the .NET on your PC never patch it;
   only a new build does. This one carries .NET 10.0.16, released on 8
   December 2026 with fixes for twenty-three security issues.
+- **Tell it which blueprints you have.** The app learns about a blueprint
+  from the game's notice when you are given one, so logs lost to a Windows
+  reinstall took that record with them. Reference → Crafting now has *I have
+  it* on every recipe, marked *yours · by hand* once you do, and *Not mine*
+  to take one off the list when a notice named something you do not hold.
+  What you mark survives a full re-read and stays with the channel you marked
+  it on.
+- **Read old logs from another folder.** Settings → Log maintenance → *Older
+  logs kept elsewhere* takes any folder of Star Citizen logs — a copy you
+  kept through a reinstall, an old drive's `logbackups` — and reads it
+  straight away, then with every scan. A log the game's own folder still has
+  is not counted twice, a loose `Game.log` is filed as the session it was,
+  and anything in the folder that is not a game log is left alone.
 - **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
   latest 5.0 PTU, the game only lets a program read its telemetry when it
   sends a passphrase. The game makes this passphrase itself and saves it in

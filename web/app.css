@@ -3519,6 +3519,12 @@ td.with-track { display: flex; align-items: center; gap: 9px; }
 .no-install p { margin: 6px 0 10px; font-size: 12.5px; line-height: 1.5; }
 
 .no-install-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.log-folder-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.log-folder-list:empty { display: none; }
+/* The path can be long and has no spaces to break at, so it wraps anywhere. */
+.log-folder { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.log-folder code { overflow-wrap: anywhere; font-size: 12px; }
+.crafting-mine { margin-left: 6px; }
 .no-install-row input {
   flex: 1 1 340px;
   background: rgba(8, 18, 30, .9);
