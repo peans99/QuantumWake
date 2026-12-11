@@ -450,12 +450,25 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.139
+### 1.2.140
 
 - **Built on the December .NET security release.** Quantum Wake carries its
   own copy of .NET, so Windows Update and the .NET on your PC never patch it;
   only a new build does. This one carries .NET 10.0.16, released on 8
   December 2026 with fixes for twenty-three security issues.
+- **Tell it which blueprints you have.** The app learns about a blueprint
+  from the game's notice when you are given one, so logs lost to a Windows
+  reinstall took that record with them. Reference → Crafting now has *I have
+  it* on every recipe, marked *yours · by hand* once you do, and *Not mine*
+  to take one off the list when a notice named something you do not hold.
+  What you mark survives a full re-read and stays with the channel you marked
+  it on.
+- **Read old logs from another folder.** Settings → Log maintenance → *Older
+  logs kept elsewhere* takes any folder of Star Citizen logs — a copy you
+  kept through a reinstall, an old drive's `logbackups` — and reads it
+  straight away, then with every scan. A log the game's own folder still has
+  is not counted twice, a loose `Game.log` is filed as the session it was,
+  and anything in the folder that is not a game log is left alone.
 - **Fly a run and it follows you.** Every run on Routes now has *Fly this
   run*. From then on, the kiosk buys and sells your game log records move it
   along on their own: the load you bought shows as aboard, and a sale marks

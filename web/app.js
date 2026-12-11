@@ -12540,8 +12540,11 @@ function renderCraftingRef() {
     else makes.append(el('span', null, bp.output));
 
     if (bp.owned) {
-      const badge = el('span', 'job-kind owned', tx('yours'));
-      badge.title = tx('Received {when}', { when: relative(bp.receivedAt) });
+      // Marked by hand is said so: the log saw one, the pilot vouched for the other.
+      const badge = el('span', 'job-kind owned', bp.byHand ? tx('yours · by hand') : tx('yours'));
+      badge.title = bp.byHand
+        ? tx('You marked this as yours {when}', { when: relative(bp.receivedAt) })
+        : tx('Received {when}', { when: relative(bp.receivedAt) });
       makes.append(badge);
     }
     tr.append(makes);
@@ -12586,10 +12589,46 @@ function renderCraftingRef() {
 
       plan.append(button);
     }
+    plan.append(craftingMineButton(bp));
     tr.append(plan);
 
     body.append(tr);
   }
+}
+
+/**
+ * "I have it" / "Not mine" on one recipe.
+ *
+ * The logs are the only way the app learns a blueprint was given, and a pilot
+ * who reinstalled Windows has lost the logs that said so. This lets them say
+ * it themselves - and take one off when a toast named something they do not
+ * hold. The catalogue is reloaded afterwards rather than patched in place,
+ * because one toast can stand for two recipes and the server's answer is the
+ * only one that knows which rows moved.
+ */
+function craftingMineButton(bp) {
+  const button = el('button', 'ghost tiny crafting-mine', bp.owned ? tx('Not mine') : tx('I have it'));
+  button.title = bp.owned
+    ? tx('Take this off your blueprints: you do not hold it')
+    : tx('Add this to your blueprints - for one these logs never saw you receive');
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/blueprints/mine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ output: bp.output, owned: !bp.owned }),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      await loadCraftingRef();
+    } catch {
+      button.disabled = false;
+      button.textContent = tx('failed');
+    }
+  });
+
+  return button;
 }
 
 onInput('#crafting-search', renderCraftingRef);
@@ -19588,7 +19627,109 @@ function startChannelWatch() {
   // A minute is soon enough to notice a game started on PTU, and the ask is
   // a handful of file times.
   setInterval(() => loadChannels(), 60000);
+  loadLogFolders();
 }
+
+/* ---------- older logs kept elsewhere ---------- */
+
+/** The folders of old logs read besides the install's own, each with a Remove. */
+async function loadLogFolders() {
+  const list = $('#log-folders');
+  if (!list) return;
+
+  let folders;
+  try {
+    folders = await getJson('/api/logs/folders');
+  } catch {
+    return;
+  }
+
+  list.textContent = '';
+  for (const folder of Array.isArray(folders) ? folders : []) {
+    const item = el('li', 'log-folder');
+    item.append(el('code', null, folder.path));
+    // A folder on a drive that is not plugged in is not an error: the sessions
+    // already read from it stay, and the next scan with it back reads it again.
+    item.append(el('span', 'muted', folder.exists
+      ? txn(folder.logs, '{count} game log', '{count} game logs')
+      : tx('not there now - what was read from it stays')));
+
+    const remove = el('button', 'ghost tiny', tx('Remove'));
+    remove.title = tx('Stop reading this folder. Sessions already read from it stay until a full re-read.');
+    remove.addEventListener('click', async () => {
+      remove.disabled = true;
+      try {
+        const response = await fetch(`/api/logs/folders?path=${encodeURIComponent(folder.path)}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error(String(response.status));
+        await loadLogFolders();
+      } catch {
+        remove.disabled = false;
+        remove.textContent = tx('failed');
+      }
+    });
+    item.append(remove);
+    list.append(item);
+  }
+}
+
+/** What the line beside "Add folder" says once a folder is listed and read. */
+function logFolderAddedLine(result, scan) {
+  if (!result.added) {
+    return txn(result.logs,
+      'Listed. Its {count} game log is one the game\'s own folder already has.',
+      'Listed. All {count} of its game logs are ones the game\'s own folder already has.');
+  }
+  return scan
+    ? txn(result.added, 'Read {count} log the game no longer had.', 'Read {count} logs the game no longer had.')
+    : txn(result.added, 'Listed {count} log; it is read with the next scan.', 'Listed {count} logs; they are read with the next scan.');
+}
+
+$('#log-folder-add')?.addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  const status = $('#log-folder-status');
+  const input = $('#log-folder-path');
+  const path = input.value.trim();
+  if (!path) {
+    status.textContent = tx('Paste the folder path first.');
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = tx('Looking…');
+
+  try {
+    const response = await fetch('/api/logs/folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      status.textContent = result.message ? serverText(result.message) : tx('failed: {problem}', { problem: response.status });
+      return;
+    }
+
+    input.value = '';
+    await loadLogFolders();
+
+    // Read now rather than at the next start: the pilot who adds a folder of
+    // old logs is waiting to see their blueprints come back.
+    let scanned = false;
+    if (result.added) {
+      status.textContent = tx('Reading {count} logs…', { count: fmtInt(result.added) });
+      try {
+        await getJson2('/api/scan');
+        scanned = true;
+        await loadHistory().catch(() => {});
+      } catch { /* listed all the same; the next scan reads it */ }
+    }
+    status.textContent = logFolderAddedLine(result, scanned);
+  } catch (err) {
+    status.textContent = tx('failed: {problem}', { problem: err.message });
+  } finally {
+    button.disabled = false;
+  }
+});
 
 $('#install-path-save')?.addEventListener('click', async (e) => {
   const status = $('#install-path-status');

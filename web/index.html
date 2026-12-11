@@ -3420,6 +3420,13 @@
         instead" joins the crafted item's UEX shop price, so a recipe can be
         weighed against a shopping trip.
       </p>
+      <p class="muted caption">
+        &ldquo;Yours&rdquo; comes from the game&rsquo;s own notice when a
+        blueprint is given, which only the logs on this machine can show. Lost
+        those logs to a reinstall? Mark the ones you hold with &ldquo;I have
+        it&rdquo;, or add a folder of old logs under Settings &rarr; Log
+        maintenance. &ldquo;Not mine&rdquo; takes one off the list.
+      </p>
     </details>
     <div class="reference-results">
       <div class="reference-results-head">
@@ -5061,6 +5068,27 @@
         re-parse if something looks stale — every backup, a few seconds each.
       </p>
       <span class="muted" id="settings-rescan-status"></span>
+    </div>
+
+    <div class="option-block" id="log-folders-block">
+      <div class="option-head">
+        <h3>Older logs kept elsewhere</h3>
+      </div>
+      <p class="muted">
+        Logs the game no longer has &mdash; a copy kept through a Windows
+        reinstall, an old drive&rsquo;s <code>logbackups</code> folder &mdash;
+        can be read alongside this channel&rsquo;s own. Add the folder: the logs
+        in it and up to three folders below are read straight away, and again
+        with every scan. A log already read from the game&rsquo;s folder is not
+        counted twice. Add logs from this channel only: a PTU folder listed here
+        counts PTU play as LIVE.
+      </p>
+      <ul class="log-folder-list" id="log-folders"></ul>
+      <div class="no-install-row">
+        <input type="text" id="log-folder-path" placeholder="E:\Backup\StarCitizen\LIVE\logbackups" spellcheck="false">
+        <button class="ghost" id="log-folder-add">Add folder</button>
+        <span class="muted" id="log-folder-status"></span>
+      </div>
     </div>
 
     <div class="option-block">

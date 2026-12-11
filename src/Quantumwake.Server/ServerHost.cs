@@ -837,6 +837,50 @@ public static partial class ServerHost
         // page's answer to "did it actually read my logs, and which ones".
         app.MapGet("/api/scan/history", (LogLibrary lib) => ScanHistory.Build(install, lib.Store));
 
+        // Folders of old logs to read besides the install's own: a copy kept
+        // through a Windows reinstall, an old drive's logbackups. Listing one
+        // does not read it; the page asks for a scan straight after.
+        app.MapGet("/api/logs/folders", (LogLibrary lib) => lib.Store.LogFolders().Select(path => new
+        {
+            path,
+            exists = Directory.Exists(path),
+            logs = LogLibrary.GameLogsIn(path).Count,
+        }));
+
+        app.MapPost("/api/logs/folders", (LogLibrary lib, LogFolderRequest body) =>
+        {
+            // "Copy as path" in Explorer wraps the path in quotes.
+            var raw = body.Path?.Trim().Trim('"').Trim();
+            if (string.IsNullOrEmpty(raw))
+                return Results.BadRequest(new { message = "Name a folder." });
+
+            string path;
+            try { path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw)); }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return Results.BadRequest(new { message = "That is not a folder path." });
+            }
+
+            if (!Directory.Exists(path))
+                return Results.BadRequest(new { message = "No folder by that name." });
+
+            var logs = LogLibrary.GameLogsIn(path).Count;
+            if (logs == 0)
+                return Results.BadRequest(new { message = "No Star Citizen logs in that folder, or in the three below it." });
+
+            // Logs the install already has are read from there, so a folder of
+            // nothing else adds nothing - worth saying, rather than a silence
+            // that looks like the scan failed.
+            var added = install is null ? logs
+                : LogLibrary.LogFiles(install, [path]).Count - LogLibrary.LogFiles(install).Count;
+
+            lib.Store.AddLogFolder(path, DateTimeOffset.UtcNow);
+            return Results.Ok(new { path, logs, added });
+        });
+
+        app.MapDelete("/api/logs/folders", (LogLibrary lib, string path) =>
+            lib.Store.RemoveLogFolder(path) ? Results.Ok(new { removed = path }) : Results.NotFound(new { message = "That folder is not listed." }));
+
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
         TelemetryEndpoints.Map(app, install);
@@ -2457,12 +2501,9 @@ public static partial class ServerHost
             // join is a contains either way round rather than an equality.
             var received = lib.Blueprints();
 
-            object Owned(string output) => new
-            {
-                owned = received.Any(r =>
-                    output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-                    || r.Name.Contains(output, StringComparison.OrdinalIgnoreCase))
-            };
+            // Said apart on the page, because "the log saw you get it" and "you
+            // said you have it" are different kinds of knowing.
+            var byHand = lib.BlueprintsMarkedByHand();
 
             // The install describes the recipe itself; the download adds how a
             // blueprint is obtained, which is not in the game files this reads.
@@ -2471,9 +2512,7 @@ public static partial class ServerHost
                 return lib.GameCommodities.Blueprints.Select(b =>
                 {
                     var facts = lib.GameCommodities.Item(b.OutputClass);
-                    var mine = received.FirstOrDefault(r =>
-                        b.Output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-                        || r.Name.Contains(b.Output, StringComparison.OrdinalIgnoreCase));
+                    var mine = received.FirstOrDefault(r => LogLibrary.BlueprintIs(b.Output, r.Name));
 
                     return (object)new
                     {
@@ -2490,6 +2529,7 @@ public static partial class ServerHost
                         shopPrice = uex.ItemPrice(lib.ItemUuid(b.OutputClass)),
                         owned = mine is not null,
                         receivedAt = mine?.At,
+                        byHand = mine is not null && byHand.Contains(mine.Name),
                         source = "install"
                     };
                 });
@@ -2497,9 +2537,7 @@ public static partial class ServerHost
 
             return lib.Community.Blueprints.Select(b =>
             {
-                var mine = received.FirstOrDefault(r =>
-                    b.Output.Contains(r.Name, StringComparison.OrdinalIgnoreCase)
-                    || r.Name.Contains(b.Output, StringComparison.OrdinalIgnoreCase));
+                var mine = received.FirstOrDefault(r => LogLibrary.BlueprintIs(b.Output, r.Name));
 
                 return (object)new
                 {
@@ -2514,6 +2552,7 @@ public static partial class ServerHost
                     shopPrice = uex.ItemPrice(b.OutputUuid),
                     owned = mine is not null,
                     receivedAt = mine?.At,
+                    byHand = mine is not null && byHand.Contains(mine.Name),
                     source = "dataset"
                 };
             });
@@ -2522,6 +2561,19 @@ public static partial class ServerHost
         // What the logs say you were given, whether or not the catalogue
         // recognises the name.
         app.MapGet("/api/blueprints/owned", (LogLibrary lib) => lib.Blueprints());
+
+        // The pilot's own word on a blueprint, for when the logs cannot know:
+        // the ones that said so were lost with a reinstall, or a toast named
+        // something they do not hold.
+        app.MapPost("/api/blueprints/mine", (LogLibrary lib, BlueprintMineRequest body) =>
+        {
+            var output = body.Output?.Trim();
+            if (string.IsNullOrEmpty(output) || output.Length > 200)
+                return Results.BadRequest(new { message = "Name the blueprint." });
+
+            lib.SetBlueprintOwned(output, body.Owned, DateTimeOffset.UtcNow);
+            return Results.Ok(new { owned = lib.Blueprints().Any(r => LogLibrary.BlueprintIs(output, r.Name)) });
+        });
 
         // The starmap's own paragraph about one place, for the map detail card.
         // The install carries the star map's own account of a place - its
@@ -7135,6 +7187,12 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
 
 /// <summary>Body of POST /api/uex/credentials. Empty values clear the store.</summary>
 public sealed record UexCredentialsRequest(string? Token, string? Secret);
+
+/// <summary>Body of POST /api/blueprints/mine: a recipe's output, and whether the pilot holds it.</summary>
+public sealed record BlueprintMineRequest(string? Output, bool Owned);
+
+/// <summary>Body of POST /api/logs/folders.</summary>
+public sealed record LogFolderRequest(string? Path);
 
 /// <summary>Body of POST /api/install/path. Empty clears the override.</summary>
 public sealed record InstallPathRequest(string? Path);
