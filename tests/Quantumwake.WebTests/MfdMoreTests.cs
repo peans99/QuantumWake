@@ -35,7 +35,7 @@ public class MfdMoreTests
               'weapons.weapons[0].ready_to_fire': true, 'weapons.weapons[0].contained_in_preset': true,
               'weapons.weapons[1].name': 'AMRS_LaserCannon_S3_961684292601', 'weapons.weapons[1].is_powered': true,
               'weapons.weapons[1].contained_in_preset': true,
-              'weapons.weapons[2].name': 'KLWE_LaserRepeater_S2_9' },
+              'weapons.weapons[2].name': 'KLWE_LaserRepeater_S2_900000009' },
               { gunNames: { AMRS_LaserCannon_S3: 'Omnisky IX Cannon' } }));
             """);
 
@@ -178,7 +178,7 @@ public class MfdMoreTests
             extra = { ...extra, telemetry: { enabled: true, link: 'streaming', lit: {}, figures: {},
               gunNames: { AMRS_LaserCannon_S3: 'Omnisky IX Cannon' }, values: {
               'vehicle.state.class_name': 'MISC_Hull_B', 'vehicle.state.power.weapons': true,
-              'weapons.weapons[0].name': 'AMRS_LaserCannon_S3_1', 'weapons.weapons[0].is_powered': true,
+              'weapons.weapons[0].name': 'AMRS_LaserCannon_S3_961684292600', 'weapons.weapons[0].is_powered': true,
               'weapons.weapons[0].contained_in_preset': true } } };
             render();
             """);

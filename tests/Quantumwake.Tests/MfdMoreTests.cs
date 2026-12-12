@@ -20,7 +20,7 @@ public class MfdMoreTests
         {
             ["weapons.weapons[0].name"] = "AMRS_LaserCannon_S3_961684292600",
             ["weapons.weapons[1].name"] = "AMRS_LaserCannon_S3_961684292601",
-            ["weapons.weapons[2].name"] = "KLWE_LaserRepeater_S2_9",
+            ["weapons.weapons[2].name"] = "KLWE_LaserRepeater_S2_900000009",
         });
         var asked = new List<string>();
         var guns = new TelemetryGuns();
@@ -34,6 +34,9 @@ public class MfdMoreTests
         Assert.False(names.ContainsKey("KLWE_LaserRepeater_S2"));
         Assert.Equal(["AMRS_LaserCannon_S3", "KLWE_LaserRepeater_S2"], asked);
         Assert.Empty(guns.Names(null, Name));
+        // A class ending in a short number keeps it; only an entity id comes off.
+        Assert.Equal("BEHR_BallisticGatling_S2_01", TelemetryGuns.ClassOf("BEHR_BallisticGatling_S2_01"));
+        Assert.Equal("BEHR_BallisticGatling_S2_01", TelemetryGuns.ClassOf("BEHR_BallisticGatling_S2_01_967422019700"));
         Assert.Empty(guns.Names(frame, null));
     }
 

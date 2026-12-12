@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.141
+### 1.2.142
 
 - **POWER names your guns.** Under the caution panel, each gun now has its own
   line: a lamp (green ready, amber powered but not ready, dark off), its

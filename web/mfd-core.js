@@ -1032,7 +1032,7 @@ window.QwMfd = (() => {
       guns++;
       const isReady = v[`weapons.weapons[${i}].ready_to_fire`] === true;
       if (isReady) ready++;
-      const cls = String(v[`weapons.weapons[${i}].name`]).replace(/_\d+$/, '');
+      const cls = String(v[`weapons.weapons[${i}].name`]).replace(/_\d{6,}$/, '');
       const size = /_S(\d+)(?:_|$)/i.exec(cls)?.[1] || null;
       weapons.push({ name: t.gunNames?.[cls] || cls.replace(/_/g, ' '), size: size ? 'S' + size : null,
         state: isReady ? 'ready' : v[`weapons.weapons[${i}].is_powered`] === true ? 'powered' : 'off',

@@ -21,7 +21,9 @@ public sealed partial class TelemetryGuns
 {
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"_\d+$")]
+    // Six digits at least, as LiveSessionService's entity rule: a class that
+    // itself ends in a number (_01) keeps it. Entity ids run to twelve.
+    [GeneratedRegex(@"_\d{6,}$")]
     private static partial Regex EntityNumber();
 
     /// <summary>The item class under a weapon's entity name.</summary>
