@@ -183,7 +183,8 @@ public sealed class TelemetryMock : IAsyncDisposable
     }
 
     /// <summary>The frame a client would get now, or null in the menu.</summary>
-    public byte[]? FrameNow(ref double previous)
+    /// <param name="consume">False for a look that is not a send: the control page's own state (1.2.141).</param>
+    public byte[]? FrameNow(ref double previous, bool consume = true)
     {
         var now = Now;
         var moment = Script.At(previous, now);
@@ -196,7 +197,10 @@ public sealed class TelemetryMock : IAsyncDisposable
             foreach (var (k, v) in _held)
                 values[k] = v;
             var events = moment.Events.Concat(_pendingEvents).ToList();
-            _pendingEvents.Clear();
+            // A posted event goes to the next frame a client is sent. Until
+            // 1.2.141 the control page's reply took it - /event answers with
+            // State(), which builds a frame - so no client ever saw one.
+            if (consume) _pendingEvents.Clear();
             for (var i = 0; i < events.Count; i++)
                 values[$"events.events[{i}].type"] = events[i];
             return TelemetryEncoder.Encode(values, moment.Sections);
@@ -226,7 +230,7 @@ public sealed class TelemetryMock : IAsyncDisposable
     private object State()
     {
         var previous = Now;
-        var bytes = FrameNow(ref previous);
+        var bytes = FrameNow(ref previous, consume: false);
         var frame = bytes is null ? null : TelemetryFrame.Decode(bytes);
         lock (_gate)
             return new

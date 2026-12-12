@@ -187,6 +187,23 @@ setupElement('follow').onchange = event => {
     : say('The {side} frame follows the action. Save to keep it.', { side: layout.follow === 'left' ? say('left') : say('right') }));
   showScreen();
 };
+/* What the frame did with those ticks (1.2.141), from the record each frame
+   keeps (MfdFollowLog): the week, or the month when the week is empty. A
+   setup that turns the page and is pressed away from straight after is a
+   tick to take off; this is where that shows. */
+async function showFollowRecord() {
+  const line = setupElement('follow-record');
+  if (!line) return;
+  try {
+    const response = await fetch('/api/mfd/follow-log', { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const record = await response.json();
+    const text = QwMfd.followRecordText(record.week) || QwMfd.followRecordText(record.month);
+    line.textContent = text || '';
+    line.hidden = !text;
+  } catch { /* the record is a footnote; setup works without it */ }
+}
+showFollowRecord();
 /* Which reasons turn the page (1.2.123); the fight alone by default. */
 setupElement('follow-switch').onchange = () => {
   layout.followSwitch = [...setupElement('follow-switch').querySelectorAll('input')].filter(b => b.checked).map(b => b.value);

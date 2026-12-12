@@ -450,6 +450,35 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.2.141
+
+- **POWER names your guns.** Under the caution panel, each gun now has its own
+  line: a lamp (green ready, amber powered but not ready, dark off), its
+  size, the name the game gives it in shops, and the word. The firing preset
+  sits over the list, and a gun outside the preset is dimmed and says so.
+  "1 of 2 ready" told you a gun was out; this tells you which. The same row
+  is on the Now page's Instruments card and the Telemetry page.
+- **FLIGHT shows DECOUPLED and CRUISE** beside FLYING: flight modes the page
+  has no button for, straight from the game's telemetry. Cruise has not been
+  seen in a recording yet.
+- **BODY shows radiation** beside the air, and names it at the top in red
+  when it is above zero. It is the game's figure as sent, with no unit,
+  because nothing above zero has been recorded yet.
+- **Downed, the MFD shows your body.** When the game's telemetry says you
+  are down, FLIGHT turns into BODY with DOWNED at the top. The frame that
+  follows the action turns to it at once, like a fight, and it ends when
+  you respawn, die or take a seat. The game has never sent this event in a
+  recording yet, so the first time you go down is its real test.
+- **Follow the action keeps count.** MFD setup now says, under the ticks,
+  what the frame did over the last week: how often it turned the page and
+  why, how many of those turns you pressed away from within ten seconds, and
+  how often it lit a button instead. Turns you keep pressing away from mean
+  a tick to take off. The record stays on your PC.
+- **A checklist for one evening in game.** `docs/mfd-in-game-checklist.md`
+  lists what to look for on the MFD while you fly. `tools\record-evening.ps1`
+  records the game's telemetry in one-minute pieces while you play, so the
+  pages can be checked against what the game sent.
+
 ### 1.2.140
 
 - **Built on the December .NET security release.** Quantum Wake carries its

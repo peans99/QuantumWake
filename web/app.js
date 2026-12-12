@@ -40899,6 +40899,7 @@ function renderNowInstruments(now = Date.now()) {
   if (model.kind === 'flight') {
     const head = el('div', 'now-instruments-status');
     head.append(el('span', 'state', model.status));
+    for (const m of model.modes || []) head.append(el('span', 'mode', m));
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
@@ -40908,6 +40909,7 @@ function renderNowInstruments(now = Date.now()) {
   const lamps = el('div', 'now-instruments-lamps');
   for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
   figure.append(lamps);
+  QwMfdDraw.drawGunRow(figure, model);
   if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
 }
 
@@ -41155,6 +41157,7 @@ function renderTelemetryPane(now = Date.now()) {
   drawn('#telemetry-pane-fly', fly, (figure, model) => {
     const head = el('div', 'now-instruments-status');
     head.append(el('span', 'state', model.status));
+    for (const m of model.modes || []) head.append(el('span', 'mode', m));
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
@@ -41164,6 +41167,7 @@ function renderTelemetryPane(now = Date.now()) {
     const lamps = el('div', 'now-instruments-lamps');
     for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
     figure.append(lamps);
+    QwMfdDraw.drawGunRow(figure, model);
     if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
   });
   telemetryPaneInShip = Boolean(v['vehicle.state.class_name']);

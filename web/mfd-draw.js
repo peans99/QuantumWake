@@ -191,6 +191,8 @@ window.QwMfdDraw = (() => {
     if (model.gravity !== null) cells.push({ kind: 'gravity', label: say('GRAVITY'), value: model.gravity, unit: 'G' });
     if (model.outside !== null) cells.push({ kind: 'outside', label: say('OUTSIDE'), value: String(model.outside), unit: '°C' });
     if (model.air !== null) cells.push({ kind: 'air', label: say('AIR'), value: model.air ? say('BREATHABLE') : say('NONE'), unit: '', tone: model.air ? 'ok' : 'danger' });
+    // The rate as sent, without a unit: none has been seen above zero (1.2.141).
+    if (model.radiation != null) cells.push({ kind: 'radiation', label: say('RADIATION'), value: model.radiation > 0 ? String(model.radiation) : say('NONE'), unit: '', tone: model.radiation > 0 ? 'danger' : null });
     const rows = Math.ceil(cells.length / 3);
     const height = 128 + rows * 50;
     const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${height}`, class: 'instruments body', role: 'img',
@@ -251,5 +253,46 @@ window.QwMfdDraw = (() => {
     model.counts.slice(0, 2).forEach((c, i) => drawRing(svg, { cx: 354, cy: 52 + i * 82, r: 26, ratio: c.warn ? .15 : 1, value: c.value, label: c.label, warn: c.warn }));
   }
 
-  return { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments };
+  /* The guns one by one under POWER's ship (1.2.141): the picture lights a
+     dot per gun, and this says which gun a dark dot is. Markup, not SVG, so a
+     long name can wrap or clip in the opening's own width; textContent only,
+     as the names come from the game's files. A gun outside the firing preset
+     is dimmed and says so: it will not fire with the trigger. */
+  const GUN_ROWS = 6;
+  function drawGunRow(figure, model) {
+    if (!model.weapons?.length) return null;
+    const list = document.createElement('ul');
+    list.className = 'guns';
+    if (model.preset !== null && model.preset !== undefined) {
+      const head = document.createElement('li');
+      head.className = 'guns-head';
+      head.textContent = say('PRESET {index}', { index: model.preset });
+      list.append(head);
+    }
+    for (const gun of model.weapons.slice(0, GUN_ROWS)) {
+      const row = document.createElement('li');
+      row.className = `gun ${gun.state}${gun.inPreset ? '' : ' out'}`;
+      const lamp = document.createElement('i');
+      row.append(lamp);
+      if (gun.size) { const size = document.createElement('b'); size.textContent = gun.size; row.append(size); }
+      const name = document.createElement('span');
+      name.textContent = gun.name;
+      row.append(name);
+      const word = document.createElement('em');
+      word.textContent = gun.state === 'ready' ? say('READY') : gun.state === 'powered' ? say('NOT READY') : say('OFF');
+      if (!gun.inPreset) word.textContent += ' · ' + say('NOT IN PRESET');
+      row.append(word);
+      list.append(row);
+    }
+    if (model.weapons.length > GUN_ROWS) {
+      const more = document.createElement('li');
+      more.className = 'guns-more';
+      more.textContent = say('+{count} more', { count: model.weapons.length - GUN_ROWS });
+      list.append(more);
+    }
+    figure.append(list);
+    return list;
+  }
+
+  return { drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments };
 })();

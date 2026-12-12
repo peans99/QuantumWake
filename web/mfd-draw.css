@@ -92,3 +92,18 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments .node.done { fill: #3f6b7d; stroke: #3f6b7d; }
 .instruments text.dim-text { fill: #3f6b7d; }
 @keyframes qw-gear-moving { to { visibility: hidden; } }
+/* POWER's gun row (1.2.141): a lamp per gun as the ship picture lights it -
+   green ready, amber powered and not ready, dark off - its size, the game's
+   name for it, and the word. A gun outside the firing preset is dimmed. */
+ul.guns { list-style: none; margin: 0; padding: 0; display: grid; gap: .2em; letter-spacing: .04em; }
+ul.guns li { display: flex; align-items: baseline; gap: .45em; min-width: 0; }
+ul.guns .guns-head, ul.guns .guns-more { color: var(--muted); }
+ul.guns .gun i { flex: none; width: .62em; height: .62em; border-radius: 50%; border: 1px solid #3f6b7d; align-self: center; }
+ul.guns .gun.ready i { background: #4fd48a; border-color: #4fd48a; box-shadow: 0 0 5px #4fd48a; }
+ul.guns .gun.powered i { background: #ffb054; border-color: #ffb054; }
+ul.guns .gun b { flex: none; color: var(--muted); font-weight: 700; }
+ul.guns .gun span { color: var(--hot); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.guns .gun em { flex: none; font-style: normal; color: var(--muted); }
+ul.guns .gun.powered em { color: #ffb054; }
+ul.guns .gun.off em { color: #ff5a4d; }
+ul.guns .gun.out { opacity: .55; }

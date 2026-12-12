@@ -313,13 +313,25 @@ function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
   const live = feeds.screenHealth === 'live' ? feeds.live : null;
   const want = followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null;
   const locked = !!(feeds.live?.enabled && feeds.live?.status?.combat?.target);
+  const before = followMemory;
   const { memory, go, cue } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen, switches: followSwitch });
   followMemory = memory;
+  for (const entry of QwMfd.followEvents(before, { memory, go, cue }, { want, cueBefore: followCue?.page || null })) keepFollow(entry);
   const nextCue = cue ? { page: cue, blink: QwMfd.cueBlinks(memory, now) } : null;
   if (JSON.stringify(nextCue) !== JSON.stringify(followCue)) { followCue = nextCue; drawLabels(feeds.telemetry); }
   // Going to the fight is not saved; coming back is to a page the pilot chose.
   if (go && go !== screen) navigate(go, go === want);
+}
+/* Follow the action's record (1.2.141), kept by the server for MFD setup's
+   counts. Fire and forget: a lost line is one switch uncounted, and nothing
+   on the frame waits for it. */
+function keepFollow(entry) {
+  if (panelId !== 'left' && panelId !== 'right') return;
+  try {
+    fetch('/api/mfd/follow-log', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frame: panelId, ...entry }), signal: AbortSignal.timeout(4000) }).catch(() => {});
+  } catch { /* no fetch in a harness */ }
 }
 /* Lines the voice said, put up over the page on the frame that follows the
    action; see QwMfd.calloutStep. */
@@ -947,6 +959,7 @@ function drawInstrument(showing, visibleExtra) {
   if (model.kind === 'flight') {
     const head = add(figure, 'div', 'instrument-status');
     add(head, 'span', 'state', model.status);
+    for (const m of model.modes || []) add(head, 'span', 'mode', m);
     for (const w of model.warnings) add(head, 'span', 'warning', w);
     drawFlightInstruments(figure, model);
     return;
@@ -974,12 +987,13 @@ function drawInstrument(showing, visibleExtra) {
   drawPowerInstruments(figure, model);
   const lamps = add(figure, 'div', 'lamps');
   for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
+  drawGunRow(figure, model);
   if (model.off) add(figure, 'p', 'instrument-off', model.off);
 }
 
 /* The drawn instruments live in mfd-draw.js (1.2.113), shared with the
    dashboard's Instruments card. */
-const { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments } = QwMfdDraw;
+const { drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments } = QwMfdDraw;
 
 /* Target's range, as the panel read it over the last few seconds, for the
    closing/opening figure (QwMfd.closure). Started again whenever the lock

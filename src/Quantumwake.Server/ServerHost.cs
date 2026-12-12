@@ -248,6 +248,8 @@ public static partial class ServerHost
         builder.Services.AddSingleton(new ControlsStore(Path.Combine(channelFolder, "controls", "backups")));
         // The Cougar bindings handed to the app, so they can be given back.
         builder.Services.AddSingleton(new CougarHandoverStore(Path.Combine(channelFolder, "controls", "cougars-handed-over.json")));
+        // What Follow the action did (1.2.141): one pilot's frames, whichever channel.
+        builder.Services.AddSingleton(new MfdFollowLog(Core.AppPaths.In("mfd-follow.jsonl")));
         // The sticks as Windows sees them, from the host; the bare server has none.
         builder.Services.AddSingleton<IJoystickReader>(joysticks ?? new NoJoysticks());
         builder.Services.AddSingleton<JoystickTemplates>();
@@ -566,6 +568,20 @@ public static partial class ServerHost
                 {
                     message = "MFD setup opens from the Quantum Wake app, and the dashboard is running under the bare server."
                 }));
+
+        // Follow the action's own record (1.2.141): each frame posts what it
+        // did, and MFD setup shows the last week and month beside the ticks
+        // that change it. Nothing leaves the machine.
+        app.MapPost("/api/mfd/follow-log", (MfdFollowBody body, MfdFollowLog log) =>
+            log.Add(new MfdFollowEntry(DateTimeOffset.UtcNow, body.Frame ?? "", body.Kind ?? "", body.Reason, body.Page))
+                ? Results.Ok(new { kept = true })
+                : Results.BadRequest(new { error = "Not a follow entry this version keeps." }));
+        app.MapGet("/api/mfd/follow-log", (MfdFollowLog log) =>
+        {
+            var all = log.Read();
+            var now = DateTimeOffset.UtcNow;
+            return Results.Ok(new { week = MfdFollowLog.Summarise(all, now, 7), month = MfdFollowLog.Summarise(all, now, 30) });
+        });
 
         // What the widget shows. Read by the overlay itself on every load, so
         // a change made in the dashboard reaches the other window.
@@ -7617,4 +7633,3 @@ public sealed class ResourcePlaceComparer : IEqualityComparer<(string Resource, 
     /// stops trusting.
     /// </remarks>
     /// <summary>A gun's fire modes with the figures the Armoury derives from them, as the page reads them.</summary>
-
