@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.43
+### 1.3.44
 
 - **Built on the December .NET security release.** Quantum Wake carries its
   own copy of .NET, so Windows Update and the .NET on your PC never patch it;
@@ -1226,6 +1226,18 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   lists what to look for on the MFD while you fly. `tools\record-evening.ps1`
   records the game's telemetry in one-minute pieces while you play, so the
   pages can be checked against what the game sent.
+- **Star Citizen 5.0's own readings on the MFD.** 5.0's telemetry sends
+  things 4.10's never did, and the pages now show them. FLIGHT shows NAV,
+  SCM or STEALTH beside FLYING, and a QT line during a quantum jump (state,
+  spool, calibration, destination, distance, ETA). POWER shows the hull. On
+  SHIELDS, a READ line gives the shield's level and each face, numbered in
+  the order the game sends them. CrimeStat shows on FLIGHT and BODY. None of
+  this has been seen in a real 5.0 stream yet, so each figure is shown as
+  the game sends it.
+- **"Hull critical", spoken.** On 5.0 the game reports the hull, so the
+  voice calls it when it falls under a quarter, and again only after it has
+  climbed back past 40 %. It is its own row under Settings → Callouts. Until
+  a recorded clip ships, it is said in the Windows voice.
 
 ### 1.2.69
 

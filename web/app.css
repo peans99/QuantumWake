@@ -9392,6 +9392,7 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .now-instruments-status .warning { color: #041018; background: #ffb054; padding: .1em .38em; border-radius: .2em; }
 .now-instruments-status .mode { border: 1px solid currentColor; padding: .05em .34em; border-radius: .2em; opacity: .85; }
 #now-instruments-figure ul.guns, #telemetry-pane-power ul.guns { font-size: 12px; margin-top: .5em; }
+.now-instruments-figure p.read-line { font-size: 12px; }
 .now-instruments-lamps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35em; font-size: 11px; font-weight: 700; }
 .now-instruments-lamp { text-align: center; padding: .25em 0; border-radius: .25em; letter-spacing: .04em; border: 1px solid #21343d; color: #5d7480; background: #050a0c; }
 .now-instruments-lamp.nominal { color: #5fbf8a; border-color: #1f4a35; }

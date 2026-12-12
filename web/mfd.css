@@ -381,6 +381,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 .compact[data-screen="power"] #content { overflow-x: hidden; }
 #instrument .instrument-owned { color: #ffb054; border-left: 2px solid #ffb054; padding-left: 2.5%; margin: 0; font-size: clamp(8px, 2.2cqw, 16px); line-height: 1.35; }
 #instrument ul.guns { font-size: clamp(8px, 2.3cqmin, 17px); }
+#instrument p.read-line { font-size: clamp(8px, 2.3cqmin, 17px); }
 #instrument .instrument-off { color: #ffb054; letter-spacing: .08em; font-size: clamp(8px, 2.2cqw, 16px); margin: 0; }
 
 /* The drawn instruments (1.2.84). Cyan for a reading, amber for a caution,

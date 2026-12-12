@@ -42,6 +42,8 @@ public static class Callouts
         new("territory", Combat, "Entering hostile territory", "Entering hostile territory"),
         // From the game's telemetry stream (1.2.74), not the screen: TelemetryWatch.
         new(TelemetryWatch.HitKind, Combat, "Taking hits (game telemetry)", TelemetryWatch.HitText),
+        // Star Citizen 5.0's own hull figure (1.3.44): TelemetryWatch.
+        new(TelemetryWatch.HullKind, Combat, "Hull critical (game telemetry, 5.0)", TelemetryWatch.HullText),
         new("objective-health", Missions, "Escort or objective health low", "Escort hull below 50 percent"),
         new("objective", Missions, "New objective", "New objective"),
         new("objective-done", Missions, "Objective complete", "Objective complete"),

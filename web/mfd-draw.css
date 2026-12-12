@@ -118,3 +118,11 @@ ul.guns .gun em { flex: none; font-style: normal; color: var(--muted); }
 ul.guns .gun.powered em { color: #ffb054; }
 ul.guns .gun.off em { color: #ff5a4d; }
 ul.guns .gun.out { opacity: .55; }
+/* 5.0's readings as lines (1.3.44): quantum travel, the hull, the shield's
+   own level and faces. Dim words, the state lit, amber and red as the rings. */
+p.read-line { display: flex; flex-wrap: wrap; gap: .2em .7em; margin: .3em 0 0; letter-spacing: .05em; color: var(--muted); }
+p.read-line .lit { color: var(--hot); font-weight: 700; }
+p.read-line .warn { color: #ffb054; font-weight: 700; }
+p.read-line .danger { color: #ff5a4d; font-weight: 700; }
+p.read-line .ok { color: #4fd48a; font-weight: 700; }
+p.read-line.hull { font-weight: 700; }

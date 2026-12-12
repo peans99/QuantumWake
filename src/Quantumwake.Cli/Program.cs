@@ -214,6 +214,16 @@ if (args.Contains("--telemetry-schema"))
     var diffs = Quantumwake.Core.Telemetry.TelemetrySchemaCheck.Compare(found);
     Console.WriteLine($"  ! differences from the table  {diffs.Count}");
     foreach (var d in diffs) Console.WriteLine($"    {d}");
+    // --full (1.3.44): every message and enum as the exe defines it, so a
+    // field the table lacks can be added from its number and type rather
+    // than from a name in the differences.
+    if (args.Contains("--full"))
+    {
+        foreach (var (name, fields) in found.Messages.OrderBy(m => m.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  message {name} {{ {string.Join("; ", fields.Select(f => $"{f.Number} {f.Name}:{(f.TypeName.Length > 0 ? f.TypeName.TrimStart('.') : "t" + f.Type)}{(f.Repeated ? "[]" : "")}"))} }}");
+        foreach (var (name, values) in found.Enums.OrderBy(e => e.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  enum {name} {{ {string.Join(", ", values.Select(v => $"{v.Number} {v.Name}"))} }}");
+    }
     return diffs.Count == 0 ? 0 : 2;
 }
 

@@ -984,9 +984,10 @@ function drawInstrument(showing, visibleExtra) {
     for (const m of model.modes || []) add(head, 'span', 'mode', m);
     for (const w of model.warnings) add(head, 'span', 'warning', w);
     drawFlightInstruments(figure, model);
+    drawQuantumLine(figure, model);
     return;
   }
-  if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); return; }
+  if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); drawShieldLine(figure, model); return; }
   if (model.kind === 'weapons') { drawWeaponInstruments(figure, model); return; }
   if (model.kind === 'body') {
     const head = add(figure, 'div', 'instrument-status');
@@ -1008,6 +1009,7 @@ function drawInstrument(showing, visibleExtra) {
   if (model.kind === 'ship') { drawShipInstruments(figure, model); return; }
   if (model.kind === 'session') { drawSessionInstruments(figure, model); return; }
   drawPowerInstruments(figure, model);
+  drawHullLine(figure, model);
   const lamps = add(figure, 'div', 'lamps');
   for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
   // No gun row on POWER in 1.3 (1.3.43): the WEAPONS page lists every gun.
@@ -1016,7 +1018,7 @@ function drawInstrument(showing, visibleExtra) {
 
 /* The drawn instruments live in mfd-draw.js (1.2.113), shared with the
    dashboard's Instruments card. */
-const { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, drawBodyInstruments } = QwMfdDraw;
+const { drawQuantumLine, drawHullLine, drawShieldLine, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, drawBodyInstruments } = QwMfdDraw;
 
 /* Target's range, as the panel read it over the last few seconds, for the
    closing/opening figure (QwMfd.closure). Started again whenever the lock

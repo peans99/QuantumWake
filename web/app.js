@@ -41168,9 +41168,11 @@ function renderNowInstruments(now = Date.now()) {
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
+    QwMfdDraw.drawQuantumLine(figure, model);
     return;
   }
   QwMfdDraw.drawPowerInstruments(figure, model);
+  QwMfdDraw.drawHullLine(figure, model);
   const lamps = el('div', 'now-instruments-lamps');
   for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
   figure.append(lamps);
@@ -41428,9 +41430,11 @@ function renderTelemetryPane(now = Date.now()) {
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
+    QwMfdDraw.drawQuantumLine(figure, model);
   });
   drawn('#telemetry-pane-power', power, (figure, model) => {
     QwMfdDraw.drawPowerInstruments(figure, model);
+    QwMfdDraw.drawHullLine(figure, model);
     const lamps = el('div', 'now-instruments-lamps');
     for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
     figure.append(lamps);

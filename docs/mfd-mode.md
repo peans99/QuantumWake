@@ -998,6 +998,29 @@ within the rule that a live page shows only what the game reports.
 in a real game, these included, and `tools\record-evening.ps1` keeps the
 stream while you fly.
 
+### 5.0's own readings (1.3.44)
+
+Star Citizen 5.0's telemetry sends what the 4.10 pages had to work around
+(docs/telemetry.md, "What 5.0 adds"). The pages draw it as sent. Nothing
+here has been seen in a real 5.0 frame.
+
+- **FLIGHT**: NAV, SCM or STEALTH boxed beside FLYING, before DECOUPLED and
+  CRUISE. CS n in amber with the warnings when the CrimeStat is above zero.
+  While a quantum jump is aligning, travelling or cooling down, a QT line
+  under the instruments gives the state, spool and calibration, destination,
+  distance and ETA.
+- **POWER**: HULL over the lamps, amber under half and red under a quarter.
+  A figure above 1 is shown as sent, uncoloured. "Hull critical" is now a
+  callout, under a quarter and again after 40 %. It is its own row in
+  Settings → Callouts and is said in the Windows voice until a clip is
+  recorded. It replaces the plan to read the Self Status screen
+  (hull-critical callout, 2026-11-10), which had waited on screenshots.
+- **SHIELDS**: a READ line under the picture, with the level and each face
+  numbered in the stream's order. The picture stays "as pressed", and the
+  caption still says so. The faces are unnamed in the schema, and putting a
+  number on the wrong side of the ship would be worse than numbering them.
+- **BODY**: CS n with the warnings.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds

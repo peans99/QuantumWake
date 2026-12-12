@@ -588,6 +588,48 @@ Not checked in game: what the outside reading does on a planet, and how the
 body temperature moves when the suit is outmatched. Only 21-22 °C inside a
 station has been seen.
 
+## What 5.0 adds (1.3.44)
+
+`--telemetry-schema --full` against the PTU exe of 2026-12-11 (build in
+`D:\rsiptu`) printed every message the exe defines. Against the 4.10 table it
+had 37 differences. 1.3.44 adds the ones the pages use, field for field from
+that dump. After that the PTU check shows 17, all listed below as left out.
+The LIVE 4.10 exe (2026-11-19) still matches every field it has. Its 20
+differences are the 5.0 additions it lacks, so 4.10 frames decode exactly as
+before.
+
+| Path | Type | On the pages |
+|---|---|---|
+| `vehicle.state.shields.level`, `.faces[]` | float, repeated float (packed) | SHIELDS: a READ line, level and faces numbered in the stream's order |
+| `vehicle.state.health` | float | POWER: HULL; the "Hull critical" callout |
+| `vehicle.state.master_mode.mode`, `.spooled` | NAVIGATION / SCM / STEALTH, bool | FLIGHT: NAV, SCM or STEALTH beside FLYING |
+| `vehicle.state.quantum_travel.*` | state (OFF IDLE ALIGNING TRAVELING COOLDOWN), spool and calibration ratios, destination id and name, ETA s, remaining distance (double, m) | FLIGHT: a QT line while aligning, travelling or cooling down |
+| `actor.state.crime_stat` | uint32 | FLIGHT and BODY: CS n in amber |
+| `actor.state.operator_mode`, `.location`, `.tracked_contract`, `.player_name` | enum, message, message, string | decoded, not shown yet |
+
+What is not known, because no 5.0 frame has been seen (the PTU stream was off
+when last tried):
+
+- **Health, level and faces have no max beside them.** The pages treat a
+  value within 0..1 as a fraction and show anything larger as sent. The
+  callout stays quiet for a ship whose figure went above 1, rather than
+  guess a maximum.
+- **Which face is which.** `faces` is a list of floats with no names, so the
+  READ line numbers them. A hit from one known side, watched on the line,
+  will say which is which. The pressed picture stays as it was.
+- **`spooled`** is decoded and not shown: it could be the mode switch's
+  spool or the quantum drive's.
+- **Left out of the table:** the frame header (sequence, game time), the
+  `game` frame (state, menu open, mode and a debug block of network and
+  memory figures), and the two action calls, `TriggerGameAction` and
+  `ListTriggerableActions`. The actions could press a game action without a
+  key binding, which would retire the free-keys work for MFD buttons. That
+  is a change of its own, after the stream has been seen working on 5.0.
+
+The decoder gained two things for this: a `Double` kind (wire type 1, for the
+remaining distance) and packed repeated floats, read either packed or one
+tag per value. The mock and the tests encode them packed, as proto3 does.
+
 ## The mock
 
 For when Star Citizen is not running. The [test bench](test-bench.md) starts it

@@ -1016,6 +1016,34 @@ window.QwMfd = (() => {
     for (let i = 0; v[`weapons.weapons[${i}].name`] !== undefined; i++) out.push(String(v[`weapons.weapons[${i}].name`]));
     return [...new Set(out)];
   }
+  /* Star Citizen 5.0's own readings (1.3.44), from the PTU exe of
+     2026-12-11; none has been seen in a frame yet, so each is drawn as sent
+     and labelled where its meaning is the field's name and nothing more.
+     A plain float with no max (health, shield level, a face) is a fraction
+     while it stays within 0..1, and a figure as sent above that. */
+  const asShare = n => Number.isFinite(n) ? (n <= 1.0001 ? { ratio: Math.max(0, n), text: `${Math.round(Math.max(0, n) * 100)}%` }
+    : { ratio: null, text: String(Math.round(n)) }) : null;
+  const MASTER_WORDS = { NAVIGATION: 'NAV', SCM: 'SCM', STEALTH: 'STEALTH' };
+  const QT_WORDS = { ALIGNING: 'QT ALIGNING', TRAVELING: 'QT TRAVELLING', COOLDOWN: 'QT COOLDOWN' };
+  const distanceText = m => m >= 1e9 ? `${(m / 1e9).toFixed(2)} Gm` : m >= 1e6 ? `${(m / 1e6).toFixed(1)} Mm` : m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m)} m`;
+  const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  function quantumModel(v) {
+    const q = 'vehicle.state.quantum_travel.';
+    const word = QT_WORDS[v[q + 'state']];
+    if (!word) return null;
+    const spool = Number(v[q + 'spool_ratio']) || 0, cal = Number(v[q + 'calibration_ratio']) || 0;
+    const eta = Number(v[q + 'eta_seconds']), left = Number(v[q + 'remaining_distance_m']);
+    return {
+      state: say(word),
+      spool: Math.round(Math.max(0, Math.min(1, spool)) * 100),
+      calibration: Math.round(Math.max(0, Math.min(1, cal)) * 100),
+      destination: v[q + 'destination.display_name'] || null,
+      eta: eta > 0 ? clockText(eta) : null,
+      distance: left > 0 ? distanceText(left) : null,
+    };
+  }
+  // CrimeStat as the stream counts it; proto3 leaves a clean record out.
+  const crimeStat = v => Number(v['actor.state.crime_stat']) || 0;
   function instrument(screen, t, weaponNames = null) {
     /* SHIELDS (1.2.106) is the ship with its six faces, drawn from what the
        page pressed: the game sends whether the shields have power, never how
@@ -1024,7 +1052,16 @@ window.QwMfd = (() => {
     if (screen === 'shields') {
       const v = t?.enabled && t.link === 'streaming' ? inShip(t) : null;
       const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
-      return { kind: 'shields', powered: power === true ? true : power === false ? false : null };
+      /* 5.0 (1.3.44) sends the shield's level and its faces as numbers:
+         the reading the page always lacked. Which face is which is not in
+         the schema - a list of floats - so they are numbered in the
+         stream's order until a hit on a known side says, and the pressed
+         picture stays as it was beside them. */
+      const faces = [];
+      for (let i = 0; v && v[`vehicle.state.shields.faces[${i}]`] !== undefined; i++) faces.push(asShare(Number(v[`vehicle.state.shields.faces[${i}]`])));
+      return { kind: 'shields', powered: power === true ? true : power === false ? false : null,
+        level: v && v['vehicle.state.shields.level'] !== undefined ? asShare(Number(v['vehicle.state.shields.level'])) : null,
+        faces: faces.filter(Boolean) };
     }
     if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons') return null;
     // A build without telemetry (1.2.112) is a page of switches: no
@@ -1053,10 +1090,14 @@ window.QwMfd = (() => {
          which is a reading of the field's name: no recording has it on. */
       const set = 'vehicle.state.flight.settings.';
       const modes = [];
+      // NAV / SCM / STEALTH, 5.0's master mode (1.3.44).
+      if (MASTER_WORDS[v['vehicle.state.master_mode.mode']]) modes.push(say(MASTER_WORDS[v['vehicle.state.master_mode.mode']]));
+      if (crimeStat(v) > 0) warnings.push(say('CS {level}', { level: crimeStat(v) }));
       if (v[set + 'ifcs_coupled.enabled'] === true && v[set + 'ifcs_coupled.active'] !== true) modes.push(say('DECOUPLED'));
       if (v[set + 'ifcs_cruise_mode.active'] === true) modes.push(say('CRUISE'));
       return {
         kind: 'flight',
+        quantum: quantumModel(v),
         status: l.landed ? say('LANDED') : say('FLYING'),
         modes,
         tiles: [
@@ -1110,8 +1151,11 @@ window.QwMfd = (() => {
     }
     const on = k => v['vehicle.state.power.' + k] === true;
     const off = QUIET_SYSTEMS.filter(([k]) => v['vehicle.state.power.' + k] !== true).map(([, name]) => say(name));
+    // The hull as 5.0 reports it (1.3.44): amber under half, red under a quarter, where TelemetryWatch calls it.
+    const hullShare = has('vehicle.state.health') ? asShare(Number(v['vehicle.state.health'])) : null;
     return {
       kind: 'power',
+      hull: hullShare && { ...hullShare, level: hullShare.ratio === null ? 'plain' : hullShare.ratio < .25 ? 'danger' : hullShare.ratio < .5 ? 'warn' : 'ok' },
       lamps: LAMPS.map(k => ({ label: k.toUpperCase(), state: lampState(v['vehicle.state.annunciators.' + k]) })),
       bars: [bar(say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', .2),
         bar(say('QUANTUM'), 'vehicle.state.flight.instruments.quantum_fuel', .2),
@@ -1163,6 +1207,7 @@ window.QwMfd = (() => {
     const warnings = rings.filter(r => r.level === 'danger').map(r => say('{gauge} LOW', { gauge: r.label }));
     if (downed) warnings.unshift(say('DOWNED'));
     if (air === false) warnings.push(say('NO AIR'));
+    if (crimeStat(v) > 0) warnings.push(say('CS {level}', { level: crimeStat(v) }));
     if (radiation > 0) warnings.push(say('RADIATION'));
     return {
       kind: 'body',

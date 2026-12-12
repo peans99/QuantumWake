@@ -339,5 +339,38 @@ window.QwMfdDraw = (() => {
     return list;
   }
 
-  return { drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
+  /* 5.0's readings as lines under the pictures (1.3.44): quantum travel
+     under FLIGHT, the hull over POWER's lamps, the shield's level and faces
+     under SHIELDS. Lines rather than more SVG, because none has been seen in
+     a real frame yet and a line says exactly what arrived. */
+  function readLine(figure, cls, parts) {
+    const line = document.createElement('p');
+    line.className = 'read-line ' + cls;
+    for (const [text, tone] of parts.filter(p => p && p[0])) {
+      const part = document.createElement('span');
+      if (tone) part.className = tone;
+      part.textContent = text;
+      line.append(part);
+    }
+    figure.append(line);
+    return line;
+  }
+  function drawQuantumLine(figure, model) {
+    const q = model.quantum;
+    if (!q) return null;
+    return readLine(figure, 'qt', [[q.state, 'lit'], [say('SPOOL {p}%', { p: q.spool })], [say('CAL {p}%', { p: q.calibration })],
+      [q.destination && '→ ' + q.destination], [q.distance], [q.eta && say('ETA {t}', { t: q.eta })]]);
+  }
+  function drawHullLine(figure, model) {
+    if (!model.hull) return null;
+    return readLine(figure, 'hull', [[say('HULL'), null], [model.hull.text, model.hull.level]]);
+  }
+  function drawShieldLine(figure, model) {
+    if (!model.level && !model.faces?.length) return null;
+    const tone = r => r === null ? null : r < .25 ? 'danger' : r < .5 ? 'warn' : null;
+    return readLine(figure, 'shield-read', [[say('READ'), 'lit'], model.level && [say('LEVEL {v}', { v: model.level.text }), tone(model.level.ratio)],
+      ...(model.faces || []).map((f, i) => [`${i + 1}·${f.text}`, tone(f.ratio)])]);
+  }
+
+  return { drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
 })();

@@ -47,6 +47,19 @@ Tick what you see, or note what you see instead.
 Items 11 to 14 are only for if the evening goes that way. The others come
 with any flight.
 
+### On Star Citizen 5.0 (1.3 line)
+
+Only if the 5.0 stream answers at all (Settings → Game telemetry says
+streaming). It was off on the PTU when last tried.
+
+| # | Do | Look for | Built in |
+|---|---|---|---|
+| 16 | Switch NAV and SCM | FLIGHT shows **NAV** / **SCM** beside FLYING | 1.3.44 |
+| 17 | Quantum jump | FLIGHT's **QT** line: aligning, spool and calibration climbing, the destination, ETA counting down | 1.3.44 |
+| 18 | Take damage | POWER's **HULL**: a percentage or a big number? At what value does the game's own HUD call it critical? | 1.3.44 |
+| 19 | Take a shot on one known side | SHIELDS' **READ** line: which numbered face drops? (Front = 1?) | 1.3.44 |
+| 20 | Pick up a CrimeStat, if it happens | **CS n** on FLIGHT and BODY | 1.3.44 |
+
 ## Afterwards
 
 - **MFD setup**, under *Turn the page by itself for*, now shows what Follow

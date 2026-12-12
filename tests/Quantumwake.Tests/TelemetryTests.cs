@@ -424,6 +424,7 @@ public class TelemetrySchemaCheckTests
     {
         [TelemetryKind.Bool] = 8, [TelemetryKind.Float] = 2, [TelemetryKind.Int32] = 5, [TelemetryKind.Int64] = 3,
         [TelemetryKind.UInt32] = 13, [TelemetryKind.String] = 9, [TelemetryKind.Enum] = 14, [TelemetryKind.Message] = 11,
+        [TelemetryKind.Double] = 1,
     };
 
     private static string Screaming(string pascal) =>
@@ -441,7 +442,11 @@ public class TelemetrySchemaCheckTests
             w.Text(1, shortName);
             var names = TelemetrySchema.Enums[full];
             for (var i = 0; i < names.Length; i++)
+            {
+                // A number the exe skips is a placeholder in the table, not a value.
+                if (names[i].All(char.IsAsciiDigit)) continue;
                 w.Message(2, v => v.Text(1, $"{Screaming(shortName)}_{names[i]}").Varint(2, (ulong)i));
+            }
         }
 
         void Message(ProtoWriter w, string full)

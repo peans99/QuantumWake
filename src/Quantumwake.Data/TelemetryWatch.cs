@@ -40,6 +40,8 @@ public sealed class TelemetryWatch
     public const string MissileText = "Missile inbound";
     public const string HitText = "Taking hits";
     public const string FuelText = "Hydrogen low";
+    public const string HullKind = "hull";
+    public const string HullText = "Hull critical";
     /// <summary>
     /// Too cold or too hot for the worn suit (1.2.96), said in turn like the
     /// food lines, each opening with which way it is out so the warning comes
@@ -94,6 +96,19 @@ public sealed class TelemetryWatch
     /// <summary>Below this fraction, hydrogen is low; it re-arms above <see cref="FuelRearm"/>.</summary>
     public const double FuelLow = 0.20, FuelRearm = 0.30;
 
+    /// <summary>
+    /// Below this, the hull is critical; it re-arms above <see cref="HullRearm"/> (1.3.44).
+    /// </summary>
+    /// <remarks>
+    /// 5.0's <c>vehicle.state.health</c> is one float with no max beside it,
+    /// and no 5.0 frame has been seen. Read as a fraction while it stays in
+    /// 0..1, the way hydrogen and oxygen came; a figure above 1 is a hit-point
+    /// count with nothing to measure it against, and that ship gets no call
+    /// rather than a guessed one. A quarter is oxygen's line, chosen, not
+    /// measured: nobody has yet watched a 5.0 hull fall in a frame.
+    /// </remarks>
+    public const double HullLow = 0.25, HullRearm = 0.40;
+
     /// <summary>Below this fraction of max, oxygen is low; it re-arms above <see cref="OxygenRearm"/>.</summary>
     public const double OxygenLow = 0.25, OxygenRearm = 0.50;
 
@@ -111,7 +126,7 @@ public sealed class TelemetryWatch
 
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
-    private bool _fuelSaid, _oxygenSaid, _suitSaid;
+    private bool _fuelSaid, _oxygenSaid, _suitSaid, _hullSaid, _hullPoints;
     private int _oxygenNext, _coldNext, _hotNext;
     private readonly Need _hydration = new(HydrationKind, HydrationLines, "actor.vitals.thirst");
     private readonly Need _nutrition = new(NutritionKind, NutritionLines, "actor.vitals.hunger");
@@ -129,6 +144,8 @@ public sealed class TelemetryWatch
         {
             _ship = ship;
             _fuelSaid = false;
+            _hullSaid = false;
+            _hullPoints = false;
         }
 
         if (ship is not null)
@@ -141,6 +158,20 @@ public sealed class TelemetryWatch
             // no hydrogen at all, and a false "Hydrogen low" in every ground
             // vehicle would teach the pilot to ignore the real one. An empty
             // tank was said at 20% on its way down.
+            if (frame.Float("vehicle.state.health") is { } hull)
+            {
+                if (hull > 1.0001f) _hullPoints = true;
+                if (!_hullPoints && !_hullSaid && hull < HullLow)
+                {
+                    _hullSaid = true;
+                    said.Add(new CombatCallout(at, HullKind, HullText));
+                }
+                else if (_hullSaid && hull > HullRearm)
+                {
+                    _hullSaid = false;
+                }
+            }
+
             if (frame.Float("vehicle.state.flight.instruments.hydrogen_fuel") is { } hydrogen)
             {
                 if (!_fuelSaid && hydrogen < FuelLow)
