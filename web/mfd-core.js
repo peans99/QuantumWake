@@ -790,6 +790,9 @@ window.QwMfd = (() => {
      the pilot came from, or the frame's own default page. */
   const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, FOLLOW_MISSILE = 15000, TARGET_GONE = 6000;
   const followWant = (live, now, telemetry = null) => {
+    // Down (1.2.141): nothing on the ship pages helps a pilot who cannot fly;
+    // the bleed-out is on the body's.
+    if (downedWanted(telemetry)) return 'downed';
     if (live?.available && live.enabled) {
       const combat = live.status?.combat;
       // A missile can come from a ship nobody locked.
@@ -807,10 +810,15 @@ window.QwMfd = (() => {
      stats" (Nicolas, 2026-12-04): on foot or in EVA, by the game's own
      locomotion state, never guessed from a missing ship. */
   const bodyWanted = t => ['ON_FOOT', 'EVA'].includes(telemetryValues(t)?.['actor.state.locomotion']);
+  /* Down (1.2.141): the server holds the stream's ACTOR_DOWNED event until a
+     spawn, a death or a seat says it is over (TelemetryDowned), because a
+     page polling a few times a second would miss a one-frame event. Not yet
+     seen in a real stream. */
+  const downedWanted = t => !!telemetryValues(t) && !!t.downedAt;
   /* FLIGHT's button and title say BODY while it shows the pilot, and the
      ship's switches around it stand down: gear and VTOL mean nothing on foot. */
   const BODY_ICON = 'M12 3.2a2.6 2.6 0 1 0 .1 0M7 9.5h10l-1.6 6H13.4L14 21h-4l.6-5.5H8.6z';
-  const flyIsBody = t => bodyWanted(t);
+  const flyIsBody = t => bodyWanted(t) || downedWanted(t);
 
   /* Landing from the game's telemetry (1.2.77). The surface instruments are
      only there near a planet: in space radar altitude is float.MaxValue, the
@@ -933,6 +941,7 @@ window.QwMfd = (() => {
   const HIGH_SCALES = [5, 10, 25, 50, 100, 250];
   const highScale = metres => HIGH_SCALES.find(km => metres / 1000 <= km * .92) || HIGH_SCALES[HIGH_SCALES.length - 1];
   const heightText = metres => metres >= 1000 ? `${(metres / 1000).toFixed(metres < 10000 ? 2 : 1)}` : String(Math.round(metres));
+  const GUN_RANK = { off: 0, powered: 1, ready: 2 };
   const LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
   // Systems with no button of their own: an off one is news worth a line.
   const QUIET_SYSTEMS = [['powerplants', 'Power plant'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors']];
@@ -1026,7 +1035,7 @@ window.QwMfd = (() => {
     if (t.link !== 'streaming') return { message: say('Waiting for the game’s telemetry.') };
     // Out of the seat FLIGHT is the pilot (1.2.124): "when not flying the
     // flying should become body" (Nicolas, 2026-12-04).
-    if (screen === 'fly' && bodyWanted(t)) return bodyModel(telemetryValues(t));
+    if (screen === 'fly' && flyIsBody(t)) return bodyModel(telemetryValues(t), { downed: downedWanted(t) });
     const v = inShip(t);
     if (!v) return { message: say('Not in a ship.') };
     const has = k => v[k] !== undefined;
@@ -1037,9 +1046,19 @@ window.QwMfd = (() => {
       const warnings = [];
       if (gearUpLow) warnings.push(say('GEAR UP'));
       if (lit(l.prox)) warnings.push(say('PROXIMITY'));
+      /* Flight modes the page has no button for (1.2.141), beside FLYING.
+         Decoupled reads ifcs_coupled the way the deck's DCPL lamp does, only
+         where the ship sends the switch at all (enabled is there whenever it
+         does, docs/telemetry.md). Cruise takes active - cruise held now -
+         which is a reading of the field's name: no recording has it on. */
+      const set = 'vehicle.state.flight.settings.';
+      const modes = [];
+      if (v[set + 'ifcs_coupled.enabled'] === true && v[set + 'ifcs_coupled.active'] !== true) modes.push(say('DECOUPLED'));
+      if (v[set + 'ifcs_cruise_mode.active'] === true) modes.push(say('CRUISE'));
       return {
         kind: 'flight',
         status: l.landed ? say('LANDED') : say('FLYING'),
+        modes,
         tiles: [
           { label: say('SPEED'), value: String(Math.round(l.speed)), unit: 'm/s' },
           { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : l.radar >= 1000 ? 'km' : 'm' },
@@ -1074,9 +1093,20 @@ window.QwMfd = (() => {
     }
     // Weapons: how many guns are ready of how many the frame lists.
     let guns = 0, ready = 0;
+    /* And each one by name (1.2.141): "1 of 2 ready" says a gun is out, the
+       row says which. The server names the class (TelemetryGuns); a class it
+       could not name is shown as the class. proto3 leaves false out, so only
+       a true is ready, powered or in the preset. */
+    const weapons = [];
     for (let i = 0; has(`weapons.weapons[${i}].name`); i++) {
       guns++;
-      if (v[`weapons.weapons[${i}].ready_to_fire`] === true) ready++;
+      const isReady = v[`weapons.weapons[${i}].ready_to_fire`] === true;
+      if (isReady) ready++;
+      const cls = String(v[`weapons.weapons[${i}].name`]).replace(/_\d{6,}$/, '');
+      const size = /_S(\d+)(?:_|$)/i.exec(cls)?.[1] || null;
+      weapons.push({ name: t.gunNames?.[cls] || cls.replace(/_/g, ' '), size: size ? 'S' + size : null,
+        state: isReady ? 'ready' : v[`weapons.weapons[${i}].is_powered`] === true ? 'powered' : 'off',
+        inPreset: v[`weapons.weapons[${i}].contained_in_preset`] === true });
     }
     const on = k => v['vehicle.state.power.' + k] === true;
     const off = QUIET_SYSTEMS.filter(([k]) => v['vehicle.state.power.' + k] !== true).map(([, name]) => say(name));
@@ -1088,6 +1118,12 @@ window.QwMfd = (() => {
         bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2)].filter(Boolean),
       counts,
       off: off.length ? say('Off: {systems}', { systems: off.join(', ') }) : null,
+      /* A gun that is out first: the row scrolls on a small opening, and the
+         one worth a glance is the one that will not fire. The picture's dots
+         are lit ready-first, not by mount, so no order is lost. */
+      weapons: weapons.map((w, i) => ({ w, i })).sort((a, b) => GUN_RANK[a.w.state] - GUN_RANK[b.w.state] || a.i - b.i).map(x => x.w),
+      // The firing preset as the game numbers it; its name is never sent (docs/telemetry.md).
+      preset: weapons.length ? Number(v['weapons.preset_index']) || 0 : null,
       // What the ship picture lights (1.2.84).
       ship: { engines: on('engines'), shields: on('shield_generators'), weapons: on('weapons'), guns, ready },
     };
@@ -1101,7 +1137,7 @@ window.QwMfd = (() => {
      what the frame carried; a gauge without a max is the number as sent. */
   const BODY_GAUGES = [['health', 'HEALTH', 'actor.vitals.health', .75], ['oxygen', 'OXYGEN', 'actor.vitals.oxygen', .5],
     ['nutrition', 'FOOD', 'actor.vitals.hunger', .3], ['hydration', 'WATER', 'actor.vitals.thirst', .3]];
-  function bodyModel(v) {
+  function bodyModel(v, { downed = false } = {}) {
     const has = k => v[k] !== undefined && v[k] !== null;
     const rings = [];
     for (const [kind, label, path, watch] of BODY_GAUGES) {
@@ -1117,8 +1153,17 @@ window.QwMfd = (() => {
     // -273.15 is the game's placeholder while the world loads (docs/telemetry.md).
     const outside = Number(v['actor.environment.external_temperature']);
     const air = v['actor.environment.breathable_atmosphere'];
+    /* Radiation (1.2.141), as the rate the stream sends. proto3 leaves a zero
+       out, so with the environment in the frame (its temperature is always
+       there) a missing rate is none. Nothing above zero has been recorded
+       yet, so the figure is shown as sent, with no unit put to it. */
+    const envSent = has('actor.environment.external_temperature');
+    const radiation = has('actor.environment.ambient_radiation_rate') ? Number(v['actor.environment.ambient_radiation_rate'])
+      : envSent ? 0 : null;
     const warnings = rings.filter(r => r.level === 'danger').map(r => say('{gauge} LOW', { gauge: r.label }));
+    if (downed) warnings.unshift(say('DOWNED'));
     if (air === false) warnings.push(say('NO AIR'));
+    if (radiation > 0) warnings.push(say('RADIATION'));
     return {
       kind: 'body',
       status: [where && say(where), role && say(role)].filter(Boolean).join(' · ') || say('YOU'),
@@ -1129,6 +1174,8 @@ window.QwMfd = (() => {
       gravity: has('actor.vitals.gravity') ? Number(v['actor.vitals.gravity']).toFixed(2) : null,
       outside: has('actor.environment.external_temperature') && outside > -273 ? Math.round(outside) : null,
       air: air === true ? true : air === false ? false : null,
+      radiation: radiation === null || !Number.isFinite(radiation) ? null : Math.round(radiation * 100) / 100,
+      downed,
     };
   }
 
@@ -1412,6 +1459,8 @@ window.QwMfd = (() => {
     fly: { tick: 'landing', arm: 3000, gone: FOLLOW_RETURN },
     // On foot is its own reason with its own tick, but FLIGHT is its page (1.2.124).
     body: { tick: 'foot', arm: 5000, gone: 0, page: 'fly' },
+    // Down (1.2.141) is danger, so the fight's tick: it turns the page at once.
+    downed: { tick: 'fight', arm: 0, gone: 0, page: 'fly' },
   };
   const reasonPage = want => FOLLOW_REASONS[want]?.page || want;
   const FOLLOW_TICKS = ['fight', 'landing', 'mining', 'foot'];
@@ -1454,7 +1503,7 @@ window.QwMfd = (() => {
         return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null, cue: null };
       const reason = FOLLOW_REASONS[want] || { tick: want, arm: 0, gone: 0 };
       if (switches.includes(reason.tick)) {
-        const danger = want === 'target';
+        const danger = want === 'target' || want === 'downed';
         // From one page the frame chose to the next is no surprise; leaving
         // the pilot's own page again just after giving it back is.
         const settled = danger || m.auto || now - m.movedAt >= FOLLOW_SETTLE;
@@ -1493,6 +1542,43 @@ window.QwMfd = (() => {
     return null;
   };
   const cueBlinks = (memory, now) => !!memory?.wantSince && now - memory.wantSince < CUE_BLINK;
+  /* What one step of Follow the action did, for its own record (1.2.141):
+     a switch, a page given back, a button cued, or the pilot pressing away
+     from a page the frame chose. Kept by the server (MfdFollowLog) so the
+     settle times can be set from evenings flown rather than guessed. A cue
+     is counted when it starts, not on every reading it stays lit. */
+  /* MFD setup's line about the record (1.2.141): what the frame did over a
+     window, in the words the ticks use, and the one figure that says a
+     setting is wrong - turns the pilot pressed away from within ten seconds.
+     Null with nothing kept, so the page shows nothing rather than zeros. */
+  const FOLLOW_WORDS = { fight: 'fight', landing: 'landing', mining: 'mining charge', foot: 'on foot' };
+  function followRecordText(summary) {
+    const reasons = summary?.reasons || [];
+    if (!reasons.length) return null;
+    const turned = reasons.filter(r => r.switches).map(r => `${say(FOLLOW_WORDS[r.reason] || r.reason)} ${r.switches}`);
+    const cued = reasons.reduce((n, r) => n + (r.cues || 0), 0);
+    const parts = [sayn(summary.evenings, 'Last {days} days, {count} evening flown', 'Last {days} days, {count} evenings flown', { days: summary.days, count: summary.evenings })];
+    parts.push(summary.switches
+      ? sayn(summary.switches, 'the frame turned the page once ({reasons})', 'the frame turned the page {count} times ({reasons})', { count: summary.switches, reasons: turned.join(', ') })
+      : say('the frame never turned the page'));
+    if (summary.switches) parts.push(summary.quickNo
+      ? sayn(summary.quickNo, '{count} you pressed away from within 10 s', '{count} you pressed away from within 10 s', { count: summary.quickNo })
+      : say('none pressed away from within 10 s'));
+    if (cued) parts.push(sayn(cued, 'a button was lit once instead', 'a button was lit {count} times instead', { count: cued }));
+    return parts.join(' · ') + '.';
+  }
+  const tickOf = want => want ? FOLLOW_REASONS[want]?.tick || null : null;
+  const followEvents = (before, { memory, go, cue }, { want = null, cueBefore = null } = {}) => {
+    const out = [];
+    const b = before || followIdle();
+    if (go) out.push(memory.auto && go === reasonPage(memory.auto)
+      ? { kind: 'switch', reason: tickOf(memory.auto), page: go }
+      : { kind: 'back', reason: tickOf(b.auto), page: go });
+    if (memory.declined && memory.declined !== b.declined)
+      out.push({ kind: 'declined', reason: tickOf(memory.declined), page: reasonPage(memory.declined) });
+    if (cue && cue !== cueBefore) out.push({ kind: 'cue', reason: tickOf(want), page: cue });
+    return out;
+  };
 
   /* Callouts on the glass (1.2.28): every line the voice says - a callout, a
      copilot reply - is put up on the frame that follows the action for a few
@@ -2173,7 +2259,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

@@ -17,6 +17,7 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [phase-1-core.md](phase-1-core.md) | Build log: the Core parser, what it verified, and the quirks it uncovered. |
 | [phases-2-5.md](phases-2-5.md) | Build log: server, dashboard, map, overlay, and the dormant combat parser. |
 | [mfd-mode.md](mfd-mode.md) | Cougar MFD HUD: pages, paired-display setup, USB profile, the screen-reading summaries it can use and verification. |
+| [mfd-in-game-checklist.md](mfd-in-game-checklist.md) | One evening's checklist for the MFD's telemetry pages in a real game, and the recording script that goes with it (1.2.141). |
 | [screen-insight.md](screen-insight.md) | Reading the screen: saved screenshots, the clipboard and, since 1.1, the game's screen live - local OCR, what is kept, what is checked against logs, the record of fights (1.2.21) and rocks worked (1.2.23), what the reader keeps missing (1.2.24), and what it deliberately cannot claim. |
 | [log-simulator.md](log-simulator.md) | The fake-log generator: how to use it and why it reproduces the format's quirks. |
 | [test-bench.md](test-bench.md) | `bench.ps1`: the app against a fake install and fake telemetry, driven from one page, with the game closed. |

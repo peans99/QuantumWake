@@ -69,6 +69,8 @@ public sealed class TelemetryService : BackgroundService
     private string? _message;
     private DateTimeOffset? _linkSince;
     private TelemetryFrame? _frame;
+    private readonly TelemetryDowned _downed = new();
+    private readonly TelemetryGuns _guns = new();
     private DateTimeOffset? _frameAt;
     private long _frames;
     private int _connects;
@@ -110,7 +112,7 @@ public sealed class TelemetryService : BackgroundService
             if (!settings.Enabled)
             {
                 Set(TelemetryLink.Off, null);
-                lock (_gate) { _frame = null; _frameAt = null; }
+                lock (_gate) { _frame = null; _frameAt = null; _downed.Clear(); }
                 await Wait(Timeout.InfiniteTimeSpan, stopping);
                 continue;
             }
@@ -198,6 +200,7 @@ public sealed class TelemetryService : BackgroundService
             _frame = frame;
             _frameAt = now;
             _frames++;
+            _downed.See(frame, now);
             if (now - _rateMark.At >= TimeSpan.FromSeconds(1))
             {
                 if (_rateMark.At != default)
@@ -232,7 +235,8 @@ public sealed class TelemetryService : BackgroundService
     }
 
     /// <summary>What the Settings card and the CLI show.</summary>
-    public object Describe()
+    /// <param name="itemName">The install's item names, for the guns (1.2.141); without it the page shows their classes.</param>
+    public object Describe(Func<string, string>? itemName = null)
     {
         var settings = _store.Current;
         var cfgPath = _install is null ? null : TelemetryUserCfg.PathIn(_install.RootPath);
@@ -284,6 +288,10 @@ public sealed class TelemetryService : BackgroundService
                 // the frame and a key on the deck cannot disagree.
                 lit = StreamDeckState.Read(fresh ? _frame : null),
                 figures = StreamDeckState.Values(fresh ? _frame : null),
+                // The guns by the names a shop would give them, keyed by class (1.2.141).
+                gunNames = _guns.Names(fresh ? _frame : null, itemName),
+                // Down, from the stream's ACTOR_DOWNED event held until it is over (1.2.141).
+                downedAt = fresh ? _downed.Since(now) : null,
                 game = new { running = SafeRunning() },
                 // on: both lines; serves: the one LIVE needs; mentions: anything
                 // to take out (1.2.116). The path is shown, so the pilot knows
@@ -332,7 +340,7 @@ public static class TelemetryEndpoints
 
     public static void Map(WebApplication app, GameInstall? install)
     {
-        app.MapGet("/api/telemetry", (TelemetryService service) => Results.Ok(service.Describe()));
+        app.MapGet("/api/telemetry", (TelemetryService service, LogLibrary lib) => Results.Ok(service.Describe(lib.ItemName)));
 
         // The switch, and the address for pointing it at a mock. An address off
         // this machine is refused rather than stored.

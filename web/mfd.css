@@ -362,6 +362,9 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
   letter-spacing: .075em; font-size: clamp(8px, 2.6cqmin, 20px); }
 #instrument .instrument-status .state { color: var(--hot); }
 #instrument .instrument-status .warning { color: #041018; background: #ffb054; padding: .16em .38em; border-radius: .2em; font-weight: 700; }
+/* A flight mode the page has no button for (1.2.141): boxed, not lit - a
+   state the pilot chose, not a caution. */
+#instrument .instrument-status .mode { color: var(--hot); border: 1px solid var(--line-hot); padding: .1em .34em; border-radius: .2em; font-weight: 700; }
 #instrument .instrument-status:has(.warning) { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .compact #instrument .instrument-status:has(.warning) .state { flex-basis: 100%; }
 .compact #instrument.flight { gap: .7cqh; }
@@ -377,6 +380,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 .compact #instrument.power svg.instruments { overflow: hidden; }
 .compact[data-screen="power"] #content { overflow-x: hidden; }
 #instrument .instrument-owned { color: #ffb054; border-left: 2px solid #ffb054; padding-left: 2.5%; margin: 0; font-size: clamp(8px, 2.2cqw, 16px); line-height: 1.35; }
+#instrument ul.guns { font-size: clamp(8px, 2.3cqmin, 17px); }
 #instrument .instrument-off { color: #ffb054; letter-spacing: .08em; font-size: clamp(8px, 2.2cqw, 16px); margin: 0; }
 
 /* The drawn instruments (1.2.84). Cyan for a reading, amber for a caution,

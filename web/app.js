@@ -41164,6 +41164,7 @@ function renderNowInstruments(now = Date.now()) {
   if (model.kind === 'flight') {
     const head = el('div', 'now-instruments-status');
     head.append(el('span', 'state', model.status));
+    for (const m of model.modes || []) head.append(el('span', 'mode', m));
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
@@ -41423,6 +41424,7 @@ function renderTelemetryPane(now = Date.now()) {
   drawn('#telemetry-pane-fly', fly, (figure, model) => {
     const head = el('div', 'now-instruments-status');
     head.append(el('span', 'state', model.status));
+    for (const m of model.modes || []) head.append(el('span', 'mode', m));
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);

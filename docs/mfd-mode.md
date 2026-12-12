@@ -947,6 +947,57 @@ group it is. The Live menu holds six pages now, so WEAPONS is on its side
 column and on POWER's fourth left button. The top row stays the first five.
 Checked on the test bench with a Hornet's four M4As held in every state.
 
+### Guns by name, flight modes, radiation, down, and a record (1.2.141)
+
+Telemetry the stream already sent, put on the pages. Everything here stays
+within the rule that a live page shows only what the game reports.
+
+- **POWER's gun row** (1.2 only: on 1.3 the WEAPONS page above already
+  lists every gun, so 1.3.43 keeps the code and does not draw it). The ship
+  picture lit a dot per gun and said "1/2 ready". Now a row under the lamps lists each gun with a lamp (green ready,
+  amber powered but not ready, dark off), its size, the game's name for it
+  and the word, and the firing preset over them.
+  - Names come from the server: the stream names a gun by entity
+    (`AMRS_LaserCannon_S3_961684292478` on the 2026-11-29 Hull B), and
+    `TelemetryGuns` takes the number off and asks the install's catalogue
+    (`LogLibrary.ItemName`), once per class. A class nothing names is shown
+    as the class.
+  - A gun the frame says is not `contained_in_preset` is dimmed and says
+    NOT IN PRESET.
+  - The preset is `preset_index` as the game numbers it. Whether 0 is the
+    first group is unchecked: the Hull B had one preset, and so sent no index.
+    `preset_name` is never sent.
+- **FLIGHT's modes.** DECOUPLED and CRUISE sit boxed beside FLYING: flight
+  modes the page has no button for. DECOUPLED uses the deck's DCPL reading
+  (`ifcs_coupled.active`), but only where the ship sends `enabled`, so a
+  frame with no flight settings says nothing. CRUISE reads
+  `ifcs_cruise_mode.active` and has never been recorded on.
+- **BODY's radiation.** A RADIATION box beside AIR, red and named in the
+  warnings above zero. proto3 leaves a zero out, so with the environment in
+  the frame, a missing rate is NONE. No rate above zero has been recorded,
+  so the figure is shown as sent, with no unit.
+- **Down.** The stream has an `ACTOR_DOWNED` event. An event is one frame,
+  and the page polls, so `TelemetryDowned` holds it on the server: down until
+  a spawn, a respawn, a death or taking a seat, or five minutes. It is
+  `downedAt` in `/api/telemetry`.
+  - FLIGHT shows BODY with DOWNED at the top.
+  - The frame turns to it at once under the fight's tick (reason `downed`).
+  - No events section has been seen in any recording, so this is the field
+    taken at its word.
+- **Follow the action keeps a record.** Each frame posts what Follow the
+  action did to `/api/mfd/follow-log`: a switch, a page given back, a cue
+  lit, or a press away from a page it chose (`QwMfd.followEvents`).
+  `MfdFollowLog` keeps the lines in `mfd-follow.jsonl` in the data folder,
+  dropping the older half past 1 MB. MFD setup shows the week under the
+  ticks, or the month when the week is empty: turns by reason, and how many
+  were pressed away from within ten seconds. A turn pressed away from that
+  fast is the frame being wrong, and 1.2.123's timings were never measured
+  against anything.
+
+[mfd-in-game-checklist.md](mfd-in-game-checklist.md) lists what to look for
+in a real game, these included, and `tools\record-evening.ps1` keeps the
+stream while you fly.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds
