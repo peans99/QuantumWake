@@ -47,6 +47,7 @@
     {"icon":"lock","match":["lock","unlock"]},
     {"icon":"seat","match":["seat","pl_exit","exit vehicle"]},
     {"icon":"camera","match":["camera","view"]},
+    {"icon":"dock","match":["docking","dock"]},
     {"icon":"inventory","match":["inventory","mobiglas","stow","holster","cargo","jettison"]},
     {"icon":"brake","match":["brake"]},
     {"icon":"cruise","match":["cruise","speed","throttle","boost","afterburner","accel_range"]},

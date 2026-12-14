@@ -25,6 +25,9 @@
     scan: '<path d="M3 12a9 9 0 0 1 18 0M6 12a6 6 0 0 1 12 0M12 12l6-8M4 19h16"/><circle cx="12" cy="12" r="2"/>',
     lights: '<path d="M4 7q8 0 8 5t-8 5ZM15 5l6-2m-6 6 7-1m-7 5h7m-7 4 6 2"/>',
     door: '<path d="M4 22V3h16v19M9 22V7l11-4M13 14v3M2 22h20"/>',
+    // Docking (1.2.143): two hulls closing on a collar. It drew the flight
+    // arrow before, like five other keys in Flight.
+    dock: '<path d="M2 7h6l2 2v6l-2 2H2M22 7h-6l-2 2v6l2 2h6M10 12h4M12 4v3m0 10v3"/>',
     lock: '<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4m-4 5v3"/>',
     seat: '<path d="m8 2 2 10h9l2 7H7L4 5M7 19l-2 3m13-3 2 3"/>',
     camera: '<path d="M3 7h5l2-3h5l2 3h4v14H3Z"/><circle cx="12" cy="13" r="4"/>',

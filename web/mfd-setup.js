@@ -584,16 +584,24 @@ async function loadFreeKeys() {
     block.hidden = true;
     return;
   }
-  const moves = freeKeysPlan.moves || [];
-  block.hidden = !moves.length;
-  if (!moves.length) return;
-  setupElement('free-keys-state').textContent = say('{count} buttons on the FLIGHT and POWER pages have no key in Star Citizen, so pressing them does nothing yet:', { count: moves.length });
-  setupElement('free-keys-list').replaceChildren(...moves.map(m => {
-    const item = document.createElement('li');
-    item.textContent = `${QwMfd.caption('game:' + m.id) || m.label} · ${m.label} → ${m.key ? say('new key {key}', { key: m.key }) : say('no free key left')}`;
-    if (!m.key) item.classList.add('error');
-    return item;
-  }));
+  const moves = freeKeysPlan.moves || [], waiting = freeKeysPlan.waiting || [];
+  const unkeyed = moves.filter(m => !m.also), shared = moves.filter(m => m.also);
+  block.hidden = !moves.length && !waiting.length;
+  if (block.hidden) return;
+  // A key given while the game ran waits in an import file until the game
+  // loads it, and is said so rather than offered again (1.2.143); a key the
+  // app gave out twice gets one of its actions moved.
+  const lines = [];
+  if (unkeyed.length) lines.push(say('{count} buttons on the FLIGHT and POWER pages have no key in Star Citizen, so pressing them does nothing yet.', { count: unkeyed.length }));
+  if (shared.length) lines.push(say('{count} keys do two things in Star Citizen, so one press fires both.', { count: shared.length }));
+  if (waiting.length) lines.push(say('Keys already given are waiting for Star Citizen to load them: type {command} in the game console.', { command: waiting[0].command }));
+  setupElement('free-keys-state').textContent = lines.join(' ');
+  const line = (text, error) => { const item = document.createElement('li'); item.textContent = text; if (error) item.classList.add('error'); return item; };
+  setupElement('free-keys-list').replaceChildren(
+    ...unkeyed.map(m => line(`${QwMfd.caption('game:' + m.id) || m.label} · ${m.label} → ${m.key ? say('new key {key}', { key: m.key }) : say('no free key left')}`, !m.key)),
+    ...shared.map(m => line(`${m.label} · ${say('shares {also}', { also: m.also })} → ${m.key ? say('new key {key}', { key: m.key }) : say('no free key left')}`, !m.key)),
+    ...waiting.map(w => line(`${QwMfd.caption('game:' + w.id) || w.label} · ${w.label} → ${say('{key}, waiting', { key: w.key })}`, false)));
+  setupElement('free-keys-go').hidden = !moves.length;
   freeKeysArmed = false;
   setupElement('free-keys-go').textContent = say('Give them free keys');
   setupElement('free-keys-note').textContent = '';

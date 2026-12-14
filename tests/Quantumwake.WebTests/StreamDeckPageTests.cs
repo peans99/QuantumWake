@@ -463,7 +463,7 @@ public class StreamDeckPageTests
         var page = new Page();
         page.Serve("/api/telemetry", "{\"available\":false}");
         page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
-        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors",
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
             "{\"moves\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\"}],\"changes\":[{\"actionMap\":\"spaceship_general\",\"action\":\"v_lock_all_doors\",\"input\":\"kb1_rctrl+np_1\"}],\"name\":\"quantumwake-deck\"}");
         page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
 
@@ -477,6 +477,55 @@ public class StreamDeckPageTests
         Assert.Contains("quantumwake-deck", page.BodyOf("/api/controls/bindings"));
         Assert.Contains("kb1_rctrl+np_1", page.BodyOf("/api/controls/bindings"));
         Assert.True(page.Truth("deckKeysPending.has('preset/Doors/lock') || deckSelection.has('preset/Doors/lock')"));
+    }
+
+    /// <summary>
+    /// A key given while the game ran sits in an import file until the game
+    /// loads it (1.2.143). The page says so, with the console command, and
+    /// offers nothing to click: it used to offer the same key again on every
+    /// visit, and each yes wrote the same file again.
+    /// </summary>
+    [Fact]
+    public void Keys_waiting_in_an_import_file_are_named_with_the_command_not_offered_again()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
+            "{\"moves\":[],\"changes\":[],\"waiting\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\",\"command\":\"pp_rebindkeys layout_quantumwake-deck_exported.xml\"}],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+
+        Assert.False(page.Truth("__dom.node('#deck-keys').hidden"));
+        Assert.Contains("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-keys-state"));
+        Assert.Contains("Lock All Doors → RCtrl + Numpad 1, waiting", page.NodeText("#deck-keys-list"));
+        Assert.DoesNotContain("no key in Star Citizen", page.NodeText("#deck-keys-state"));
+        Assert.True(page.Truth("__dom.node('#deck-keys-go').hidden"));
+    }
+
+    /// <summary>
+    /// A key the app gave to two actions is listed apart from a missing one,
+    /// keeps the action on the deck, and moves the other (1.2.143).
+    /// </summary>
+    [Fact]
+    public void A_key_given_twice_is_offered_a_move_for_the_action_off_the_deck()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
+            "{\"moves\":[{\"id\":\"spaceship_scanning/v_scanning_trigger_scan\",\"label\":\"Scan\",\"key\":\"RCtrl + Insert\",\"also\":\"Toggle All Doors, RAlt + F1\"}],"
+            + "\"changes\":[{\"actionMap\":\"spaceship_scanning\",\"action\":\"v_scanning_trigger_scan\",\"input\":\"kb1_rctrl+insert\"}],\"waiting\":[],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+
+        Assert.Contains("1 key does two things", page.NodeText("#deck-keys-state"));
+        Assert.DoesNotContain("no key in Star Citizen", page.NodeText("#deck-keys-state"));
+        Assert.Contains("Scan shares Toggle All Doors, RAlt + F1 → new key RCtrl + Insert", page.NodeText("#deck-keys-list"));
+        Assert.Contains("Give them their own keys", page.NodeText("#deck-keys-go"));
+
+        page.Serve("/api/controls/bindings", "{\"how\":\"live\"}");
+        page.Do("await giveDeckKeys(); await giveDeckKeys();");
+        Assert.Contains("kb1_rctrl+insert", page.BodyOf("/api/controls/bindings"));
+        Assert.Contains("download and install the profile again", page.NodeText("#deck-keys-note"));
     }
 
     [Fact]

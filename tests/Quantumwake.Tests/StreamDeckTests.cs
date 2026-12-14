@@ -436,4 +436,17 @@ public class StreamDeckTests
         Assert.Equal("lock", StreamDeckProfiles.Appearance("preset/Doors/locks", "Doors", "Door\nLocks").Icon);
         Assert.Equal("door", StreamDeckProfiles.Appearance("preset/Doors/toggle", "Doors", "Doors").Icon);
     }
+
+    /// <summary>
+    /// Dock / Undock draws its own picture (1.2.143), not the flight arrow it
+    /// shared with five other Flight keys; the docking camera stays a camera.
+    /// </summary>
+    [Fact]
+    public void Docking_has_its_own_picture()
+    {
+        Assert.Equal("dock", StreamDeckProfiles.Appearance("preset/Flight/dock", "Flight", "Dock\nUndock").Icon);
+        Assert.Equal("camera", StreamDeckProfiles.Appearance("spaceship_docking/v_dock_toggle_view", "Spaceship - Docking", "Docking Camera Toggle").Icon);
+        Assert.NotEqual(StreamDeckProfiles.Appearance("preset/Doors/toggle", "Doors", "Doors").Icon,
+            StreamDeckProfiles.Appearance("preset/Flight/dock", "Flight", "Dock\nUndock").Icon);
+    }
 }
