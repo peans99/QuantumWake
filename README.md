@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.44
+### 1.3.45
 
 - **Built on the December .NET security release.** Quantum Wake carries its
   own copy of .NET, so Windows Update and the .NET on your PC never patch it;
@@ -1238,6 +1238,26 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   voice calls it when it falls under a quarter, and again only after it has
   climbed back past 40 %. It is its own row under Settings → Callouts. Until
   a recorded clip ships, it is said in the Windows voice.
+- **Free keys are no longer handed out twice.** While Star Citizen is
+  running, the app cannot change your keybindings directly. It saves an
+  import file instead, and the game only reads it once you load it. Until
+  now, every later offer (Stream Deck, MFD setup, Cougars) was worked out
+  as if those keys were still free, so the same keys went out again. Once
+  both files were loaded, one key did two things: on one install Doors also
+  fired Scan, and Quantum Jump also switched the weapons off. Keys waiting
+  in an import file now count as taken.
+- **Keys that do two things are found and fixed.** The Stream Deck page and
+  MFD setup list every key the app gave to two actions. The action on your
+  deck keeps the key and the other gets one of its own, on the same
+  confirming click as before. Keys you or the game share on purpose, like
+  Loading Area and Dock on RAlt + N, are left alone. A key that moves shows
+  its new key on the deck once you download and install the profile again.
+- **Keys waiting for the game say so.** The pages no longer offer "Give them
+  free keys" again for keys already given. They name the keys and the
+  console command that loads them (`pp_rebindkeys
+  layout_quantumwake-deck_exported.xml`), then Refresh bindings.
+- **Dock / Undock has its own picture** on the deck. Before, it drew the
+  same flight arrow as five other keys in Flight.
 
 ### 1.2.69
 

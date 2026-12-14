@@ -231,14 +231,21 @@ public sealed class VoiceCommandService(
 
     /// <summary>Keys proposed for the commands that have none; nothing is written until the page sends them to /api/controls/bindings.</summary>
     public IReadOnlyList<SpareKey> SpareKeys() =>
-        VoiceBinding.SpareKeys(VoiceCommands.All, library.GameCommodities.Controls.Catalogue, Profile());
+        VoiceBinding.SpareKeys(VoiceCommands.All, library.GameCommodities.Controls.Catalogue, Profile(), Promised());
 
     /// <summary>The live keybinding profile, for the MFD's check of which Cougar buttons the game reads (1.2.80).</summary>
     public ControlProfile? CurrentProfile() => Profile();
 
     /// <summary>Free chords for commands that have no keyboard key, against the live profile.</summary>
     public IReadOnlyList<SpareKey> SpareKeysFor(IEnumerable<VoiceCommand> commands) =>
-        VoiceBinding.SpareKeys(commands, library.GameCommodities.Controls.Catalogue, Profile());
+        VoiceBinding.SpareKeys(commands, library.GameCommodities.Controls.Catalogue, Profile(), Promised());
+
+    /// <summary>Free chords in the order SpareKeys gives them, for moving an action off a shared key (1.2.143).</summary>
+    public IEnumerable<string[]> FreeChords() =>
+        VoiceBinding.FreeChords(library.GameCommodities.Controls.Catalogue, Profile(), Promised());
+
+    /// <summary>Import files written but not loaded yet: their chords are spoken for (1.2.143).</summary>
+    private IEnumerable<ControlProfile> Promised() => PendingImports.For(install).Select(p => p.Profile);
 
     /// <summary>
     /// Presses a plan for a page of the MFD (1.2.80). Through here so that this

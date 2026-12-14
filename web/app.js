@@ -42591,26 +42591,47 @@ async function loadDeckKeys(force = false) {
   if (!block) return;
   const unbound = deckUnbound();
   const ids = [...new Set(unbound.map(deckGameAction))];
-  const asked = ids.join(',');
+  // The picked keys' own actions, so a key the app gave out twice stays on
+  // the one already printed on the deck (1.2.143); asked even when nothing
+  // is unbound, which is when a doubled key shows up.
+  const keep = [...new Set(deckSelected().map(deckGameAction).filter(Boolean))];
+  const asked = ids.join(',') + '|' + keep.join(',');
   if (!force && asked === deckKeysAsked) return;
   deckKeysAsked = asked;
-  if (!ids.length) { deckKeysPlan = null; block.hidden = true; return; }
   try {
-    deckKeysPlan = await getJson('/api/mfd/free-keys?source=deck&ids=' + encodeURIComponent(asked));
+    deckKeysPlan = await getJson('/api/mfd/free-keys?source=deck&ids=' + encodeURIComponent(ids.join(',')) + '&keep=' + encodeURIComponent(keep.join(',')));
   } catch { deckKeysPlan = null; block.hidden = true; return; }
-  const moves = deckKeysPlan.moves || [];
-  block.hidden = !moves.length;
-  if (!moves.length) return;
-  $('#deck-keys-state').textContent = txn(moves.length, '{count} command in your folders has no key in Star Citizen, so its button would do nothing:',
-    '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing:', { count: moves.length });
-  $('#deck-keys-list').replaceChildren(...moves.map((m) => {
-    const item = el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')));
-    return item;
-  }));
+  if (asked !== deckKeysAsked) return;
+  const moves = deckKeysPlan.moves || [], waiting = deckKeysPlan.waiting || [];
+  const unkeyed = moves.filter(m => !m.also), shared = moves.filter(m => m.also);
+  // Kept open while it still has something to say about the last click.
+  block.hidden = !moves.length && !waiting.length && !$('#deck-keys-note').textContent;
+  if (!moves.length && !waiting.length) { $('#deck-keys-state').textContent = ''; $('#deck-keys-list').replaceChildren(); $('#deck-keys-go').hidden = true; return; }
+  // Said apart, because they are different news: a dead button, a button
+  // that does two things, and keys already given that the game has yet to
+  // read - which is what the page used to offer again on every visit.
+  const lines = [];
+  if (unkeyed.length) lines.push(txn(unkeyed.length, '{count} command in your folders has no key in Star Citizen, so its button would do nothing.',
+    '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing.', { count: unkeyed.length }));
+  if (shared.length) lines.push(txn(shared.length, '{count} key does two things in Star Citizen, so one press fires both.',
+    '{count} keys do two things in Star Citizen, so one press fires both.', { count: shared.length }));
+  if (waiting.length) lines.push(tx('Keys already given are waiting for Star Citizen to load them: type {command} in the game console, then Refresh bindings here.',
+    { command: waiting[0].command }));
+  $('#deck-keys-state').textContent = lines.join(' ');
+  $('#deck-keys-list').replaceChildren(
+    ...unkeyed.map(m => el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')))),
+    ...shared.map(m => el('li', m.key ? '' : 'error', tx('{label} shares {also} → ', { label: m.label, also: m.also })
+      + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')))),
+    ...waiting.map(w => el('li', 'muted', w.label + ' → ' + tx('{key}, waiting', { key: w.key }))));
+  // An armed confirm is called off by a new plan, and its "backed up first"
+  // with it; the note on what the last click did is kept, since this runs
+  // again straight after that click.
+  if (deckKeysArmed) $('#deck-keys-note').textContent = '';
   deckKeysArmed = false;
-  $('#deck-keys-go').textContent = tx('Give them free keys');
-  $('#deck-keys-go').disabled = !(deckKeysPlan.changes || []).length;
-  $('#deck-keys-note').textContent = '';
+  const go = $('#deck-keys-go');
+  go.textContent = shared.length && !unkeyed.length ? tx('Give them their own keys') : tx('Give them free keys');
+  go.hidden = !moves.length;
+  go.disabled = !(deckKeysPlan.changes || []).length;
 }
 async function giveDeckKeys() {
   if (!deckKeysPlan?.changes?.length) return;
@@ -42633,8 +42654,10 @@ async function giveDeckKeys() {
     const done = result.how === 'live'
       ? tx('Bound. Star Citizen reads the new keys when it next starts.')
       : tx('Saved as an import file: type {command} in the game console to load it, then Refresh bindings here.', { command: result.command || 'pp_rebindkeys' });
+    const moved = (deckKeysPlan.moves || []).some(m => m.also);
     await loadStreamDeck();
-    $('#deck-keys-note').textContent = done + ' ' + tx('Your keybindings as they were are kept under Controls, Backups.');
+    $('#deck-keys-note').textContent = done + ' ' + (moved ? tx('Keys that moved show their new chord on the deck once you download and install the profile again.') + ' ' : '')
+      + tx('Your keybindings as they were are kept under Controls, Backups.');
   } catch {
     $('#deck-keys-note').textContent = tx('The app did not answer.');
   } finally {
