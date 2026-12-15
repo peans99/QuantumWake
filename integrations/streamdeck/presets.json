@@ -8,14 +8,6 @@
     "tap": false
   },
   {
-    "id": "Flight/power",
-    "action": "spaceship_power/v_power_toggle",
-    "group": "Flight",
-    "label": "Power\nAll",
-    "hold": 0,
-    "tap": false
-  },
-  {
     "id": "Flight/gear",
     "action": "spaceship_movement/v_toggle_landing_system",
     "group": "Flight",
@@ -59,6 +51,14 @@
     "since": "1.2.66"
   },
   {
+    "id": "Ship & Utilities/quantum",
+    "action": "spaceship_quantum/v_toggle_qdrive_engagement",
+    "group": "Flight",
+    "label": "Quantum\nJump",
+    "hold": 450,
+    "tap": false
+  },
+  {
     "id": "Flight/atc",
     "action": "spaceship_movement/v_atc_request",
     "group": "Flight",
@@ -83,30 +83,6 @@
     "hold": 0,
     "tap": true,
     "since": "1.2.133"
-  },
-  {
-    "id": "Flight/power_engines",
-    "action": "spaceship_power/v_power_toggle_thrusters",
-    "group": "Flight",
-    "label": "Engines",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Flight/power_shields",
-    "action": "spaceship_power/v_power_toggle_shields",
-    "group": "Flight",
-    "label": "Shield\nPower",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Flight/power_weapons",
-    "action": "spaceship_power/v_power_toggle_weapons",
-    "group": "Flight",
-    "label": "Weapon\nPower",
-    "hold": 0,
-    "tap": false
   },
   {
     "id": "Flight/exit_seat",
@@ -221,6 +197,38 @@
     "label": "Next\nTarget",
     "hold": 0,
     "tap": true
+  },
+  {
+    "id": "Flight/power",
+    "action": "spaceship_power/v_power_toggle",
+    "group": "Ship Systems",
+    "label": "Power\nAll",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Flight/power_engines",
+    "action": "spaceship_power/v_power_toggle_thrusters",
+    "group": "Ship Systems",
+    "label": "Engines",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Flight/power_shields",
+    "action": "spaceship_power/v_power_toggle_shields",
+    "group": "Ship Systems",
+    "label": "Shield\nPower",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Flight/power_weapons",
+    "action": "spaceship_power/v_power_toggle_weapons",
+    "group": "Ship Systems",
+    "label": "Weapon\nPower",
+    "hold": 0,
+    "tap": false
   },
   {
     "id": "Power/pip_wpn_max",
@@ -434,6 +442,299 @@
     "hold": 0,
     "tap": false,
     "since": "1.2.117"
+  },
+  {
+    "id": "Scan/scan_mode",
+    "action": "seat_general/v_toggle_scan_mode",
+    "group": "Scan",
+    "label": "Scan\nMode",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/ping",
+    "action": "spaceship_radar/v_invoke_ping",
+    "group": "Scan",
+    "label": "Ping",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/scan",
+    "action": "spaceship_scanning/v_scanning_trigger_scan",
+    "group": "Scan",
+    "label": "Scan",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/angle_down",
+    "action": "spaceship_scanning/v_dec_scan_focus_level",
+    "group": "Scan",
+    "label": "Angle\n−",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/angle_up",
+    "action": "spaceship_scanning/v_inc_scan_focus_level",
+    "group": "Scan",
+    "label": "Angle\n+",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/prev_tab",
+    "action": "spaceship_scanning/v_ui_prev_scan_tab",
+    "group": "Scan",
+    "label": "Prev\nTab",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/next_tab",
+    "action": "spaceship_scanning/v_ui_next_scan_tab",
+    "group": "Scan",
+    "label": "Next\nTab",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/prev_page",
+    "action": "spaceship_scanning/v_ui_prev_scan_page",
+    "group": "Scan",
+    "label": "Prev\nPage",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/next_page",
+    "action": "spaceship_scanning/v_ui_next_scan_page",
+    "group": "Scan",
+    "label": "Next\nPage",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/prev_contact",
+    "action": "spaceship_scanning/v_ui_prev_contact",
+    "group": "Scan",
+    "label": "Prev\nContact",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Scan/next_contact",
+    "action": "spaceship_scanning/v_ui_next_contact",
+    "group": "Scan",
+    "label": "Next\nContact",
+    "hold": 0,
+    "tap": true,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/distance_down",
+    "action": "tractor_beam/tractor_beam_decrease_distance",
+    "group": "Tractor Beam",
+    "label": "Pull\nIn",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/distance_up",
+    "action": "tractor_beam/tractor_beam_increase_distance",
+    "group": "Tractor Beam",
+    "label": "Push\nOut",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/rotate",
+    "action": "tractor_beam/tractor_beam_rotate",
+    "group": "Tractor Beam",
+    "label": "Rotate",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/roll_down",
+    "action": "tractor_beam/tractor_beam_rotate_z_down",
+    "group": "Tractor Beam",
+    "label": "Rotate\nZ −",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/roll_up",
+    "action": "tractor_beam/tractor_beam_rotate_z_up",
+    "group": "Tractor Beam",
+    "label": "Rotate\nZ +",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/reset_rotation",
+    "action": "tractor_beam/tractor_beam_reset_rotation",
+    "group": "Tractor Beam",
+    "label": "Reset\nRotation",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/detach",
+    "action": "tractor_beam/tractor_beam_detach",
+    "group": "Tractor Beam",
+    "label": "Detach",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/throw",
+    "action": "tractor_beam/tractor_beam_throw",
+    "group": "Tractor Beam",
+    "label": "Throw",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/ship_distance_down",
+    "action": "spaceship_salvage/tractor_beam_vehicle_decrease_distance",
+    "group": "Tractor Beam",
+    "label": "Ship Beam\nIn",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Tractor Beam/ship_distance_up",
+    "action": "spaceship_salvage/tractor_beam_vehicle_increase_distance",
+    "group": "Tractor Beam",
+    "label": "Ship Beam\nOut",
+    "hold": 0,
+    "tap": false,
+    "since": "1.2.66"
+  },
+  {
+    "id": "Ship & Utilities/mobiglas",
+    "action": "spaceship_hud/mobiglas",
+    "group": "Utilities",
+    "label": "mobiGlas",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/starmap",
+    "action": "spaceship_hud/v_starmap",
+    "group": "Utilities",
+    "label": "Star\nMap",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/vtol",
+    "action": "spaceship_movement/v_vtol_toggle",
+    "group": "Utilities",
+    "label": "VTOL",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/autoland",
+    "action": "spaceship_movement/v_autoland",
+    "group": "Utilities",
+    "label": "Auto\nLand",
+    "hold": 450,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/loading_area",
+    "action": "spaceship_movement/v_atc_loading_area_request",
+    "group": "Utilities",
+    "label": "Loading\nArea",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/lights",
+    "action": "lights_controller/v_lights",
+    "group": "Utilities",
+    "label": "Lights",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/night_vision",
+    "action": "seat_general/v_light_amplification_toggle",
+    "group": "Utilities",
+    "label": "Night\nVision",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/transform",
+    "action": "spaceship_movement/v_transform_cycle",
+    "group": "Utilities",
+    "label": "Wings /\nConfig",
+    "hold": 0,
+    "tap": true
+  },
+  {
+    "id": "Ship & Utilities/speed_down",
+    "action": "spaceship_movement/v_ifcs_speed_limiter_decrement",
+    "group": "Utilities",
+    "label": "Speed\nLimit −",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/speed_up",
+    "action": "spaceship_movement/v_ifcs_speed_limiter_increment",
+    "group": "Utilities",
+    "label": "Speed\nLimit +",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/emergency_exit",
+    "action": "seat_general/v_emergency_exit",
+    "group": "Utilities",
+    "label": "Emerg.\nExit",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/eject",
+    "action": "seat_general/v_eject",
+    "group": "Utilities",
+    "label": "EJECT",
+    "hold": 0,
+    "tap": false
+  },
+  {
+    "id": "Ship & Utilities/self_destruct",
+    "action": "spaceship_general/v_self_destruct",
+    "group": "Utilities",
+    "label": "Self\nDestruct",
+    "hold": 0,
+    "tap": false
   },
   {
     "id": "Mining/mining_mode",
@@ -680,195 +981,6 @@
     "tap": false
   },
   {
-    "id": "Scan/scan_mode",
-    "action": "seat_general/v_toggle_scan_mode",
-    "group": "Scan",
-    "label": "Scan\nMode",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/ping",
-    "action": "spaceship_radar/v_invoke_ping",
-    "group": "Scan",
-    "label": "Ping",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/scan",
-    "action": "spaceship_scanning/v_scanning_trigger_scan",
-    "group": "Scan",
-    "label": "Scan",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/angle_down",
-    "action": "spaceship_scanning/v_dec_scan_focus_level",
-    "group": "Scan",
-    "label": "Angle\n−",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/angle_up",
-    "action": "spaceship_scanning/v_inc_scan_focus_level",
-    "group": "Scan",
-    "label": "Angle\n+",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/prev_tab",
-    "action": "spaceship_scanning/v_ui_prev_scan_tab",
-    "group": "Scan",
-    "label": "Prev\nTab",
-    "hold": 0,
-    "tap": true,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/next_tab",
-    "action": "spaceship_scanning/v_ui_next_scan_tab",
-    "group": "Scan",
-    "label": "Next\nTab",
-    "hold": 0,
-    "tap": true,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/prev_page",
-    "action": "spaceship_scanning/v_ui_prev_scan_page",
-    "group": "Scan",
-    "label": "Prev\nPage",
-    "hold": 0,
-    "tap": true,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/next_page",
-    "action": "spaceship_scanning/v_ui_next_scan_page",
-    "group": "Scan",
-    "label": "Next\nPage",
-    "hold": 0,
-    "tap": true,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/prev_contact",
-    "action": "spaceship_scanning/v_ui_prev_contact",
-    "group": "Scan",
-    "label": "Prev\nContact",
-    "hold": 0,
-    "tap": true,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Scan/next_contact",
-    "action": "spaceship_scanning/v_ui_next_contact",
-    "group": "Scan",
-    "label": "Next\nContact",
-    "hold": 0,
-    "tap": true,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/distance_down",
-    "action": "tractor_beam/tractor_beam_decrease_distance",
-    "group": "Tractor Beam",
-    "label": "Pull\nIn",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/distance_up",
-    "action": "tractor_beam/tractor_beam_increase_distance",
-    "group": "Tractor Beam",
-    "label": "Push\nOut",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/rotate",
-    "action": "tractor_beam/tractor_beam_rotate",
-    "group": "Tractor Beam",
-    "label": "Rotate",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/roll_down",
-    "action": "tractor_beam/tractor_beam_rotate_z_down",
-    "group": "Tractor Beam",
-    "label": "Rotate\nZ −",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/roll_up",
-    "action": "tractor_beam/tractor_beam_rotate_z_up",
-    "group": "Tractor Beam",
-    "label": "Rotate\nZ +",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/reset_rotation",
-    "action": "tractor_beam/tractor_beam_reset_rotation",
-    "group": "Tractor Beam",
-    "label": "Reset\nRotation",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/detach",
-    "action": "tractor_beam/tractor_beam_detach",
-    "group": "Tractor Beam",
-    "label": "Detach",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/throw",
-    "action": "tractor_beam/tractor_beam_throw",
-    "group": "Tractor Beam",
-    "label": "Throw",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/ship_distance_down",
-    "action": "spaceship_salvage/tractor_beam_vehicle_decrease_distance",
-    "group": "Tractor Beam",
-    "label": "Ship Beam\nIn",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
-    "id": "Tractor Beam/ship_distance_up",
-    "action": "spaceship_salvage/tractor_beam_vehicle_increase_distance",
-    "group": "Tractor Beam",
-    "label": "Ship Beam\nOut",
-    "hold": 0,
-    "tap": false,
-    "since": "1.2.66"
-  },
-  {
     "id": "Ground Vehicle/gv_start",
     "action": "vehicle_general/v_flightready",
     "group": "Ground Vehicle",
@@ -977,118 +1089,6 @@
     "action": "default/pl_exit",
     "group": "Ground Vehicle",
     "label": "Exit\nVehicle",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/mobiglas",
-    "action": "spaceship_hud/mobiglas",
-    "group": "Ship & Utilities",
-    "label": "mobiGlas",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/starmap",
-    "action": "spaceship_hud/v_starmap",
-    "group": "Ship & Utilities",
-    "label": "Star\nMap",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/quantum",
-    "action": "spaceship_quantum/v_toggle_qdrive_engagement",
-    "group": "Ship & Utilities",
-    "label": "Quantum\nJump",
-    "hold": 450,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/vtol",
-    "action": "spaceship_movement/v_vtol_toggle",
-    "group": "Ship & Utilities",
-    "label": "VTOL",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/autoland",
-    "action": "spaceship_movement/v_autoland",
-    "group": "Ship & Utilities",
-    "label": "Auto\nLand",
-    "hold": 450,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/loading_area",
-    "action": "spaceship_movement/v_atc_loading_area_request",
-    "group": "Ship & Utilities",
-    "label": "Loading\nArea",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/lights",
-    "action": "lights_controller/v_lights",
-    "group": "Ship & Utilities",
-    "label": "Lights",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/night_vision",
-    "action": "seat_general/v_light_amplification_toggle",
-    "group": "Ship & Utilities",
-    "label": "Night\nVision",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/transform",
-    "action": "spaceship_movement/v_transform_cycle",
-    "group": "Ship & Utilities",
-    "label": "Wings /\nConfig",
-    "hold": 0,
-    "tap": true
-  },
-  {
-    "id": "Ship & Utilities/speed_down",
-    "action": "spaceship_movement/v_ifcs_speed_limiter_decrement",
-    "group": "Ship & Utilities",
-    "label": "Speed\nLimit −",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/speed_up",
-    "action": "spaceship_movement/v_ifcs_speed_limiter_increment",
-    "group": "Ship & Utilities",
-    "label": "Speed\nLimit +",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/emergency_exit",
-    "action": "seat_general/v_emergency_exit",
-    "group": "Ship & Utilities",
-    "label": "Emerg.\nExit",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/eject",
-    "action": "seat_general/v_eject",
-    "group": "Ship & Utilities",
-    "label": "EJECT",
-    "hold": 0,
-    "tap": false
-  },
-  {
-    "id": "Ship & Utilities/self_destruct",
-    "action": "spaceship_general/v_self_destruct",
-    "group": "Ship & Utilities",
-    "label": "Self\nDestruct",
     "hold": 0,
     "tap": false
   },

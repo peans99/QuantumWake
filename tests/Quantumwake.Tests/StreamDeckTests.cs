@@ -449,4 +449,89 @@ public class StreamDeckTests
         Assert.NotEqual(StreamDeckProfiles.Appearance("preset/Doors/toggle", "Doors", "Doors").Icon,
             StreamDeckProfiles.Appearance("preset/Flight/dock", "Flight", "Dock\nUndock").Icon);
     }
+
+    /// <summary>
+    /// The default deck (1.2.144): seven folders on a 15-key's first page
+    /// rather than twelve, the five small ones opening from Ship Systems with
+    /// the power toggles that left Flight, and Quantum Jump beside Quantum
+    /// Mode in the room that made.
+    /// </summary>
+    [Fact]
+    public void The_default_deck_opens_small_folders_from_ship_systems()
+    {
+        var presets = StreamDeckProfiles.Commands(new ControlCatalogue([], []), null).Where(c => c.Preset && c.Group != "Extended")
+            .Select(c => c with { Key = "n", Problem = null }).ToList();
+        var (folders, parent) = StreamDeckProfiles.Tree(presets.Select(c => c.InFolder));
+        Assert.Equal(["Flight", "Combat", "Ship Systems", "Utilities", "Mining", "Salvage", "Ground Vehicle"], folders.Where(f => parent[f] == ""));
+        Assert.Equal(["Power", "Shields", "Doors", "Scan", "Tractor Beam"], folders.Where(f => parent[f] == "Ship Systems"));
+        Assert.Equal("Flight", presets.Single(c => c.Id == "preset/Ship & Utilities/quantum").Group);
+        Assert.All(presets.Where(c => c.InFolder == "Flight"), c => Assert.DoesNotContain("power", c.Id));
+
+        var profile = StreamDeckProfiles.Build("15", presets, null);
+        var home = Slots(profile, "Star Citizen");
+        Assert.Equal(7, home.Count);
+        var ship = Slots(profile, "Ship Systems");
+        Assert.Equal(["Back", "Power\nAll", "Engines", "Shield\nPower", "Weapon\nPower", "Power", "Shields", "Doors", "Scan", "Tractor Beam"],
+            Enumerable.Range(0, 10).Select(i => ship[$"{i % 5},{i / 5}"]));
+        Assert.Equal("engine", StreamDeckProfiles.GroupAppearance("Ship Systems").Icon);
+        Assert.Equal("utilities", StreamDeckProfiles.GroupAppearance("Utilities").Icon);
+        // Every folder a page points to exists, so the deck has no dead folder key.
+        using var zip = new ZipArchive(new MemoryStream(profile));
+        foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith("/manifest.json") && e.FullName.Contains("/Profiles/")))
+        {
+            using var doc = JsonDocument.Parse(entry.Open());
+            foreach (var action in doc.RootElement.GetProperty("Controllers")[0].GetProperty("Actions").EnumerateObject())
+                if (action.Value.GetProperty("UUID").GetString() == "com.elgato.streamdeck.profile.openchild")
+                    Assert.Contains(zip.Entries, e => e.FullName.EndsWith("/Profiles/" + action.Value.GetProperty("Settings").GetProperty("ProfileUUID").GetString() + "/manifest.json"));
+        }
+    }
+
+    /// <summary>
+    /// A parent is a folder only when it holds something worth the press: keys
+    /// of its own, or two of its children. One child alone stands on the first page.
+    /// </summary>
+    [Fact]
+    public void A_parent_holding_one_folder_steps_aside()
+    {
+        var (alone, up) = StreamDeckProfiles.Tree(["Flight", "Scan"]);
+        Assert.Equal(["Flight", "Scan"], alone);
+        Assert.Equal("", up["Scan"]);
+        var (two, parent) = StreamDeckProfiles.Tree(["Scan", "Doors"]);
+        Assert.Equal(["Ship Systems", "Scan", "Doors"], two);
+        Assert.Equal(["", "Ship Systems", "Ship Systems"], two.Select(f => parent[f]));
+    }
+
+    /// <summary>
+    /// Commands picked from the whole catalogue join the preset folder they
+    /// belong beside (1.2.144) instead of a folder per action map, which gave
+    /// "Cockpit" and "Seats and Operator Modes" two keys each.
+    /// </summary>
+    [Theory]
+    [InlineData("seat_general/v_set_guns_mode", "Combat")]                     // a preset presses it
+    [InlineData("spaceship_general/v_lock_all_doors", "Doors")]
+    [InlineData("spaceship_movement/v_transform_deploy", "Utilities")]          // beside v_transform_cycle
+    [InlineData("spaceship_power/v_power_set_weapons_on", "Ship Systems")]      // not into the laid-out pips
+    [InlineData("vehicle_general/v_close_all_doors", "Ground Vehicle")]        // vehicle_general is the ground vehicles' map
+    [InlineData("unknown_map/v_open_all_doors", "Doors")]                       // a map no preset uses: the same action name
+    [InlineData("spaceship_salvage/v_salvage_toggle_beam_spacing_axis", "Salvage")]
+    [InlineData("player_choice/pc_focus", null)]                                // nothing like it: its own folder
+    public void A_catalogue_pick_joins_the_preset_folder_it_belongs_beside(string action, string? folder)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "integrations", "streamdeck", "presets.json")));
+        var presets = doc.RootElement.EnumerateArray().Select(p => (p.GetProperty("action").GetString()!, p.GetProperty("group").GetString()!)).ToList();
+        Assert.Equal(folder, StreamDeckProfiles.FolderFor(action, presets));
+    }
+
+    [Fact]
+    public void A_catalogue_pick_is_built_into_its_folder_but_listed_under_its_action_map()
+    {
+        var lockDoors = new ActionInfo("spaceship_general", "v_lock_all_doors", "Lock All Doors", "", "l", "", "", "", "press", "");
+        var catalogue = new ControlCatalogue([new("spaceship_general", "Vehicles - Cockpit", "FLIGHT")], [lockDoors]);
+        var pick = StreamDeckProfiles.Commands(catalogue, null).Single(c => !c.Preset);
+        Assert.Equal(("Vehicles - Cockpit", "Doors"), (pick.Group, pick.InFolder));
+        // Listed ahead of the presets, built after them: Flight still leads the first page, Open Doors its folder.
+        var profile = StreamDeckProfiles.Build("15", [pick, Preset("Flight/gear", "Flight", "Gear"), Preset("Doors/open", "Doors", "Open")], null);
+        Assert.Equal(["Flight", "Doors"], new[] { "0,0", "1,0" }.Select(s => Slots(profile, "Star Citizen")[s]));
+        Assert.Equal(["Open", "Lock All Doors"], new[] { "1,0", "2,0" }.Select(s => Slots(profile, "Doors")[s]));
+    }
 }

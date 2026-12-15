@@ -12,6 +12,7 @@
     {"icon":"ground","color":"#c4d98b","match":["ground","on foot","e.v.a"]},
     {"icon":"utilities","color":"#b2c5e5","match":["ship & utilities","utility","utilities","interaction","social","camera","seats","view","mobiglas","lights","voip"]},
     {"icon":"extended","color":"#d4b2f5","match":["extended"]},
+    {"icon":"engine","color":"#7be08c","match":["ship systems"]},
     {"icon":"flight","color":"#77d8f0","match":["flight","spaceship","ship","navigation","quantum","cockpit","multi function"]}
   ],
   "actions": [

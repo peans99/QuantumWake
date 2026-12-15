@@ -42069,6 +42069,32 @@ let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckP
 /* Folders whose keys stand where they act (1.2.115), as the server lays them
    out: the shield faces round Balance, the pips a column per system. */
 let deckLayouts = {};
+/* Folders that open from inside another (1.2.144), child to parent, as the
+   server reads them from folders.json. A command's folder is where it stands
+   on the deck; its group stays the game's heading in the list of every command. */
+let deckParents = {};
+const deckFolderOf = (c) => c.folder || c.group;
+/**
+ * The folders the deck holds, in the order they first appear, and the one each
+ * opens from ('' for the deck's first page) - StreamDeckProfiles.Tree, rule for
+ * rule. A parent is there when it has keys of its own or two of its children
+ * are; otherwise its one child stands where it would have, since a folder that
+ * holds a single folder is a press for nothing.
+ */
+function deckTree(chosen) {
+  const present = [...new Set(chosen.map(deckFolderOf))];
+  const holds = (parent) => present.includes(parent) || present.filter(g => deckParents[g] === parent).length >= 2;
+  const folders = [], parent = {};
+  for (const group of present) {
+    const up = deckParents[group];
+    if (up && holds(up)) {
+      if (!folders.includes(up)) { folders.push(up); parent[up] = DECK_HOME; }
+      parent[group] = up;
+    } else if (!(group in parent)) parent[group] = DECK_HOME;
+    if (!folders.includes(group)) folders.push(group);
+  }
+  return { folders, parent, children: (name) => folders.filter(f => parent[f] === name) };
+}
 
 /* Folders as pages of cells (1.2.127), the same pages the profile is built
    from: the export sends them, so a key dragged here is where it lands on
@@ -42185,12 +42211,13 @@ function deckSettle(stored, ids, capacity, backFirst) {
   }
   return deckMarked(flat, capacity, backFirst);
 }
-/** What a folder holds: its own keys, and one from another folder its layout stands in it (Shield Power). */
+/** What a folder holds: its own keys, one from another folder its layout stands in it (Shield Power), then the folders that open from it. */
 function deckFolderIds(folder, chosen, model) {
-  if (folder === DECK_HOME) return [...new Set(chosen.map(c => c.group))];
-  const own = chosen.filter(c => c.group === folder).map(c => c.id);
-  const laid = deckLayoutCells(folder, model, chosen);
-  return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : own;
+  const tree = deckTree(chosen), children = tree.children(folder);
+  if (folder === DECK_HOME) return children;
+  const own = chosen.filter(c => deckFolderOf(c) === folder).map(c => c.id);
+  const laid = children.length ? null : deckLayoutCells(folder, model, chosen);
+  return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : [...own, ...children];
 }
 /** The pages a folder shows and is built from. */
 function deckFolderPages(folder, chosen, model) {
@@ -42198,18 +42225,18 @@ function deckFolderPages(folder, chosen, model) {
   const ids = deckFolderIds(folder, chosen, model);
   const stored = deckArrangement[model]?.[folder];
   if (Array.isArray(stored)) return deckSettle(stored, ids, capacity, backFirst);
-  const laid = folder === DECK_HOME ? null : deckLayoutCells(folder, model, chosen);
+  const laid = folder === DECK_HOME || deckTree(chosen).children(folder).length ? null : deckLayoutCells(folder, model, chosen);
   if (laid && laid.length <= capacity)
     return [Array.from({ length: capacity }, (_, i) => laid[i] === 'back' ? '<' : laid[i]?.id || '')];
   const byId = new Map(chosen.map(c => [c.id, c]));
-  const labelOf = folder === DECK_HOME ? (name) => deckGroups.get(name)?.title || name : (id) => byId.get(id)?.label || id;
+  const labelOf = (cell) => byId.get(cell)?.label || deckGroups.get(cell)?.title || cell;
   return deckAutoPages(ids, labelOf, model, backFirst);
 }
 /** Every folder's pages, as the export sends them. */
 function deckExportPages() {
   const chosen = deckSelected(), model = $('#deck-model')?.value || '15';
   const pages = { [DECK_HOME]: deckFolderPages(DECK_HOME, chosen, model) };
-  for (const group of new Set(chosen.map(c => c.group))) pages[group] = deckFolderPages(group, chosen, model);
+  for (const folder of deckTree(chosen).folders) pages[folder] = deckFolderPages(folder, chosen, model);
   return pages;
 }
 /**
@@ -42245,19 +42272,22 @@ function deckMoveKey(folder, from, to) {
 /**
  * A command dragged from the list onto a cell (1.2.129): ticked, and put
  * where it was dropped. A key already there moves to the first free cell.
- * On the deck's first page it is its folder that is placed, when the folder
- * is new. A command can only go in its own folder - the folder is what the
- * game calls its group - so a drop on another folder's page does nothing.
+ * On a page its folder opens from - the deck's first, or a parent such as
+ * Ship Systems - it is its folder that is placed, when the folder is new. A
+ * command can only go in its own folder, so a drop on another folder's page
+ * does nothing.
  */
 function deckPlaceKey(folder, id, to) {
   const command = deckCommands.find(c => c.id === id);
   if (!command || command.problem) return false;
-  if (folder !== DECK_HOME && folder !== command.group) return false;
+  const own = deckFolderOf(command), tree = deckTree([...deckSelected(), command]);
+  let item = own === folder ? id : own;
+  while (item !== id && item && tree.parent[item] !== folder) item = tree.parent[item];
+  if (!item) return false;
   const model = $('#deck-model')?.value || '15', { capacity } = deckGrid(model);
-  const item = folder === DECK_HOME ? command.group : id;
   const flat = deckFolderPages(folder, deckSelected(), model).flat();
   const at = flat.indexOf(item);
-  if (deckSelection.has(id) && at >= 0) return folder === DECK_HOME ? false : deckMoveKey(folder, at, to);
+  if (deckSelection.has(id) && at >= 0) return item !== id ? false : deckMoveKey(folder, at, to);
   deckSelection.add(id);
   if (at >= 0) { renderStreamDeck(); return true; }   // its folder is already on the deck
   const target = deckDropCell(flat, to, capacity);
@@ -42274,17 +42304,24 @@ function deckTakeOff(folder, from) {
   const model = $('#deck-model')?.value || '15';
   const cell = deckFolderPages(folder, deckSelected(), model).flat()[from];
   if (!cell || cell === '<' || cell === '>') return false;
-  if (folder === DECK_HOME) { for (const c of deckSelected()) if (c.group === cell) deckSelection.delete(c.id); }
-  else deckSelection.delete(cell);
+  const tree = deckTree(deckSelected());
+  if (tree.folders.includes(cell)) {
+    // A folder goes with everything in it, the folders that open from it included.
+    for (const c of deckSelected()) { const f = deckFolderOf(c); if (f === cell || tree.parent[f] === cell) deckSelection.delete(c.id); }
+  } else deckSelection.delete(cell);
   renderStreamDeck();
   return true;
 }
 /** Starting to drag a command from the list: the preview turns to the folder it will go in. */
 function deckDragCommand(command) {
   deckDragging = { place: command.id };
-  const groups = new Set(deckSelected().map(c => c.group));
-  if (groups.has(command.group)) {
-    if (deckPreviewGroup !== command.group) { deckPreviewTrail = [{ group: null, offset: 0 }]; deckPreviewGroup = command.group; deckPreviewOffset = 0; }
+  const tree = deckTree(deckSelected()), folder = deckFolderOf(command);
+  if (tree.folders.includes(folder)) {
+    if (deckPreviewGroup !== folder) {
+      const up = tree.parent[folder];
+      deckPreviewTrail = [{ group: null, offset: 0 }, ...(up ? [{ group: up, offset: 0 }] : [])];
+      deckPreviewGroup = folder; deckPreviewOffset = 0;
+    }
   } else { deckPreviewTrail = []; deckPreviewGroup = null; deckPreviewOffset = 0; }
   renderDeckPreview();
 }
@@ -42444,7 +42481,9 @@ function deckShown() {
   const query = ($('#deck-search')?.value || '').trim().toLowerCase();
   return deckCommands.filter(c => ($('#deck-scope')?.value !== 'presets' || c.preset) && (!query || (c.label + ' ' + c.group + ' ' + c.key).toLowerCase().replace(/\s+/g, ' ').includes(query)));
 }
-function deckSelected() { return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem); }
+/* Presets ahead of catalogue picks (1.2.144), as the profile builder sorts them:
+   a pick that joins a preset folder goes after its keys, not before. */
+function deckSelected() { return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem).sort((a, b) => (b.preset ? 1 : 0) - (a.preset ? 1 : 0)); }
 /* How the button has to be pressed, from the game's rule for the action. The
    deck mirrors the finger like a keyboard, so a delayed action that is only
    touched never fires; without the number that reads as a broken button. */
@@ -42483,6 +42522,20 @@ function deckVersionAfter(a, b) {
  * choice are ticked as the defaults would be. A choice saved before 1.2.66
  * carries no version and counts as older than every preset that has one.
  */
+/**
+ * A command ticked in the list of every command that a preset already presses
+ * is that preset (1.2.144): the same key in the same folder, under the
+ * preset's shorter label. Lock All Doors and Set Guns Mode picked that way
+ * stood as two keys each in folders of their own, beside the presets.
+ */
+function deckPreferPresets() {
+  for (const id of [...deckSelection]) {
+    const picked = deckCommands.find(c => c.id === id);
+    if (!picked || picked.preset) continue;
+    const preset = deckCommands.find(c => c.preset && c.action === picked.id && !c.problem);
+    if (preset) { deckSelection.delete(id); deckSelection.add(preset.id); }
+  }
+}
 function addDeckPresetsSince() {
   if (deckRestoredFrom === null || !deckCommands.length) return;
   for (const c of deckCommands)
@@ -42554,9 +42607,11 @@ async function loadStreamDeck() {
     addDeckPresetsSince();
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
     deckLayouts = data.layouts || {};
+    deckParents = data.parents || {};
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && c.group !== 'Extended' && !c.problem).map(c => c.id)); deckInitialised = true; }
     for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
+    deckPreferPresets();
     deckKeysAsked = null;
     status.textContent = !data.ready ? tx('Game controls are not available yet. Wait for the game files to finish reading, then refresh.')
       : $('#deck-source').value === 'defaults' ? tx('Using the selected game installation’s default bindings.')
@@ -42588,8 +42643,13 @@ function renderStreamDeck() {
     const chosen = commands.filter(c => deckSelection.has(c.id)).length;
     check.checked = commands.length > 0 && chosen === commands.length; check.indeterminate = chosen > 0 && chosen < commands.length; check.disabled = !commands.length;
     row.classList.toggle('deck-category-selected', chosen > 0);
+    // A folder that opens from another says which, so Power under Ship Systems is not looked for on the first page.
+    row.classList.toggle('deck-category-child', !!deckParents[group]);
+    if (deckParents[group]) row.title = tx('Opens from {folder} on the deck', { folder: tx(deckParents[group]) });
     check.addEventListener('change', () => { for (const c of commands) if (check.checked) deckSelection.add(c.id); else deckSelection.delete(c.id); renderStreamDeck(); });
-    row.append(check, deckIcon(deckArt({ group }, true)), el('span', '', tx(group)), el('small', 'muted', chosen + '/' + commands.length)); categories.append(row);
+    row.append(check, deckIcon(deckArt({ group }, true)));
+    if (deckParents[group]) row.append(el('small', 'muted deck-category-parent', tx(deckParents[group]) + ' ›'));
+    row.append(el('span', '', tx(group)), el('small', 'muted', chosen + '/' + commands.length)); categories.append(row);
   }
   const list = $('#deck-commands'); list.textContent = '';
   let group = '';
@@ -42651,19 +42711,20 @@ function deckLayoutCells(group, model, chosen) {
   const grid = deckLayouts[group]?.[model];
   if (!grid) return null;
   const placed = new Set(grid.flat().filter(cell => cell && cell !== '<').map(cell => 'preset/' + cell));
-  if (!chosen.filter(c => c.group === group).every(c => placed.has(c.id))) return null;
+  if (!chosen.filter(c => deckFolderOf(c) === group).every(c => placed.has(c.id))) return null;
   const byId = new Map(chosen.map(c => [c.id, c]));
   return grid.flat().map(cell => cell === '<' ? 'back' : byId.get('preset/' + cell) || null);
 }
 function renderDeckPreview() {
   const chosen = deckSelected(), columns = $('#deck-model').value === 'xl' ? 8 : 5, capacity = columns * (columns === 8 ? 4 : 3);
-  const groups = [...new Set(chosen.map(c => c.group))];
+  const tree = deckTree(chosen), groups = tree.folders;
   $('#deck-count').textContent = tx('{count} commands selected · {groups} folders', { count: chosen.length, groups: groups.length });
   $('#deck-download').disabled = !chosen.length;
   $('#deck-open').disabled = !chosen.length;
   const preview = $('#deck-preview'); preview.textContent = ''; preview.style.setProperty('--deck-columns', columns);
   if (deckPreviewGroup && !groups.includes(deckPreviewGroup)) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
-  $('#deck-preview-location').textContent = deckPreviewGroup || 'Star Citizen';
+  const above = deckPreviewGroup ? tree.parent[deckPreviewGroup] : '';
+  $('#deck-preview-location').textContent = above ? above + ' › ' + deckPreviewGroup : deckPreviewGroup || 'Star Citizen';
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
   const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it, a command from the list to place it, or a key back onto the list to take it off.');
   const folder = deckPreviewGroup ?? DECK_HOME, model = $('#deck-model').value;
@@ -42677,8 +42738,8 @@ function renderDeckPreview() {
     if (cell === '<') return { text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack, mark: '<' };
     if (cell === '>') return { text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, page + 1), mark: '>' };
     if (!cell) return null;
-    if (folder === DECK_HOME) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
     const command = byId.get(cell);
+    if (!command && groups.includes(cell)) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
     return command && { text: command.label, command, art: deckArt(command), click: () => deckPreviewDetail(command) };
   });
   const dropOn = (key, index, mark) => {
@@ -42743,7 +42804,7 @@ $('#deck-saved')?.addEventListener('change', async () => {
   const sourceBefore = $('#deck-source')?.value;
   applyDeckChoice(setup.data);
   if ($('#deck-source')?.value !== sourceBefore) await loadStreamDeck();
-  else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); renderStreamDeck(); }
+  else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); deckPreferPresets(); renderStreamDeck(); }
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
 $('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });

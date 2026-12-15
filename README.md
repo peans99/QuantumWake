@@ -450,7 +450,23 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.143
+### 1.2.144
+
+- **Fewer, fuller Stream Deck folders.** The first page of a 15-key deck had
+  twelve folders side by side, several with only a handful of keys. Power,
+  Shields, Doors, Scan and Tractor Beam now open from a new **Ship Systems**
+  folder, which also holds Power All, Engines, Shield Power and Weapon Power.
+  The first page now has seven folders: Flight, Combat, Ship Systems,
+  Utilities (was Ship & Utilities), Mining, Salvage and Ground Vehicle, plus
+  Extended if you pick it. Quantum Jump moved into Flight, beside Quantum
+  Mode. If you pick only one of the five, it stays on the first page rather
+  than sit alone inside Ship Systems.
+- **Commands picked from "All game commands" join the folder they belong
+  in** instead of getting a folder of their own for each game category. Lock
+  All Doors used to come out as a "Cockpit" folder with two keys, and Set
+  Guns Mode as "Seats and Operator Modes". A command that a ready-made key
+  already presses becomes that key. Your saved choice keeps every key; build
+  the profile again and open it in Stream Deck to get the new folders.
 
 - **Free keys are no longer handed out twice.** While Star Citizen is
   running, the app cannot change your keybindings directly. It saves an

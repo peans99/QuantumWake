@@ -1,0 +1,10 @@
+{
+  "_": "Folders that open from inside another folder rather than from the deck's first page (1.2.144): child -> parent. Twelve folders side by side on a 15-key deck left the first page a wall of folders, several holding two to seven keys. A parent with no keys of its own and only one of its children picked steps aside, and that child stands on the first page: a folder that holds one folder is a press for nothing.",
+  "parents": {
+    "Power": "Ship Systems",
+    "Shields": "Ship Systems",
+    "Doors": "Ship Systems",
+    "Scan": "Ship Systems",
+    "Tractor Beam": "Ship Systems"
+  }
+}

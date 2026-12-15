@@ -31,18 +31,20 @@ but one built yesterday does.
 ## What a profile contains
 
 - **Two models:** 15 keys (5 × 3) and XL (32 keys, 8 × 4).
-- **Folders by category.** The home page holds one folder per category; Back
+- **Folders by category, some inside others.** The home page holds Flight,
+  Combat, Ship Systems, Utilities, Mining, Salvage and Ground Vehicle; Power,
+  Shields, Doors, Scan and Tractor Beam open from Ship Systems (below). Back
   sits top left on every page, and a category with more commands than fit gets
-  More at the bottom right. Shields and Power are laid out by where their keys
-  act rather than in list order (below).
-- **144 preset commands in 12 categories:** Flight 14, Combat 13, Power 12,
-  Shields 7, Doors 6, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
-  Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
-  Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
+  More at the bottom right. Shields, Power and Doors are laid out by where
+  their keys act rather than in list order (below).
+- **144 preset commands in 13 categories:** Flight 11, Combat 13, Ship Systems 4,
+  Power 12, Shields 7, Doors 6, Scan 11, Tractor Beam 10, Utilities 13,
+  Mining 15, Salvage 15, Ground Vehicle 14, Extended 13 (G-Safe, ESP, Speed
+  Limiter and Proximity Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
   original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
   each tied to one action-map id; all 144 name an action this install's game
   defines. Extended is off by default, so a first profile offers 131 commands in
-  11 folders, less any your bindings cannot reach (below). Any of the game's
+  12 folders, 7 of them on the first page, less any your bindings cannot reach (below). Any of the game's
   other actions can be added from "All game commands".
 - **The game as its application.** The profile names `Bin64\StarCitizen.exe`
   from the selected install, so Stream Deck switches to it when the game is in
@@ -54,8 +56,8 @@ wheel.
 
 ## Operator and master modes
 
-Each mode key sits in the folder where it is used: NAV, SCM and Quantum in
-Flight, Guns and Missiles in Combat, Scan in Mining, Salvage and its own Scan
+Each mode key sits in the folder where it is used: NAV, SCM, Quantum Mode
+and Quantum Jump in Flight, Guns and Missiles in Combat, Scan in Mining, Salvage and its own Scan
 folder. Mining and Salvage also carry **Next Mode**, the industrial cycle.
 
 4.10.3 left most of these without a key. On this install's bindings only four
@@ -104,15 +106,16 @@ Sh.Pwr  .      Back    .      Bottom     .      WPN −   ENG −   SHD −   Po
 The XL puts the same shapes in the middle of its 8 × 4 and adds a row of
 Weapon Power, Engines and Shield Power under the pip columns. The blank keys
 are deliberate: pulling the next key forward into a gap would break the shape.
-A cell may name a preset from another folder (Shield Power lives in Flight),
+A cell may name a preset from another folder (Shield Power lives in Ship Systems),
 which then appears in both when it is picked, and in neither layout when it
 is not.
 
 The rule the builder and the preview share (`LayoutFor` / `deckLayoutCells`):
 the grid is used only when every key picked for that folder has a place in
-it. A key added from *All game commands* can only land in a folder named
-after its game category, never "Shields" or "Power", but if one ever did, the
-folder falls back to a list rather than drop it. A test holds each grid to the
+it. A key added from *All game commands* only joins a laid-out folder when it
+presses one of that folder's own actions, and then the page swaps it for the
+preset (below); if a stranger ever did land there, the folder falls back to a
+list rather than drop it. A test holds each grid to the
 device's size, Back at top left, and every preset of the folder placed once.
 
 Each face key has its own glyph, the ship seen from above with the face it
@@ -180,11 +183,46 @@ coming out short.
 Since 1.2.129 a command can also be dragged from the list straight onto a
 cell: it is ticked and placed there, and a key already in that cell moves to
 the first free one. The preview turns to the command's folder as the drag
-starts, because a key can only go in its own folder - the folder is the
-game's group for it. On the deck's first page, a command whose folder is new
+starts, because a key can only go in its own folder. On the deck's first
+page, or on Ship Systems for one of its folders, a command whose folder is new
 places the folder. A key dragged from the preview back onto the list comes
 off the deck. A key unticked later leaves its gap; one ticked later takes
 the first free cell.
+
+## Folders inside folders (1.2.144)
+
+Twelve categories side by side made the first page of a 15-key deck a wall of
+folders, and several held little: Doors 6, Shields 7. Picks from *All game
+commands* made it worse, one folder per game category, so Nicolas's deck had
+14 folders on its first page, two of them with two keys each: "Cockpit" (Lock
+and Unlock All Doors) and "Seats and Operator Modes" (Set Guns and Set Missile
+Mode), all four already presets in Doors and Combat.
+
+- **Ship Systems** holds Power All, Engines, Shield Power and Weapon Power,
+  which left Flight, and opens Power, Shields, Doors, Scan and Tractor Beam.
+  `integrations/streamdeck/folders.json` names each child's parent. Flight
+  took Quantum Jump from what was *Ship & Utilities*, now *Utilities*, so
+  Quantum Mode and Quantum Jump share a page. Preset ids did not change, so a
+  remembered choice keeps every key.
+- **A parent steps aside when it would hold one folder.** It is on the deck
+  when it has keys of its own or two of its children are picked; otherwise
+  the one child stands on the first page. `StreamDeckProfiles.Tree` and
+  `deckTree` follow the same rule, so the preview is the deck.
+- **Catalogue picks join a preset folder** (`FolderFor`): the preset that
+  presses the same action; else, in the same action map, the folder whose
+  action name shares the longest start (Transform Deploy goes beside Wings /
+  Config in Utilities), more presets from the map breaking a tie; else, from
+  a map no preset uses, a preset with the same action name. Laid-out folders
+  and Extended take only their own actions. A pick nothing resembles keeps a
+  folder named for its category, as before. On this install 497 of 1,104
+  catalogue commands find a preset folder; all 11 of Nicolas's picks did.
+- **A pick a preset already presses becomes the preset** when the choice is
+  read: the same key under the shorter label, and not twice.
+- Presets come ahead of catalogue picks in every folder and on the first page,
+  so Flight still leads and a borrowed key goes after the folder's own.
+
+Against Nicolas's own choice and bindings the 15-key deck went from 14 folders
+on the first page to 8 (the seven above and Extended, which he picked).
 
 ## Holds and taps
 
