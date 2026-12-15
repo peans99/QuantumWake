@@ -14,10 +14,19 @@ namespace Quantumwake.Server;
 /// <param name="TapOrHold">A tap fires the action and holding for <paramref name="HoldFor"/> fires its hold version.</param>
 /// <param name="Since">For a preset added after choices were remembered, the version that added it.</param>
 /// <param name="Action">The game action a preset presses; a catalogue command's id already is one.</param>
+/// <param name="Folder">For a command picked from the whole catalogue, the preset folder it joins on the deck
+/// (1.2.144); null keeps it in a folder named for its <paramref name="Group"/>, as before.</param>
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
-    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null)
+    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null)
 {
     public DeckAppearance Appearance => StreamDeckProfiles.Appearance(Id, Group, Label);
+
+    /// <summary>
+    /// The deck folder the key stands in. Group stays the game's action map, so
+    /// the list of every command still reads under the game's own headings.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string InFolder => Folder ?? Group;
 
     /// <summary>
     /// What telemetry knows the key by. A preset's own id is "preset/Flight/gear",
@@ -42,7 +51,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.3.0";
+    public const string PluginVersion = "1.2.4.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -137,7 +146,77 @@ public static class StreamDeckProfiles
                 : action with { Id = "preset/" + preset.Id, Action = action.Id, Group = preset.Group, Label = preset.Label, Preset = true, Hold = preset.Hold, Tap = preset.Tap,
                     HoldFor = settled ? 0 : action.HoldFor, TapOrHold = !settled && action.TapOrHold, Since = preset.Since });
         }
+        var places = presets.Select(p => (p.Action, p.Group)).ToList();
+        for (var i = 0; i < commands.Count; i++)
+            if (!commands[i].Preset && FolderFor(commands[i].Id, places) is { } folder) commands[i] = commands[i] with { Folder = folder };
         return commands;
+    }
+
+    /// <summary>
+    /// The preset folder a command picked from the whole catalogue joins
+    /// (1.2.144), or null to keep the folder named for its action map. Each
+    /// action map used to become a folder of its own, and the picks that make
+    /// people reach for the catalogue are the ones next to a preset: Lock All
+    /// Doors and Set Guns Mode came out as "Cockpit" and "Seats and Operator
+    /// Modes", two keys each, beside a Doors and a Combat that already had them.
+    /// In order: the preset that presses the same action; then, within the same
+    /// action map, the folder whose action name shares the longest start
+    /// (v_transform_deploy goes where v_transform_cycle is, not where landing
+    /// gear is), more presets from the map breaking a tie; then, from a map no
+    /// preset uses, a preset with the same action name. A laid-out
+    /// folder only takes its own action: a stranger has no place in the
+    /// shape, and the whole folder would fall back to a list for it. Extended
+    /// takes nothing but its own either, since it is off unless picked and a
+    /// pick would open it for one key.
+    /// </summary>
+    public static string? FolderFor(string action, IReadOnlyList<(string Action, string Group)> presets)
+    {
+        var exact = presets.FirstOrDefault(p => p.Action == action).Group;
+        if (exact is not null) return exact;
+        static (string Map, string Name) Split(string id) { var at = id.IndexOf('/'); return at < 0 ? ("", id) : (id[..at], id[(at + 1)..]); }
+        var (map, name) = Split(action);
+        var open = presets.Where(p => p.Group != "Extended" && !Layouts.ContainsKey(p.Group)).ToList();
+        static int Shared(string a, string b) { var n = 0; while (n < a.Length && n < b.Length && a[n] == b[n]) n++; return n; }
+        var sameMap = open.Where(p => Split(p.Action).Map == map).ToList();
+        if (sameMap.Count > 0)
+            return sameMap.GroupBy(p => p.Group).OrderByDescending(g => g.Max(p => Shared(Split(p.Action).Name, name))).ThenByDescending(g => g.Count()).First().Key;
+        return presets.FirstOrDefault(p => p.Group != "Extended" && Split(p.Action).Name == name).Group;
+    }
+
+    /// <summary>Folders that open from inside another (1.2.144), child to parent, from folders.json.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Parents = ReadParents();
+
+    private static IReadOnlyDictionary<string, string> ReadParents()
+    {
+        using var doc = JsonDocument.Parse(Resource("folders"));
+        return doc.RootElement.GetProperty("parents").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The folders a deck holds, in the order they first appear, and the one
+    /// each opens from (<see cref="HomePages"/> for the deck's first page).
+    /// A parent is there when it has keys of its own or two of its children
+    /// are; otherwise its one child stands where the parent would have, since
+    /// a folder that holds a single folder is a press for nothing. One level:
+    /// the preview builds the same tree from the same map, so what it shows
+    /// is what is built.
+    /// </summary>
+    public static (List<string> Folders, Dictionary<string, string> Parent) Tree(IEnumerable<string> groups)
+    {
+        var present = groups.Distinct().ToList();
+        bool Holds(string parent) => present.Contains(parent) || present.Count(g => Parents.TryGetValue(g, out var p) && p == parent) >= 2;
+        var folders = new List<string>(); var parentOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in present)
+        {
+            if (Parents.TryGetValue(group, out var parent) && Holds(parent))
+            {
+                if (!folders.Contains(parent)) { folders.Add(parent); parentOf[parent] = HomePages; }
+                parentOf[group] = parent;
+            }
+            else parentOf.TryAdd(group, HomePages);
+            if (!folders.Contains(group)) folders.Add(group);
+        }
+        return (folders, parentOf);
     }
     /// <summary>
     /// Folders laid out the way they act (1.2.115): the shield faces round the
@@ -222,7 +301,9 @@ public static class StreamDeckProfiles
                 // after it was saved can be ticked when it is restored (1.2.66).
                 return Results.Ok(new { ready = !lib.GameCommodities.Controls.Catalogue.IsEmpty, profileFound = profile is not null,
                     version = typeof(StreamDeckProfiles).Assembly.GetName().Version?.ToString(3),
-                    commands, layouts = Layouts, groups = commands.Select(c => c.Group).Distinct().Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
+                    commands, layouts = Layouts, parents = Parents,
+                    groups = commands.SelectMany(c => new[] { c.Group, c.InFolder }).Concat(Parents.Values).Distinct()
+                        .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
@@ -307,6 +388,10 @@ public static class StreamDeckProfiles
         IReadOnlyDictionary<string, string[][]>? pages = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
+        // Presets first (1.2.144): the catalogue comes ahead of them in the list,
+        // and once its picks joined preset folders, Utilities led the first page
+        // and a borrowed Close All Doors led Ground Vehicle. The preview sorts the same way.
+        commands = commands.OrderBy(c => c.Preset ? 0 : 1).ToList();
         var capacity = columns * rows;
         using var memory = new MemoryStream();
         using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
@@ -390,25 +475,29 @@ public static class StreamDeckProfiles
                     Write(ids[p], title, actions);
                 }
             }
-            var picked = byId.Keys.ToHashSet(StringComparer.Ordinal);
-            var home = Id(); var template = Id(); var folders = new List<object>();
-            var folderPage = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var group in commands.GroupBy(c => c.Group))
+            // Every folder's page id first: a parent's page names its children's (1.2.144).
+            var (tree, parentOf) = Tree(commands.Select(c => c.InFolder));
+            var folderPage = tree.ToDictionary(name => name, _ => Id(), StringComparer.Ordinal);
+            var picked = byId.Keys.Concat(tree).ToHashSet(StringComparer.Ordinal);
+            object Item(string cell) => byId.TryGetValue(cell, out var command) ? Command(command) : Folder(folderPage[cell], cell);
+            var home = Id(); var template = Id();
+            foreach (var name in tree)
             {
-                var page = Id();
-                if (pages is not null && pages.TryGetValue(group.Key, out var mine)
-                    && Arranged(mine, group.Select(c => c.Id), picked, capacity, true) is { } arranged)
-                    Arrange(page, group.Key, arranged, cell => Command(byId[cell]), true);
-                else if (LayoutFor(group.Key, model, group) is { } grid) LaidOut(page, group.Key, grid);
-                else Page(page, group.Key, group.Select(Command).ToList(), true);
-                folders.Add(Folder(page, group.Key));
-                folderPage[group.Key] = page;
+                var page = folderPage[name];
+                var own = commands.Where(c => c.InFolder == name).ToList();
+                var children = tree.Where(f => parentOf[f] == name).ToList();
+                if (pages is not null && pages.TryGetValue(name, out var mine)
+                    && Arranged(mine, own.Select(c => c.Id).Concat(children), picked, capacity, true) is { } arranged)
+                    Arrange(page, name, arranged, Item, true);
+                else if (children.Count == 0 && LayoutFor(name, model, own) is { } grid) LaidOut(page, name, grid);
+                else Page(page, name, own.Select(Command).Concat(children.Select(child => Folder(folderPage[child], child))).ToList(), true);
             }
-            var names = folderPage.Keys.ToHashSet(StringComparer.Ordinal);
+            var top = tree.Where(f => parentOf[f] == HomePages).ToList();
+            var names = top.ToHashSet(StringComparer.Ordinal);
             if (pages is not null && pages.TryGetValue(HomePages, out var front)
-                && Arranged(front, names, names, capacity, false) is { } shelf)
+                && Arranged(front, top, names, capacity, false) is { } shelf)
                 Arrange(home, "Star Citizen", shelf, name => Folder(folderPage[name], name), false);
-            else Page(home, "Star Citizen", folders, false);
+            else Page(home, "Star Citizen", top.Select(name => Folder(folderPage[name], name)).ToList(), false);
             Page(template, "", [], false);
             Json("manifest.json", new { AppIdentifier = executable ?? "", Device = new { Model = device, UUID = "" }, Name = "Quantum Wake · Star Citizen", Pages = new { Current = home, Default = template, Pages = new[] { home } }, Version = "3.0" });
         }

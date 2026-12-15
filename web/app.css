@@ -9097,6 +9097,8 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .deck-categories { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 24px; }
 .deck-category { display:flex; align-items:center; gap:8px; border:1px solid var(--rule); border-radius:7px; padding:8px 10px; cursor:pointer; font-size:12px; }
 .deck-category-selected { background:rgba(119,216,240,.05); border-color:#385268; }
+.deck-category-child { border-style:dashed; }
+.deck-category .deck-category-parent { font:10px var(--sans, inherit); margin-right:-4px; }
 .deck-category .deck-command-icon { width:19px; height:19px; }
 .deck-category .deck-command-icon svg { width:18px; height:18px; }
 .deck-category small { font:10px var(--mono); }

@@ -543,4 +543,66 @@ public class StreamDeckPageTests
         page.Do("deckKeysWanted.add('spaceship_general/v_unlock_all_doors');");
         Assert.True(page.Truth("deckUnbound().some(c => c.id === 'spaceship_general/v_unlock_all_doors')"));
     }
+
+    /// <summary>
+    /// Folders inside folders (1.2.144): Power and Shields open from Ship
+    /// Systems rather than standing on the first page beside it, the parent's
+    /// page carries its own keys and then the folders, and every folder still
+    /// goes out with the export. A child picked alone stands on the first page.
+    /// </summary>
+    [Fact]
+    public void Small_folders_open_from_their_parent_and_a_lone_child_stands_on_the_first_page()
+    {
+        var page = new Page();
+        page.Do("""
+            deckParents = { Power: 'Ship Systems', Shields: 'Ship Systems', Scan: 'Ship Systems' };
+            deckCommands = [{id:'gear',group:'Flight',label:'Gear',key:'n'},
+              {id:'all',group:'Ship Systems',label:'Power All',key:'u'},
+              {id:'pip',group:'Power',label:'WPN MAX',key:'1'},
+              {id:'front',group:'Shields',label:'Shield Front',key:'2'},
+              {id:'ping',group:'Scan',label:'Ping',key:'tab'}];
+            deckSelection = new Set(['gear','all','pip','front']); __dom.node('#deck-model').value = '15'; deckPreviewGroup = null; renderDeckPreview();
+            """);
+        Assert.Equal("Flight,Ship Systems", page.Text("deckExportPages()[''][0].filter(Boolean).join()"));
+        Assert.Equal("<,all,Power,Shields", page.Text("deckExportPages()['Ship Systems'][0].filter(Boolean).join()"));
+        Assert.True(page.Truth("deckExportPages().Power[0].includes('pip') && deckExportPages().Shields[0].includes('front')"));
+        Assert.Contains("4 folders", page.NodeText("#deck-count"));
+        // Opening Ship Systems, then Power, and Back returns to Ship Systems.
+        page.Do("deckPreviewGo('Ship Systems', 0); deckPreviewGo('Power', 0);");
+        Assert.Equal("Ship Systems › Power", page.NodeText("#deck-preview-location"));
+        page.Do("deckPreviewBack();");
+        Assert.Equal("Ship Systems", page.Text("deckPreviewGroup"));
+        // Dragging a Shields command from the list opens Shields with Ship Systems behind it.
+        page.Do("deckDragCommand(deckCommands.find(c => c.id === 'front'));");
+        Assert.Equal("Shields|Ship Systems", page.Text("deckPreviewGroup + '|' + deckPreviewTrail[1].group"));
+        // A parent with no keys of its own and one child steps aside.
+        page.Do("deckSelection = new Set(['gear','ping']); deckPreviewGroup = null; renderDeckPreview();");
+        Assert.Equal("Flight,Scan", page.Text("deckExportPages()[''][0].filter(Boolean).join()"));
+        // Taking a parent off the deck takes everything in it.
+        page.Do("deckSelection = new Set(['gear','all','pip','front']); renderDeckPreview(); deckTakeOff('', deckExportPages()[''][0].indexOf('Ship Systems'));");
+        Assert.Equal("gear", page.Text("[...deckSelection].join()"));
+    }
+
+    /// <summary>
+    /// A command picked from the whole catalogue stands in the preset folder
+    /// the server names for it (1.2.144), not a folder for its action map; and
+    /// one a preset already presses becomes that preset when the choice is read.
+    /// </summary>
+    [Fact]
+    public void A_catalogue_pick_joins_its_presets_folder_and_one_a_preset_presses_becomes_it()
+    {
+        var page = new Page();
+        page.Serve("/api/streamdeck?defaults=false", """
+            {"ready":true,"profileFound":true,"version":"1.2.144","parents":{},"commands":[
+             {"id":"preset/Doors/lock","group":"Doors","label":"Lock\nDoors","key":"l","preset":true,"action":"spaceship_general/v_lock_all_doors"},
+             {"id":"spaceship_general/v_lock_all_doors","group":"Vehicles - Cockpit","folder":"Doors","label":"Lock All Doors","key":"l"},
+             {"id":"spaceship_movement/v_transform_deploy","group":"Flight - Movement","folder":"Utilities","label":"Transform Deploy","key":"k"}]}
+            """);
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['spaceship_general/v_lock_all_doors','spaceship_movement/v_transform_deploy'],version:'1.2.144'}); await loadStreamDeck();");
+        Assert.True(page.Truth("deckSelection.has('preset/Doors/lock') && !deckSelection.has('spaceship_general/v_lock_all_doors')"));
+        Assert.Equal("Doors,Utilities", page.Text("deckExportPages()[''][0].filter(Boolean).join()"));
+        // The list of every command keeps the game's own headings.
+        page.Do("__dom.node('#deck-scope').value = 'all'; renderStreamDeck();");
+        Assert.Contains("Flight - Movement", page.NodeText("#deck-commands"));
+    }
 }

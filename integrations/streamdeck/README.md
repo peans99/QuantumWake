@@ -15,3 +15,5 @@ Open in Stream Deck uses the Windows file association to hand off a generated .s
 The default category presets are transcribed from D:\streamdeck/tools/gen-profile.mjs into presets.json. Each command is linked to a specific action-map/action id; its original tap/hold behavior is retained. The two mining-power presets turn the current mouse-wheel axis into positive/negative pulses only while that axis is still bound to maxis_z. Extended is unselected by default. Other actions can be added through All game commands.
 
 Folders whose keys stand where they act rather than in list order (Shields, Power) are laid out in `layouts.json`, one grid of preset ids per model; see docs/stream-deck.md.
+
+Folders that open from inside another rather than from the first page (Power, Shields, Doors, Scan and Tractor Beam, inside Ship Systems) are named in `folders.json`, child to parent; see docs/stream-deck.md.
