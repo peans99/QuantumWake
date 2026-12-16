@@ -47,8 +47,7 @@ public sealed record KioskReading(
     double? CargoCapacity,
     string? BalanceRead,
     IReadOnlyList<KioskRow> Rows,
-    int Reader = 0,
-    TimeSpan? PendingTransfer = null)
+    int Reader = 0)
 {
     /// <summary>The balance as a number, only when the kiosk printed every digit of it.</summary>
     /// <remarks>
@@ -282,45 +281,8 @@ public static partial class ScreenFrames
                 fill is null ? null : Number(fill.Groups["of"].Value),
                 balance,
                 found,
-                KioskReader,
-                PendingTransferLeft(lines));
+                KioskReader);
         }
-    }
-
-    /// <summary>
-    /// What is left on the "items pending transfer" clock a purchase leaves
-    /// over the kiosk, or null when that dialog is not on the frame.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Buying with the hangar's automated loading on (the log's
-    /// <c>autoLoading[1]</c>) does not put the crates aboard at once: the
-    /// kiosk answers TRANSACTION COMPLETE / SUCCESS / ITEMS PENDING TRANSFER
-    /// over a clock, and the ship cannot be taken out until it runs down. The
-    /// log says nothing about that clock - not when it starts, not how long,
-    /// not when it ends - so the screen is the only place it can be read.
-    /// </para>
-    /// <para>
-    /// Measured on this install's frame of 15 Dec 2026, 22:11:50: 1,728 SCU of
-    /// Agricultural Supplies bought at 22:11:42 by the log, the dialog read
-    /// <c>00:10:51</c> under the heading - two of its line heights below it
-    /// and four in from its left edge, the two being centred on each other.
-    /// The Fleet Manager at 22:15:24 said 7m 18s for the same Ironclad: both
-    /// put the end at 22:22:41-42.
-    /// </para>
-    /// </remarks>
-    internal static TimeSpan? PendingTransferLeft(IReadOnlyList<ScreenTextLine> lines)
-    {
-        var heading = lines.FirstOrDefault(line => Opens(line.Text, "ITEMS PENDING TRANSFER"))
-            ?? lines.FirstOrDefault(line => Opens(line.Text, "PENDING TRANSFER"));
-        if (heading is null) return null;
-
-        return lines
-            .Where(line => line.Top > heading.Top && line.Top < heading.Top + heading.Height * 4)
-            .Where(line => line.Left >= heading.Left - heading.Height * 3 && line.Left <= heading.Left + heading.Height * 15)
-            .OrderBy(line => line.Top)
-            .Select(line => ClockFigure(line.Text))
-            .FirstOrDefault(left => left is not null);
     }
 
     /// <summary>"00:10:51" as a span; the letters the engine takes for digits are folded first.</summary>

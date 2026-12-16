@@ -844,6 +844,23 @@ Two screens show the clock, and both read cleanly with the ONNX engine:
   it, which dropped "Processing" and the STATUS column was never read; a line
   now belongs to the row whose name it is nearest.
 
+The first build (1.2.145) read neither on this install's running copy. Its
+live reading uses Windows' engine, which read the next confirmation (22:44:51,
+a sale) as five lines - TRANSACTION COMPLETE, SUCCESS, "ITENS PENDING
+TRANSFER", ACCEPT, 78% - with no clock and nothing of the kiosk behind, so the
+frame was no kiosk and the clock was never looked for. It had read both earlier
+confirmations the same way ("ITEns"). From 1.2.146 the clock is asked of every
+frame, the heading is matched with its letters folded away, and when the
+clock is missing the patch under the heading is read again at twice the size
+by the panel reader (ONNX), which read the clock on all three whole frames.
+
+Windows' engine did read the kiosk's own estimate on the live frame of
+22:44:14, before the sale was confirmed: `EST.` / `UNLOADING TINE 00:` /
+`10:55`. The log wrote the sale at 22:44:48; 22:44:48 + 10:55 is 22:55:43, and
+the confirmation's 10:53 at 22:44:51 is 22:55:44. So the estimate is kept for
+five minutes, and a trade the log writes in that time starts the clock from
+the trade's own moment - a transfer timed even when no confirmation reads.
+
 22:11:50 + 10:51 is 22:22:41 and 22:15:24 + 7:18 is 22:22:42, so the two screens
 agree to a second, and the first purchase's 8 s delay says the kiosk clock
 started at about 11:00 for 1,728 SCU. One measurement is not a rate, so the

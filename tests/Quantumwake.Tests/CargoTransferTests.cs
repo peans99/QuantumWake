@@ -31,7 +31,7 @@ public class CargoTransferTests
 
     private static ScreenSighting Sighting(ScreenFrame frame, DateTimeOffset at, string shot = "shot.jpg") =>
         new(shot, at, frame.Kind, "", [], null, null, null, frame.Wallet, frame.Lines, 0,
-            Fleet: frame.Fleet, Kiosk: frame.Kiosk);
+            Fleet: frame.Fleet, Kiosk: frame.Kiosk, Clock: frame.Clock);
 
     [Fact]
     public void The_kiosk_confirmation_reads_its_pending_transfer_clock()
@@ -39,9 +39,9 @@ public class CargoTransferTests
         var frame = Read(Frames.KioskPendingTransfer);
 
         Assert.Equal(ScreenKind.Kiosk, frame.Kind);
-        Assert.Equal(new TimeSpan(0, 10, 51), frame.Kiosk!.PendingTransfer);
-        Assert.Equal("DRAKE IRONCLAD", frame.Kiosk.ShipRead);
-        Assert.Equal("Drake Ironclad", frame.Kiosk.Ship);
+        Assert.Equal(new TimeSpan(0, 10, 51), frame.Clock!.Pending);
+        Assert.Equal("Drake Ironclad", frame.Clock.Ship);
+        Assert.Null(frame.Clock.Estimate);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class CargoTransferTests
         var frame = Read(lines);
 
         Assert.Equal(ScreenKind.Kiosk, frame.Kind);
-        Assert.Null(frame.Kiosk!.PendingTransfer);
+        Assert.Null(frame.Clock);
     }
 
     [Theory]
@@ -221,6 +221,122 @@ public class CargoTransferTests
         var done = Assert.Single(NowTransfer.From([transfer], transfer.EndsAt.AddSeconds(5), [bought], _ => null));
         Assert.Equal(0, done.Left);
         Assert.True(done.Done);
+    }
+
+    /// <summary>
+    /// What Windows' engine made of the confirmation at 22:44:51: the heading,
+    /// misspelt, and no clock - nor anything of the kiosk behind it. The texts
+    /// are its; the positions are the ONNX read's of the same dialog on the
+    /// 22:11:50 frame, since the reading log keeps text and not boxes.
+    /// </summary>
+    private static readonly ScreenTextLine[] WindowsConfirmation =
+    [
+        new("TRANSACTION COMPLETE", 1584, 604, 17),
+        new("SUCCESS", 1634, 637, 27),
+        new("ITENS PENDING TRANSFER", 1586, 689, 14),
+        new("ACCEPT", 1668, 793, 18),
+        new("78%", 610, 1347, 24),
+    ];
+
+    [Fact]
+    public void A_confirmation_read_without_its_clock_is_no_clock_but_is_looked_at_again()
+    {
+        var frame = Read(WindowsConfirmation);
+        Assert.Equal(ScreenKind.Unknown, frame.Kind);
+        Assert.Null(frame.Clock);
+
+        ScreenPatch? asked = null;
+        var lines = CargoClockSecondLook.TakeAsync(WindowsConfirmation, (patch, _, _) =>
+        {
+            asked = patch;
+            return Task.FromResult<IReadOnlyList<ScreenTextLine>>([new("00:10:53", 1640, 716, 22), new("ACCEPT", 1668, 793, 18)]);
+        }).GetAwaiter().GetResult();
+
+        // Under the heading, not over the whole frame.
+        Assert.NotNull(asked);
+        Assert.True(asked!.Top > 689 && asked.Top < 716);
+
+        var again = Read([.. lines]);
+        Assert.Equal(new TimeSpan(0, 10, 53), again.Clock!.Pending);
+        Assert.Equal(ScreenKind.Unknown, again.Kind);
+    }
+
+    [Fact]
+    public void A_confirmation_whose_clock_read_is_not_looked_at_twice()
+    {
+        var asked = false;
+        var lines = CargoClockSecondLook.TakeAsync(Frames.KioskPendingTransfer, (_, _, _) =>
+        {
+            asked = true;
+            return Task.FromResult<IReadOnlyList<ScreenTextLine>>([]);
+        }).GetAwaiter().GetResult();
+
+        Assert.False(asked);
+        Assert.Same(Frames.KioskPendingTransfer, lines);
+    }
+
+    /// <summary>
+    /// The kiosk's estimate before the sale, as Windows' engine read it on
+    /// the live frame of 22:44:14: "UNLOADING TINE 00:" and "10:55" as two
+    /// lines. Positions are not kept in the reading log; these put the two
+    /// on one row, the label left of the figure.
+    /// </summary>
+    [Theory]
+    [InlineData("UNLOADING TINE 00:", "10:55", true)]
+    [InlineData("UNLOADING TIME", "00:10:55", true)]
+    [InlineData("LOADING TIME 00:", "10:55", false)]
+    public void The_kiosk_estimate_is_read_across_the_two_lines_it_comes_in(string label, string figure, bool unloading)
+    {
+        ScreenTextLine[] lines =
+        [
+            .. Frames.KioskPendingTransfer.Where(l => !l.Text.Contains("PENDING") && l.Text != "00:10:51"),
+            new("EST.", 2120, 900, 18),
+            new(label, 2160, 900, 18),
+            new(figure, 2380, 900, 18),
+        ];
+
+        var clock = Read(lines).Clock!;
+
+        Assert.Equal(new TimeSpan(0, 10, 55), clock.Estimate);
+        Assert.Equal(unloading, clock.Unloading);
+        Assert.Null(clock.Pending);
+        Assert.Equal("Drake Ironclad", clock.Ship);
+    }
+
+    [Fact]
+    public void The_estimate_starts_the_clock_when_the_log_writes_the_sale_and_the_confirmation_agrees()
+    {
+        var dir = Directory.CreateTempSubdirectory("qw-transfer-").FullName;
+        try
+        {
+            var book = new CargoTransferBook(dir);
+            var estimateAt = new DateTimeOffset(2026, 12, 15, 22, 44, 14, Toronto);
+            var soldAt = new DateTimeOffset(2026, 12, 15, 22, 44, 48, Toronto);
+
+            book.RecordEstimate(new CargoTransferEstimate(estimateAt, new TimeSpan(0, 10, 55), true, "Drake Ironclad"));
+
+            // A purchase is not the sale the estimate was for.
+            Assert.False(book.Start(soldAt, sell: false));
+            Assert.True(book.Start(soldAt, sell: true));
+            Assert.False(book.Start(soldAt, sell: true));
+
+            var started = Assert.Single(book.All());
+            Assert.Equal("estimate", started.Source);
+            Assert.Equal(new DateTimeOffset(2026, 12, 15, 22, 55, 43, Toronto), started.EndsAt);
+
+            // The confirmation, read again up close, names no ship and lands a
+            // second away: the same transfer.
+            var shot = new DateTimeOffset(2026, 12, 15, 22, 44, 51, Toronto);
+            book.Record(shot, new CargoTransferSighting(new TimeSpan(0, 10, 53), null, null, "kiosk"));
+            var transfer = Assert.Single(book.All());
+            Assert.Equal(2, transfer.Reads);
+            Assert.Equal("Drake Ironclad", transfer.Ship);
+            Assert.Equal(new DateTimeOffset(2026, 12, 15, 22, 55, 44, Toronto), transfer.EndsAt);
+
+            // An estimate read longer ago than a pilot stands at a kiosk starts nothing.
+            Assert.Null(book.EstimateFor(estimateAt + CargoTransferBook.EstimateLead + TimeSpan.FromMinutes(1), true));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     private static class Frames

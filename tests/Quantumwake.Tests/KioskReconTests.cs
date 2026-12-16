@@ -52,6 +52,20 @@ public class KioskReconTests
     }
 
     [Fact]
+    public void Ticked_stations_keep_the_suggestion_among_them_whatever_the_system()
+    {
+        // Ruin pays the most for Gold, and is in Pyro: ticked, it is in reach
+        // even though the system asked is Stanton; Bravo and Charlie are not.
+        var got = KioskRecon.Suggest(Table(), PlaceOf, 1_000_000, 100, "Stanton", null, 4, Now,
+            only: ["Alpha Station", "Ruin Station", "Delta Station"]);
+
+        Assert.Equal(3, got.Picked);
+        Assert.All(got.Stops, s => Assert.Contains(s.Place, new[] { "Alpha Station", "Ruin Station", "Delta Station" }));
+        Assert.Contains(got.Stops, s => s.Place == "Ruin Station");
+        Assert.DoesNotContain(got.Stops, s => s.Place is "Bravo Station" or "Charlie Station");
+    }
+
+    [Fact]
     public void Each_stop_lists_both_ends_of_the_loads_through_it()
     {
         var got = Suggest();
