@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Quantumwake.Data;
@@ -71,7 +72,14 @@ public sealed record PickupSite(string Place, string? Body);
 /// <summary>One row of the Fleet Manager terminal.</summary>
 /// <param name="Read">The name as the terminal's CRT face read, which is badly: two of five on the measured frame.</param>
 /// <param name="Ship">The fleet's name for it when the read is exact or confusably so.</param>
-/// <param name="State">"Stored" or "Deliverable", as printed.</param>
+/// <param name="State">
+/// The INFO column as printed: "Stored", "Deliverable", or the four lines of
+/// "Processing Automated Cargo Transaction" joined into one.
+/// </param>
+/// <param name="Status">
+/// The STATUS column as printed - "--" for most rows, a countdown such as
+/// "7m 18s" while something is happening to the ship. See <see cref="Left"/>.
+/// </param>
 public sealed record FleetRow(
     string Read,
     string? Ship,
@@ -79,7 +87,20 @@ public sealed record FleetRow(
     string? Location,
     string? State,
     string? Focus,
-    int? Cargo);
+    int? Cargo,
+    string? Status = null)
+{
+    /// <summary>The STATUS countdown as a span, or null when the column holds none.</summary>
+    public TimeSpan? Left => ScreenFrames.Countdown(Status);
+
+    /// <summary>
+    /// Whether the INFO column says the hangar is loading or unloading this
+    /// ship - "Processing Automated Cargo Transaction" on 15 Dec 2026, which
+    /// the commodity kiosk had started eleven minutes earlier.
+    /// </summary>
+    public bool Transferring => State is { } state
+        && ScreenInsight.Fold(state).Contains(ScreenInsight.Fold("CARGO TRANSACTION"), StringComparison.Ordinal);
+}
 
 /// <summary>What the Fleet Manager terminal listed.</summary>
 public sealed record FleetReading(IReadOnlyList<FleetRow> Ships);
@@ -576,6 +597,7 @@ public static partial class ScreenFrames
         var vehicle = lines.FirstOrDefault(line => Is(line.Text, "VEHICLE") || Is(line.Text, "UEHICLE"));
         var location = lines.FirstOrDefault(line => Is(line.Text, "LOCATION"));
         var info = lines.FirstOrDefault(line => Is(line.Text, "INFO"));
+        var status = lines.FirstOrDefault(line => Is(line.Text, "STATUS"));
         var focus = lines.FirstOrDefault(line => Is(line.Text, "FOCUS"));
         var cargo = lines.FirstOrDefault(line => Opens(line.Text, "CARGO"));
 
@@ -592,18 +614,33 @@ public static partial class ScreenFrames
 
         foreach (var name in names)
         {
-            // A row is as tall as its name and the two lines a wrapped
-            // focus takes beneath it.
-            bool InRow(ScreenTextLine line) =>
-                line.Top >= name.Top - name.Height * 1.5 && line.Top <= name.Top + name.Height * 3.5;
+            // A row's cells are centred on its name, and a cell can wrap:
+            // a focus to two lines, the INFO of a ship being loaded to four
+            // ("Processing / Automated / Cargo / Transaction", 15 Dec 2026),
+            // the first of which sat two and a half line heights above the
+            // name. So a line belongs to the row whose name it is nearest,
+            // within four and a half heights - rows are eight apart. Heights
+            // of the column headings, not of the name: the CRT face read one
+            // name 35 pixels tall on 8 Sep, and four and a half of those
+            // reached up into the headings themselves.
+            bool InRow(ScreenTextLine line)
+            {
+                if (line.Top <= vehicle.Top + vehicle.Height) return false;
+                var mid = line.Top + line.Height / 2;
+                if (Math.Abs(mid - (name.Top + name.Height / 2)) > vehicle.Height * 4.5) return false;
+                return names.MinBy(other => Math.Abs(mid - (other.Top + other.Height / 2))) == name;
+            }
 
-            string? Under(ScreenTextLine? header, bool join = false)
+            // Centred text under a centred heading: a long word starts well
+            // left of it - "Transaction" two heights left of INFO - so the
+            // columns that wrap reach further back than the ones that do not.
+            string? Under(ScreenTextLine? header, bool join = false, double back = 1)
             {
                 if (header is null) return null;
 
                 var found = lines
                     .Where(InRow)
-                    .Where(line => line.Left >= header.Left - header.Height && line.Left <= header.Left + header.Height * 4)
+                    .Where(line => line.Left >= header.Left - header.Height * back && line.Left <= header.Left + header.Height * 4)
                     .OrderBy(line => line.Top)
                     .Select(line => line.Text.TrimStart('-', '–', '—', ' '))
                     .ToList();
@@ -617,14 +654,33 @@ public static partial class ScreenFrames
 
             rows.Add(new FleetRow(
                 name.Text, ship, alike,
-                Under(location),
-                Under(info),
-                Under(focus, join: true),
-                cargoText is not null && int.TryParse(cargoText, out var scu) ? scu : null));
+                Under(location, join: true),
+                Under(info, join: true, back: 3),
+                Under(focus, join: true, back: 3),
+                cargoText is not null && int.TryParse(cargoText, out var scu) ? scu : null,
+                Under(status, join: true, back: 3) is { Length: > 0 } said ? said : null));
         }
 
         return new FleetReading(rows);
     }
+
+    /// <summary>
+    /// "7m 18s", "1h 4m", "45s" - the Fleet Manager's countdowns - as a span;
+    /// null for "--" or anything else.
+    /// </summary>
+    public static TimeSpan? Countdown(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+
+        var m = CountdownRegex().Match(text.Trim().Replace('O', '0').Replace('o', '0'));
+        if (!m.Success || (!m.Groups["h"].Success && !m.Groups["m"].Success && !m.Groups["s"].Success)) return null;
+
+        int Part(string group) => m.Groups[group].Success ? int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture) : 0;
+        return new TimeSpan(Part("h"), Part("m"), Part("s"));
+    }
+
+    [GeneratedRegex(@"^(?:(?<h>\d{1,2})\s*h\s*)?(?:(?<m>\d{1,2})\s*m\s*)?(?:(?<s>\d{1,2})\s*s)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex CountdownRegex();
 
     /// <summary>A ship name as read, matched the way the loadout's dropdown is.</summary>
     private static (string? Ship, IReadOnlyList<string> LooksLike) NameShip(string read, IReadOnlyList<string> shipNames)

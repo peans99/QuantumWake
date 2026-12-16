@@ -1689,6 +1689,44 @@ window.QwMfd = (() => {
     };
   }
 
+  /* The hangar's cargo transfer clock (1.2.145). The log writes the purchase
+     and nothing after it; the kiosk's confirmation and the Fleet Manager
+     show the clock, and the server keeps the end they gave. Counted down
+     from the server's seconds plus how long ago the snapshot came, never
+     from this device's own clock, which need not agree with the PC's. */
+  const transferClock = seconds => {
+    const s = Math.max(0, Math.ceil(Number(seconds) || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    const two = n => String(n).padStart(2, '0');
+    return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
+  };
+  const transferLeft = (t, sinceMs = 0) => Math.max(0, (Number(t?.left) || 0) - Math.max(0, sinceMs) / 1000);
+  /* The header's chip, on every page: the soonest load still running, or
+     READY once every one the server still lists has run out. */
+  function transferChip(transfers, sinceMs = 0) {
+    const list = Array.isArray(transfers) ? transfers : [];
+    if (!list.length) return null;
+    const running = list.filter(t => !t.done && transferLeft(t, sinceMs) > 0)
+      .sort((a, b) => transferLeft(a, sinceMs) - transferLeft(b, sinceMs));
+    if (running.length) {
+      const left = transferLeft(running[0], sinceMs);
+      return { text: say('CARGO {clock}', { clock: transferClock(left) }), done: false, left,
+        title: running[0].ship || say('Cargo transfer') };
+    }
+    return { text: say('CARGO READY'), done: true, left: 0, title: list[0].ship || say('Cargo transfer') };
+  }
+  /* One transfer as a CARGO row: the ship, the clock, and the cargo when the
+     log's purchase lines up with it. */
+  function transferLine(t, sinceMs = 0) {
+    const left = transferLeft(t, sinceMs);
+    const verb = t.sell ? (left > 0 ? 'unloading' : 'unloaded') : (left > 0 ? 'loading' : 'loaded');
+    const cargo = t.commodity && t.scu ? say('{scu} SCU {commodity}', { scu: Number(t.scu).toLocaleString(), commodity: t.commodity }) : null;
+    return [t.ship || say('Ship not named'),
+      left > 0 ? say('ready in {clock}', { clock: transferClock(left) }) : say('ready'),
+      cargo ? `${say(verb)} ${cargo}` : null,
+      t.place || null].filter(Boolean).join(' · ');
+  }
+
   function loadLine(load) {
     if (!load.stops) return say('No load or purchase planned');
     const parts = [];
@@ -1795,7 +1833,10 @@ window.QwMfd = (() => {
       }
       case 'cargo': {
         const cargo = s.cargo, last = cargo?.last;
+        const transfers = Array.isArray(s.transfers) ? s.transfers : [];
         return [
+          // First while it runs: the one thing on this page with a deadline.
+          ...transfers.slice(0, 2).map(t => ['CARGO TRANSFER', transferLine(t), t.readAt]),
           ['PLANNED LOAD', briefingUnavailable ? say('Cannot read the flight plan.')
             : !briefing ? say('Loading your tracked plan…') : loadLine(plannedLoad(briefing))],
           ['LAST COUNTER', last
@@ -2307,6 +2348,6 @@ window.QwMfd = (() => {
   return { BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
-    pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
+    pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
     cycleBrightness, stepBrightness, OSBS, BUTTONS };
 })();

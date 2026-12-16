@@ -506,6 +506,17 @@
         </div>
       </article>
 
+      <!-- The hangar loading what a kiosk sold, timed from the screen: the log
+           writes the purchase and nothing after it. Hidden until a kiosk's
+           confirmation or the Fleet Manager has shown a clock. -->
+      <article class="card span2" id="now-transfer-card" data-card="transfer" hidden>
+        <div class="card-label">Cargo transfer</div>
+        <div class="card-source source-slot" data-sources="screenshot logs"></div>
+        <div class="value now-transfer-clock" id="now-transfer">&mdash;</div>
+        <ul class="feed now-transfer-list" id="now-transfer-list"></ul>
+        <div class="note" id="now-transfer-note"></div>
+      </article>
+
       <article class="card span2" data-card="feed">
         <div class="card-label" id="now-feed-label">Live feed</div>
         <div class="card-source source-slot" id="now-feed-source" data-sources="logs"></div>
