@@ -450,8 +450,24 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.144
+### 1.2.145
 
+- **Cargo transfer timer.** Buy at a commodity kiosk with automated loading
+  and the hangar takes minutes to put the crates aboard - 10:51 for 1,728 SCU
+  on the evening this was built - before the ship can be taken out. The game
+  writes the purchase to its log and nothing about that clock, so the app
+  reads it off the screen: the kiosk's "Items pending transfer" confirmation,
+  or the Fleet Manager's "Processing Automated Cargo Transaction" row with
+  its time left. Either one starts a countdown on a new **Cargo transfer**
+  card on Now, a **CARGO 7:18** chip in the MFD's header on every page, and
+  a **CARGO TRANSFER** line at the top of the MFD's CARGO page, naming the
+  ship, the place and, when the log's purchase lines up, what is being
+  loaded. When it reaches zero you get a "Cargo transfer complete" toast.
+  The clock comes from live screen reading or from a screenshot of either
+  screen; the card says how many frames read it, and opening the Fleet
+  Manager again puts a misread digit right. The Fleet Manager also now reads
+  a two-line station (Seraphim Station, not Seraphim) and a focus written
+  off-centre (Heavy Freight).
 - **Fewer, fuller Stream Deck folders.** The first page of a 15-key deck had
   twelve folders side by side, several with only a handful of keys. Power,
   Shields, Doors, Scan and Tractor Beam now open from a new **Ship Systems**

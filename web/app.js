@@ -1465,6 +1465,7 @@ let liveFeedPrimed = false;
 function renderNow(state) {
   nowState = state;
   kioskNowChanged(state.prices);
+  renderNowTransfers(state);
   reconNowChanged(state);
   tradeRunNowChanged(state);
   $('#link').classList.toggle('live', !!state.connected);
@@ -1638,7 +1639,7 @@ const FEED_KINDS = {
   quantum: 'quantum', incapacitated: 'incapacitated', party: 'party', contract: 'contract',
   payout: 'payout', medbed: 'medbed', refinery: 'refinery', blueprint: 'blueprint',
   'contract-done': 'contract-done', death: 'death', kill: 'kill', 'screen-differs': 'screen-differs',
-  'prices-read': 'prices', 'run-step': 'run',
+  'prices-read': 'prices', 'run-step': 'run', 'cargo-ready': 'cargo',
 };
 
 const feedKind = (kind) => (FEED_KINDS[kind] ? tx(FEED_KINDS[kind]) : kind);
@@ -1668,6 +1669,8 @@ const TOAST_KINDS = {
   // visit and only its detail grows as the list is scrolled. Standing at the
   // kiosk, this is how a pilot knows the prices landed without alt-tabbing.
   'prices-read': tx('Prices captured'),
+  // The hangar's clock ran out: the ship can be taken out (1.2.145).
+  'cargo-ready': tx('Cargo transfer complete'),
 
   // A delivery on the run being flown, with what it made and the next step.
   'run-step': tx('Delivered'),
@@ -8700,6 +8703,70 @@ function renderRefineryOrders() {
   clearTimeout(renderRefineryOrders.tick);
   if (groups.refining.length)
     renderRefineryOrders.tick = setTimeout(renderRefineryOrders, 60000);
+}
+
+/**
+ * The Now page's cargo transfer card (1.2.145): how long until the hangar has
+ * loaded the ship, from the clock a kiosk's confirmation or the Fleet Manager
+ * showed.
+ *
+ * Counted from the server's seconds and how long ago the snapshot came, so the
+ * overlay on another machine agrees with the MFD. Redrawn every second while a
+ * clock runs; the snapshot every two seconds puts it right again.
+ */
+let nowTransfersAt = 0;
+function renderNowTransfers(state) {
+  const card = $('#now-transfer-card');
+  if (!card) return;
+
+  if (state) nowTransfersAt = Date.now();
+  const transfers = (state || nowState)?.transfers || [];
+  clearTimeout(renderNowTransfers.tick);
+
+  card.hidden = !transfers.length;
+  if (card.hidden) return;
+
+  const since = Date.now() - nowTransfersAt;
+  const leftOf = (t) => Math.max(0, (Number(t.left) || 0) - since / 1000);
+  const running = transfers.filter((t) => leftOf(t) > 0).sort((a, b) => leftOf(a) - leftOf(b));
+
+  $('#now-transfer').textContent = running.length
+    ? tx('Ready in {clock}', { clock: transferClockText(leftOf(running[0])) })
+    : tx('Ready');
+
+  const list = $('#now-transfer-list');
+  list.textContent = '';
+  for (const t of transfers) {
+    const left = leftOf(t);
+    const li = el('li', left > 0 ? null : 'want');
+    li.append(el('span', 'what', t.ship || tx('Ship not named')));
+    const parts = [
+      left > 0 ? tx('ends {time}', { time: shortTimeOf(t.endsAt) }) : tx('done at {time}', { time: shortTimeOf(t.endsAt) }),
+      t.commodity && t.scu ? tx(t.sell ? 'unloading {scu} SCU {commodity}' : 'loading {scu} SCU {commodity}',
+        { scu: Number(t.scu).toLocaleString(), commodity: t.commodity }) : null,
+      t.place || null,
+    ].filter(Boolean);
+    li.append(el('span', 'd', ` · ${parts.join(' · ')}`));
+    list.append(li);
+  }
+
+  // Where the clock came from and how often it was read: one frame is one OCR
+  // read, and a misread digit is a wrong end time.
+  const newest = [...transfers].sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt))[0];
+  const where = newest.source === 'fleet' ? tx('the Fleet Manager') : tx('the kiosk');
+  $('#now-transfer-note').textContent = newest.reads > 1
+    ? tx('Clock read off {where} at {time}, {count} frames agreeing. Open the Fleet Manager to read it again.', { where, time: shortTimeOf(newest.readAt), count: newest.reads })
+    : tx('Clock read once, off {where} at {time}. Open the Fleet Manager to check it.', { where, time: shortTimeOf(newest.readAt) });
+
+  if (running.length) renderNowTransfers.tick = setTimeout(() => renderNowTransfers(), 1000);
+}
+
+/** "7:18", or "1:02:03" past the hour. */
+function transferClockText(seconds) {
+  const s = Math.max(0, Math.ceil(Number(seconds) || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
 }
 
 /**

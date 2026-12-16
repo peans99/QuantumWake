@@ -5607,6 +5607,9 @@ body.overlay .toast {
 .now-refinery-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .now-refinery-list li.want .what { color: var(--amber); }
 .now-refinery-list .refinery-collect { margin-left: auto; }
+.now-transfer-clock { font-variant-numeric: tabular-nums; }
+.now-transfer-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.now-transfer-list li.want .what { color: var(--amber); }
 .toast.refinery { border-left-color: var(--green); }
 .toast.refinery-due { border-left-color: var(--amber); }
 

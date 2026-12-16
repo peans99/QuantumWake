@@ -591,6 +591,10 @@ public sealed class LiveScreenService(
         if (sighting.Kiosk is { } kiosk)
             readings.Prices.Record(KioskPriceBook.Live, at, kiosk);
 
+        // The cargo transfer clock is on the kiosk for one confirmation and on
+        // the Fleet Manager while it is open: every frame that shows it counts.
+        readings.Transfers.Record(at, sighting);
+
         // The HUD's warnings are the flight view's (1.2.49). The Fleet
         // Manager's loadout lists "MSD-212 Missile Rack" and "Missiles: IXS2"
         // across the middle of the screen, where the missile warning is drawn,

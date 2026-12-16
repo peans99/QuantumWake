@@ -195,6 +195,20 @@ function drawFeedStatus({ screenHealth, telemetryHealth }) {
   draw('telemetry-feed', 'TELEM', telemetryHealth, showTelemetry);
 }
 drawIdentity();
+/* The cargo transfer clock in the header, on every page (1.2.145): a pilot
+   waiting on the hangar is on whichever page they are on, not on CARGO.
+   Redrawn on the half-second feed tick as well as on each snapshot, so it
+   counts by the second between snapshots. */
+let stateAt = 0;
+function drawTransfer() {
+  const chip = byId('transfer-chip');
+  const shown = QwMfd.transferChip(state?.transfers, Date.now() - stateAt);
+  chip.hidden = !shown;
+  if (!shown) return;
+  chip.textContent = shown.text;
+  chip.title = shown.title;
+  chip.toggleAttribute('data-done', shown.done);
+}
 // The frame's own numbering. The four rockers carry no printed button, so they
 // are input only: setup names them, and this face has nothing to draw for them.
 const edges = { top: [1, 2, 3, 4, 5], right: [6, 7, 8, 9, 10], bottom: [15, 14, 13, 12, 11], left: [20, 19, 18, 17, 16] };
@@ -1711,6 +1725,7 @@ async function bootMfd() {
       const response = await fetch('/api/now');
       if (!response.ok) throw new Error('No snapshot');
       state = await response.json();
+      stateAt = Date.now(); drawTransfer();
       connection = 'SNAPSHOT'; drawIdentity(); render();
     } catch { connection = 'SERVER UNAVAILABLE'; drawIdentity(); }
     return;
@@ -1733,7 +1748,7 @@ async function bootMfd() {
       refreshFeed(key).then(changed => updateFeeds(changed && drawsFeed(key)));
     }
   };
-  const feedTimer = setInterval(() => { updateFeeds(); pollFeeds(); }, 500);
+  const feedTimer = setInterval(() => { updateFeeds(); pollFeeds(); drawTransfer(); }, 500);
   /* What the voice said, every tick on the frame that follows the action and
      whatever reading is doing: copilot replies are spoken with reading off.
      Its own small answer rather than part of /api/live, which carries the
@@ -1754,6 +1769,8 @@ async function bootMfd() {
   stream.onmessage = event => {
     try {
       state = JSON.parse(event.data);
+      stateAt = Date.now();
+      drawTransfer();
       connection = state.connected ? (state.inGame ? 'LIVE LOG' : 'GAME MENUS') : 'WAITING FOR GAME';
       drawIdentity();
       render();

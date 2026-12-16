@@ -62,6 +62,10 @@ header { display: flex; gap: .8cqmin; align-items: center; flex-wrap: wrap; font
 .feed-health { white-space: nowrap; color: var(--muted); }
 .feed-health[data-health="live"] { color: var(--hot); }
 .feed-health[data-health="stale"] { color: var(--amber); }
+/* The cargo transfer clock: amber while the hangar is loading, the page's
+   own hot colour once the ship can go. */
+.transfer-chip { white-space: nowrap; color: var(--amber); font-variant-numeric: tabular-nums; }
+.transfer-chip[data-done] { color: var(--hot); }
 h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2.2cqmin; font-weight: 600; color: var(--ink); line-height: 1.05; }
 #breadcrumb { display: flex; gap: .55em; align-items: center; padding: .7cqmin 0; color: var(--dim); font-size: clamp(8px, 2cqmin, 14px); }
 #breadcrumb:empty { display: none; }

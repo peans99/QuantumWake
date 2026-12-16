@@ -815,7 +815,43 @@ than guessing at them.
 
 ---
 
-## What other people already built
+### The cargo transfer clock (1.2.145)
+
+Buying at a kiosk with the hangar's automated loading on leaves the crates
+"pending transfer", and the ship cannot be taken out until a clock runs down.
+The log has the purchase and nothing else: on 15 Dec 2026 it wrote
+`SendCommodityBuyRequest ... autoLoading[1] quantity[172800.000000 cSCU]`
+(1,728 SCU of Agricultural Supplies, 54 crates of 32) at 22:11:42 local, and
+then no line about the transfer at all - not its length and not its end. The
+log was still being written at 22:26 and has nothing at 22:22:42, when the
+clock below ran out. The 7 Dec log does have three "Transaction Complete:"
+HUD notifications at 04:20:08-13, eight minutes after that night's two
+auto-loaded purchases (04:11:34 and 04:12:27), among personal-inventory moves
+of drink bottles; they line up with no clock and tonight's transfer had none,
+so they are not read as the end of one.
+
+Two screens show the clock, and both read cleanly with the ONNX engine:
+
+- The kiosk's confirmation, once, over the kiosk: TRANSACTION COMPLETE /
+  SUCCESS / ITEMS PENDING TRANSFER / `00:10:51` / ACCEPT, the clock two of the
+  heading's line heights under it. Read at 22:11:50, eight seconds after the
+  purchase. The frame still reads as a kiosk, so the clock rides on
+  `KioskReading.PendingTransfer`.
+- The Fleet Manager, whenever it is opened: the row's INFO is "Processing /
+  Automated / Cargo / Transaction" over four lines, the first of them two and
+  a half line heights above the ship's name, and STATUS reads `7m 18s`. Read at
+  22:15:24. The reader used to take a row as the name and three lines below
+  it, which dropped "Processing" and the STATUS column was never read; a line
+  now belongs to the row whose name it is nearest.
+
+22:11:50 + 10:51 is 22:22:41 and 22:15:24 + 7:18 is 22:22:42, so the two screens
+agree to a second, and the first purchase's 8 s delay says the kiosk clock
+started at about 11:00 for 1,728 SCU. One measurement is not a rate, so the
+app does not estimate a clock it has not seen: it keeps each frame's end time
+in `cargo-transfers.json` (`CargoTransferBook`), and a later frame of the same
+ship replaces it.
+
+
 
 Checked before designing anything, because several of these have been through
 exactly the problem this doc is about.
