@@ -4442,7 +4442,7 @@ public static partial class ServerHost
         // what to look at on each kiosk, and the run that comes out of it.
         // The suggestion is UEX's; the run at the end is the pilot's own.
         app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, LiveSessionService live, double? capital, double? scu,
-            string? system, string? from, int? stops, double? minFill, double? minProfit) =>
+            string? system, string? from, int? stops, double? minFill, double? minProfit, [FromQuery] string[]? place) =>
         {
             var table = TradeRunPicture.LiftedTable(lib, uex, live.LiveSummary);
             if (table.Count == 0)
@@ -4452,7 +4452,7 @@ public static partial class ServerHost
                 Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
                 string.IsNullOrWhiteSpace(system) ? null : system,
                 string.IsNullOrWhiteSpace(from) ? null : uex.TerminalIdFor(from),
-                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0, uex.TerminalName);
+                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0, uex.TerminalName, place);
             return Results.Ok(suggestion);
         });
 

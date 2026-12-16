@@ -26,6 +26,9 @@ public sealed record CargoTransfer(
 /// <summary>One clock read off one frame, before it is matched to a transfer.</summary>
 public sealed record CargoTransferSighting(TimeSpan Left, string? Ship, string? Place, string Source);
 
+/// <summary>A kiosk's "EST. (UN)LOADING TIME", read before the trade it is for was confirmed.</summary>
+public sealed record CargoTransferEstimate(DateTimeOffset At, TimeSpan Length, bool? Unloading, string? Ship);
+
 /// <summary>
 /// The hangar's automated cargo transfers, timed from the screens - the log
 /// does not carry the clock at all.
@@ -88,8 +91,8 @@ public sealed class CargoTransferBook
     {
         var found = new List<CargoTransferSighting>();
 
-        if (sighting.Kiosk is { PendingTransfer: { } left } kiosk)
-            found.Add(new CargoTransferSighting(left, kiosk.Ship ?? kiosk.ShipRead, null, "kiosk"));
+        if (sighting.Clock is { Pending: { } left } clock)
+            found.Add(new CargoTransferSighting(left, clock.Ship, null, "kiosk"));
 
         foreach (var row in sighting.Fleet?.Ships ?? [])
         {
@@ -103,6 +106,9 @@ public sealed class CargoTransferBook
     /// <summary>Records what one frame showed; true when anything was added or changed.</summary>
     public bool Record(DateTimeOffset at, ScreenSighting sighting)
     {
+        if (sighting.Clock is { Estimate: { } length } clock)
+            RecordEstimate(new CargoTransferEstimate(at, length, clock.Unloading, clock.Ship));
+
         var changed = false;
         foreach (var seen in In(sighting)) changed |= Record(at, seen);
         return changed;
@@ -150,6 +156,65 @@ public sealed class CargoTransferBook
             Changed(save: shown);
             return shown;
         }
+    }
+
+    /// <summary>
+    /// The kiosk's estimates, newest last. Kept in memory only: an estimate
+    /// is worth something for the minute between reading it and confirming
+    /// the trade, and the transfer it starts is what is saved.
+    /// </summary>
+    private readonly List<CargoTransferEstimate> _estimates = [];
+
+    /// <summary>How long before a trade its kiosk's estimate may have been read.</summary>
+    /// <remarks>34 s on 15 Dec 2026, reading the estimate to the log's sale; five minutes is a pilot who stood and thought.</remarks>
+    public static readonly TimeSpan EstimateLead = TimeSpan.FromMinutes(5);
+
+    public void RecordEstimate(CargoTransferEstimate estimate)
+    {
+        lock (_gate)
+        {
+            // A kiosk read every two seconds says the same thing forty times:
+            // only the newest of a run is kept.
+            if (_estimates.Count > 0 && _estimates[^1] is var last
+                && last.Length == estimate.Length && last.Unloading == estimate.Unloading
+                && estimate.At - last.At < TimeSpan.FromSeconds(30))
+                _estimates[^1] = estimate;
+            else
+                _estimates.Add(estimate);
+
+            if (_estimates.Count > 20) _estimates.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
+    /// The estimate read for a trade made at <paramref name="tradeAt"/>: the
+    /// newest one in the <see cref="EstimateLead"/> before it (or a few
+    /// seconds after, for a frame read late), on the same side when it says.
+    /// </summary>
+    public CargoTransferEstimate? EstimateFor(DateTimeOffset tradeAt, bool sell)
+    {
+        lock (_gate)
+            return _estimates
+                .Where(e => e.At <= tradeAt + TimeSpan.FromSeconds(5) && e.At >= tradeAt - EstimateLead)
+                .Where(e => e.Unloading is null || e.Unloading == sell)
+                .MaxBy(e => e.At);
+    }
+
+    /// <summary>
+    /// Starts the clock a trade's estimate promised, from the moment the log
+    /// wrote the trade. Does nothing when a screen has already timed it.
+    /// </summary>
+    public bool Start(DateTimeOffset tradeAt, bool sell)
+    {
+        if (EstimateFor(tradeAt, sell) is not { } estimate) return false;
+
+        lock (_gate)
+        {
+            var ends = tradeAt + estimate.Length;
+            if (_transfers.Any(t => (t.EndsAt - ends).Duration() <= Same)) return false;
+        }
+
+        return Record(tradeAt, new CargoTransferSighting(estimate.Length, estimate.Ship, null, "estimate"));
     }
 
     /// <summary>Every transfer kept, newest first.</summary>

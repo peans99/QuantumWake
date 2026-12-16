@@ -1082,6 +1082,13 @@ public sealed partial class LiveSessionService : BackgroundService
         if (_screen?.Transfers is not { } book) return [];
 
         var now = DateTimeOffset.Now;
+
+        // A trade the kiosk gave an estimate for starts its clock when the
+        // log writes it, whether or not the confirmation then reads: on
+        // 15 Dec 2026 Windows' engine read none of the three.
+        foreach (var trade in summary.Trades.Where(t => t.At >= now - TimeSpan.FromMinutes(30)))
+            book.Start(trade.At, trade.IsSell);
+
         var current = book.Current(now);
 
         foreach (var t in current)

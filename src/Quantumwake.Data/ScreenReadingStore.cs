@@ -50,7 +50,8 @@ public sealed record ScreenSighting(
     MiningScanReading? Mining = null,
     RefineryReading? Refinery = null,
     DateTimeOffset? FirstAt = null,
-    FreightReading? Freight = null)
+    FreightReading? Freight = null,
+    CargoClockReading? Clock = null)
 {
     /// <summary>When the screen was first seen: the first kept frame for a live reading, the file's moment for a screenshot.</summary>
     public DateTimeOffset SeenAt => FirstAt ?? ShotAt;

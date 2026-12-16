@@ -8863,7 +8863,9 @@ function renderNowTransfers(state) {
   // read, and a misread digit is a wrong end time.
   const newest = [...transfers].sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt))[0];
   const where = newest.source === 'fleet' ? tx('the Fleet Manager') : tx('the kiosk');
-  $('#now-transfer-note').textContent = newest.reads > 1
+  $('#now-transfer-note').textContent = newest.source === 'estimate'
+    ? tx('Clock from the kiosk’s estimate, started when the log saw the trade at {time}. Open the Fleet Manager to check it.', { time: shortTimeOf(newest.readAt) })
+    : newest.reads > 1
     ? tx('Clock read off {where} at {time}, {count} frames agreeing. Open the Fleet Manager to read it again.', { where, time: shortTimeOf(newest.readAt), count: newest.reads })
     : tx('Clock read once, off {where} at {time}. Open the Fleet Manager to check it.', { where, time: shortTimeOf(newest.readAt) });
 
@@ -21640,6 +21642,7 @@ function renderKioskStations() {
         ? [...new Set([...current, station.place])]
         : current.filter((p) => p.toLowerCase() !== station.place.toLowerCase());
       kioskSavePicked();
+      reconTickedChanged();
       planKioskRoutes().catch(() => {});
     });
     const text = el('span', 'kiosk-station-text');
@@ -21650,6 +21653,7 @@ function renderKioskStations() {
     label.append(box, text);
     host.append(label);
   }
+  reconTickedChanged();
 }
 
 function renderKioskVisits() {
@@ -21984,6 +21988,26 @@ function renderReconSystems() {
   if (!select.value) select.value = 'here';
   const label = $('#recon-from-label');
   if (label) label.textContent = nowState?.location ? tx('Start from {place}', { place: nowState.location }) : tx('Start from where I am');
+  reconTickedChanged();
+}
+
+/* "Only the stations I ticked above" (1.2.146): the suggestion picks its
+   stops among the stations ticked under Your kiosk prices. The system
+   select says nothing then, so it is greyed rather than silently ignored. */
+const RECON_TICKED_KEY = 'qw.recon.ticked';
+function reconTickedPlaces() {
+  return (kioskBook?.stations || []).map((s) => s.place).filter(kioskIsPicked);
+}
+function reconTickedChanged() {
+  const box = $('#recon-ticked');
+  if (!box) return;
+  const count = reconTickedPlaces().length;
+  const label = $('#recon-ticked-label');
+  if (label) label.textContent = count
+    ? txn(count, 'Only the {count} station I ticked above', 'Only the {count} stations I ticked above')
+    : tx('Only the stations I ticked above');
+  const system = $('#recon-system');
+  if (system) system.disabled = box.checked;
 }
 
 async function loadRecon() {
@@ -22007,9 +22031,16 @@ async function suggestRecon() {
   const hold = kioskHold();
   const count = $('#recon-count')?.value || '4';
   const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`, kioskWorth()];
-  const system = reconSystem();
+  const ticked = $('#recon-ticked')?.checked ? reconTickedPlaces() : null;
+  if (ticked && ticked.length < 2) {
+    setWorkspaceState('#recon-state', 'empty', tx('Tick at least two stations under Your kiosk prices, or untick “Only the stations I ticked above”.'));
+    $('#recon-state').hidden = false;
+    return;
+  }
+  const system = ticked ? null : reconSystem();
   if (system) parts.push(`system=${encodeURIComponent(system)}`);
   if ($('#recon-from')?.checked && nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
+  for (const place of ticked || []) parts.push(`place=${encodeURIComponent(place)}`);
 
   const request = ++reconRequest;
   setWorkspaceState('#recon-state', 'loading', tx('Looking through UEX’s prices…'));
@@ -22051,7 +22082,10 @@ function reconSideTag(check) {
 function renderReconSuggestion(host) {
   const got = reconSuggestion;
   if (!got.stops?.length) {
-    setWorkspaceState('#recon-state', 'empty', got.system
+    setWorkspaceState('#recon-state', 'empty', got.picked
+      ? txn(got.picked, 'UEX has no load worth carrying from your {count} ticked station for this capital and hold.',
+        'UEX has no load worth carrying between your {count} ticked stations for this capital and hold.')
+      : got.system
       ? tx('UEX has no load worth carrying in {system} for this capital and hold.', { system: got.system })
       : tx('UEX has no load worth carrying for this capital and hold.'));
     return;
@@ -22346,6 +22380,14 @@ function wireRecon() {
     try { localStorage.setItem(RECON_SYSTEM_KEY, event.target.value); } catch { /* optional */ }
   });
   $('#recon-suggest').addEventListener('click', () => suggestRecon().catch(() => {}));
+  const ticked = $('#recon-ticked');
+  if (ticked) {
+    try { ticked.checked = localStorage.getItem(RECON_TICKED_KEY) === '1'; } catch { /* optional */ }
+    ticked.addEventListener('change', () => {
+      try { localStorage.setItem(RECON_TICKED_KEY, ticked.checked ? '1' : '0'); } catch { /* optional */ }
+      reconTickedChanged();
+    });
+  }
 }
 
 wireRecon();

@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.47
+### 1.3.48
 
+- **Price recon among the stations you ticked.** On Routes, *Price recon*
+  has a new box, *Only the stations I ticked above*: tick the stations you
+  mean to fly between under *Your kiosk prices*, and *Suggest stations* picks
+  its stops among those and no others, ignoring the system setting.
 - **Built on the December .NET security release.** Quantum Wake carries its
   own copy of .NET, so Windows Update and the .NET on your PC never patch it;
   only a new build does. This one carries .NET 10.0.16, released on 8
@@ -1277,9 +1281,11 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   and the hangar takes minutes to put the crates aboard - 10:51 for 1,728 SCU
   on the evening this was built - before the ship can be taken out. The game
   writes the purchase to its log and nothing about that clock, so the app
-  reads it off the screen: the kiosk's "Items pending transfer" confirmation,
-  or the Fleet Manager's "Processing Automated Cargo Transaction" row with
-  its time left. Either one starts a countdown on a new **Cargo transfer**
+  reads it off the screen: the kiosk's "Est. loading time" or "Est. unloading
+  time" before you confirm (the timer then starts when the log records the
+  trade), the "Items pending transfer" confirmation, or the Fleet Manager's
+  "Processing Automated Cargo Transaction" row with its time left. Any of
+  them starts a countdown on a new **Cargo transfer**
   card on Now, a **CARGO 7:18** chip in the MFD's header on every page, and
   a **CARGO TRANSFER** line at the top of the MFD's CARGO page, naming the
   ship, the place and, when the log's purchase lines up, what is being

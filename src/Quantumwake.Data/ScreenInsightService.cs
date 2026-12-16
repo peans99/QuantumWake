@@ -471,6 +471,11 @@ public sealed class ScreenInsightService(
         lines = await FreightSecondLook.TakeAsync(lines,
             (patch, treatment, t) => looks.ReadAsync(path, patch, treatment, t), token);
 
+        // The cargo transfer clock under a kiosk's confirmation, which
+        // Windows' engine left out of the whole read; see CargoClockSecondLook.
+        lines = await CargoClockSecondLook.TakeAsync(lines,
+            (patch, treatment, t) => looks.ReadAsync(path, patch, treatment, t), token);
+
         // The rank held is drawn, not written; see RepBars. Only decodes
         // pixels when the frame has rank cards on it.
         var bars = await RepBars.MeasureAsync(lines, (patch, t) => reader.PixelsAsync(path, patch, t), token);
@@ -521,7 +526,7 @@ public sealed class ScreenInsightService(
             Summarise(frame, loadout, item),
             checks, item, loadout, frame.Map, frame.Wallet, frame.Lines, tookMs,
             frame.Contracts, frame.Fleet, frame.Reputation, frame.Kiosk, Mining: frame.Mining,
-            Refinery: frame.Refinery, Freight: frame.Freight);
+            Refinery: frame.Refinery, Freight: frame.Freight, Clock: frame.Clock);
     }
 
     /// <summary>Reads the clipboard for a <c>/showlocation</c> reading.</summary>
@@ -628,6 +633,8 @@ public sealed class ScreenInsightService(
         ScreenKind.Freight when frame.Freight is { } freight =>
             FreightSummary(freight),
         ScreenKind.MobiGlas => "a mobiGlas screen this app cannot read yet",
+        ScreenKind.Unknown when frame.Clock is { Pending: { } left } =>
+            $"a cargo transfer pending, {left:h\\:mm\\:ss} to go",
         // 17 of this install's screenshots read no text at all, every one the
         // same black picture the game saved before the scene drew (1.2.24).
         ScreenKind.Unknown when !frame.Lines.Any(l => l.Count(char.IsLetter) >= 3) =>

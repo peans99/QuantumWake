@@ -31,7 +31,8 @@ public sealed record ReconSuggestion(
     string? System,
     bool SystemDropped,
     double Capital,
-    double Hold);
+    double Hold,
+    int Picked = 0);
 
 /// <summary>A price the pilot set by hand: typed off the kiosk, or "not on this kiosk".</summary>
 public sealed record ReconMark(int TerminalId, string Commodity, bool Buying, double? Price, bool Missing, DateTimeOffset At);
@@ -133,10 +134,19 @@ public static class KioskRecon
         DateTimeOffset now,
         double minFill = 0,
         double minProfit = 0,
-        Func<int, string?>? kioskName = null)
+        Func<int, string?>? kioskName = null,
+        IReadOnlyCollection<string>? only = null)
     {
         stops = Math.Clamp(stops, 2, 6);
         var table = matrix.ToList();
+
+        // The stations the pilot ticked on "Your kiosk prices" (1.2.146): the
+        // suggestion picks among those and no others, whatever the system
+        // says - the ticks already say where the pilot means to fly.
+        var picked = only is { Count: > 0 }
+            ? new HashSet<string>(only.Where(p => !string.IsNullOrWhiteSpace(p)), StringComparer.OrdinalIgnoreCase)
+            : null;
+        if (picked is { Count: > 0 }) system = null;
 
         var names = new Dictionary<int, string>();
         var where = new Dictionary<int, (string Place, string? System)?>();
@@ -150,8 +160,9 @@ public static class KioskRecon
 
         List<Load> LoadsIn(string? only)
         {
-            bool Admit(UexMarketRow row) => only is null
-                || string.Equals(Where(row)?.System, only, StringComparison.OrdinalIgnoreCase);
+            bool Admit(UexMarketRow row) =>
+                (only is null || string.Equals(Where(row)?.System, only, StringComparison.OrdinalIgnoreCase))
+                && (picked is null || picked.Contains(Where(row)?.Place ?? row.Terminal) || picked.Contains(row.Terminal));
 
             var loads = new List<Load>();
             foreach (var (commodity, rows) in table)
@@ -184,7 +195,7 @@ public static class KioskRecon
             dropped = true;
         }
         if (all.Count == 0)
-            return new ReconSuggestion([], null, 0, system, dropped, capital, hold);
+            return new ReconSuggestion([], null, 0, system, dropped, capital, hold, picked?.Count ?? 0);
 
         // The best load each way between two counters.
         var best = new Dictionary<(int, int), Load>();
@@ -272,7 +283,7 @@ public static class KioskRecon
         var stopList = order.Select(id => new ReconStop(id, names[id], label[id], where.GetValueOrDefault(id)?.System,
             [.. checks[id].OrderBy(c => c.Buying ? 0 : 1)], kioskName?.Invoke(id))).ToList();
 
-        return new ReconSuggestion(stopList, run, inside.Count, system, dropped, capital, hold);
+        return new ReconSuggestion(stopList, run, inside.Count, system, dropped, capital, hold, picked?.Count ?? 0);
     }
 
     /// <summary>Where each check stands: read off a kiosk, set by hand, or still to look at.</summary>

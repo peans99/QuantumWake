@@ -144,7 +144,8 @@ public sealed record ScreenFrame(
     KioskReading? Kiosk = null,
     MiningScanReading? Mining = null,
     RefineryReading? Refinery = null,
-    FreightReading? Freight = null);
+    FreightReading? Freight = null,
+    CargoClockReading? Clock = null);
 
 /// <summary>
 /// Sorts a frame into the screen it is and reads what that screen carries.
@@ -218,6 +219,21 @@ public static partial class ScreenFrames
         IReadOnlyList<string> shipNames,
         IReadOnlyList<string>? commodityNames = null,
         MiningScanReading? settledScan = null)
+    {
+        // The cargo clock is looked for on every frame, whatever the frame
+        // turns out to be: Windows' engine read the kiosk's confirmation on
+        // 15 Dec as five lines and nothing of the dimmed kiosk behind it, so
+        // that frame is no kiosk to anything else here.
+        var frame = ReadScreen(lines, items, shipNames, commodityNames, settledScan);
+        return ReadCargoClock(lines, frame.Kiosk) is { } clock ? frame with { Clock = clock } : frame;
+    }
+
+    private static ScreenFrame ReadScreen(
+        IReadOnlyList<ScreenTextLine> lines,
+        IReadOnlyList<ItemReference> items,
+        IReadOnlyList<string> shipNames,
+        IReadOnlyList<string>? commodityNames,
+        MiningScanReading? settledScan)
     {
         var all = lines
             .Select(line => line with { Text = line.Text.Trim() })
