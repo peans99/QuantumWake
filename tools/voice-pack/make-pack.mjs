@@ -69,6 +69,8 @@ const phrases = [
   'Too hot for this suit. You are slowly becoming soup.',
   'Too hot for this suit. Medium rare and rising.',
   'Too hot for this suit. Maybe lose a layer, pilot.',
+  // 1.2.147: the hangar's cargo transfer clock crossing its marks (CargoTransferWatch.Marks).
+  'Ten minutes left on cargo autoload', 'Five minutes left on cargo autoload', 'Cargo autoload complete',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

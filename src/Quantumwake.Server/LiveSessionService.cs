@@ -482,6 +482,9 @@ public sealed partial class LiveSessionService : BackgroundService
     private readonly List<TimelineEntry> _transferNotes = [];
     private readonly DateTimeOffset _startedAt = DateTimeOffset.Now;
 
+    /// <summary>Ten minutes, five minutes and done, said aloud as the transfer clocks cross them.</summary>
+    private readonly CargoTransferWatch _cargoWatch = new();
+
     /// <summary>One feed entry per kiosk visit, updated in place as its frames arrive.</summary>
     /// <remarks>
     /// Updated rather than added to: scrolling a kiosk's list is a new frame
@@ -1090,6 +1093,17 @@ public sealed partial class LiveSessionService : BackgroundService
             book.Start(trade.At, trade.IsSell);
 
         var current = book.Current(now);
+
+        // Watched on every snapshot, voice or not, so switching the voice on
+        // mid-load does not read the marks already passed as just crossed.
+        // Under the same switches as every callout: the clock comes from
+        // reading the screen, and the voice speaks while that is on.
+        foreach (var call in _cargoWatch.See(current, now))
+        {
+            _logger.LogInformation("Cargo callout: {Text}", call.Text);
+            if (_voice is not null && _liveScreen?.Current is { Enabled: true } live && live.Speaks(call.Kind))
+                _voice.Say(call.Text);
+        }
 
         foreach (var t in current)
         {

@@ -125,7 +125,10 @@
     "Too cold for this suit. Find a heater or a better outfit.": "p_too_cold_for_this_suit_find_a_heater_or_a_better_outfit.m4a",
     "Too hot for this suit. You are slowly becoming soup.": "p_too_hot_for_this_suit_you_are_slowly_becoming_soup.m4a",
     "Too hot for this suit. Medium rare and rising.": "p_too_hot_for_this_suit_medium_rare_and_rising.m4a",
-    "Too hot for this suit. Maybe lose a layer, pilot.": "p_too_hot_for_this_suit_maybe_lose_a_layer_pilot.m4a"
+    "Too hot for this suit. Maybe lose a layer, pilot.": "p_too_hot_for_this_suit_maybe_lose_a_layer_pilot.m4a",
+    "Ten minutes left on cargo autoload": "p_ten_minutes_left_on_cargo_autoload.m4a",
+    "Five minutes left on cargo autoload": "p_five_minutes_left_on_cargo_autoload.m4a",
+    "Cargo autoload complete": "p_cargo_autoload_complete.m4a"
   },
   "names": {
     "Aegis Avenger Stalker": "n_aegis_avenger_stalker.m4a",
