@@ -4486,6 +4486,31 @@ public static partial class ServerHost
             });
         });
 
+        // The loops through the recon's stops (1.2.149): circuits to fly round
+        // and round, one per ring, starting where the pilot is when they can.
+        // What is worth flying does not apply: every hop of a loop is flown
+        // whatever it carries, so a small load beats an empty hold. On his
+        // 2026-12-17 recon a quarter-hold floor cut every hop home - Quartz
+        // capped at 264 SCU by demand, Steel at 228 by stock, of 1,200 - and
+        // no loop closed at all.
+        app.MapGet("/api/recon/loops", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
+            double? capital, double? scu, double? maxHours, string? from) =>
+        {
+            if (recon.Current is not { } task) return Results.NotFound(new { trouble = "no recon in progress" });
+            var stations = KioskMarket.LiftDemand(
+                KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor, TradeRunPicture.Demand(uex)),
+                TradeRunPicture.Sold(lib, live.LiveSummary));
+            var plan = KioskRoutes.Plan(stations, null,
+                Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
+                maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
+                DateTimeOffset.Now, legs: 0, runs: 6, loopsOnly: true, startAt: from);
+            return Results.Ok(plan with
+            {
+                Missing = [.. task.Stops.Select(s => s.Place)
+                    .Where(p => !stations.Any(s => string.Equals(s.Place, p, StringComparison.OrdinalIgnoreCase)))],
+            });
+        });
+
         // The run being flown (1.2.138): started from any run card, followed
         // by the kiosk transactions Game.log records, and planned again from
         // wherever the pilot is after each delivery.

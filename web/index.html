@@ -904,7 +904,7 @@
       <section class="route-run-controls trade-run" id="trade-run" aria-labelledby="trade-run-title" hidden>
         <div class="route-run-controls-head">
           <div>
-            <span class="operations-kicker">Flying a run</span>
+            <span class="operations-kicker" id="trade-run-kicker">Flying a run</span>
             <h3 id="trade-run-title">—</h3>
           </div>
           <p class="muted">Followed by the kiosk buys and sells your game log records. After each delivery the rest is planned again from where you are, with what you actually made and the prices your kiosks showed last.</p>
@@ -981,6 +981,12 @@
       </div>
         <p class="workspace-state" id="recon-state" aria-live="polite" hidden></p>
         <div class="recon-body" id="recon-body"></div>
+        <div class="recon-loops" id="recon-loops" hidden>
+          <div class="card-label">Loops, from your own prices</div>
+          <p class="muted">Circuits through the recon's stations that carry something on every hop and come back to the start. Pick one and it is followed lap after lap, each hop sized again with what the last one made.</p>
+          <p class="workspace-state" id="recon-loops-state" aria-live="polite"></p>
+          <div class="kiosk-runs" id="recon-loop-list"></div>
+        </div>
         <div class="recon-route" id="recon-route" hidden>
           <div class="card-label">The run, from your own prices</div>
           <p class="workspace-state" id="recon-route-state" aria-live="polite"></p>

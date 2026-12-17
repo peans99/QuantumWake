@@ -21574,14 +21574,8 @@ function kioskDemandNote(leg) {
   return el('span', 'kiosk-demand unknown', tx('buyer’s demand unknown'));
 }
 
-/* Drawn into the kiosk section by default; the price recon passes its own
- * places and has no table of every load. */
-function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs tbody', state: '#kiosk-state' }) {
-  const runs = $(into.runs);
-  const body = into.body ? $(into.body) : null;
-  runs.textContent = '';
-  if (body) body.textContent = '';
-
+/* What a plan left out and why, said beside every list drawn from it. */
+function kioskPlanNotes(plan) {
   const notes = [];
   if (plan.missing?.length) notes.push(tx('No kiosk read at {places}.', { places: plan.missing.join(', ') }));
   if (plan.misread) notes.push(txn(plan.misread, '{count} price left out as a misread.', '{count} prices left out as misreads.'));
@@ -21590,7 +21584,18 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
     '{count} load left out as not worth flying: the shop or the buyer allows too little, or it pays too little.',
     '{count} loads left out as not worth flying: the shop or the buyer allows too little, or they pay too little.'));
   if (!plan.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
+  return notes;
+}
 
+/* Drawn into the kiosk section by default; the price recon passes its own
+ * places and has no table of every load. */
+function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs tbody', state: '#kiosk-state' }) {
+  const runs = $(into.runs);
+  const body = into.body ? $(into.body) : null;
+  runs.textContent = '';
+  if (body) body.textContent = '';
+
+  const notes = kioskPlanNotes(plan);
   if (!plan.runs?.length) {
     setWorkspaceState(into.state, 'empty', [tx('Nothing these stations sell is bought for more at another of them.'), ...notes].join(' '));
     return;
@@ -21817,6 +21822,7 @@ async function loadRecon() {
   reconDoneSeen = reconStatus ? reconStatus.done : null;
   renderRecon();
   if (reconStatus) await planRecon();
+  if (reconStatus && reconLoopsShown) await loopRecon(false);
 }
 
 async function suggestRecon() {
@@ -21867,6 +21873,8 @@ function renderRecon() {
   const note = $('#routes-tab-recon');
   if (note) note.textContent = reconStatus ? `${reconStatus.done}/${reconStatus.total}` : '';
   $('#recon-route').hidden = !reconStatus;
+  const loops = $('#recon-loops');
+  if (loops) loops.hidden = !reconStatus || !reconLoopsShown;
   if (reconStatus) renderReconTask(body);
   else if (reconSuggestion) renderReconSuggestion(body);
   else setWorkspaceState('#recon-state', 'empty', tx('Press New recon to have UEX suggest the stations worth checking.'));
@@ -22032,6 +22040,11 @@ function renderReconTask(host) {
   const plan = el('button', 'primary', tx('Plan the run now'));
   plan.type = 'button';
   plan.addEventListener('click', () => planRecon().catch(() => {}));
+  const loop = el('button', 'primary', tx('Loop'));
+  loop.type = 'button';
+  loop.id = 'recon-loop';
+  loop.title = tx('Circuits through these stations to fly round and round, followed lap after lap');
+  loop.addEventListener('click', () => loopRecon(true).catch(() => {}));
   const over = el('button', 'ghost', tx('Start over'));
   over.type = 'button';
   over.addEventListener('click', async () => {
@@ -22044,10 +22057,12 @@ function renderReconTask(host) {
     await fetch('/api/recon', { method: 'DELETE' }).catch(() => {});
     reconStatus = null;
     reconDoneSeen = null;
+    reconLoopsShown = false;
     $('#recon-runs').textContent = '';
+    $('#recon-loop-list').textContent = '';
     renderRecon();
   });
-  foot.append(plan, over);
+  foot.append(plan, loop, over);
   host.append(foot);
 }
 
@@ -22139,11 +22154,94 @@ async function planRecon() {
   renderKioskPlan(plan, { runs: '#recon-runs', body: null, state: '#recon-route-state', recon: true });
 }
 
+/* ---------- loops (1.2.149) ----------
+ *
+ * The pilot liked the recon but not planning a run, flying it, and planning
+ * the next: "I want to just have a button loop at the bottom that show me the
+ * different option for that loop and just track me going from one to the
+ * next". A loop is a run that comes back to where it began, so it can be
+ * flown again without asking anything; the run panel follows it lap after
+ * lap and never calls it done.
+ */
+var reconLoopsShown = false;
+var reconLoopRequest = 0;
+
+async function loopRecon(scroll) {
+  if (!reconStatus) return;
+  reconLoopsShown = true;
+  const wrap = $('#recon-loops');
+  wrap.hidden = false;
+  const capital = kioskCapital() || reconStatus.capital;
+  const hold = kioskHold() || reconStatus.hold;
+  // No worth-flying floor: every hop of a loop is flown whatever it carries.
+  const parts = [`capital=${capital}`, `scu=${hold}`];
+  if (nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
+  const request = ++reconLoopRequest;
+  if (scroll) {
+    setWorkspaceState('#recon-loops-state', 'loading', tx('Looking for loops through these stations…'));
+    wrap.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
+  let plan;
+  try {
+    plan = await getJson(`/api/recon/loops?${parts.join('&')}`);
+  } catch {
+    if (request === reconLoopRequest) setWorkspaceState('#recon-loops-state', 'error', tx('Could not look for loops.'));
+    return;
+  }
+  if (request !== reconLoopRequest) return;
+  renderReconLoops(plan);
+}
+
+function renderReconLoops(plan) {
+  const list = $('#recon-loop-list');
+  list.textContent = '';
+  if (!plan.stations?.length) {
+    setWorkspaceState('#recon-loops-state', 'empty', tx('No price checked yet. Loops appear here as the kiosks are read.'));
+    return;
+  }
+  const notes = kioskPlanNotes(plan);
+  if (!plan.runs?.length) {
+    // A loop needs a load on every hop, the one home included, so it is the
+    // first thing to go when a station has been read on one side only.
+    setWorkspaceState('#recon-loops-state', 'empty', [
+      tx('No loop closes yet: every hop has to carry something the next station buys for more, the one back to the start included. Check more prices, or add a station.'),
+      ...notes].join(' '));
+    return;
+  }
+  setWorkspaceState('#recon-loops-state', notes.length ? 'note' : 'ready', notes.join(' '));
+  $('#recon-loops-state').hidden = !notes.length;
+
+  plan.runs.forEach((run, index) => {
+    const card = el('article', `kiosk-route loop${index === 0 ? ' best' : ''}`);
+    const head = el('div', 'kiosk-route-head');
+    const perHop = run.legs.length ? run.profit / run.legs.length : 0;
+    head.append(
+      el('span', 'kiosk-route-stops', run.stops.join(' → ')),
+      el('b', 'kiosk-profit', tx('+{money} a lap', { money: kioskMoney(run.profit) })),
+      el('span', 'muted', [
+        txn(run.legs.length, '{count} hop', '{count} hops'),
+        tx('{money} a hop', { money: kioskMoney(perHop) }),
+        tx('first lap ends with {money}', { money: kioskMoney(run.endCapital) }),
+      ].join(' · ')));
+    const fly = el('button', 'ghost tiny kiosk-fly', tx('Fly this loop'));
+    fly.type = 'button';
+    fly.title = tx('Follow it hop after hop, lap after lap, from the kiosk buys and sells your log records');
+    fly.addEventListener('click', () => flyKioskRun(run, plan, true, true).catch(() => {}));
+    head.append(fly);
+    card.append(head, ...run.legs.map(kioskLegLine));
+    list.append(card);
+  });
+  list.append(el('p', 'muted caption', tx('Ranked by profit a hop: no distances are known, so a hop is the only measure of the flying. What is worth flying does not apply to a loop, since every hop is flown whatever it carries: a small load home beats an empty hold. The first lap is sized with the capital above; later laps carry what the earlier ones made.')));
+}
+
 /* The capital or hold moved above: the recon's run is sized with them too. */
 function reconCapitalChanged() {
   if (!reconStatus) return;
   clearTimeout(reconPlanTimer);
-  reconPlanTimer = setTimeout(() => planRecon().catch(() => {}), 150);
+  reconPlanTimer = setTimeout(() => {
+    planRecon().catch(() => {});
+    if (reconLoopsShown) loopRecon(false).catch(() => {});
+  }, 150);
 }
 
 /* A kiosk read in game ticks the list: redraw when the tick count the live
@@ -22326,7 +22424,7 @@ var tradeRun = null;
 var tradeRunSeen = null;
 var tradeRunTimer = null;
 
-async function flyKioskRun(run, plan, recon) {
+async function flyKioskRun(run, plan, recon, loop) {
   const body = {
     started: new Date().toISOString(),
     capital: plan.capital,
@@ -22336,6 +22434,7 @@ async function flyKioskRun(run, plan, recon) {
     recon: !!recon,
     minFill: Number($('#kiosk-fill')?.value) || 0,
     minProfit: Math.max(0, Number($('#kiosk-min-profit')?.value) || 0),
+    loop: !!loop,
   };
   const response = await fetch('/api/trade-run', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -22361,7 +22460,7 @@ async function loadTradeRun() {
 }
 
 function tradeRunKey(run) {
-  return `${run.delivered?.length || 0}|${run.aboard?.length || 0}|${run.next?.kind}|${run.next?.commodity}|${run.next?.place}`;
+  return `${run.lap || 0}|${run.delivered?.length || 0}|${run.aboard?.length || 0}|${run.next?.kind}|${run.next?.commodity}|${run.next?.place}`;
 }
 
 function tradeNextLine(next) {
@@ -22385,14 +22484,19 @@ function renderTradeRun() {
   if (!tradeRun) return;
   const run = tradeRun;
 
-  $('#trade-run-title').textContent = run.stops.join(' → ');
+  const ring = run.loop && run.planned?.length ? [...run.planned.map((leg) => leg.from), run.planned[0].from] : null;
+  $('#trade-run-title').textContent = (ring || run.stops).join(' → ');
+  const kicker = $('#trade-run-kicker');
+  if (kicker) kicker.textContent = run.loop ? tx('Flying a loop') : tx('Flying a run');
 
   const stats = el('div', 'trade-run-stats');
   const made = run.realized || 0;
   stats.append(
     // Off-plan sales count too, so more deliveries than planned hops is a
     // real state, not a bug to hide.
-    el('b', null, run.delivered.length > run.planned.length
+    el('b', null, run.loop
+      ? tx('Lap {lap} · hop {hop} of {count}', { lap: run.lap, hop: run.lapHop, count: run.planned.length })
+      : run.delivered.length > run.planned.length
       ? tx('{done} deliveries, {total} planned', { done: run.delivered.length, total: run.planned.length })
       : tx('{done} of {total} hops delivered', { done: run.delivered.length, total: run.planned.length })),
     el('b', made >= 0 ? 'kiosk-profit' : 'trade-loss', `${made >= 0 ? '+' : '−'}${kioskMoney(Math.abs(made))}`),
@@ -22402,6 +22506,30 @@ function renderTradeRun() {
       tx('started {when}', { when: ago(run.started) }),
     ].filter(Boolean).join(' · ')));
   body.append(stats);
+
+  if (run.loop) {
+    // The ring, with the station the next step happens at lit, so the
+    // pilot sees where on the circuit they are without reading the list.
+    const strip = el('div', 'loop-ring');
+    const stations = run.planned.map((leg) => leg.from);
+    stations.forEach((place, index) => {
+      const same = (other) => other && other.toLowerCase() === place.toLowerCase();
+      const cls = ['loop-stop', same(run.next?.place) ? 'next' : null, same(run.position) ? 'here' : null].filter(Boolean).join(' ');
+      if (index) strip.append(el('span', 'loop-arrow', '→'));
+      strip.append(el('span', cls, place));
+    });
+    strip.append(el('span', 'loop-arrow', '↺'));
+    body.append(strip);
+    if (run.laps?.length > 1 || run.delivered?.length) {
+      body.append(el('div', 'loop-laps muted', run.laps.map((money, index) => {
+        const current = index === run.laps.length - 1;
+        const sign = money >= 0 ? '+' : '−';
+        return current
+          ? tx('lap {lap} so far {money}', { lap: index + 1, money: `${sign}${kioskMoney(Math.abs(money))}` })
+          : tx('lap {lap} {money}', { lap: index + 1, money: `${sign}${kioskMoney(Math.abs(money))}` });
+      }).join(' · ')));
+    }
+  }
 
   // The one thing to do, with the kiosk to open so live reading takes its prices.
   const next = run.next;
@@ -22430,7 +22558,11 @@ function renderTradeRun() {
   if (run.delivered?.length) {
     body.append(el('div', 'card-label', tx('Delivered')));
     const list = el('ul', 'trade-list');
-    const unmatched = [...run.planned];
+    // A loop flies its plan once a lap, so each lap's deliveries are set
+    // against a fresh copy of it.
+    const unmatched = run.loop
+      ? Array.from({ length: Math.max(1, run.lap || 1) }, () => run.planned).flat()
+      : [...run.planned];
     run.delivered.forEach((d) => {
       // Set against the planned hop for the same commodity, not the same
       // position: a run flown out of order still compares like with like.
@@ -22458,15 +22590,17 @@ function renderTradeRun() {
     head.append(
       el('span', 'kiosk-route-stops', run.rest.stops.join(' → ')),
       el('b', 'kiosk-profit', `+${kioskMoney(run.rest.profit)}`),
-      el('span', 'muted', run.delivered.length
-        ? tx('the rest, planned again from here with your latest prices')
-        : tx('the run, with your latest prices')));
+      el('span', 'muted', run.loop
+        ? tx('one lap from here, with your latest prices')
+        : run.delivered.length
+          ? tx('the rest, planned again from here with your latest prices')
+          : tx('the run, with your latest prices')));
     rest.append(head, ...run.rest.legs.map(kioskLegLine));
     body.append(rest);
   }
 
   const foot = el('div', 'recon-foot');
-  const stop = el('button', 'ghost', tx('Stop flying this run'));
+  const stop = el('button', 'ghost', run.loop ? tx('Stop flying this loop') : tx('Stop flying this run'));
   stop.type = 'button';
   stop.addEventListener('click', async () => {
     if (stop.dataset.armed !== '1') {

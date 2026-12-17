@@ -450,7 +450,27 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.148
+### 1.2.149
+
+- **Loops on the recon.** A **Loop** button now sits at the foot of the
+  recon, beside *Plan the run now*. It lists the circuits through the recon's
+  stations that carry a load on every hop and come back to where they began,
+  each with what a lap makes and what a hop makes, priced from the kiosks you
+  read, never UEX. A circuit is offered once, starting at the station you
+  are at when it passes through it. They are ranked by profit a hop, because
+  no distances are known and a hop is the only measure of the flying. *Worth
+  flying* does not apply to loops: every hop is flown anyway, so a small load
+  home beats an empty hold. On a three-station recon with a 1,200 SCU hold,
+  a quarter-hold floor had cut every hop back to the start, so no loop
+  closed.
+- **Fly this loop.** The Run tab follows a loop lap after lap instead of
+  ending: it shows the ring with the next station lit, *Lap 2 · hop 1 of 3*,
+  and what each lap made. Every hop carries the best load your latest
+  kiosk prices give for the wallet you have. A load you are carrying goes to
+  the next station on the ring, even when another buyer pays a little more.
+  If your latest prices stop paying on a hop, the hop keeps the load and
+  prices it was planned with rather than dropping out of the ring. The MFD's
+  cargo row reads *LAP 2*.
 
 - **Routes in four tabs.** The page had grown to ten sections down one
   scroll. It now opens on tabs: **Plan** (your ship, the active flight plan,
