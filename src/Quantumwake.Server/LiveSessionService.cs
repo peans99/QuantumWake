@@ -362,6 +362,7 @@ public sealed record NowRecon(
 /// <param name="Next"><c>buy</c>, <c>sell</c> or <c>done</c>.</param>
 /// <param name="Kiosk">The kiosk to open there, so live reading takes its prices.</param>
 /// <param name="To">On a buy, where the load is going.</param>
+/// <param name="Lap">On a loop, the lap being flown; 0 on a run that ends.</param>
 public sealed record NowRun(
     string Next,
     string? Commodity,
@@ -371,7 +372,8 @@ public sealed record NowRun(
     string? To,
     double Realized,
     int Delivered,
-    int HopsLeft);
+    int HopsLeft,
+    int Lap = 0);
 
 public sealed record NowScreen(
     string Shot,
@@ -1296,7 +1298,7 @@ public sealed partial class LiveSessionService : BackgroundService
 
         var n0 = status.Next;
         return _run = new NowRun(n0.Kind, n0.Commodity, n0.Place, n0.Kiosk, n0.Units, n0.To,
-            status.Realized, status.Delivered.Count, status.HopsLeft);
+            status.Realized, status.Delivered.Count, status.HopsLeft, status.Lap);
     }
 
     /// <summary>

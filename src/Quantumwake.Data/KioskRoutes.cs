@@ -98,6 +98,8 @@ public static class KioskRoutes
     /// <summary>Most hops a run is searched to. Five stops is an evening; more is a list, not a route.</summary>
     public const int MaxHops = 4;
 
+    /// <param name="loopsOnly">Only circuits, one per ring (1.2.149); see <see cref="Circuits"/>.</param>
+    /// <param name="startAt">With <paramref name="loopsOnly"/>, the station each circuit on it is entered at.</param>
     public static KioskRoutePlan Plan(
         IReadOnlyList<KioskStation> stations,
         IReadOnlyCollection<string>? chosen,
@@ -108,11 +110,12 @@ public static class KioskRoutes
         int legs = 30,
         int runs = 8,
         double minFill = 0,
-        double minProfit = 0)
+        double minProfit = 0,
+        bool loopsOnly = false,
+        string? startAt = null)
     {
         minFill = Math.Clamp(minFill, 0, 1);
-        bool IsThin(KioskLeg leg) => leg.Profit < minProfit
-            || (hold > 0 && minFill > 0 && leg.LimitedBy is "stock" or "demand" && leg.Units < minFill * hold);
+        bool IsThin(KioskLeg leg) => Thin(leg, hold, minFill, minProfit);
 
         var picked = chosen is { Count: > 0 }
             ? stations.Where(s => chosen.Contains(s.Place, StringComparer.OrdinalIgnoreCase)).ToList()
@@ -166,9 +169,42 @@ public static class KioskRoutes
             }
         }
 
-        // Runs: every simple path through the chosen stations up to MaxHops,
-        // each hop taking the best load for the wallet it arrives with, and
-        // optionally closing back to its start.
+        var found = Walks(names, Best, capital);
+
+        // The best few, with a run that is only a longer copy of a better one
+        // kept out: A→B→C beating A→B by a hundred aUEC is not news.
+        var chosenRuns = new List<KioskRun>();
+        foreach (var run in found.OrderByDescending(r => r.Profit).ThenBy(r => r.Legs.Count))
+        {
+            if (chosenRuns.Count >= runs) break;
+            if (chosenRuns.Any(c => SameShape(c, run))) continue;
+            chosenRuns.Add(run);
+        }
+
+        if (loopsOnly)
+            chosenRuns = Circuits(found, startAt, runs);
+
+        return new KioskRoutePlan(
+            chosenRuns,
+            [.. allLegs.OrderBy(l => l.Thin).ThenByDescending(l => l.Profit).ThenByDescending(l => l.Margin).Take(legs)],
+            names,
+            missing,
+            misread,
+            stale,
+            capital,
+            hold,
+            allLegs.Count(l => l.Thin),
+            minFill,
+            minProfit);
+    }
+
+    /// <summary>
+    /// Every simple path through the stations up to <see cref="MaxHops"/>,
+    /// each hop taking the best load for the wallet it arrives with, and
+    /// optionally closing back to its start.
+    /// </summary>
+    private static List<KioskRun> Walks(List<string> names, Func<string, string, double, KioskLeg?> best, double capital)
+    {
         var found = new List<KioskRun>();
         var path = new List<string>();
         var taken = new List<KioskLeg>();
@@ -184,7 +220,7 @@ public static class KioskRoutes
             {
                 var closes = string.Equals(next, path[0], StringComparison.OrdinalIgnoreCase);
                 if (path.Contains(next, StringComparer.OrdinalIgnoreCase) && !(closes && path.Count >= 2)) continue;
-                if (Best(at, next, wallet) is not { } leg) continue;
+                if (best(at, next, wallet) is not { } leg) continue;
 
                 path.Add(next);
                 taken.Add(leg);
@@ -203,29 +239,64 @@ public static class KioskRoutes
             Walk(start, capital);
             path.Clear();
         }
+        return found;
+    }
 
-        // The best few, with a run that is only a longer copy of a better one
-        // kept out: A→B→C beating A→B by a hundred aUEC is not news.
-        var chosenRuns = new List<KioskRun>();
-        foreach (var run in found.OrderByDescending(r => r.Profit).ThenBy(r => r.Legs.Count))
+    /// <summary>
+    /// The circuits worth flying round and round (1.2.149): every closed run,
+    /// one per circuit, best per hop first.
+    /// </summary>
+    /// <remarks>
+    /// The search finds a circuit once from each of its stations -
+    /// A→B→C→A, B→C→A→B and C→A→B→C are one loop flown from different
+    /// doors - so they are folded to one. The copy kept starts where the pilot
+    /// stands when that is on it, since that is where the first lap begins;
+    /// otherwise the one the starting wallet does best with. Ranked by profit
+    /// per hop rather than per lap: a four-hop loop makes more a lap than a
+    /// two-hop one by flying twice as far, and with no distances in the price
+    /// book a hop is the only measure of the flying there is.
+    /// </remarks>
+    private static List<KioskRun> Circuits(List<KioskRun> found, string? from, int count) =>
+        [.. found.Where(r => r.Loop)
+            .GroupBy(r => CircuitKey(r.Stops))
+            .Select(g => g.FirstOrDefault(r => string.Equals(r.Stops[0], from, StringComparison.OrdinalIgnoreCase))
+                         ?? g.MaxBy(r => r.Profit)!)
+            .OrderByDescending(r => r.Profit / r.Legs.Count)
+            .ThenByDescending(r => r.Profit)
+            .Take(count)];
+
+    /// <summary>The same circuit whichever station it is entered at; the direction still counts.</summary>
+    private static string CircuitKey(IReadOnlyList<string> stops)
+    {
+        var ring = stops.Take(stops.Count - 1).Select(s => s.ToUpperInvariant()).ToList();
+        var first = Enumerable.Range(0, ring.Count)
+            .Select(i => string.Join("\u001f", ring.Skip(i).Concat(ring.Take(i))))
+            .Min(StringComparer.Ordinal);
+        return first!;
+    }
+
+    /// <summary>Below what the pilot called worth flying (see <see cref="Plan"/>).</summary>
+    public static bool Thin(KioskLeg leg, double hold, double minFill, double minProfit) =>
+        leg.Profit < minProfit
+        || (hold > 0 && minFill > 0 && leg.LimitedBy is "stock" or "demand" && leg.Units < minFill * hold);
+
+    /// <summary>
+    /// The best load from one station to another for a wallet, from what
+    /// their kiosks showed: what a loop carries on the hop it is about to fly.
+    /// </summary>
+    public static KioskLeg? BestLoad(KioskStation from, KioskStation to, double wallet, double hold, double minFill = 0, double minProfit = 0)
+    {
+        KioskLeg? best = null;
+        foreach (var b in from.Buy.Where(q => q.Verdict != "misread"))
         {
-            if (chosenRuns.Count >= runs) break;
-            if (chosenRuns.Any(c => SameShape(c, run))) continue;
-            chosenRuns.Add(run);
+            var s = to.Sell.FirstOrDefault(q => q.Verdict != "misread"
+                && string.Equals(q.Commodity, b.Commodity, StringComparison.OrdinalIgnoreCase));
+            if (s is null || s.Price <= b.Price) continue;
+            var leg = Size(from.Place, to.Place, b, s, wallet, hold);
+            if (leg.Units <= 0 || Thin(leg, hold, Math.Clamp(minFill, 0, 1), minProfit)) continue;
+            if (best is null || leg.Profit > best.Profit) best = leg;
         }
-
-        return new KioskRoutePlan(
-            chosenRuns,
-            [.. allLegs.OrderBy(l => l.Thin).ThenByDescending(l => l.Profit).ThenByDescending(l => l.Margin).Take(legs)],
-            names,
-            missing,
-            misread,
-            stale,
-            capital,
-            hold,
-            allLegs.Count(l => l.Thin),
-            minFill,
-            minProfit);
+        return best;
     }
 
     /// <summary>The load a wallet, a hold, the shop and the buyer allow, and which of them stopped it.</summary>

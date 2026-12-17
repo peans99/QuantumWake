@@ -9495,6 +9495,17 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .recon-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); }
 .recon-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .recon-route { margin-top: 12px; }
+/* Loops (1.2.149) */
+.recon-loops { margin-top: 12px; }
+.recon-loops[hidden] { display: none; }
+.recon-loops > p.muted { font-size: 12px; margin: 4px 0 8px; }
+.kiosk-route.loop { border-left: 3px solid var(--cyan); }
+.loop-ring { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; font-size: 12px; }
+.loop-stop { border: 1px solid var(--rule); background: var(--panel); padding: 2px 8px; color: var(--dim); }
+.loop-stop.here { color: var(--text); }
+.loop-stop.next { border-color: var(--cyan); color: var(--text); font-weight: 600; }
+.loop-arrow { color: var(--dim); }
+.loop-laps { font-size: 12px; margin: -2px 0 8px; }
 .recon-kiosk { font-size: 11px; color: var(--cyan); border: 1px solid var(--cyan-deep); padding: 0 6px; }
 
 /* The run being flown (1.2.138) */
