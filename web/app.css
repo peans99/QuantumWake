@@ -5122,10 +5122,7 @@ th.sortable.sort-asc::after { content: " ▴"; color: var(--cyan); }
 .route-run-controls-head > .muted, .route-results-head > .muted { max-width: 440px; margin: 0; text-align: right; font-size: 10.5px; line-height: 1.4; }
 .route-run-primary { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
 .route-run-primary .search { width: 178px; }
-.route-advanced-controls { margin-top: 11px; border-top: 1px solid rgba(45, 82, 109, .55); }
-.route-advanced-controls summary { display: flex; gap: 8px; padding: 9px 0 2px; color: var(--cyan); cursor: pointer; font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-.route-advanced-controls summary span { color: var(--dim); letter-spacing: 0; text-transform: none; }
-.route-advanced-controls .controls { padding: 10px 0 2px; }
+.prompt-count { color: var(--cyan); font: 10px var(--mono); }
 .route-results-workspace { border-left: 2px solid var(--cyan-deep); }
 .route-results-head { padding-bottom: 9px; border-bottom: 1px solid rgba(45, 82, 109, .5); }
 .route-results-workspace .caption { max-width: 112ch; margin: 10px 0 12px; line-height: 1.5; }
@@ -9515,3 +9512,26 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .kiosk-demand.own:not(.tight) { color: var(--green); }
 .live-read-chip.on { border-left-color: var(--green); }
 .live-read-chip.off { border-left-color: var(--amber); }
+
+/* Routes in four panes (1.2.148): Plan, Run, Your prices, Recon. The tab bar
+   is the shared .subtabs; a pane shows only while its tab is lit. */
+.routes-pane { display: none; }
+.routes-pane.active { display: block; animation: mining-pane-in 180ms ease-out; }
+.routes-tab-note { margin-left: 4px; color: var(--green); font: 10px var(--mono); letter-spacing: 0; }
+
+/* A one-line account of the settings a prompt holds, with the button that
+   opens it: the prompt is opened to change them, not to find out what they are. */
+.prompt-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 8px 11px; border: 1px solid var(--rule); border-left: 3px solid var(--cyan-deep); background: var(--panel); font-size: 12px; }
+.prompt-summary > span { flex: 1 1 320px; }
+.prompt-summary[hidden] { display: none; }
+
+/* A prompt: the settings a job takes once, over the page rather than in it.
+   Not a browser dialog, which would stop the overlay; Escape, Done or a click
+   on the dimmed page puts it away. */
+.qw-prompt { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 9vh 3vw 4vh; background: rgba(3, 8, 14, .72); backdrop-filter: blur(3px); }
+.qw-prompt[hidden] { display: none; }
+.qw-prompt-panel { width: min(980px, 94vw); max-height: 84vh; overflow: auto; padding: 16px 18px 18px; border: 1px solid var(--rule-hot); border-top: 2px solid var(--cyan); background: var(--deep); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); }
+.qw-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.qw-prompt-head h3 { margin: 0; color: var(--text); font-size: 15px; }
+.qw-prompt-panel > p.muted { margin: 0 0 12px; font-size: 12px; line-height: 1.45; }
+.qw-prompt .controls { padding: 2px 0; }
