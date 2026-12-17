@@ -33,6 +33,8 @@ public static class Callouts
         new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.ColdLines[0]),
         new(TelemetryWatch.HydrationKind, Ship, "Hydration low (game telemetry)", TelemetryWatch.HydrationLines[0]),
         new(TelemetryWatch.NutritionKind, Ship, "Nutrition low (game telemetry)", TelemetryWatch.NutritionLines[0]),
+        // From the hangar's transfer clock the screens read (1.2.147): CargoTransferWatch.
+        new(CargoTransferWatch.Kind, Ship, "Cargo autoload: 10 and 5 minutes left, complete", CargoTransferWatch.TenText),
         new("identified", Combat, "Target identified", "Target identified: Vanduul Blade"),
         new("hostile", Combat, "Hostile", "Hostile target identified: Vanduul Blade"),
         new("likely", Combat, "Unknown contact, likely hull", "Unknown contact, likely Anvil Arrow"),

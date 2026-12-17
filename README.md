@@ -450,8 +450,22 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.48
+### 1.3.49
 
+- **"Plan the run now" answers in moments again.** Once the price book held a
+  few evenings of kiosk reads, every Routes call that placed them (the price
+  book, the recon checklist, the run at the end) took ten seconds or more, and
+  together they kept *Plan the run now* waiting for most of a minute. The app
+  re-read every stored session once for each kiosk screen it placed; it now
+  reads them once a call. The Now page and the MFD were slowed the same way
+  after each kiosk read during a recon or a run, and are fixed with it.
+- **The cargo transfer clock is said aloud.** While the hangar loads or
+  unloads, the voice says "Ten minutes left on cargo autoload", "Five minutes
+  left on cargo autoload" and "Cargo autoload complete" as the clock gets
+  there, so you can leave the kiosk and come back when the ship is free. If
+  you start the app part-way through, it only says the marks still ahead of
+  you. It has its own row under Settings → Callouts, so you can turn it off
+  there, and it speaks under the same switches as the other callouts.
 - **Price recon among the stations you ticked.** On Routes, *Price recon*
   has a new box, *Only the stations I ticked above*: tick the stations you
   mean to fly between under *Your kiosk prices*, and *Suggest stations* picks

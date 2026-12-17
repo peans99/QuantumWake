@@ -868,6 +868,16 @@ app does not estimate a clock it has not seen: it keeps each frame's end time
 in `cargo-transfers.json` (`CargoTransferBook`), and a later frame of the same
 ship replaces it.
 
+From 1.2.147 the voice says the clock as it crosses ten minutes, five minutes
+and zero (`CargoTransferWatch`, the "cargo" row under Settings → Callouts):
+"Ten minutes left on cargo autoload", "Five minutes left on cargo autoload",
+"Cargo autoload complete". It says only marks it watched the clock cross. An
+app started seven minutes into a load says five and done, not ten, and a mark
+crossed more than a minute before the app looked (the PC asleep) is skipped.
+A re-read that puts the clock back above a mark does not say that mark again.
+The 10:51 load above would have said ten at 22:12:41, five at 22:17:41 and
+complete at 22:22:41.
+
 
 
 Checked before designing anything, because several of these have been through

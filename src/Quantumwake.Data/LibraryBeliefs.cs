@@ -144,10 +144,23 @@ public sealed class LibraryBeliefs(LogLibrary library, bool acrossWipes = false,
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)];
 
+    /// <summary>
+    /// The stored sessions, fetched once for this instance's life.
+    /// </summary>
+    /// <remarks>
+    /// Each fetch deserialises every payload in the store, and the price book
+    /// asks once per kiosk frame: ten visits of frames took ten seconds a
+    /// call, the Routes page makes several at once, and "Plan the run now"
+    /// sat for most of a minute looking dead (1.2.147). Every instance is
+    /// made for one request or one rebuild and dropped, so the list cannot
+    /// outlive a scan - keep it that way rather than holding one in a field.
+    /// </remarks>
+    private IReadOnlyList<SessionSummary>? _sessions;
+
     private SessionSummary? Session(DateTimeOffset at) =>
         live is { Locations.Count: > 0 } && live.StartedAt > DateTimeOffset.MinValue && live.StartedAt <= at
             ? live
-            : (acrossWipes ? library.EverySession() : library.Sessions())
+            : (_sessions ??= acrossWipes ? library.EverySession() : library.Sessions())
                 .FirstOrDefault(s => s.StartedAt <= at && at <= s.EndedAt.AddMinutes(5));
 }
 
