@@ -799,55 +799,204 @@
       </div>
     </div>
 
-    <section class="flight-deck" aria-label="Flight preparation">
-      <section class="ship-plan flight-ship-card" id="ship-plan" aria-live="polite">
-      <div class="ship-plan-head">
-        <div>
-          <div class="card-label">Ship for this run</div>
-          <div class="ship-plan-title" id="ship-plan-title">Choose a ship from your flown roster</div>
+    <nav class="subtabs routes-tabs" id="routes-tabs" aria-label="Routes pages">
+      <button type="button" data-pane="plan" class="active">Plan</button>
+      <button type="button" data-pane="run">Run <span class="routes-tab-note" id="routes-tab-run"></span></button>
+      <button type="button" data-pane="prices">Your prices</button>
+      <button type="button" data-pane="recon">Recon <span class="routes-tab-note" id="routes-tab-recon"></span></button>
+    </nav>
+
+    <div class="routes-pane active" id="routes-pane-plan">
+      <section class="flight-deck" aria-label="Flight preparation">
+        <section class="ship-plan flight-ship-card" id="ship-plan" aria-live="polite">
+        <div class="ship-plan-head">
+          <div>
+            <div class="card-label">Ship for this run</div>
+            <div class="ship-plan-title" id="ship-plan-title">Choose a ship from your flown roster</div>
+          </div>
+          <label class="ship-plan-picker" for="routes-ship">
+            <span class="muted">Planning ship</span>
+            <select id="routes-ship" class="select" title="Use this ship to constrain planning"></select>
+          </label>
         </div>
-        <label class="ship-plan-picker" for="routes-ship">
-          <span class="muted">Planning ship</span>
-          <select id="routes-ship" class="select" title="Use this ship to constrain planning"></select>
-        </label>
-      </div>
-      <div class="ship-plan-options" id="ship-plan-options"></div>
-      <p class="muted ship-plan-limit" id="ship-plan-limit"></p>
+        <div class="ship-plan-options" id="ship-plan-options"></div>
+        <p class="muted ship-plan-limit" id="ship-plan-limit"></p>
+        </section>
+
+        <article class="flight-deck-card flight-active-plan" id="route-active-plan" aria-live="polite">
+          <span class="operations-kicker">Active route</span>
+          <h3 id="route-active-plan-status">Checking flight plans…</h3>
+          <p class="muted" id="route-active-plan-detail">Your next stop and progress will appear here.</p>
+          <a class="ghost tiny" href="#map" id="routes-open-plan-card">Open on map</a>
+        </article>
+
+        <article class="flight-deck-card flight-support-card">
+          <span class="operations-kicker">Turnaround support</span>
+          <h3>Find the nearest refuel</h3>
+          <p class="muted">Use your last known location to find a nearby refuel point, then check clinics and refinery facilities on the map.</p>
+          <button class="ghost tiny" id="routes-open-support">Find support on map</button>
+        </article>
       </section>
 
-      <article class="flight-deck-card flight-active-plan" id="route-active-plan" aria-live="polite">
-        <span class="operations-kicker">Active route</span>
-        <h3 id="route-active-plan-status">Checking flight plans…</h3>
-        <p class="muted" id="route-active-plan-detail">Your next stop and progress will appear here.</p>
-        <a class="ghost tiny" href="#map" id="routes-open-plan-card">Open on map</a>
-      </article>
-
-      <article class="flight-deck-card flight-support-card">
-        <span class="operations-kicker">Turnaround support</span>
-        <h3>Find the nearest refuel</h3>
-        <p class="muted">Use your last known location to find a nearby refuel point, then check clinics and refinery facilities on the map.</p>
-        <button class="ghost tiny" id="routes-open-support">Find support on map</button>
-      </article>
-    </section>
-
-    <section class="route-run-controls" aria-labelledby="route-run-title">
-      <div class="route-run-controls-head">
-        <div>
-          <span class="operations-kicker">Cargo run</span>
-          <h3 id="route-run-title">Find a run worth taking</h3>
+      <section class="route-run-controls" aria-labelledby="route-run-title">
+        <div class="route-run-controls-head">
+          <div>
+            <span class="operations-kicker">Cargo run</span>
+            <h3 id="route-run-title">Find a run worth taking</h3>
+          </div>
+          <p class="muted">Rank the current price reports against your ship and available capital.</p>
         </div>
-        <p class="muted">Rank the current price reports against your ship and available capital.</p>
+        <div class="route-run-primary">
+          <input type="number" id="routes-capital" class="search" placeholder="Capital, aUEC" min="0" step="any">
+          <select id="routes-ranking" class="select" title="How to rank trade routes">
+            <option value="reliable">Reliable first</option>
+            <option value="profit">Highest estimated profit</option>
+          </select>
+          <button class="ghost" id="routes-best-safe" title="Find and highlight the most reliable route for this ship, wallet, and current pad/security choices">Find best safe run</button>
+          <button class="ghost" id="routes-filters-open" type="button" title="Availability, security, landing pads and saved presets">Route filters <span class="prompt-count" id="routes-filters-count"></span></button>
+        </div>
+      </section>
+
+      <section class="route-dashboard" id="route-dashboard" hidden>
+        <div class="route-dashboard-head">
+          <div>
+            <div class="card-label">Route intelligence</div>
+            <div class="muted" id="route-dashboard-summary"></div>
+          </div>
+          <button class="ghost tiny" id="routes-history-clear">Clear local history</button>
+        </div>
+        <div class="route-watch-list" id="route-watch-list"></div>
+        <div class="route-history-list" id="route-history-list"></div>
+      </section>
+      <section class="route-results-workspace" aria-labelledby="route-results-title">
+        <div class="route-results-head">
+          <div>
+            <span class="operations-kicker">Route intelligence</span>
+            <h3 id="route-results-title">Cargo opportunities</h3>
+          </div>
+          <p class="muted">Prices are leads, not live inventory. Each result shows the evidence and age behind it.</p>
+        </div>
+        <p class="muted caption">Estimated UEX hauls are sized to the selected ship's documented hold and wallet. Security is by system: Stanton is monitored; Pyro and Nyx are lawless; an unmatched terminal stays unknown. Pad labels are recorded amenities, not a clearance guarantee. <span id="routes-origin-note"></span></p>
+        <p class="workspace-state" id="routes-state" aria-live="polite">Loading current price reports…</p>
+        <div class="table-wrap">
+          <table id="routes-table">
+            <thead>
+              <tr>
+                <th>Commodity</th><th>Buy at</th><th class="num">Buy</th>
+                <th>Sell at</th><th class="num">Sell</th>
+                <th class="num">Margin</th><th class="num">SCU</th>
+                <th class="num">Outlay</th><th class="num">Est. profit</th><th>Evidence</th><th>Capped by</th><th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="route-circuits" id="route-circuits" hidden>
+        <div class="section-bar"><h3>Return-load circuits</h3></div>
+        <p class="muted caption">Two commodity legs that return to the first terminal. Both price reports can change before you arrive; this is a loop candidate, not a guaranteed settlement.</p>
+        <div id="route-circuit-list"></div>
+      </section>
+    </div>
+
+    <div class="routes-pane" id="routes-pane-run">
+      <p class="workspace-state" id="trade-run-none">No run is being flown. Press <b>Fly this run</b> on a run under Your prices or Recon, and it is followed here as your game log records each buy and sell.</p>
+      <section class="route-run-controls trade-run" id="trade-run" aria-labelledby="trade-run-title" hidden>
+        <div class="route-run-controls-head">
+          <div>
+            <span class="operations-kicker">Flying a run</span>
+            <h3 id="trade-run-title">—</h3>
+          </div>
+          <p class="muted">Followed by the kiosk buys and sells your game log records. After each delivery the rest is planned again from where you are, with what you actually made and the prices your kiosks showed last.</p>
+        </div>
+        <div class="live-read-chip" id="trade-run-live"></div>
+        <div class="trade-run-body" id="trade-run-body"></div>
+        <p class="muted caption kiosk-caption">The log records a kiosk request, not the server's answer, so a sale the game refused still counts here. Where it happened is where the logs put you at that moment.</p>
+      </section>
+
+      <section class="route-run-controls rep-run" id="rep-run" aria-labelledby="rep-run-title">
+        <div class="route-run-controls-head">
+          <div>
+            <span class="operations-kicker">Rep run</span>
+            <h3 id="rep-run-title">One-crate delivery rep run</h3>
+          </div>
+          <p class="muted">The same small delivery, flown again and again until the next rank. Your rank comes from your last Rep app screenshot.</p>
+        </div>
+        <div id="rep-run-body"></div>
+      </section>
+    </div>
+
+    <div class="routes-pane" id="routes-pane-prices">
+      <section class="route-run-controls kiosk-run" id="kiosk-run" aria-labelledby="kiosk-run-title">
+        <div class="route-run-controls-head">
+          <div>
+            <span class="operations-kicker">Your kiosk prices</span>
+            <h3 id="kiosk-run-title">Trade between stations you have priced</h3>
+          </div>
+        <p class="muted">Every commodity kiosk the app reads, live or from a screenshot, lands here, one entry per visit. The runs are priced from your own kiosks alone, never UEX, between the stations you tick.</p>
+        </div>
+        <div class="kiosk-latest" id="kiosk-latest" aria-live="polite"></div>
+      <div class="prompt-summary">
+        <span id="kiosk-summary" class="muted">—</span>
+        <button class="ghost tiny" id="kiosk-prompt-open" type="button">Stations, capital &amp; hold</button>
       </div>
-      <div class="route-run-primary">
-        <input type="number" id="routes-capital" class="search" placeholder="Capital, aUEC" min="0" step="any">
-        <select id="routes-ranking" class="select" title="How to rank trade routes">
-          <option value="reliable">Reliable first</option>
-          <option value="profit">Highest estimated profit</option>
-        </select>
-        <button class="ghost" id="routes-best-safe" title="Find and highlight the most reliable route for this ship, wallet, and current pad/security choices">Find best safe run</button>
+        <p class="workspace-state" id="kiosk-state" aria-live="polite">Reading your kiosk prices…</p>
+        <div class="kiosk-runs" id="kiosk-runs"></div>
+        <details class="kiosk-more" id="kiosk-legs-wrap">
+          <summary>Every load between them</summary>
+          <div class="table-wrap">
+            <table id="kiosk-legs">
+              <thead>
+                <tr>
+                  <th>Commodity</th><th>Buy at</th><th class="num">Buy</th><th>Sell at</th><th class="num">Sell</th>
+                  <th class="num">Margin</th><th class="num">SCU</th><th class="num">Outlay</th><th class="num">Profit</th><th>Prices from</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+        <details class="kiosk-more" id="kiosk-visits-wrap">
+          <summary>Prices read, visit by visit</summary>
+          <ul class="kiosk-visits" id="kiosk-visits"></ul>
+        </details>
+        <p class="muted caption kiosk-caption">A kiosk's sell tab prints the shop's own inventory, not how much it will take, so each sale is capped at the demand UEX last heard for that counter - the one number here that is not your own, with its age beside it. Where UEX has no figure the sale is not capped and the load says so. A price UEX puts beyond a factor of two is taken for a misread and left out.</p>
+      </section>
+    </div>
+
+    <div class="routes-pane" id="routes-pane-recon">
+      <section class="route-run-controls recon" id="recon" aria-labelledby="recon-title">
+        <div class="route-run-controls-head">
+          <div>
+            <span class="operations-kicker">Price recon</span>
+            <h3 id="recon-title">Check the prices before you commit</h3>
+          </div>
+        <p class="muted">UEX picks the stations worth standing at, and what to look at on each kiosk, for your capital and hold. Fly the list: each price ticks itself when the app reads that kiosk, or type it in by hand. The run at the end is priced from what you saw, not from UEX.</p>
+        </div>
+        <div class="live-read-chip" id="recon-live"></div>
+      <div class="prompt-summary" id="recon-start">
+        <span id="recon-summary" class="muted">—</span>
+        <button class="ghost tiny" id="recon-capital-open" type="button">Capital &amp; hold</button>
+        <button class="primary" id="recon-new" type="button">New recon</button>
       </div>
-      <details class="route-advanced-controls">
-        <summary>Route filters <span>availability, security, landing pads, and saved presets</span></summary>
+        <p class="workspace-state" id="recon-state" aria-live="polite" hidden></p>
+        <div class="recon-body" id="recon-body"></div>
+        <div class="recon-route" id="recon-route" hidden>
+          <div class="card-label">The run, from your own prices</div>
+          <p class="workspace-state" id="recon-route-state" aria-live="polite"></p>
+          <div class="kiosk-runs" id="recon-runs"></div>
+        </div>
+        <p class="muted caption kiosk-caption">Distance is not weighed: UEX's table has none, so keep to one system to keep the flying short. A kiosk read up to an hour before the recon began still ticks its prices, and anything else that kiosk showed prices the run too.</p>
+      </section>
+    </div>
+
+    <div class="qw-prompt" id="routes-filters-prompt" role="dialog" aria-modal="true" aria-labelledby="routes-filters-title" hidden>
+      <div class="qw-prompt-panel">
+        <div class="qw-prompt-head">
+          <h3 id="routes-filters-title">Route filters</h3>
+          <button class="primary tiny" id="routes-filters-done" type="button">Done</button>
+        </div>
+        <p class="muted">Availability, security, landing pads and saved presets. Each change ranks the cargo opportunities again.</p>
         <div class="controls">
           <select id="routes-evidence" class="select" title="How much reported availability a route needs">
             <option value="reported">Reported capacity</option>
@@ -877,42 +1026,16 @@
             <span>Fresh only</span>
           </label>
         </div>
-      </details>
-    </section>
-
-    <section class="route-run-controls rep-run" id="rep-run" aria-labelledby="rep-run-title">
-      <div class="route-run-controls-head">
-        <div>
-          <span class="operations-kicker">Rep run</span>
-          <h3 id="rep-run-title">One-crate delivery rep run</h3>
-        </div>
-        <p class="muted">The same small delivery, flown again and again until the next rank. Your rank comes from your last Rep app screenshot.</p>
       </div>
-      <div id="rep-run-body"></div>
-    </section>
+    </div>
 
-    <section class="route-run-controls trade-run" id="trade-run" aria-labelledby="trade-run-title" hidden>
-      <div class="route-run-controls-head">
-        <div>
-          <span class="operations-kicker">Flying a run</span>
-          <h3 id="trade-run-title">—</h3>
+    <div class="qw-prompt" id="kiosk-prompt" role="dialog" aria-modal="true" aria-labelledby="kiosk-prompt-title" hidden>
+      <div class="qw-prompt-panel">
+        <div class="qw-prompt-head">
+          <h3 id="kiosk-prompt-title">Stations, capital &amp; hold</h3>
+          <button class="primary tiny" id="kiosk-prompt-done" type="button">Done</button>
         </div>
-        <p class="muted">Followed by the kiosk buys and sells your game log records. After each delivery the rest is planned again from where you are, with what you actually made and the prices your kiosks showed last.</p>
-      </div>
-      <div class="live-read-chip" id="trade-run-live"></div>
-      <div class="trade-run-body" id="trade-run-body"></div>
-      <p class="muted caption kiosk-caption">The log records a kiosk request, not the server's answer, so a sale the game refused still counts here. Where it happened is where the logs put you at that moment.</p>
-    </section>
-
-    <section class="route-run-controls kiosk-run" id="kiosk-run" aria-labelledby="kiosk-run-title">
-      <div class="route-run-controls-head">
-        <div>
-          <span class="operations-kicker">Your kiosk prices</span>
-          <h3 id="kiosk-run-title">Trade between stations you have priced</h3>
-        </div>
-        <p class="muted">Every commodity kiosk the app reads, live or from a screenshot, lands here, one entry per visit. Tick the stations you will fly between and set what you start with: the runs are priced from your own kiosks alone, never UEX.</p>
-      </div>
-      <div class="kiosk-latest" id="kiosk-latest" aria-live="polite"></div>
+        <p class="muted">Tick the stations you will fly between and set what you start with. Your prices and Recon both plan with these.</p>
       <div class="kiosk-run-grid">
         <div class="kiosk-stations-wrap">
           <div class="kiosk-stations-head">
@@ -952,38 +1075,16 @@
           <label class="kiosk-field">Least profit per hop <input type="number" id="kiosk-min-profit" class="search" min="0" step="1000" placeholder="aUEC"></label>
         </div>
       </div>
-      <p class="workspace-state" id="kiosk-state" aria-live="polite">Reading your kiosk prices…</p>
-      <div class="kiosk-runs" id="kiosk-runs"></div>
-      <details class="kiosk-more" id="kiosk-legs-wrap">
-        <summary>Every load between them</summary>
-        <div class="table-wrap">
-          <table id="kiosk-legs">
-            <thead>
-              <tr>
-                <th>Commodity</th><th>Buy at</th><th class="num">Buy</th><th>Sell at</th><th class="num">Sell</th>
-                <th class="num">Margin</th><th class="num">SCU</th><th class="num">Outlay</th><th class="num">Profit</th><th>Prices from</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </details>
-      <details class="kiosk-more" id="kiosk-visits-wrap">
-        <summary>Prices read, visit by visit</summary>
-        <ul class="kiosk-visits" id="kiosk-visits"></ul>
-      </details>
-      <p class="muted caption kiosk-caption">A kiosk's sell tab prints the shop's own inventory, not how much it will take, so each sale is capped at the demand UEX last heard for that counter - the one number here that is not your own, with its age beside it. Where UEX has no figure the sale is not capped and the load says so. A price UEX puts beyond a factor of two is taken for a misread and left out.</p>
-    </section>
-
-    <section class="route-run-controls recon" id="recon" aria-labelledby="recon-title">
-      <div class="route-run-controls-head">
-        <div>
-          <span class="operations-kicker">Price recon</span>
-          <h3 id="recon-title">Check the prices before you commit</h3>
-        </div>
-        <p class="muted">UEX picks the stations worth standing at, and what to look at on each kiosk, for the capital and hold set above. Fly the list: each price ticks itself when the app reads that kiosk, or type it in by hand. The run at the end is priced from what you saw, not from UEX.</p>
       </div>
-      <div class="live-read-chip" id="recon-live"></div>
+    </div>
+
+    <div class="qw-prompt" id="recon-prompt" role="dialog" aria-modal="true" aria-labelledby="recon-prompt-title" hidden>
+      <div class="qw-prompt-panel">
+        <div class="qw-prompt-head">
+          <h3 id="recon-prompt-title">New recon</h3>
+          <button class="primary tiny" id="recon-prompt-done" type="button">Done</button>
+        </div>
+        <p class="muted">How many stations to check, and where. UEX suggests them for the capital and hold under Your prices; you pick which to keep.</p>
       <div class="recon-setup" id="recon-setup">
         <label class="kiosk-field">Stations
           <select id="recon-count" class="select">
@@ -995,59 +1096,12 @@
         </label>
         <label class="kiosk-field">System <select id="recon-system" class="select"></select></label>
         <label class="recon-from"><input type="checkbox" id="recon-from"> <span id="recon-from-label">Start from where I am</span></label>
-        <label class="recon-from" title="Pick the stops among the stations ticked under Your kiosk prices, and no others."><input type="checkbox" id="recon-ticked"> <span id="recon-ticked-label">Only the stations I ticked above</span></label>
+        <label class="recon-from" title="Pick the stops among the stations ticked under Your prices, and no others."><input type="checkbox" id="recon-ticked"> <span id="recon-ticked-label">Only the stations I ticked under Your prices</span></label>
         <button class="primary" id="recon-suggest" type="button">Suggest stations</button>
       </div>
-      <p class="workspace-state" id="recon-state" aria-live="polite" hidden></p>
-      <div class="recon-body" id="recon-body"></div>
-      <div class="recon-route" id="recon-route" hidden>
-        <div class="card-label">The run, from your own prices</div>
-        <p class="workspace-state" id="recon-route-state" aria-live="polite"></p>
-        <div class="kiosk-runs" id="recon-runs"></div>
       </div>
-      <p class="muted caption kiosk-caption">Distance is not weighed: UEX's table has none, so keep to one system to keep the flying short. A kiosk read up to an hour before the recon began still ticks its prices, and anything else that kiosk showed prices the run too.</p>
-    </section>
+    </div>
 
-    <section class="route-dashboard" id="route-dashboard" hidden>
-      <div class="route-dashboard-head">
-        <div>
-          <div class="card-label">Route intelligence</div>
-          <div class="muted" id="route-dashboard-summary"></div>
-        </div>
-        <button class="ghost tiny" id="routes-history-clear">Clear local history</button>
-      </div>
-      <div class="route-watch-list" id="route-watch-list"></div>
-      <div class="route-history-list" id="route-history-list"></div>
-    </section>
-    <section class="route-results-workspace" aria-labelledby="route-results-title">
-      <div class="route-results-head">
-        <div>
-          <span class="operations-kicker">Route intelligence</span>
-          <h3 id="route-results-title">Cargo opportunities</h3>
-        </div>
-        <p class="muted">Prices are leads, not live inventory. Each result shows the evidence and age behind it.</p>
-      </div>
-      <p class="muted caption">Estimated UEX hauls are sized to the selected ship's documented hold and wallet. Security is by system: Stanton is monitored; Pyro and Nyx are lawless; an unmatched terminal stays unknown. Pad labels are recorded amenities, not a clearance guarantee. <span id="routes-origin-note"></span></p>
-      <p class="workspace-state" id="routes-state" aria-live="polite">Loading current price reports…</p>
-      <div class="table-wrap">
-        <table id="routes-table">
-          <thead>
-            <tr>
-              <th>Commodity</th><th>Buy at</th><th class="num">Buy</th>
-              <th>Sell at</th><th class="num">Sell</th>
-              <th class="num">Margin</th><th class="num">SCU</th>
-              <th class="num">Outlay</th><th class="num">Est. profit</th><th>Evidence</th><th>Capped by</th><th></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-    <section class="route-circuits" id="route-circuits" hidden>
-      <div class="section-bar"><h3>Return-load circuits</h3></div>
-      <p class="muted caption">Two commodity legs that return to the first terminal. Both price reports can change before you arrive; this is a loop candidate, not a guaranteed settlement.</p>
-      <div id="route-circuit-list"></div>
-    </section>
   </section>
 
   <!-- CHECKLISTS -->

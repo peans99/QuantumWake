@@ -449,6 +449,10 @@ function showView(name) {
 
   if (!target) return;
 
+  // The Routes prompts live on the body, over every page: one left open
+  // must not follow the pilot to the next.
+  if (name !== 'routes') for (const prompt of $$('.qw-prompt')) prompt.hidden = true;
+
   // The page notice is about this page, so it is redrawn with it rather than
   // on the next poll: Controls should not spend a second saying Ledger is waiting.
   shownView = name;
@@ -20991,6 +20995,8 @@ function chooseBestSafeRoute() {
 async function loadRoutes() {
   const select = $('#routes-ship');
   if (!select) return;
+  // A preset or "Find best safe run" can set a filter without the prompt open.
+  renderRouteFilterCount();
 
   setWorkspaceState('#routes-state', 'loading', tx('Checking current price reports…'));
 
@@ -21484,6 +21490,7 @@ function renderKioskVisits() {
 
 async function planKioskRoutes() {
   reconCapitalChanged();
+  renderKioskSummary();
   if (!$('#kiosk-run') || !kioskBook) return;
   const stations = kioskBook.stations || [];
   const picked = stations.map((s) => s.place).filter(kioskIsPicked);
@@ -21790,8 +21797,8 @@ function reconTickedChanged() {
   const count = reconTickedPlaces().length;
   const label = $('#recon-ticked-label');
   if (label) label.textContent = count
-    ? txn(count, 'Only the {count} station I ticked above', 'Only the {count} stations I ticked above')
-    : tx('Only the stations I ticked above');
+    ? txn(count, 'Only the {count} station I ticked under Your prices', 'Only the {count} stations I ticked under Your prices')
+    : tx('Only the stations I ticked under Your prices');
   const system = $('#recon-system');
   if (system) system.disabled = box.checked;
 }
@@ -21819,7 +21826,7 @@ async function suggestRecon() {
   const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`, kioskWorth()];
   const ticked = $('#recon-ticked')?.checked ? reconTickedPlaces() : null;
   if (ticked && ticked.length < 2) {
-    setWorkspaceState('#recon-state', 'empty', tx('Tick at least two stations under Your kiosk prices, or untick “Only the stations I ticked above”.'));
+    setWorkspaceState('#recon-state', 'empty', tx('Tick at least two stations under Your prices, or untick “Only the stations I ticked under Your prices”.'));
     $('#recon-state').hidden = false;
     return;
   }
@@ -21855,10 +21862,14 @@ function renderRecon() {
   if (!body) return;
   body.textContent = '';
   $('#recon-setup').hidden = !!reconStatus;
+  const start = $('#recon-start');
+  if (start) start.hidden = !!reconStatus;
+  const note = $('#routes-tab-recon');
+  if (note) note.textContent = reconStatus ? `${reconStatus.done}/${reconStatus.total}` : '';
   $('#recon-route').hidden = !reconStatus;
   if (reconStatus) renderReconTask(body);
   else if (reconSuggestion) renderReconSuggestion(body);
-  else setWorkspaceState('#recon-state', 'empty', tx('Pick how many stations and where, then ask for a suggestion.'));
+  else setWorkspaceState('#recon-state', 'empty', tx('Press New recon to have UEX suggest the stations worth checking.'));
 }
 
 function reconSideTag(check) {
@@ -22178,6 +22189,130 @@ function wireRecon() {
 
 wireRecon();
 
+/* ---------- Routes: four panes and three prompts (1.2.148) ---------- */
+
+/*
+ * Routes had grown to ten sections down one page - the UEX finder and its
+ * results, the rep run, the run being flown, the price book and the recon -
+ * and the pilot asked to unload it. Each job now has its own pane, and the
+ * settings a job takes once rather than every visit (route filters, the
+ * stations and capital, a new recon) open over the page instead of standing
+ * in it. The controls kept their ids inside the prompts, so nothing that
+ * reads them had to move. Wired by id, not by a data attribute swept from
+ * the document: one listener per control is what the page tests can fire.
+ */
+const ROUTES_PANES = ['plan', 'run', 'prices', 'recon'];
+const ROUTES_PANE_KEY = 'qw-routes-pane';
+let routesPane = 'plan';
+
+function showRoutesPane(name) {
+  if (!ROUTES_PANES.includes(name)) name = 'plan';
+  routesPane = name;
+  try { localStorage.setItem(ROUTES_PANE_KEY, name); } catch { /* optional */ }
+  for (const pane of ROUTES_PANES) $(`#routes-pane-${pane}`)?.classList.toggle('active', pane === name);
+  for (const button of $('#routes-tabs')?.querySelectorAll('button') || [])
+    button.classList.toggle('active', button.dataset.pane === name);
+}
+
+const ROUTES_PROMPTS = [
+  { prompt: '#routes-filters-prompt', open: ['#routes-filters-open'], done: '#routes-filters-done' },
+  { prompt: '#kiosk-prompt', open: ['#kiosk-prompt-open', '#recon-capital-open'], done: '#kiosk-prompt-done' },
+  { prompt: '#recon-prompt', open: ['#recon-new'], done: '#recon-prompt-done' },
+];
+let routesPromptOpener = null;
+
+function openRoutesPrompt(selector, opener) {
+  const prompt = $(selector);
+  if (!prompt) return;
+  for (const other of ROUTES_PROMPTS) if (other.prompt !== selector && $(other.prompt)) $(other.prompt).hidden = true;
+  routesPromptOpener = opener || null;
+  prompt.hidden = false;
+  prompt.querySelector?.('select')?.focus?.({ preventScroll: true });
+}
+
+/* Closing applies nothing: every control re-plans as it changes, so the
+   page behind is already right. It only redraws the one-line summaries. */
+function closeRoutesPrompt(selector) {
+  const prompt = $(selector);
+  if (!prompt || prompt.hidden) return;
+  prompt.hidden = true;
+  renderRouteFilterCount();
+  renderKioskSummary();
+  routesPromptOpener?.focus?.();
+  routesPromptOpener = null;
+}
+
+/* How many route filters differ from where they start, on the button that opens them. */
+function renderRouteFilterCount() {
+  const starts = { '#routes-evidence': 'reported', '#routes-safety': 'any', '#routes-pad': 'any' };
+  const on = Object.entries(starts).filter(([id, start]) => ($(id)?.value || start) !== start).length
+    + ($('#routes-here')?.checked ? 1 : 0) + ($('#routes-fresh-only')?.checked ? 1 : 0);
+  const count = $('#routes-filters-count');
+  if (count) count.textContent = on ? tx('· {count} on', { count: on }) : '';
+}
+
+/* What the price book and the recon plan with, in one line, so the prompt
+   is opened to change it rather than to find out what it is. */
+function renderKioskSummary() {
+  const stations = kioskBook?.stations || [];
+  const picked = stations.filter((s) => kioskIsPicked(s.place)).length;
+  const capital = kioskCapital();
+  const hold = kioskHold();
+  const money = capital ? kioskMoney(capital) : tx('no capital set');
+  const scu = hold ? tx('{scu} SCU', { scu: hold.toLocaleString() }) : tx('hold unknown');
+  const age = {
+    0: tx('prices of any age'), 1: tx('prices up to an hour old'), 6: tx('prices up to six hours old'),
+    24: tx('prices up to a day old'), 168: tx('prices up to a week old'),
+  }[Number($('#kiosk-age')?.value) || 0];
+  const fill = {
+    0.25: tx('loads from a quarter of the hold'), 0.5: tx('loads from half the hold'), 0.75: tx('loads from three quarters of the hold'),
+  }[Number($('#kiosk-fill')?.value) || 0];
+  const least = Math.max(0, Number($('#kiosk-min-profit')?.value) || 0);
+  const summary = $('#kiosk-summary');
+  if (summary) summary.textContent = [
+    stations.length ? tx('{picked} of {count} stations', { picked, count: stations.length }) : null,
+    money, scu, age, fill,
+    least ? tx('at least {money} a hop', { money: kioskMoney(least) }) : null,
+  ].filter(Boolean).join(' · ');
+  const recon = $('#recon-summary');
+  if (recon) recon.textContent = tx('For {money} and {scu}', { money, scu });
+}
+
+function wireRoutesPanes() {
+  if (!$('#routes-tabs')) return;
+  for (const button of $('#routes-tabs').querySelectorAll('button') || [])
+    button.addEventListener('click', () => showRoutesPane(button.dataset.pane));
+  let saved = null;
+  try { saved = localStorage.getItem(ROUTES_PANE_KEY); } catch { /* optional */ }
+  showRoutesPane(saved || 'plan');
+
+  for (const { prompt, open, done } of ROUTES_PROMPTS) {
+    // Out to the body: inside the page, <main>'s stacking context kept the
+    // top bar over the dimmed page, and the view's fade-in transform made
+    // "fixed" mean fixed to the view, so the panel opened at the foot of a
+    // long page and scrolled the pilot down to it.
+    if ($(prompt) && document.body?.append) document.body.append($(prompt));
+    for (const id of open) $(id)?.addEventListener('click', () => openRoutesPrompt(prompt, $(id)));
+    $(done)?.addEventListener('click', () => closeRoutesPrompt(prompt));
+    // A click on the dimmed page around the panel puts it away too.
+    $(prompt)?.addEventListener('click', (event) => { if (event?.target === $(prompt)) closeRoutesPrompt(prompt); });
+  }
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    for (const { prompt } of ROUTES_PROMPTS) closeRoutesPrompt(prompt);
+  });
+  // Asking for a suggestion is the recon prompt's last step: the answer is on the page.
+  $('#recon-suggest')?.addEventListener('click', () => closeRoutesPrompt('#recon-prompt'));
+  for (const id of ['#routes-evidence', '#routes-safety', '#routes-pad', '#routes-here', '#routes-fresh-only'])
+    $(id)?.addEventListener('change', renderRouteFilterCount);
+  renderRouteFilterCount();
+  // Not renderKioskSummary: the hold comes from the planning ship, whose
+  // state is declared further down the file and not yet there as this runs.
+  // The price book draws it on its first plan.
+}
+
+wireRoutesPanes();
+
 /* ---------- the run being flown (1.2.138) ---------- */
 
 /*
@@ -22207,6 +22342,7 @@ async function flyKioskRun(run, plan, recon) {
   }).catch(() => null);
   if (!response?.ok) return;
   await loadTradeRun();
+  showRoutesPane('run');
   $('#trade-run')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
 }
 
@@ -22242,6 +22378,10 @@ function renderTradeRun() {
   if (!host || !body) return;
   host.hidden = !tradeRun;
   body.textContent = '';
+  const none = $('#trade-run-none');
+  if (none) none.hidden = !!tradeRun;
+  const note = $('#routes-tab-run');
+  if (note) note.textContent = tradeRun ? '●' : '';
   if (!tradeRun) return;
   const run = tradeRun;
 

@@ -450,8 +450,22 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.2.147
+### 1.2.148
 
+- **Routes in four tabs.** The page had grown to ten sections down one
+  scroll. It now opens on tabs: **Plan** (your ship, the active flight plan,
+  refuel, and the UEX run finder with its cargo opportunities), **Run** (the
+  run you are flying and the rep run), **Your prices** (runs from your own
+  kiosk reads) and **Recon** (the price checklist). The page remembers the
+  last tab, *Fly this run* takes you to Run, and the tabs show a dot while a
+  run is being flown and the recon's progress (3/15).
+- **Settings open over the page instead of standing in it.** *Route filters*,
+  the stations, capital and hold your kiosk runs and recon use, and a new
+  recon each open in a panel. Your prices and Recon show what they are
+  planning with in one line (6 of 6 stations · 1,800,000 aUEC · 1,200 SCU ·
+  prices up to a day old), with a button to change it. *Done*, Escape or a
+  click outside closes the panel, and every change applies as you make it.
+  The *Route filters* button counts the filters you have changed.
 - **"Plan the run now" answers in moments again.** Once the price book held a
   few evenings of kiosk reads, every Routes call that placed them (the price
   book, the recon checklist, the run at the end) took ten seconds or more, and
@@ -467,8 +481,8 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   you. It has its own row under Settings → Callouts, so you can turn it off
   there, and it speaks under the same switches as the other callouts.
 - **Price recon among the stations you ticked.** On Routes, *Price recon*
-  has a new box, *Only the stations I ticked above*: tick the stations you
-  mean to fly between under *Your kiosk prices*, and *Suggest stations* picks
+  has a new box, *Only the stations I ticked under Your prices*: tick the
+  stations you mean to fly between under *Your prices*, and *Suggest stations* picks
   its stops among those and no others, ignoring the system setting.
 - **Cargo transfer timer.** Buy at a commodity kiosk with automated loading
   and the hangar takes minutes to put the crates aboard - 10:51 for 1,728 SCU

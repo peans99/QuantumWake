@@ -57,6 +57,8 @@ public class StylesheetTests
     [InlineData("map-info-services")]
     [InlineData("map-info-amenities")]
     [InlineData("goal-form")]
+    [InlineData("qw-prompt")]
+    [InlineData("prompt-summary")]
     public void An_element_the_script_hides_by_attribute_is_not_kept_on_screen_by_its_display_rule(string name)
     {
         var css = Css();

@@ -87,7 +87,7 @@ public class ReconTests
             """);
 
         Assert.Contains("GET " + url, page.Fetched());
-        Assert.Contains("Only the 2 stations I ticked above", page.NodeText("#recon-ticked-label"));
+        Assert.Contains("Only the 2 stations I ticked under Your prices", page.NodeText("#recon-ticked-label"));
         Assert.Contains("UEX expects Everus Harbor → Seraphim Station", page.NodeText("#recon-body"));
     }
 
