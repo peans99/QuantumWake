@@ -55,7 +55,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.6.0";
+    public const string PluginVersion = "1.2.7.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -379,17 +379,26 @@ public static class StreamDeckProfiles
         // stale, so every key goes back to how it looked before.
         // Live keys (1.3.55) read the same answer: every live key's face from
         // the last frame, fresh or not, and the state they are drawn in.
-        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry, TelemetryStore store, StreamDeckLive live) =>
+        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry, TelemetryStore store, StreamDeckLive live, LiveScreenService screen) =>
         {
             var frame = telemetry.Fresh();
             var now = DateTimeOffset.UtcNow;
             var (last, at) = telemetry.Latest();
             var status = LiveStatus(store.Current.Enabled, telemetry.Link, last is null ? null : now - at);
+            // The power screen's pips (1.3.56): the screen reader's last
+            // answer, never a read of its own - one reader, for the MFD and
+            // the deck alike. They carry their own status.
+            var power = screen.PowerNow();
+            var values = StreamDeckState.Values(frame);
+            StreamDeckPips.AddValues(values, power, now);
+            var faces = status == "offline" ? new Dictionary<string, LiveFace>() : live.Faces(last, now);
+            foreach (var (id, face) in StreamDeckPips.Faces(power, now))
+                faces[id] = face;
             return Results.Ok(new
             {
-                fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame),
+                fresh = frame is not null, lit = StreamDeckState.Read(frame), values,
                 status,
-                live = status == "offline" ? new Dictionary<string, LiveFace>() : live.Faces(last, now),
+                live = faces,
                 dead = status == "live" && (telemetry.DownedSince() is not null || Dead(last)),
             });
         });

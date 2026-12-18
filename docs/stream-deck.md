@@ -405,6 +405,48 @@ ms while a live or lit key is on screen (every 5 s while the app does not
 answer, with the keys OFFLINE), and keeps the last 40 readings of each key
 itself for the graph style - about 18 seconds.
 
+### Power pips (1.3.56)
+
+The game's telemetry says whether each system has power, never how many
+pips it has. Since 1.3.56 the deck shows the count anyway, read off the
+ship's own POWER MANAGEMENT screen through the corners the pilot marked in
+Log → Read from the game - the reading the MFD's POWER page has shown since
+1.3.53 ([mfd-mode.md](mfd-mode.md#pips-off-the-games-power-screen-1353)),
+and the same one exception to "telemetry only", asked for by Nicolas.
+
+**One reader.** The screen is read in one place, `LiveScreenService`, at most
+every 0.9 s while the game is in front. The deck is handed its last answer
+in `/api/streamdeck/state` and never reads the screen itself; nor does the
+plugin. A test holds `StreamDeckPips` to taking nothing but that answer, so
+adding pip keys cannot start a second capture.
+
+- **The pip keys already on a deck** - Weapons, Engines and Shields Increase,
+  Decrease and Max - show the system's count, "3/6", while the reading is
+  under five seconds old. Telemetry's OFF on a system with no power wins
+  over the count. A plugin from before 1.2.7.0 shows the count only while
+  telemetry is live too.
+- **Four more live keys** in the Live folder, 33 in all: Weapon, Thruster
+  and Shield pips, and Power. They are drawn the way the game's screen
+  draws them, so the deck reads like the cockpit, as the Shields folder
+  was laid out for the same reason. A pip key is a column, a box for each
+  pip it has room for, lit from the bottom up. It wears its system's colour
+  from the Power folder (weapons `#ffa08b`, engines `#f4cd65`, shields
+  `#7fe3d8`, held to `appearance.json` by a test), so it matches that
+  column's + and − keys, and pressing it adds a pip. Power stands every
+  column side by side in the same colours, with OUTPUT in the title.
+- **The Power folder's layout is unchanged**: it was already the screen's
+  order, WPN, ENG, SHD left to right with + over MAX over −. With the count
+  on each of those keys, each column of the deck reads as the game's column.
+
+They go live, stale and offline on the screen reading's own age (five
+seconds, a minute), not telemetry's, so they work with telemetry off. An
+offline one says what to do: MARK SCREEN when this ship has no mark, NOT
+READ when it has one and nothing was read in the last minute - the game
+not in front, the power page not up, or the head moved off the mark.
+Everything the MFD page cannot tell (docs/mfd-mode.md), the keys cannot
+either: an unpowered system at either end of the screen is not placed, so a
+ship with weapons off reads its thrusters as WPN.
+
 ## Lit keys (1.2.73)
 
 With Settings → Game telemetry on, keys for switches the game reports show a

@@ -91,8 +91,11 @@ async function redraw(entry, lit, value, held) {
 /* A live key is redrawn when what it shows changed: its face, its state, the
    red wash, or - in the graph style - a new reading on the line. */
 async function redrawLive(entry, answer, held) {
-  const status = answer ? answer.status || "offline" : "offline";
-  const next = status === "offline" ? undefined : answer?.live?.[entry.settings.live];
+  // A face read from somewhere other than the stream - the power screen's
+  // pips (1.3.56) - carries its own status; the rest follow the stream's.
+  const found = answer?.live?.[entry.settings.live];
+  const status = !answer ? "offline" : found?.status || answer.status || "offline";
+  const next = status === "offline" && !found?.status ? undefined : found;
   let grew = false;
   if (status === "live" && typeof next?.number === "number") {
     entry.history = [...(entry.history || []), next.number].slice(-HISTORY);
@@ -125,7 +128,9 @@ async function pollOnce(heldKeys) {
       if (entry.settings.stateUrl !== url || !polled(entry)) continue;
       if (entry.kind === "live") { await redrawLive(entry, answer, heldKeys.has(context)); continue; }
       const lit = answer?.fresh ? answer.lit?.[entry.settings.action] : undefined;
-      const value = answer?.fresh ? answer.values?.[entry.settings.action] : undefined;
+      // Not gated on fresh since 1.3.56: the app sends only values it stands
+      // behind, and the pip counts come off the screen with telemetry off.
+      const value = answer?.values?.[entry.settings.action];
       await redraw(entry, lit, value, heldKeys.has(context));
     }
   }

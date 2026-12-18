@@ -450,7 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.55
+### 1.3.56
+
+- **Power pips on the Stream Deck.** Your Weapons, Engines and Shields
+  Increase, Decrease and Max keys now show how many pips the system has,
+  like "3/6". The Live folder gains Weapon, Thruster and Shield pip keys,
+  drawn the way the game draws them, and each one adds a pip when pressed.
+  There is also a Power key with every column and OUTPUT. The game's
+  telemetry does not send pips, so these are read off your ship's own power
+  screen, the same reading the MFD's POWER page uses, and they work with
+  telemetry off. Quantum Wake reads the screen in one place only; the deck
+  just shows what it last saw. Mark the power screen once per ship in
+  Log → Read from the game. Until then the keys say MARK SCREEN.
 
 - **Live keys on the Stream Deck.** A new *Live* folder on the Stream Deck
   page has 29 keys that show what the game's telemetry says right now. Speed,

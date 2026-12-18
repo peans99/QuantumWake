@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Quantumwake.Core.Controls;
 using Quantumwake.Core.Telemetry;
+using Quantumwake.Data;
 using Quantumwake.Server;
 
 namespace Quantumwake.Tests;
@@ -164,8 +165,8 @@ public class StreamDeckLiveTests
         foreach (var item in StreamDeckLive.Items)
         {
             Assert.True(samples.ContainsKey(item.Id), item.Id);
-            Assert.Contains(item.Kind, new[] { "gauge", "status", "annunciator", "text" });
-            Assert.Contains(item.Style, new[] { "number", "bar", "ring", "graph", "bars", "lamps", "text" });
+            Assert.Contains(item.Kind, new[] { "gauge", "status", "annunciator", "text", "pips" });
+            Assert.Contains(item.Style, new[] { "number", "bar", "ring", "graph", "bars", "lamps", "text", "pips", "columns" });
         }
         Assert.Equal(StreamDeckLive.Items.Count(), StreamDeckLive.Items.Select(i => i.Id).Distinct().Count());
     }
@@ -212,5 +213,98 @@ public class StreamDeckLiveTests
         // No action: nothing to press, so no key and no press address.
         Assert.False(keys["speed"].TryGetProperty("action", out _));
         Assert.False(keys["speed"].TryGetProperty("pressUrl", out _));
+    }
+
+    // Power pips off the screen (1.3.56).
+
+    private static LivePower Read(double ageSeconds, bool marked = true) => new(Marked: marked,
+        Reading: new PowerReading([new("WPN", 3, 6), new("THR", 0, 5), new("SHD", 4, null)], 7, 9), ReadAt: Now.AddSeconds(-ageSeconds));
+
+    [Fact]
+    public void Pip_keys_show_what_the_power_screen_read()
+    {
+        var faces = StreamDeckPips.Faces(Read(1), Now);
+
+        Assert.Equal(("WPN PIPS", "3/6", 3.0, 6, "live"), (faces["pips-weapons"].Title, faces["pips-weapons"].Text, faces["pips-weapons"].Number, faces["pips-weapons"].Of, faces["pips-weapons"].Status));
+        Assert.Equal(.5, faces["pips-weapons"].Ratio!.Value, 6);
+        // A system with no power reads as an empty column, not as missing.
+        Assert.Equal("0/5", faces["pips-thrusters"].Text);
+        // Room that could not be counted: the count alone, no boxes.
+        Assert.Equal(("4", null), (faces["pips-shields"].Text, faces["pips-shields"].Of));
+        Assert.Equal("POWER 7/9", faces["power"].Title);
+        Assert.Equal(["WPN", "THR", "SHD"], faces["power"].Bars!.Select(b => b.Name));
+    }
+
+    /// <summary>The screen's own clock, not telemetry's: these keys work with telemetry off.</summary>
+    [Theory]
+    [InlineData(4.0, true, "live", null)]
+    [InlineData(30.0, true, "stale", null)]
+    [InlineData(120.0, true, "offline", "NOT READ")]
+    [InlineData(120.0, false, "offline", "MARK SCREEN")]
+    public void A_pip_key_goes_stale_and_offline_on_the_screen_reading_and_says_why(double age, bool marked, string status, string? why)
+    {
+        var face = StreamDeckPips.Faces(Read(age, marked), Now)["pips-weapons"];
+        Assert.Equal((status, why), (face.Status, face.Sub));
+        Assert.Equal(("offline", "MARK SCREEN"), (StreamDeckPips.Faces(new LivePower(), Now)["power"].Status, StreamDeckPips.Faces(new LivePower(), Now)["power"].Sub));
+    }
+
+    /// <summary>
+    /// The pip keys already on a deck show the count while it is live, and
+    /// telemetry's OFF on a system with no power wins over it.
+    /// </summary>
+    [Fact]
+    public void The_decks_own_pip_keys_show_the_count_and_off_wins()
+    {
+        var frame = Frame(new() { ["vehicle.state.power.weapons"] = true }, "vehicle.state.power");
+        var values = StreamDeckState.Values(frame);
+        StreamDeckPips.AddValues(values, Read(1), Now);
+
+        Assert.Equal(new StreamDeckState.KeyValue("3/6", false), values["spaceship_power/v_engineering_assignment_weapons_increase"]);
+        Assert.Equal("3/6", values["spaceship_power/v_engineering_assignment_weapons_max"].Text);
+        Assert.Equal("OFF", values["spaceship_power/v_engineering_assignment_engine_increase"].Text);
+
+        var stale = new Dictionary<string, StreamDeckState.KeyValue>();
+        StreamDeckPips.AddValues(stale, Read(30), Now);
+        Assert.Empty(stale);
+    }
+
+    /// <summary>
+    /// One reader for the screen: the pip keys are handed the screen reader's
+    /// last answer and have nothing to read the screen with, so turning them
+    /// on cannot start a second capture.
+    /// </summary>
+    [Fact]
+    public void Pip_keys_only_read_the_screen_readers_answer()
+    {
+        var takes = typeof(StreamDeckPips).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .SelectMany(m => m.GetParameters()).Select(p => p.ParameterType).Distinct();
+        Assert.All(takes, t => Assert.Contains(t, new[] { typeof(LivePower), typeof(DateTimeOffset), typeof(Dictionary<string, StreamDeckState.KeyValue>) }));
+    }
+
+    [Fact]
+    public void Pip_keys_press_their_systems_increase()
+    {
+        var items = StreamDeckLive.Items.ToDictionary(i => i.Id);
+        Assert.Equal("spaceship_power/v_engineering_assignment_weapons_increase", items["pips-weapons"].Action);
+        Assert.Equal("spaceship_power/v_engineering_assignment_engine_increase", items["pips-thrusters"].Action);
+        Assert.Equal("spaceship_power/v_engineering_assignment_shields_increase", items["pips-shields"].Action);
+        Assert.Null(items["power"].Action);
+    }
+
+    /// <summary>A pip key wears its system's colour from the Power folder, so it matches that column's + and − keys.</summary>
+    [Fact]
+    public void Pip_keys_wear_the_power_folders_column_colours()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "integrations", "streamdeck", "com.nlebel.starcitizen.sdPlugin", "data", "appearance.json")));
+        string ColourOf(string match) => doc.RootElement.GetProperty("actions").EnumerateArray()
+            .First(r => r.GetProperty("match").EnumerateArray().Any(m => m.GetString() == match)).GetProperty("color").GetString()!;
+
+        var faces = StreamDeckPips.Faces(Read(1), Now);
+        Assert.Equal(ColourOf("pip_wpn"), faces["pips-weapons"].Color);
+        Assert.Equal(ColourOf("pip_eng"), faces["pips-thrusters"].Color);
+        Assert.Equal(ColourOf("pip_shd"), faces["pips-shields"].Color);
+        Assert.Equal(ColourOf("pip_wpn"), faces["power"].Bars![0].Color);
     }
 }

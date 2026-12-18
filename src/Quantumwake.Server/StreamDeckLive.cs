@@ -6,8 +6,8 @@ namespace Quantumwake.Server;
 /// <summary>One lamp of the annunciator key: its legend and "ok", "minor", "major", "off" or null when not sent.</summary>
 public sealed record LiveLamp(string Name, string? State);
 
-/// <summary>One bar of the ship status key.</summary>
-public sealed record LiveBar(string Name, double? Ratio, string? Level);
+/// <summary>One bar of the ship status key; a colour of its own for the power screen's columns.</summary>
+public sealed record LiveBar(string Name, double? Ratio, string? Level, string? Color = null);
 
 /// <summary>
 /// What a live key shows (S3, 1.3.55), worked out here so the plugin, the
@@ -19,13 +19,16 @@ public sealed record LiveBar(string Name, double? Ratio, string? Level);
 /// <param name="Ratio">0..1 for a bar or ring; null when the reading has no scale.</param>
 /// <param name="Level">"low" or "critical" when the reading wants attention.</param>
 /// <param name="Number">The raw figure, for the plugin's graph style to keep a history of.</param>
+/// <param name="Of">For pips: the column's room, drawn as that many boxes with <paramref name="Number"/> lit.</param>
+/// <param name="Color">Its own colour, for a key that should match the deck's: the pip columns of the Power folder.</param>
+/// <param name="Status">Its own live / stale / offline, for a key read from somewhere other than telemetry (the power screen, 1.3.56); null follows the stream's.</param>
 public sealed record LiveFace(string Title, string? Text = null, string? Sub = null, double? Ratio = null, string? Level = null,
-    double? Number = null, IReadOnlyList<LiveLamp>? Lamps = null, IReadOnlyList<LiveBar>? Bars = null);
+    double? Number = null, IReadOnlyList<LiveLamp>? Lamps = null, IReadOnlyList<LiveBar>? Bars = null, int? Of = null, string? Color = null, string? Status = null);
 
 /// <summary>
 /// A live key the deck can carry.
 /// </summary>
-/// <param name="Kind">gauge (number, bar, ring or graph), status (bars), annunciator (lamps) or text.</param>
+/// <param name="Kind">gauge (number, bar, ring or graph), status (bars), annunciator (lamps), text, or pips (read off the power screen).</param>
 /// <param name="Style">The style it is built with; a gauge's can be changed in the key's settings.</param>
 /// <param name="Action">The action its press sends, when one belongs with it: a shields gauge is the shield power key.</param>
 public sealed record LiveItem(string Id, string Title, string Kind, string Style, string? Action, string Icon, string Description);
@@ -68,9 +71,9 @@ public sealed class StreamDeckLive
     private Mission? _mission;
 
     // Computed, not stored: a static initialiser above Table would read it as null.
-    public static IEnumerable<LiveItem> Items => Table.Select(e => e.Item);
+    public static IEnumerable<LiveItem> Items => Table.Select(e => e.Item).Concat(StreamDeckPips.Items);
 
-    public static bool Knows(string id) => Table.Any(e => e.Item.Id == id);
+    public static bool Knows(string id) => Items.Any(i => i.Id == id);
 
     /// <summary>Every live key's face for a frame; a key whose reading is not in the frame is left out.</summary>
     public Dictionary<string, LiveFace> Faces(TelemetryFrame? frame, DateTimeOffset now)
@@ -118,7 +121,10 @@ public sealed class StreamDeckLive
         var sections = new[] { Instruments + ".boost", "vehicle.state.annunciators", "vehicle.state.quantum_travel", "actor.state",
             Contract, Contract + ".details", "weapons.countermeasures[0]", "weapons.countermeasures[1]" };
         var frame = TelemetryFrame.Decode(TelemetryEncoder.Encode(values, sections));
-        return new StreamDeckLive().Faces(frame, DateTimeOffset.UnixEpoch);
+        var faces = new StreamDeckLive().Faces(frame, DateTimeOffset.UnixEpoch);
+        foreach (var (id, face) in StreamDeckPips.Samples(DateTimeOffset.UnixEpoch))
+            faces[id] = face with { Status = null };
+        return faces;
     }
 
     /// <summary>

@@ -204,5 +204,33 @@ globalThis.SC_LIVE = [
   "kind": "gauge",
   "style": "graph",
   "description": "Round trip to the server in ms; only with Game Telemetry Debug Info on."
+ },
+ {
+  "id": "pips-weapons",
+  "title": "Weapon pips",
+  "kind": "pips",
+  "style": "pips",
+  "description": "Pips lit on weapons out of the column's room, read off the ship's power screen; pressing it adds one. Needs the screen marked in Log → Read from the game."
+ },
+ {
+  "id": "pips-thrusters",
+  "title": "Thruster pips",
+  "kind": "pips",
+  "style": "pips",
+  "description": "Pips lit on thrusters out of the column's room, read off the ship's power screen; pressing it adds one. Needs the screen marked in Log → Read from the game."
+ },
+ {
+  "id": "pips-shields",
+  "title": "Shield pips",
+  "kind": "pips",
+  "style": "pips",
+  "description": "Pips lit on shields out of the column's room, read off the ship's power screen; pressing it adds one. Needs the screen marked in Log → Read from the game."
+ },
+ {
+  "id": "power",
+  "title": "Power",
+  "kind": "status",
+  "style": "columns",
+  "description": "Every column of the ship's power screen, side by side as the game draws them, with OUTPUT. Needs the screen marked in Log → Read from the game."
  }
 ];

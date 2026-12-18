@@ -103,6 +103,10 @@ past that, or with the game gone, the key says OFFLINE. Details in
 telemetry mock, not yet against a 5.0 session: whether the game fills every
 actor field the mission, location and pilot keys read is still to be seen.
 
+1.3.56 added pip keys read off the power screen through the MFD's one
+screen reader, the single exception to telemetry-only on the deck
+([stream-deck.md](stream-deck.md#power-pips-1356)).
+
 New key types in our plugin, drawn as SVG through `setImage`, fed by an
 extended `/api/streamdeck/state`:
 

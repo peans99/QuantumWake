@@ -187,7 +187,7 @@
     const a = Math.max(0, Math.min(1, ratio)) * 2 * Math.PI, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
     return ratio >= .999 ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>` : `<path d="M${cx} ${cy - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}"/>`;
   };
-  function liveBody(face, style, accent, history, base) {
+  function liveBody(face, style, accent, history, base, status_ = 'live') {
     const text = face.text ?? '—', sub = face.sub || '';
     const main = (size, y) => line(text, y, fit(text, 124, size), face.level ? accent : '#f5f8fc');
     const second = y => sub ? line(sub, y, fit(sub, 124, 16, 11), '#a9bccf', 600) : '';
@@ -198,13 +198,36 @@
           + `<text x="${x + 12}" y="${y + 21}" text-anchor="middle" ${font} font-size="${lamp.name.length > 3 ? 7.5 : 10}" letter-spacing="-0.2" font-weight="700" fill="${lamp.state && lamp.state !== 'off' ? '#0a1018' : '#6d8296'}">${esc(lamp.name)}</text>`;
       }).join('');
     }
+    if (face.bars && style === 'columns') {
+      // The power screen's own shape: systems side by side, filled bottom up.
+      const n = face.bars.length, w = (120 - 6 * (n - 1)) / n;
+      return face.bars.map((bar, i) => {
+        const x = 12 + i * (w + 6), fill = LEVEL[bar.level] || (status_ === 'live' && bar.color) || base, h = 74 * (bar.ratio ?? 0);
+        return `<rect x="${x.toFixed(1)}" y="40" width="${w.toFixed(1)}" height="74" rx="3" fill="#1c2733"/>`
+          + (bar.ratio == null ? '' : `<rect x="${x.toFixed(1)}" y="${(114 - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${fill}"/>`)
+          + `<text x="${(x + w / 2).toFixed(1)}" y="132" text-anchor="middle" ${font} font-size="${fit(bar.name, w + 4, 12, 8)}" font-weight="700" fill="#a9bccf">${esc(bar.name)}</text>`;
+      }).join('');
+    }
     if (face.bars) {
       return face.bars.map((bar, i) => {
         const y = 42 + i * 23, fill = LEVEL[bar.level] || base;
-        return `<text x="10" y="${y + 13}" ${font} font-size="13" font-weight="700" fill="#a9bccf">${esc(bar.name)}</text>`
+        return `<text x="10" y="${y + 13}" ${font} font-size="${fit(bar.name, 37, 13, 8)}" font-weight="700" fill="#a9bccf">${esc(bar.name)}</text>`
           + `<rect x="50" y="${y + 2}" width="84" height="13" rx="3" fill="#1c2733"/>`
           + (bar.ratio == null ? '' : `<rect x="50" y="${y + 2}" width="${(84 * bar.ratio).toFixed(1)}" height="13" rx="3" fill="${fill}"/>`);
       }).join('');
+    }
+    if (style === 'pips' && face.of > 0) {
+      // As the game's power screen draws them: a column per system, a box per
+      // pip it has room for, lit from the bottom up - the same way up as the
+      // + over − of the Power folder, so the key reads like the screen.
+      const n = Math.min(face.of, 16), lit = Math.max(0, Math.min(face.number ?? 0, n)), gap = n > 10 ? 2 : 3;
+      const h = (96 - gap * (n - 1)) / n;
+      const boxes = Array.from({ length: n }, (_, i) => {
+        const y = 134 - (i + 1) * h - i * gap;
+        return `<rect x="92" y="${y.toFixed(1)}" width="36" height="${h.toFixed(1)}" rx="2" fill="${i < lit ? accent : '#1c2733'}" stroke="${i < lit ? 'none' : '#3a4a5c'}"/>`;
+      }).join('');
+      const text = face.text ?? '—';
+      return `<text x="48" y="96" text-anchor="middle" ${font} font-size="${fit(text, 76, 34)}" font-weight="700" fill="${face.level ? accent : '#f5f8fc'}">${esc(text)}</text>` + boxes;
     }
     if (style === 'ring' && face.ratio != null) {
       return `<g fill="none" stroke-width="9" stroke-linecap="round"><circle cx="72" cy="80" r="40" stroke="#1c2733"/><g stroke="${accent}">${arc(face.ratio, 40, 72, 80)}</g></g>`
@@ -225,13 +248,13 @@
   }
   function renderLive(options) {
     const face = options.face, status = options.status || 'offline';
-    const base = colorOf(options.color || '#6fd3e8');
+    const base = colorOf(options.color || face?.color || '#6fd3e8');
     const accent = status !== 'live' ? '#6d8296' : LEVEL[face?.level] || base;
     const title = String(options.label || face?.title || String(options.title || '').toUpperCase());
     let body;
-    if (status === 'offline') body = line('OFFLINE', 86, 24, '#6d8296');
+    if (status === 'offline') body = line('OFFLINE', face?.sub ? 80 : 86, 24, '#6d8296') + (face?.sub ? line(face.sub, 108, fit(face.sub, 124, 14, 10), '#a9bccf', 600) : '');
     else if (!face) body = line('—', 92, 40, '#6d8296');
-    else body = `<g opacity="${status === 'stale' ? .45 : 1}">${liveBody(face, options.style, accent, options.history, status === 'live' ? base : accent)}</g>`
+    else body = `<g opacity="${status === 'stale' ? .45 : 1}">${liveBody(face, options.style, accent, options.history, status === 'live' ? base : accent, status)}</g>`
       + (status === 'stale' ? `<rect x="44" y="118" width="56" height="18" rx="4" fill="#3a4a5c"/>` + line('STALE', 132, 12, '#e8f4ff') : '');
     return svg(frame(accent, options.pressed, false)
       + (options.dead && status === 'live' ? '<rect x="2" y="2" width="140" height="140" rx="10" fill="#ff3b30" fill-opacity=".22"/>' : '')
