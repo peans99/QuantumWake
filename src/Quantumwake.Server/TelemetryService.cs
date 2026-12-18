@@ -98,6 +98,21 @@ public sealed class TelemetryService : BackgroundService
     public TelemetryLink Link { get { lock (_gate) return _link; } }
 
     /// <summary>The newest frame if it is still the game's state, else null.</summary>
+    /// <summary>
+    /// The last frame and when it came, fresh or not (1.3.55): a live deck key
+    /// keeps showing it greyed as STALE rather than going blank.
+    /// </summary>
+    public (TelemetryFrame? Frame, DateTimeOffset? At) Latest()
+    {
+        lock (_gate) return (_frame, _frameAt);
+    }
+
+    /// <summary>When the pilot went down, while that stands; null otherwise.</summary>
+    public DateTimeOffset? DownedSince()
+    {
+        lock (_gate) return _downed.Since(_clock.GetUtcNow());
+    }
+
     public TelemetryFrame? Fresh()
     {
         lock (_gate)
@@ -117,7 +132,20 @@ public sealed class TelemetryService : BackgroundService
                 continue;
             }
 
-            var pause = await Connect(settings, stopping);
+            TimeSpan pause;
+            try
+            {
+                pause = await Connect(settings, stopping);
+            }
+            catch (Exception e) when (!stopping.IsCancellationRequested)
+            {
+                // Whatever the game's side does, the app stays up: a
+                // background service that throws stops the whole host, and
+                // it once did when the game crashed mid-stream (1.3.55).
+                Set(TelemetryLink.Quiet, $"The link to the game failed: {e.Message}");
+                _logger.LogWarning(e, "Telemetry link failed; trying again.");
+                pause = RetryAfterError;
+            }
             if (pause > TimeSpan.Zero)
                 await Wait(pause, stopping);
         }
@@ -179,6 +207,13 @@ public sealed class TelemetryService : BackgroundService
             if (e.Failure != TelemetryFailure.NotListening)
                 _logger.LogInformation("Telemetry: {Message}", e.Message);
             return e.Failure == TelemetryFailure.NotListening ? RetryNotListening : RetryAfterError;
+        }
+        catch (Exception e) when (e is IOException or HttpRequestException && !stopping.IsCancellationRequested)
+        {
+            // The connection went under a read: the game closed or crashed.
+            // The connect itself is the client's to classify; this is after.
+            Set(TelemetryLink.Quiet, "The connection to the game dropped.");
+            return RetryAfterEnd;
         }
         catch (FormatException e)
         {

@@ -43,6 +43,32 @@ public class StreamDeckPageTests
         Assert.Contains("Extended",page.NodeText("#deck-categories"));
     }
     /// <summary>
+    /// Live keys (1.3.55) are a folder nobody's deck should grow by itself, and
+    /// their preview is the key's own drawing of the app's sample reading.
+    /// </summary>
+    [Fact] public void Live_keys_are_opt_in_and_preview_with_their_reading()
+    {
+        var page = new Page();
+        page.Serve("/api/streamdeck?defaults=false", """
+            {"ready":true,"profileFound":true,"version":"1.3.55","commands":[
+             {"id":"preset/gear","group":"Flight","label":"Gear","key":"n","preset":true},
+             {"id":"live/speed","group":"Live","label":"Speed","key":"","preset":true,"since":"1.3.55","live":"speed","style":"bar"}]}
+            """);
+        page.Serve("/api/streamdeck/live", """
+            {"items":[],"samples":{"speed":{"title":"SPEED","text":"212 m/s","ratio":0.85}}}
+            """);
+        page.Do("await loadStreamDeck();");
+        Assert.True(page.Truth("deckSelection.has('preset/gear') && !deckSelection.has('live/speed')"));
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/gear'],version:'1.3.54'}); await loadStreamDeck();");
+        Assert.False(page.Truth("deckSelection.has('live/speed')"));
+
+        var svg = page.Text("QWDeckArt.renderLive({ face: deckLiveSamples.speed, status: 'live', style: 'bar' })");
+        Assert.Contains("212 m/s", svg);
+        Assert.Contains("SPEED", svg);
+        Assert.Contains("OFFLINE", page.Text("QWDeckArt.renderLive({ status: 'offline', title: 'Speed' })"));
+        Assert.Contains("STALE", page.Text("QWDeckArt.renderLive({ face: deckLiveSamples.speed, status: 'stale', style: 'bar' })"));
+    }
+    /// <summary>
     /// A remembered choice is exactly what was ticked, so without this the Scan
     /// and Tractor Beam folders (1.2.66) stayed unticked for everyone who had
     /// opened the page before they existed. What the pilot unticked stays off.

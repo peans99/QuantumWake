@@ -42906,6 +42906,12 @@ async function boot() {
 /* Stream Deck profiles are snapshots: export resolves the selected action ids
    again on the server so a changed or cleared binding cannot send a stale key. */
 let deckGroups = new Map(), deckPreviewTrail = [];
+/* Folders a deck gets only when picked: Extended, and Live (1.3.55) - 29
+   keys of readings that nobody's existing deck should suddenly grow. */
+const deckOptIn = (group) => group === 'Extended' || group === 'Live';
+/* What each live key looks like on a made-up ship, for the preview: the app
+   reads the same faces as the key itself, so the preview is the key. */
+let deckLiveSamples = {};
 let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckPreviewOffset = 0, deckInitialised = false;
 /* Folders whose keys stand where they act (1.2.115), as the server lays them
    out: the shield faces round Balance, the pips a column per system. */
@@ -43380,7 +43386,7 @@ function deckPreferPresets() {
 function addDeckPresetsSince() {
   if (deckRestoredFrom === null || !deckCommands.length) return;
   for (const c of deckCommands)
-    if (c.preset && c.since && c.group !== 'Extended' && !c.problem && deckVersionAfter(c.since, deckRestoredFrom)) deckSelection.add(c.id);
+    if (c.preset && c.since && !deckOptIn(c.group) && !c.problem && deckVersionAfter(c.since, deckRestoredFrom)) deckSelection.add(c.id);
   deckRestoredFrom = null;
 }
 async function loadDeckSetups() {
@@ -43443,13 +43449,14 @@ async function loadStreamDeck() {
   try {
     deckTelemetry = await getJson('/api/telemetry').catch(() => null);
     const data = await getJson('/api/streamdeck?defaults=' + ($('#deck-source').value === 'defaults'));
+    deckLiveSamples = (await getJson('/api/streamdeck/live').catch(() => null))?.samples || deckLiveSamples;
     deckCommands = data.commands || [];
     deckVersion = data.version || deckVersion;
     addDeckPresetsSince();
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
     deckLayouts = data.layouts || {};
     deckParents = data.parents || {};
-    if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && c.group !== 'Extended' && !c.problem).map(c => c.id)); deckInitialised = true; }
+    if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && !deckOptIn(c.group) && !c.problem).map(c => c.id)); deckInitialised = true; }
     for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
     deckPreferPresets();
@@ -43516,6 +43523,8 @@ function renderStreamDeck() {
       // The route a press takes (1.3.54): the game's own action call, with
       // the key, if it has one, for when the game cannot run it.
       const binding = el('span', 'deck-command-binding');
+      // A live key shows a reading (1.3.55); its key, if any, is its action's.
+      if (command.live) binding.append(el('kbd', 'deck-route-game', tx('live')));
       if (command.game) binding.append(el('kbd', 'deck-route-game', tx('game')));
       if (command.key) binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
       if (timing) binding.append(el('small', 'deck-command-timing', timing));
@@ -43618,10 +43627,12 @@ function renderDeckPreview() {
     }
     if (cell) {
       key.type = 'button';
-      key.title = cell.command ? cell.text.replace(/\s+/g, ' ') + ' · ' + QWDeckArt.prettyKey(cell.command.key) + (deckTiming(cell.command) ? ' · ' + deckTiming(cell.command) : '') : cell.text;
+      key.title = cell.command ? [cell.text.replace(/\s+/g, ' '), cell.command.live ? tx('live') : '', QWDeckArt.prettyKey(cell.command.key), deckTiming(cell.command)].filter(Boolean).join(' · ') : cell.text;
       key.setAttribute('aria-label', key.title);
       const picture = document.createElement('img'); picture.alt = ''; picture.setAttribute('aria-hidden', 'true'); picture.draggable = false;
-      picture.src = QWDeckArt.svgDataUrl(cell.command ? QWDeckArt.renderKey(cell.art) : QWDeckArt.renderFolder(cell.art));
+      picture.src = QWDeckArt.svgDataUrl(cell.command?.live && QWDeckArt.renderLive
+        ? QWDeckArt.renderLive({ face: deckLiveSamples[cell.command.live], status: 'live', style: cell.command.style })
+        : cell.command ? QWDeckArt.renderKey(cell.art) : QWDeckArt.renderFolder(cell.art));
       key.append(picture);
       key.addEventListener('click', cell.click);
       if (cell.command) key.addEventListener('focus', () => deckPreviewDetail(cell.command));

@@ -459,7 +459,7 @@ public class StreamDeckTests
     [Fact]
     public void The_default_deck_opens_small_folders_from_ship_systems()
     {
-        var presets = StreamDeckProfiles.Commands(new ControlCatalogue([], []), null).Where(c => c.Preset && c.Group != "Extended")
+        var presets = StreamDeckProfiles.Commands(new ControlCatalogue([], []), null).Where(c => c.Preset && c.Group is not ("Extended" or StreamDeckProfiles.LiveGroup))
             .Select(c => c with { Key = "n", Problem = null }).ToList();
         var (folders, parent) = StreamDeckProfiles.Tree(presets.Select(c => c.InFolder));
         Assert.Equal(["Flight", "Combat", "Ship Systems", "Utilities", "Mining", "Salvage", "Ground Vehicle"], folders.Where(f => parent[f] == ""));

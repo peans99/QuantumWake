@@ -241,6 +241,7 @@ public static partial class ServerHost
         // the trigger, on short calls of their own. docs/plan-streamdeck.md.
         builder.Services.AddSingleton<TelemetryActionService>();
         builder.Services.AddSingleton<GameRoute>();
+        builder.Services.AddSingleton<StreamDeckLive>();
         builder.Services.AddHostedService<TelemetryCalloutService>();
         builder.Services.AddSingleton<TelemetryWalletStore>();
         builder.Services.AddHostedService<TelemetryWalletService>();

@@ -20,7 +20,8 @@ namespace Quantumwake.Server;
 public sealed record DeckPressBody(string? Action, int? HoldMs = null, bool Tap = false);
 
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
-    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null, bool Game = false)
+    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null, bool Game = false,
+    string? Live = null, string? Style = null)
 {
     public DeckAppearance Appearance => StreamDeckProfiles.Appearance(Id, Group, Label);
 
@@ -54,7 +55,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.5.0";
+    public const string PluginVersion = "1.2.6.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -95,6 +96,9 @@ public static class StreamDeckProfiles
         var parts = input.Modifiers.Select(Key).Append(Keys.Contains(input.Name) ? input.Name.ToLowerInvariant() : null).ToArray();
         return parts.Any(p => p is null) ? null : string.Join('+', parts);
     }
+
+    /// <summary>The deck folder live keys stand in, and the prefix their ids carry.</summary>
+    public const string LiveGroup = "Live", LivePrefix = "live/";
 
     public static List<DeckCommand> Commands(ControlCatalogue catalogue, ControlProfile? profile)
     {
@@ -152,6 +156,15 @@ public static class StreamDeckProfiles
         var places = presets.Select(p => (p.Action, p.Group)).ToList();
         for (var i = 0; i < commands.Count; i++)
             if (!commands[i].Preset && FolderFor(commands[i].Id, places) is { } folder) commands[i] = commands[i] with { Folder = folder };
+        // Live keys (1.3.55): a folder of their own, picked one by one. One
+        // with an action presses it with that action's key, as its command
+        // key would; one without presses nothing, and needs no key.
+        foreach (var item in StreamDeckLive.Items)
+        {
+            var pressed = item.Action is null ? null : commands.FirstOrDefault(c => c.Id == item.Action);
+            commands.Add(new DeckCommand(LivePrefix + item.Id, LiveGroup, item.Title, pressed?.Key ?? "", pressed?.Activation ?? "press", null,
+                Preset: true, HoldFor: pressed?.HoldFor ?? 0, TapOrHold: pressed?.TapOrHold ?? false, Action: item.Action, Live: item.Id, Style: item.Style));
+        }
         return commands;
     }
 
@@ -320,7 +333,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http)),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http)),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
@@ -337,7 +350,7 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http));
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http));
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -364,11 +377,25 @@ public static class StreamDeckProfiles
         // The lit keys (1.2.73): the plugin asks this about twice a second while
         // a key that can be lit is on screen. Nothing while telemetry is off or
         // stale, so every key goes back to how it looked before.
-        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry) =>
+        // Live keys (1.3.55) read the same answer: every live key's face from
+        // the last frame, fresh or not, and the state they are drawn in.
+        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry, TelemetryStore store, StreamDeckLive live) =>
         {
             var frame = telemetry.Fresh();
-            return Results.Ok(new { fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame) });
+            var now = DateTimeOffset.UtcNow;
+            var (last, at) = telemetry.Latest();
+            var status = LiveStatus(store.Current.Enabled, telemetry.Link, last is null ? null : now - at);
+            return Results.Ok(new
+            {
+                fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame),
+                status,
+                live = status == "offline" ? new Dictionary<string, LiveFace>() : live.Faces(last, now),
+                dead = status == "live" && (telemetry.DownedSince() is not null || Dead(last)),
+            });
         });
+        // The live keys there are, with what each looks like on a made-up
+        // ship, for the deck page's list and preview.
+        app.MapGet("/api/streamdeck/live", () => Results.Ok(new { items = StreamDeckLive.Items, samples = StreamDeckLive.Samples() }));
         // A key press from the plugin (1.3.54): run by the game when it can,
         // else answered "key" and the plugin presses its key as it always has.
         // A POST from the plugin's own process carries no Origin, which the
@@ -405,6 +432,37 @@ public static class StreamDeckProfiles
     /// </summary>
     private static string StateUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/state";
 
+    /// <summary>A live key goes STALE after this long without a frame, greyed with its last reading.</summary>
+    public static readonly TimeSpan LiveStaleAfter = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan LiveForgetAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How live keys are drawn (1.3.55): "live" on a frame under five seconds
+    /// old; "stale" past that while the game is still connected (frames
+    /// stopped: a menu, a load, a stall), keeping the last reading greyed for
+    /// a minute; "offline" with telemetry off, no frame yet, the game gone, or
+    /// a reading older than that - greyed for ten minutes, it reads as now.
+    /// Connecting is offline: with the game closed the link cycles through
+    /// it every few seconds, and counting it made the keys flicker.
+    /// </summary>
+    public static string LiveStatus(bool enabled, TelemetryLink link, TimeSpan? age)
+    {
+        if (!enabled || age is null) return "offline";
+        if (age <= LiveStaleAfter) return "live";
+        return age <= LiveForgetAfter && link is TelemetryLink.Streaming or TelemetryLink.Stalled or TelemetryLink.Quiet ? "stale" : "offline";
+    }
+
+    /// <summary>
+    /// Health at nothing: the red tint on every live key. Only with the max
+    /// beside it, so a health message carrying neither figure is not read as
+    /// a zero; with the max there, a missing current is proto3's zero.
+    /// </summary>
+    internal static bool Dead(Quantumwake.Core.Telemetry.TelemetryFrame? frame)
+    {
+        if (frame is null || !frame.Values.ContainsKey("actor.vitals.health.max")) return false;
+        return !frame.Values.TryGetValue("actor.vitals.health.current", out var v) || v is float f && f <= 0;
+    }
+
     /// <summary>Where the plugin sends a press to be run by the game (1.3.54), on the same port.</summary>
     private static string PressUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/press";
 
@@ -426,6 +484,24 @@ public static class StreamDeckProfiles
         if (lights || pressUrl is not null) settings["action"] = c.GameAction;
         if (lights) settings["stateUrl"] = stateUrl;
         if (pressUrl is not null) settings["pressUrl"] = pressUrl;
+        return settings;
+    }
+
+    /// <summary>
+    /// A live key's settings (1.3.55): which reading, its style and where to
+    /// read it; with an action, the same press settings as a command key.
+    /// </summary>
+    internal static Dictionary<string, object?> LiveSettings(DeckCommand c, string? liveUrl, string? pressUrl)
+    {
+        var settings = new Dictionary<string, object?> { ["live"] = c.Live, ["style"] = c.Style, ["stateUrl"] = liveUrl };
+        if (c.Action is not null)
+        {
+            settings["action"] = c.Action;
+            settings["keyOverride"] = c.Key;
+            settings["holdMs"] = c.Hold;
+            settings["tap"] = c.Tap ?? (c.Activation == "tap");
+            if (pressUrl is not null) settings["pressUrl"] = pressUrl;
+        }
         return settings;
     }
 
@@ -471,8 +547,9 @@ public static class StreamDeckProfiles
         return needed > 0 ? null : 0;
     }
 
+    /// <param name="liveUrl">Where live keys read their faces (1.3.55): the state address, whether or not switch keys light.</param>
     public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
-        IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null)
+        IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null, string? liveUrl = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
         // Presets first (1.2.144): the catalogue comes ahead of them in the list,
@@ -489,10 +566,14 @@ public static class StreamDeckProfiles
             var byId = commands.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             void Bytes(string path, byte[] bytes) { using var s = zip.CreateEntry(root + path).Open(); s.Write(bytes); }
             void Json(string path, object value) => Bytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
-            object Command(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
+            object Command(DeckCommand c) => c.Live is not null ? Live(c) : new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
                 Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
                 Settings = KeySettings(c, stateUrl, pressUrl),
                 State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.command" };
+            object Live(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Live",
+                Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
+                Settings = LiveSettings(c, liveUrl, pressUrl),
+                State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.live" };
             // The art carries no words: the first folder.png had "Ship & Utilities"
             // drawn into it, and every folder's own title landed on top of that,
             // two labels over each other on every folder key (1.2.10). The emblem

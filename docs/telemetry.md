@@ -375,6 +375,17 @@ The link is said for what it means rather than as an error:
 | `streaming` | Frames arriving; the card shows the ship, gear, coupled, speed, hydrogen, warning lights (worst first), countermeasures, health, oxygen and balance. |
 | `stalled` | A stream that had frames went 10 s without one. It is dropped and made again, since the game only notices a dead client when it next sends. |
 
+**A game that goes away mid-stream (1.3.55).** Until 1.3.55 a connection cut
+under a read - the game crashing, or killed, while it streamed - escaped the
+reader, and a background service that throws stops the whole host: Quantum
+Wake closed with the game. Found by killing the telemetry mock under a
+running app. A dropped connection is now `quiet` with "The connection to the
+game dropped" and is made again after a second (then `not-listening` while
+the game stays closed). Anything else the link throws is logged and retried
+in ten seconds rather than taking the app down. Covered by
+`A_connection_cut_mid_stream_is_a_dropped_link_not_a_crash`, which fails
+without the change.
+
 A frame is offered as the game's state for 2 s only. After that a reader gets
 nothing, so a gear state from before the game went back to the menu is never
 acted on.

@@ -93,7 +93,15 @@ Actions off, which decides whether such a press falls back or stops.
   commands left without a route are greyed with "bind this in game", and the
   free-key finder is offered only for those.
 
-### S3. Live keys
+### S3. Live keys: built, 1.3.55
+
+Done as one key type, SC Live, rather than one per kind: 29 readings, each
+with its own drawing, in a Live folder that a deck gets only when ticked.
+STALE lasts a minute at most, and only while the game is still connected;
+past that, or with the game gone, the key says OFFLINE. Details in
+[stream-deck.md](stream-deck.md#live-keys-1355). Checked against the
+telemetry mock, not yet against a 5.0 session: whether the game fills every
+actor field the mission, location and pilot keys read is still to be seen.
 
 New key types in our plugin, drawn as SVG through `setImage`, fed by an
 extended `/api/streamdeck/state`:

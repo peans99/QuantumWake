@@ -1,9 +1,10 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import "../data/commands.js"; // defines globalThis.SC_COMMANDS / SC_GROUPS
+import "../data/live.js"; // defines globalThis.SC_LIVE
 import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { parseCombo, press, release, foregroundProcessName } from "./keys.js";
-import { renderKey, svgDataUrl, prettyKey, classify } from "./icons.js";
+import { renderKey, renderLive, svgDataUrl, prettyKey, classify } from "./icons.js";
 
 const log = streamDeck.logger.createScope("sc");
 const COMMANDS = new Map(globalThis.SC_COMMANDS.map((c) => [c.id, c]));
@@ -36,6 +37,27 @@ function face(settings, pressed = false, warn = false, lit = undefined, value = 
 }
 
 /*
+ * Live keys (1.3.55): a reading from the game's telemetry, worked out by the
+ * app and only drawn here. The graph style keeps the last readings itself.
+ */
+const HISTORY = 40; // about 18 s at the poll's pace
+// The key's name with no reading in hand: offline, nothing tells it otherwise.
+const LIVE_TITLES = new Map(globalThis.SC_LIVE.map((i) => [i.id, i.title]));
+
+function liveImage(entry, settings, pressed = false) {
+  return svgDataUrl(renderLive({
+    face: entry?.face, status: entry?.status || "offline", dead: !!entry?.dead, style: settings.style || "number",
+    label: (settings.label || "").trim() || undefined, title: LIVE_TITLES.get(settings.live) || settings.live, history: entry?.history, pressed,
+  }));
+}
+
+/** The picture for a key on screen, of either kind. */
+function image(entry, settings, pressed = false) {
+  if (entry?.kind === "live") return liveImage(entry, settings, pressed);
+  return face(settings, pressed, false, entry?.lit, entry?.value);
+}
+
+/*
  * Lit keys (1.2.0): a key built by Quantum Wake 1.2.73 or later for a switch
  * the game's telemetry reports carries its action id and the app's address.
  * While one is on screen, the app is asked about twice a second which of them
@@ -51,7 +73,10 @@ const RETRY_MS = 5000;
 const visible = new Map();
 let polling = false;
 
-const wantsLight = (settings) => typeof settings?.action === "string" && /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(settings?.stateUrl || "");
+const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost):\d+\//;
+const wantsLight = (settings) => typeof settings?.action === "string" && LOCAL.test(settings?.stateUrl || "");
+const wantsLive = (settings) => typeof settings?.live === "string" && LOCAL.test(settings?.stateUrl || "");
+const polled = (entry) => entry.kind === "live" ? wantsLive(entry.settings) : wantsLight(entry.settings);
 
 /* A figure counts as changed by its text and its warning, so a count that
    holds steady is not redrawn 2 times a second (1.2.82). */
@@ -60,11 +85,31 @@ async function redraw(entry, lit, value, held) {
   if (entry.lit === lit && sameValue(entry.value, value)) return;
   entry.lit = lit;
   entry.value = value;
-  if (!held) await entry.action.setImage(face(entry.settings, false, false, lit, value)).catch(() => {});
+  if (!held) await entry.action.setImage(image(entry, entry.settings)).catch(() => {});
+}
+
+/* A live key is redrawn when what it shows changed: its face, its state, the
+   red wash, or - in the graph style - a new reading on the line. */
+async function redrawLive(entry, answer, held) {
+  const status = answer ? answer.status || "offline" : "offline";
+  const next = status === "offline" ? undefined : answer?.live?.[entry.settings.live];
+  let grew = false;
+  if (status === "live" && typeof next?.number === "number") {
+    entry.history = [...(entry.history || []), next.number].slice(-HISTORY);
+    grew = entry.settings.style === "graph";
+  }
+  const dead = status === "live" && !!answer?.dead;
+  const shown = JSON.stringify([next, status, dead]);
+  if (shown === entry.shown && !grew) return;
+  entry.shown = shown;
+  entry.face = next;
+  entry.status = status;
+  entry.dead = dead;
+  if (!held) await entry.action.setImage(image(entry, entry.settings)).catch(() => {});
 }
 
 async function pollOnce(heldKeys) {
-  const urls = new Set([...visible.values()].filter((e) => wantsLight(e.settings)).map((e) => e.settings.stateUrl));
+  const urls = new Set([...visible.values()].filter(polled).map((e) => e.settings.stateUrl));
   if (!urls.size) return false;
   let failed = false;
   for (const url of urls) {
@@ -77,7 +122,8 @@ async function pollOnce(heldKeys) {
       failed = true;
     }
     for (const [context, entry] of visible) {
-      if (entry.settings.stateUrl !== url) continue;
+      if (entry.settings.stateUrl !== url || !polled(entry)) continue;
+      if (entry.kind === "live") { await redrawLive(entry, answer, heldKeys.has(context)); continue; }
       const lit = answer?.fresh ? answer.lit?.[entry.settings.action] : undefined;
       const value = answer?.fresh ? answer.values?.[entry.settings.action] : undefined;
       await redraw(entry, lit, value, heldKeys.has(context));
@@ -92,7 +138,7 @@ function startPolling(heldKeys) {
   (async () => {
     while (polling) {
       const ok = await pollOnce(heldKeys).catch(() => false);
-      if (![...visible.values()].some((e) => wantsLight(e.settings))) break;
+      if (![...visible.values()].some(polled)) break;
       await sleep(ok ? POLL_MS : RETRY_MS);
     }
     polling = false;
@@ -151,6 +197,12 @@ function askGame(settings, r) {
 
 class ScCommand extends SingletonAction {
   manifestId = "com.nlebel.starcitizen.command";
+  kind = "command";
+
+  /** The picture for this key now, from what it last read. */
+  draw(ev, pressed = false, settings = ev.payload.settings) {
+    return image(visible.get(ev.action.id), settings, pressed);
+  }
 
   /** action id -> { inputs, downAt, releasing } for keys currently held down. */
   held = new Map();
@@ -161,16 +213,16 @@ class ScCommand extends SingletonAction {
       settings = { ...settings, command: "flight_ready" };
       await ev.action.setSettings(settings);
     }
-    visible.set(ev.action.id, { action: ev.action, settings, lit: undefined, value: undefined });
-    await ev.action.setImage(face(settings));
-    if (wantsLight(settings)) startPolling(this.held);
+    visible.set(ev.action.id, { action: ev.action, settings, kind: this.kind, lit: undefined, value: undefined });
+    await ev.action.setImage(this.draw(ev, false, settings));
+    if (polled(visible.get(ev.action.id))) startPolling(this.held);
   }
 
   async onDidReceiveSettings(ev) {
     const entry = visible.get(ev.action.id);
-    if (entry) entry.settings = ev.payload.settings;
-    await ev.action.setImage(face(ev.payload.settings, false, false, entry?.lit, entry?.value));
-    if (wantsLight(ev.payload.settings)) startPolling(this.held);
+    if (entry) { entry.settings = ev.payload.settings; entry.shown = undefined; }
+    await ev.action.setImage(this.draw(ev));
+    if (entry && polled(entry)) startPolling(this.held);
   }
 
   /** The lamp a key shows now, so a press does not blink it out. */
@@ -196,7 +248,7 @@ class ScCommand extends SingletonAction {
       const game = await askGame(settings, r);
       if (game) {
         state.game = true;
-        ev.action.setImage(face(settings, true, false, this.litOf(ev), this.valueOf(ev)));
+        ev.action.setImage(this.draw(ev, true));
         if (game.ok) log.debug(`Game ran ${settings.action}`);
         else {
           // The game was asked and said no (not here, a menu open, too soon):
@@ -227,7 +279,7 @@ class ScCommand extends SingletonAction {
       const inputs = parseCombo(r.key, globals.layout);
       state.inputs = inputs;
       state.downAt = Date.now();
-      ev.action.setImage(face(settings, true, false, this.litOf(ev), this.valueOf(ev)));
+      ev.action.setImage(this.draw(ev, true));
       if (r.tap) {
         // Fixed quick tap, independent of how long the button is held (e.g. F5 tap = +1 pip, hold = max).
         state.tapDone = (async () => { await press(inputs); await sleep(60); await release(inputs); })();
@@ -235,7 +287,7 @@ class ScCommand extends SingletonAction {
       } else {
         await press(inputs);
       }
-      log.debug(`Down ${r.cmd.id} (${r.key})`);
+      log.debug(`Down ${settings.action || r.cmd.id} (${r.key})`);
     } catch (err) {
       log.error(`${r.cmd.id}: ${err.message}`);
       this.held.delete(ev.action.id);
@@ -252,13 +304,13 @@ class ScCommand extends SingletonAction {
     if (this.held.get(ev.action.id) !== state) return;
     if (state.game || !state.inputs) {
       this.held.delete(ev.action.id);
-      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev), this.valueOf(ev)));
+      await ev.action.setImage(this.draw(ev));
       return;
     }
     if (state.tapDone) {
       await state.tapDone.catch(() => {});
       this.held.delete(ev.action.id);
-      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev), this.valueOf(ev)));
+      await ev.action.setImage(this.draw(ev));
       return;
     }
     const elapsed = Date.now() - state.downAt;
@@ -271,7 +323,7 @@ class ScCommand extends SingletonAction {
       log.error(err.message);
     } finally {
       this.held.delete(ev.action.id);
-      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev), this.valueOf(ev)));
+      await ev.action.setImage(this.draw(ev));
     }
   }
 
@@ -288,12 +340,45 @@ class ScCommand extends SingletonAction {
 
 }
 
+/*
+ * SC Live (1.3.55): a key that shows a reading from the game's telemetry and,
+ * when the app built it with an action, presses that action as a command key
+ * would - so a shields gauge can still be the shield power key. Telemetry
+ * only ever redraws it; a press is always the pilot's.
+ */
+class ScLive extends ScCommand {
+  manifestId = "com.nlebel.starcitizen.live";
+  kind = "live";
+
+  async onWillAppear(ev) {
+    // No placeholder command: a command key gets Flight Ready, whose key a
+    // live key must never press.
+    const settings = ev.payload.settings;
+    visible.set(ev.action.id, { action: ev.action, settings, kind: this.kind });
+    await ev.action.setImage(this.draw(ev, false, settings));
+    if (polled(visible.get(ev.action.id))) startPolling(this.held);
+  }
+
+  async onKeyDown(ev) {
+    const settings = ev.payload.settings;
+    const pressable = typeof settings.action === "string" && ((settings.keyOverride || "").trim() || wantsGame(settings));
+    if (!pressable) {
+      await ev.action.setImage(this.draw(ev, true));
+      await sleep(80);
+      await ev.action.setImage(this.draw(ev));
+      return;
+    }
+    return super.onKeyDown(ev);
+  }
+}
+
 streamDeck.settings.onDidReceiveGlobalSettings((ev) => {
   globals = { ...globals, ...ev.settings };
   log.info(`Global settings: ${JSON.stringify(globals)}`);
 });
 
 streamDeck.actions.registerAction(new ScCommand());
+streamDeck.actions.registerAction(new ScLive());
 await streamDeck.connect();
 const g = await streamDeck.settings.getGlobalSettings();
 globals = { ...globals, ...g };

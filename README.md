@@ -450,7 +450,28 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.54
+### 1.3.55
+
+- **Live keys on the Stream Deck.** A new *Live* folder on the Stream Deck
+  page has 29 keys that show what the game's telemetry says right now. Speed,
+  altitude, radar altitude, heading and g-force. Hydrogen, quantum fuel,
+  boost, shields and hull, as numbers, bars, rings or a graph. The ten
+  warning lights on one key, your decoys and noise left, and the master mode.
+  The quantum drive's countdown and destination, your tracked mission with
+  objectives and time left, where you are, and CrimeStat. Health, oxygen,
+  food, water and heart rate. Fps and ping. Low readings turn amber and
+  critical ones red, the same as on the MFD. The keys grey out with STALE
+  when the game stops sending and say OFFLINE when it is closed. They all go
+  red while you are dead or downed. Some keys also do something: shields
+  toggles shield power, decoys and noise launch them, quantum engages the
+  drive. The folder starts unticked, so your deck only gets these keys if
+  you tick it. They need game telemetry on, and *Open in Stream Deck* updates
+  the plugin to 1.2.6.0 first.
+
+- **The app no longer closes when the game crashes.** With game telemetry
+  on, a game that crashed or was closed in the middle of sending could take
+  Quantum Wake down with it. Now the app notes the game is gone, waits for it
+  to come back, and carries on.
 
 - **Stream Deck, voice and MFD buttons press through the game.** In Star
   Citizen 5.0, with game telemetry on, each press now asks the game to run

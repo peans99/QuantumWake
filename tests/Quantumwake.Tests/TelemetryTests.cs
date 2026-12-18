@@ -176,7 +176,7 @@ public class TelemetryClientTests
         return (app, app.Urls.First());
     }
 
-    private static async Task Frame(HttpResponse response, byte[] message)
+    internal static async Task Frame(HttpResponse response, byte[] message)
     {
         var prefix = new byte[5];
         BinaryPrimitives.WriteUInt32BigEndian(prefix.AsSpan(1), (uint)message.Length);

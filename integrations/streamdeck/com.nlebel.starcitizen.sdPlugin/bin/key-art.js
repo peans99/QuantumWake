@@ -171,6 +171,73 @@
     return svg(frame(color, false, false) + glyph(options.icon || 'command', color, 49, 13, 46)
       + `<g fill="#f5f8fc" font-weight="650" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif">${textBlock(options.label, 107, 122, 26)}</g>`, options.label || '');
   }
-  globalThis.QWDeckArt = Object.freeze({ icons, classify, prettyKey, renderKey, renderFolder,
+  /* Live keys (1.3.55): a reading from the game's telemetry, worked out by
+     the app (StreamDeckLive.cs) and drawn here in the key's style. The same
+     drawing is the deck page's preview. States: "live"; "stale", the last
+     reading greyed with STALE under it; "offline", nothing but the word. A
+     red wash while the pilot is dead or downed. A key whose reading is not
+     in the frame shows a dash, never a zero. */
+  const LEVEL = { low: '#ffbf3c', critical: '#ff6b5b' };
+  const LAMP_FILL = { ok: '#2f9e5a', minor: '#e0a526', major: '#e2473a', off: '#1c2733' };
+  const font = 'font-family="Segoe UI, Arial, sans-serif"';
+  // The largest size up to max at which text fits the width, never under min.
+  const fit = (text, room, max, min = 12) => { let size = max; while (size > min && width(String(text), size) > room) size -= 1; return size; };
+  const line = (text, y, size, fill, weight = 700) => `<text x="72" y="${y}" text-anchor="middle" ${font} font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(text)}</text>`;
+  const arc = (ratio, r, cx, cy) => {
+    const a = Math.max(0, Math.min(1, ratio)) * 2 * Math.PI, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+    return ratio >= .999 ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>` : `<path d="M${cx} ${cy - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}"/>`;
+  };
+  function liveBody(face, style, accent, history, base) {
+    const text = face.text ?? '—', sub = face.sub || '';
+    const main = (size, y) => line(text, y, fit(text, 124, size), face.level ? accent : '#f5f8fc');
+    const second = y => sub ? line(sub, y, fit(sub, 124, 16, 11), '#a9bccf', 600) : '';
+    if (face.lamps) {
+      return face.lamps.map((lamp, i) => {
+        const x = 7 + (i % 5) * 26.4, y = 42 + Math.floor(i / 5) * 42;
+        return `<rect x="${x}" y="${y}" width="24" height="34" rx="4" fill="${LAMP_FILL[lamp.state] || '#0f1720'}" stroke="#3a4a5c" stroke-width="${lamp.state ? 0 : 1}"/>`
+          + `<text x="${x + 12}" y="${y + 21}" text-anchor="middle" ${font} font-size="${lamp.name.length > 3 ? 7.5 : 10}" letter-spacing="-0.2" font-weight="700" fill="${lamp.state && lamp.state !== 'off' ? '#0a1018' : '#6d8296'}">${esc(lamp.name)}</text>`;
+      }).join('');
+    }
+    if (face.bars) {
+      return face.bars.map((bar, i) => {
+        const y = 42 + i * 23, fill = LEVEL[bar.level] || base;
+        return `<text x="10" y="${y + 13}" ${font} font-size="13" font-weight="700" fill="#a9bccf">${esc(bar.name)}</text>`
+          + `<rect x="50" y="${y + 2}" width="84" height="13" rx="3" fill="#1c2733"/>`
+          + (bar.ratio == null ? '' : `<rect x="50" y="${y + 2}" width="${(84 * bar.ratio).toFixed(1)}" height="13" rx="3" fill="${fill}"/>`);
+      }).join('');
+    }
+    if (style === 'ring' && face.ratio != null) {
+      return `<g fill="none" stroke-width="9" stroke-linecap="round"><circle cx="72" cy="80" r="40" stroke="#1c2733"/><g stroke="${accent}">${arc(face.ratio, 40, 72, 80)}</g></g>`
+        + line(text, 88, fit(text, 64, 24), face.level ? accent : '#f5f8fc') + (sub ? line(sub, 136, fit(sub, 124, 13, 10), '#a9bccf', 600) : '');
+    }
+    if (style === 'bar' && face.ratio != null) {
+      return main(30, 76) + second(97)
+        + `<rect x="12" y="${sub ? 106 : 96}" width="120" height="16" rx="4" fill="#1c2733"/><rect x="12" y="${sub ? 106 : 96}" width="${(120 * Math.max(0, Math.min(1, face.ratio))).toFixed(1)}" height="16" rx="4" fill="${accent}"/>`;
+    }
+    if (style === 'graph' && history && history.length > 1) {
+      const low = Math.min(...history), high = Math.max(...history), span = high - low || 1;
+      const points = history.map((v, i) => `${(12 + 120 * i / (history.length - 1)).toFixed(1)},${(128 - 44 * (v - low) / span).toFixed(1)}`).join(' ');
+      return main(26, 66) + `<polyline points="${points}" fill="none" stroke="${accent}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    }
+    // number, text, or a styled gauge with no scale to draw.
+    if (!sub) return main(text.length > 8 ? 30 : 40, 92);
+    return main(32, 82) + second(112);
+  }
+  function renderLive(options) {
+    const face = options.face, status = options.status || 'offline';
+    const base = colorOf(options.color || '#6fd3e8');
+    const accent = status !== 'live' ? '#6d8296' : LEVEL[face?.level] || base;
+    const title = String(options.label || face?.title || String(options.title || '').toUpperCase());
+    let body;
+    if (status === 'offline') body = line('OFFLINE', 86, 24, '#6d8296');
+    else if (!face) body = line('—', 92, 40, '#6d8296');
+    else body = `<g opacity="${status === 'stale' ? .45 : 1}">${liveBody(face, options.style, accent, options.history, status === 'live' ? base : accent)}</g>`
+      + (status === 'stale' ? `<rect x="44" y="118" width="56" height="18" rx="4" fill="#3a4a5c"/>` + line('STALE', 132, 12, '#e8f4ff') : '');
+    return svg(frame(accent, options.pressed, false)
+      + (options.dead && status === 'live' ? '<rect x="2" y="2" width="140" height="140" rx="10" fill="#ff3b30" fill-opacity=".22"/>' : '')
+      + line(title, 26, fit(title, 120, 15, 10), '#a9bccf', 700) + body,
+      title + ' · ' + (status === 'live' ? (face?.text ?? '—') : status) + (face?.sub ? ' · ' + face.sub : ''));
+  }
+  globalThis.QWDeckArt = Object.freeze({ icons, classify, prettyKey, renderKey, renderFolder, renderLive,
     svgDataUrl: source => 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(source) });
 })();

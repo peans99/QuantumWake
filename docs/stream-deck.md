@@ -340,6 +340,71 @@ SDK and the key sender stubbed:
 The real list, and what the game answers with Game Telemetry Actions off,
 are still to be seen in a 5.0 session.
 
+## Live keys (1.3.55)
+
+A live key shows a reading from the game's telemetry instead of a command:
+speed, fuel, shields, the quantum drive's ETA, the tracked mission. It is
+the plugin's second action, **SC Live**, and there are 29 readings
+(`StreamDeckLive.Items`; the plugin's `data/live.js` is held to that list by a
+test). The app works out what each shows from the latest frame and sends it
+ready to draw in `/api/streamdeck/state` under `live`. The plugin only
+draws, so a reading means the same on the deck, the MFD and the dashboard.
+
+**Where they come from.** Ticking the *Live* folder on the Stream Deck page.
+It starts unticked, and stays unticked for a saved choice from before 1.3.55,
+like *Extended*: 29 keys of readings should not appear on someone's deck
+uninvited. The preview draws each with the same code as the key, on a
+made-up ship (`GET /api/streamdeck/live`). A key dragged in by hand from the
+Stream Deck app's list picks its reading in the key's settings.
+
+| Kind | Readings | Styles |
+|---|---|---|
+| Flight | speed, altitude, radar altitude, vertical speed, heading, g-force | number, bar, ring, graph |
+| Ship | hydrogen, quantum fuel, boost, shields, hull, decoys, noise | as above |
+| Status | shields, hull, hydrogen and quantum fuel as four bars | bars |
+| Warnings | the ten annunciator lamps, in the game's order | lamps |
+| Text | master mode, quantum drive, tracked mission, location, pilot, game | text |
+| Pilot | health, oxygen, food, water, heart rate, balance | number, bar, ring, graph |
+| Game | fps, ping | number, graph |
+
+Low and critical are the MFD's: amber below the watch level, red below half
+of it (hull and shields .5, fuel .25, boost .4, health .75, oxygen .5, food
+and water .3). A share the game sends above 1 is shown as sent rather than
+as a percentage, as on the MFD. A reading the frame does not carry shows a
+dash, never a zero. The mission is kept per contract `revision`, so a frame
+that leaves the details out does not blank the key.
+
+**States.**
+
+| State | When | The key |
+|---|---|---|
+| live | a frame under 5 s old | the reading |
+| stale | older, while the game is still connected (a menu, a load, a stall), for up to a minute | the last reading greyed, with STALE |
+| offline | telemetry off, no frame yet, the game gone, the reading over a minute old, or the app not answering | OFFLINE |
+
+Plus a red wash on every live key while the pilot is dead or downed: health
+at nothing (only with the max beside it, so a message with neither figure is
+not read as a zero), or a downed event not yet followed by a revive.
+
+Reconnecting is offline, not stale: with the game closed the link goes
+through *connecting* every few seconds, and counting it made the keys flicker
+between the two. Measured against the telemetry mock: 24 readings live
+in flight, the same 24 STALE once frames stopped, and OFFLINE on every key
+within four seconds of the mock being killed.
+
+**Pressing one.** A live key built from the deck page with an action presses
+it as a command key would: through the game first, then its key (radar
+altitude toggles the landing system, shields toggles shield power, decoys and
+noise launch them, mode cycles the master mode, quantum engages the drive).
+Without an action a press does nothing. It never falls back to another
+command's key, as a blank command key would to Flight Ready's. Telemetry
+only ever redraws a key; a press is always the pilot's.
+
+**The plugin (1.2.6.0)** polls the same `stateUrl` as lit keys, every 450
+ms while a live or lit key is on screen (every 5 s while the app does not
+answer, with the keys OFFLINE), and keeps the last 40 readings of each key
+itself for the graph style - about 18 seconds.
+
 ## Lit keys (1.2.73)
 
 With Settings → Game telemetry on, keys for switches the game reports show a

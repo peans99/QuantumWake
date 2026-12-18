@@ -166,6 +166,40 @@ public class TelemetryServiceTests : IDisposable
         await service.StopAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// A game that crashes mid-stream cuts the connection under a read. That
+    /// once escaped the reader, and a background service that throws stops
+    /// the host: the game going down took Quantum Wake with it (1.3.55).
+    /// </summary>
+    [Fact]
+    public async Task A_connection_cut_mid_stream_is_a_dropped_link_not_a_crash()
+    {
+        var connects = 0;
+        var (app, endpoint) = await TelemetryClientTests.Serve(async context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            await TelemetryClientTests.Frame(context.Response, TelemetryFrameTests.Flying());
+            await context.Response.Body.FlushAsync();
+            await Task.Delay(100);
+            if (Interlocked.Increment(ref connects) == 1)
+            {
+                context.Abort();
+                return;
+            }
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { });
+        });
+        await using var _ = app;
+
+        var store = new TelemetryStore(_dir);
+        store.Change(s => s with { Endpoint = endpoint, Enabled = true });
+        var service = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => true);
+        await service.StartAsync(CancellationToken.None);
+
+        await Until(() => Volatile.Read(ref connects) >= 2 && service.Link == TelemetryLink.Streaming);
+        Assert.False(service.ExecuteTask!.IsFaulted);
+        await service.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task Off_means_no_connection_at_all()
     {
