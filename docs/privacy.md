@@ -127,7 +127,12 @@ send nothing about you.
   history.
 - **One frame of the game's screen**, while live reading is on:
   `live\frame.bmp` in the data folder, replaced every couple of seconds and
-  deleted when reading is switched off or the app closes.
+  deleted when reading is switched off or the app closes. With a power
+  screen marked (1.3.53), `live\power.bmp` beside it is that screen drawn
+  flat for the text engine, replaced and deleted the same way. Marking it
+  shows you the last frame in the page; that picture is made in memory and
+  not written anywhere. The marks themselves are `power-screens.json`: a
+  ship's name and four corners as numbers.
   Beside it, `live\frames-<date>.csv` notes when each frame was taken, what
   kind of screen it was and how long reading it took - no text from the
   screen - one file a day, a week of them kept. Since 1.2.24 a screen the

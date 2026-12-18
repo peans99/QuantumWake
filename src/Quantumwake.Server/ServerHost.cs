@@ -212,6 +212,7 @@ public static partial class ServerHost
         if (voice is not null) builder.Services.AddSingleton<ICalloutVoice>(heard);
         builder.Services.AddSingleton(new CombatLog(Core.AppPaths.In("combat")));
         builder.Services.AddSingleton(new RockLog(Core.AppPaths.In("rocks")));
+        builder.Services.AddSingleton(_ => new PowerScreenStore());
         builder.Services.AddSingleton<LiveScreenService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveScreenService>());
 
@@ -4159,6 +4160,28 @@ public static partial class ServerHost
             ctx.Response.Headers.CacheControl = "no-store";
             return service.Hologram() is { } png ? Results.File(png, "image/png") : Results.NotFound();
         });
+
+        // The power screen's pips for the MFD (1.3.53): the last frame to mark
+        // the screen on, the mark - kept only once a read through it finds
+        // the screen - and forgetting one. Never cached: the frame is now's.
+        app.MapGet("/api/live/power", (LiveScreenService service) => Results.Ok(service.PowerNow()));
+
+        app.MapGet("/api/live/power/frame", (LiveScreenService service, HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (service.PowerFrame() is not { } shot) return Results.NotFound();
+            ctx.Response.Headers["X-Frame-At"] = shot.At.ToString("O");
+            return Results.File(shot.Png, "image/png");
+        });
+
+        app.MapPost("/api/live/power/mark", async (PowerMarkBody body, LiveScreenService service, CancellationToken token) =>
+        {
+            var result = await service.MarkPower(body, token);
+            return result.Kept ? Results.Ok(result) : Results.UnprocessableEntity(result);
+        });
+
+        app.MapDelete("/api/live/power/mark", (string ship, LiveScreenService service) =>
+            service.ForgetPower(ship) ? Results.Ok(service.PowerNow()) : Results.NotFound());
 
         // Says one sample callout, so the pilot hears the voice before a fight
         // does: ?kind= picks the sound, as each row of Settings → Callouts does.

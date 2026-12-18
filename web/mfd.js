@@ -67,7 +67,8 @@ const showsTelemetryFeed = () => extra.telemetry?.available !== false && (screen
 const pagesUnder = id => QwMfd.menuNode(id) ? QwMfd.menuNode(id).children.flatMap(pagesUnder) : [id];
 const menuShows = pages => isMenu() && QwMfd.menuItems(screen).flatMap(pagesUnder).some(id => pages.includes(id));
 const drawsFeed = key => key === 'live'
-  ? showsScreenFeed() || menuShows(screenPages)
+  // POWER too (1.3.53): its pips are read off the screen.
+  ? showsScreenFeed() || menuShows(screenPages) || screen === 'power'
   : showsTelemetryFeed() || menuShows(telemetryPages);
 const wantsFeed = key => drawsFeed(key) || followsHere();
 // Set once the feeds start, so a page change can ask straight away rather
@@ -958,6 +959,9 @@ function drawInstrument(showing, visibleExtra) {
   if (showing === 'weapons') askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
   const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
+  // The power screen's pips (1.3.53) ride on POWER with or without
+  // telemetry: they are read off the screen, not sent.
+  if (showing === 'power' && model && (model.kind === 'power' || model.message)) model.pips = QwMfd.powerPips(visibleExtra.live, Date.now());
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
@@ -991,7 +995,7 @@ function drawInstrument(showing, visibleExtra) {
   if (owned) add(figure, 'p', 'instrument-owned', sayn(owned,
     '{count} amber button is Star Citizen’s own · free it in MFD setup',
     '{count} amber buttons are Star Citizen’s own · free them in MFD setup', { count: owned }));
-  if (model.message) { add(figure, 'p', 'instrument-message', model.message); return; }
+  if (model.message) { add(figure, 'p', 'instrument-message', model.message); drawPipLine(figure, model.pips); return; }
   if (model.kind === 'flight') {
     const head = add(figure, 'div', 'instrument-status');
     add(head, 'span', 'state', model.status);
@@ -1023,6 +1027,7 @@ function drawInstrument(showing, visibleExtra) {
   if (model.kind === 'ship') { drawShipInstruments(figure, model); return; }
   if (model.kind === 'session') { drawSessionInstruments(figure, model); return; }
   drawPowerInstruments(figure, model);
+  drawPipLine(figure, model.pips);
   drawHullLine(figure, model);
   const lamps = add(figure, 'div', 'lamps');
   for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
@@ -1032,7 +1037,7 @@ function drawInstrument(showing, visibleExtra) {
 
 /* The drawn instruments live in mfd-draw.js (1.2.113), shared with the
    dashboard's Instruments card. */
-const { drawQuantumLine, drawHullLine, drawShieldLine, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, drawBodyInstruments } = QwMfdDraw;
+const { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, drawBodyInstruments } = QwMfdDraw;
 
 /* Target's range, as the panel read it over the last few seconds, for the
    closing/opening figure (QwMfd.closure). Started again whenever the lock

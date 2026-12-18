@@ -70,6 +70,31 @@ if (GetOption(args, "--charge") is { } chargeFrames)
     return 0;
 }
 
+// --power-screen <frame> --corners x0,y0,x1,y1,x2,y2,x3,y3 [--out flat.bmp]:
+// the pips on a ship's POWER MANAGEMENT screen, from four corners in the
+// frame's pixels (top-left, top-right, bottom-right, bottom-left) - what the
+// live loop reads once the pilot has marked the screen.
+if (GetOption(args, "--power-screen") is { } powerFrame && GetOption(args, "--corners") is { } cornerText)
+{
+    using var reader = new Quantumwake.Ocr.Onnx.OnnxScreenReader();
+    var corners = cornerText.Split(',').Select(double.Parse).ToArray();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var patch = await reader.PixelsAsync(powerFrame, PowerPips.Bounds(corners));
+    if (patch is null) { Console.WriteLine("no pixels"); return 1; }
+    var flat = PowerPips.Unwarp(patch, corners);
+    var columns = PowerPips.Columns(flat);
+    var pixelsMs = clock.ElapsedMilliseconds;
+    var flatPath = GetOption(args, "--out") ?? Path.Combine(Path.GetTempPath(), "qw-power-flat.bmp");
+    BmpFile.Write(flatPath, PowerPips.Width, PowerPips.Height, flat.BmpRows());
+    var lines = await reader.ReadAsync(flatPath);
+    var text = PowerPips.Text(lines);
+    Console.WriteLine($"{pixelsMs} ms pixels, {clock.ElapsedMilliseconds} ms with text; page {text.Page}, output {text.Output}/{text.OutputOf}"
+        + (text.OutputAt is { } at ? $", OUTPUT at {at[0]:0.000},{at[1]:0.000}" : ""));
+    foreach (var c in columns) Console.WriteLine($"  {c.Name,-5} {(c.Lit == 0 ? "OFF" : $"{c.Lit}/{c.Total?.ToString() ?? "?"}")}");
+    foreach (var l in lines) Console.WriteLine($"    text {l.Left,4:0},{l.Top,4:0} {l.Text}");
+    return 0;
+}
+
 // --ping-places <game cache json>: the places with mineables, what spawns at
 // each, every table ore with no radar row (a spelling the two disagree on),
 // and how often a ping has more than one reading with and without the place.

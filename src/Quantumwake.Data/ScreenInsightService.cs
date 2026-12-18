@@ -407,6 +407,33 @@ public sealed class ScreenInsightService(
         reader is null || await reader.PixelsAsync(path, HologramDamage.Area(panel, height), token) is not { } pixels
             ? null : HologramDamage.Read(pixels, height);
 
+    /// <summary>
+    /// The pips on the game's power screen, through the pilot's mark (1.3.53):
+    /// the marked patch drawn flat, written to <paramref name="flatPath"/> for
+    /// the text engine, and measured. See <see cref="PowerPips"/>.
+    /// </summary>
+    public async Task<PowerLook> ReadPowerAsync(
+        string path, PowerMark mark, int width, int height, string flatPath, CancellationToken token = default)
+    {
+        if (reader is null) return PowerLook.Not("this copy has no text engine to read the screen with");
+        var corners = mark.InPixels(width, height);
+        if (await reader.PixelsAsync(path, PowerPips.Bounds(corners), token) is not { } pixels)
+            return PowerLook.Not("the frame's pixels could not be read");
+
+        var flat = PowerPips.Unwarp(pixels, corners);
+        BmpFile.Write(flatPath, PowerPips.Width, PowerPips.Height, flat.BmpRows());
+        var text = PowerPips.Text(await reader.ReadAsync(flatPath, token));
+        if (!text.Page) return PowerLook.Not("the power screen is not where it was marked", text);
+        if (mark.OutputAt is { Length: 2 } was && text.OutputAt is { } now
+            && (Math.Abs(was[0] - now[0]) > PowerPips.Drift || Math.Abs(was[1] - now[1]) > PowerPips.Drift))
+            return PowerLook.Not("the power screen has moved from where it was marked", text);
+
+        var columns = PowerPips.Columns(flat);
+        return columns.Count == 0
+            ? PowerLook.Not("no pips could be found on the power screen", text)
+            : new PowerLook(new PowerReading(columns, text.Output, text.OutputOf), null, text);
+    }
+
     public async Task<ChargeReading?> ReadChargeAsync(string path, ScreenPatch area, int height, CancellationToken token = default) =>
         reader is null || await reader.PixelsAsync(path, area, token) is not { } pixels ? null : ChargeWindow.Read(pixels, height);
 

@@ -559,7 +559,9 @@ with SHLD amber and HIT red. Not yet seen on the Cougars in game.
 
 The pip split and the shield faces' levels are not on either page because the
 game does not send them (docs/telemetry.md); the 1.2.80 pip and face buttons
-went with the pages that had them. They are still commands in setup for any
+went with the pages that had them. Since 1.3.53 POWER shows the pips read off
+the game's own power screen instead, the one figure on these pages that is
+not sent; see [Pips off the game's power screen](#pips-off-the-games-power-screen-1353). They are still commands in setup for any
 button. Without telemetry, or out of a ship, the centre is one line saying
 why, and the buttons still press.
 
@@ -1020,6 +1022,30 @@ here has been seen in a real 5.0 frame.
   caption still says so. The faces are unnamed in the schema, and putting a
   number on the wrong side of the ship would be worse than numbering them.
 - **BODY**: CS n with the warnings.
+
+### Pips off the game's power screen (1.3.53)
+
+Game telemetry says whether each system has power and never how many pips it
+has, and the game's action list cannot set them. On 2026-12-18 Nicolas asked
+for them on the MFD anyway, read off the screen, and made them the exception
+to "only what the game sends" - for pips alone, and labelled as read off the
+screen. Everything about the reading is in
+[screen-insight.md](screen-insight.md#the-power-screens-pips-1353).
+
+Under the ship on POWER, one line:
+`PIPS  WPN ■■■■■□□□□□ 5/10  THR OFF  SHD ■■■■□ 4/5  OUT 3/24  off the screen`.
+A box a pip the column has room for, lit as the game lights them; a system
+with no pips is OFF in amber; OUT is the OUTPUT box's two figures as printed,
+not interpreted. Older than five seconds the line greys and says how old and
+why the latest look found nothing - the screen moved, or it is not where it
+was marked - rather than show the last pips as now. A ship with no mark gets
+a pointer to Log → Read from the game; with screen reading off there is no
+line. It is drawn on the telemetry message too: the pips do not need it.
+
+The live feed is polled while POWER is up, as it is for the screen pages.
+Rendered on the MFD page against a stubbed feed: fresh under the ship
+picture, greyed at 7 s, and "waiting for the power screen" against a server
+with a mark and no game.
 
 ## The look
 

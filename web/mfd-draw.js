@@ -365,6 +365,46 @@ window.QwMfdDraw = (() => {
     if (!model.hull) return null;
     return readLine(figure, 'hull', [[say('HULL'), null], [model.hull.text, model.hull.level]]);
   }
+  /* PIPS (1.3.53): the power screen's columns a box a pip, as the game
+     draws them, read off the screen through the pilot's mark - which the
+     line says - and greyed with its age once it is old. */
+  const PIP_BOXES = 16;
+  function drawPipLine(figure, pips) {
+    if (!pips) return null;
+    const line = document.createElement('p');
+    line.className = 'read-line pips' + (pips.stale && !pips.hint ? ' stale' : '');
+    const part = (cls, text) => {
+      const node = document.createElement('span');
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      line.append(node);
+      return node;
+    };
+    figure.append(line);
+    if (pips.hint) { part('', pips.hint); return line; }
+    part('lit', say('PIPS'));
+    if (!pips.columns.length) { part('', pips.why || say('waiting for the power screen')); return line; }
+    for (const c of pips.columns) {
+      const col = part('pip-col' + (c.off ? ' off' : ''));
+      const name = document.createElement('b');
+      name.textContent = c.name;
+      col.append(name);
+      if (c.off) { col.append(' ' + say('OFF')); continue; }
+      const boxes = document.createElement('span');
+      boxes.className = 'pip-boxes';
+      for (let i = 0; i < Math.min(Math.max(c.total || 0, c.lit), PIP_BOXES); i++) {
+        const box = document.createElement('i');
+        if (i < c.lit) box.className = 'on';
+        boxes.append(box);
+      }
+      col.append(boxes, ` ${c.lit}/${c.total ?? '?'}`);
+    }
+    if (pips.output) part('', say('OUT {v}', { v: pips.output }));
+    part('src', pips.stale
+      ? [pips.age != null ? say('{s} s ago', { s: pips.age }) : null, pips.why].filter(Boolean).join(' · ')
+      : say('off the screen'));
+    return line;
+  }
   function drawShieldLine(figure, model) {
     if (!model.level && !model.faces?.length) return null;
     const tone = r => r === null ? null : r < .25 ? 'danger' : r < .5 ? 'warn' : null;
@@ -372,5 +412,5 @@ window.QwMfdDraw = (() => {
       ...(model.faces || []).map((f, i) => [`${i + 1}·${f.text}`, tone(f.ratio)])]);
   }
 
-  return { drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
+  return { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
 })();

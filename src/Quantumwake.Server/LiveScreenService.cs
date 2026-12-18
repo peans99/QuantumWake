@@ -40,6 +40,7 @@ public sealed record LiveScreenStatus(
 /// <param name="CatchStrayBars">Whether stray fracture bars are pictured (1.2.58).</param>
 /// <param name="StrayPictures">How many windows have been pictured, of <see cref="StrayBarCatcher.MostKept"/>.</param>
 /// <param name="StrayFolder">Where they are.</param>
+/// <param name="Power">The power screen's pips for the MFD (1.3.53).</param>
 public sealed record LiveScreenState(
     bool Available,
     string? Unavailable,
@@ -62,7 +63,32 @@ public sealed record LiveScreenState(
     bool CatchStrayBars = false,
     int StrayPictures = 0,
     string? StrayFolder = null,
-    bool Telemetry = false);
+    bool Telemetry = false,
+    LivePower? Power = null);
+
+/// <summary>
+/// The game's power screen as the MFD's POWER page shows it (1.3.53): the
+/// pips read off the screen through the pilot's mark for this ship.
+/// </summary>
+/// <param name="Ship">The ship's class name as telemetry gives it, or null when telemetry has none.</param>
+/// <param name="ShipName">The ship's name, for the page.</param>
+/// <param name="Marked">Whether this ship, or any ship, has a mark to read through.</param>
+/// <param name="MarkedFor">Which mark is used: the ship's own, or <see cref="PowerMark.AnyShip"/>.</param>
+/// <param name="Reading">The last good reading, kept through failed looks so the page can show its age.</param>
+/// <param name="ReadAt">When it was read.</param>
+/// <param name="Why">Why the latest look found nothing; null when it read.</param>
+/// <param name="Marks">Every ship with a mark, for Settings.</param>
+public sealed record LivePower(
+    string? Ship = null, string? ShipName = null, bool Marked = false, string? MarkedFor = null,
+    PowerReading? Reading = null, DateTimeOffset? ReadAt = null, string? Why = null, IReadOnlyList<string>? Marks = null);
+
+/// <summary>The four corners of the power screen, posted to <c>/api/live/power/mark</c>.</summary>
+/// <param name="Corners">Top-left, top-right, bottom-right, bottom-left, x,y in fractions of the frame.</param>
+/// <param name="AnyShip">Mark it for every ship without a mark of its own rather than for the ship flown now.</param>
+public sealed record PowerMarkBody(double[] Corners, bool AnyShip = false);
+
+/// <summary>What marking said: the mark kept and what it read, or why it was refused.</summary>
+public sealed record PowerMarkResult(bool Kept, string Ship, PowerReading? Reading, string? Why);
 
 /// <summary>The target switch, posted to <c>/api/live/targets</c>.</summary>
 public sealed record LiveTargets(bool On);
@@ -159,7 +185,8 @@ public sealed class LiveScreenService(
     RockLog? rocks = null,
     StrayBarCatcher? strays = null,
     LogLibrary? library = null,
-    TelemetryService? telemetry = null) : BackgroundService
+    TelemetryService? telemetry = null,
+    PowerScreenStore? powerMarks = null) : BackgroundService
 {
     /// <summary>The tick, at a fight's pace. Out of a fight every other tick is skipped.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
@@ -189,6 +216,15 @@ public sealed class LiveScreenService(
     /// this app has no reader for, or the mining scan, which is drawn on it.
     /// </summary>
     internal static bool FlightView(ScreenKind kind) => kind is ScreenKind.Unknown or ScreenKind.Mining;
+
+    /// <summary>How often the power screen is looked at: a pip changes at a press, and a look costs a text read.</summary>
+    private static readonly TimeSpan PowerEvery = TimeSpan.FromMilliseconds(900);
+
+    /// <summary>The power screen drawn flat for the text engine, beside the frame and gone with it.</summary>
+    private static string PowerFlat => Core.AppPaths.In("live", "power.bmp");
+
+    private LivePower _power = new();
+    private DateTimeOffset _powerTried;
 
     private readonly MiningWatch _mining = new();
     private readonly HudWatch _hud = new();
@@ -234,7 +270,151 @@ public sealed class LiveScreenService(
             answer.CatchStrayBars, _strays.Count, _strays.Folder,
             // Game telemetry has callouts of its own (1.2.74), so the voice is
             // worth turning on with screen reading off.
-            Telemetry: telemetry is not null && telemetry.Link != TelemetryLink.Off);
+            Telemetry: telemetry is not null && telemetry.Link != TelemetryLink.Off,
+            Power: PowerNow());
+    }
+
+    /// <summary>The ship flown now as telemetry names it: class name and name, or nulls.</summary>
+    private (string? Class, string? Name) Ship()
+    {
+        var frame = telemetry?.Fresh();
+        var cls = frame?.Text("vehicle.state.class_name");
+        return (string.IsNullOrWhiteSpace(cls) ? null : cls, frame?.Text("vehicle.state.name"));
+    }
+
+    /// <summary>The power screen's state for <c>/api/live</c>.</summary>
+    public LivePower PowerNow()
+    {
+        if (powerMarks is null) return new LivePower();
+        var (ship, name) = Ship();
+        var mark = powerMarks.For(ship);
+        LivePower power;
+        lock (_gate) power = _power;
+        return power with
+        {
+            Ship = ship, ShipName = name, Marked = mark is not null, MarkedFor = mark?.Ship,
+            Marks = [.. powerMarks.All.Select(m => m.Ship)],
+        };
+    }
+
+    /// <summary>
+    /// The last frame copied while the game was in front, as a PNG, for the
+    /// pilot to mark the power screen on; null when reading is off or there
+    /// is no frame. Halved when wider than a dashboard: the corners are kept
+    /// as fractions, so nothing is lost but pixels.
+    /// </summary>
+    /// <remarks>
+    /// Read from the frame the loop keeps anyway, encoded in memory and never
+    /// written anywhere: the promise on the privacy page that no picture of
+    /// the screen is kept holds.
+    /// </remarks>
+    public (byte[] Png, DateTimeOffset At)? PowerFrame()
+    {
+        var frame = Core.AppPaths.In("live", "frame.bmp");
+        if (!settings.Current.Enabled || !File.Exists(frame)) return null;
+        try
+        {
+            var at = new DateTimeOffset(File.GetLastWriteTimeUtc(frame), TimeSpan.Zero);
+            byte[] bytes;
+            using (var stream = new FileStream(frame, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var copy = new MemoryStream())
+            {
+                stream.CopyTo(copy);
+                bytes = copy.ToArray();
+            }
+            using var bitmap = SkiaSharp.SKBitmap.Decode(bytes);
+            if (bitmap is null) return null;
+            using var half = bitmap.Width > 1920
+                ? bitmap.Resize(new SkiaSharp.SKImageInfo(bitmap.Width / 2, bitmap.Height / 2), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear))
+                : null;
+            using var image = SkiaSharp.SKImage.FromBitmap(half ?? bitmap);
+            using var png = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+            return (png.ToArray(), at);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Keeps the four corners for the ship flown now - or for any ship - once
+    /// a read through them on the last frame finds the power screen; refuses
+    /// them, saying why, when it does not.
+    /// </summary>
+    /// <remarks>
+    /// Read before it is kept so a mark that misses is caught while the pilot
+    /// is looking at it, rather than as an MFD that never shows pips. Where
+    /// the OUTPUT label sat is kept with it: a later read that finds it
+    /// elsewhere is the pilot's head having moved, not a reading.
+    /// </remarks>
+    public async Task<PowerMarkResult> MarkPower(PowerMarkBody body, CancellationToken token = default)
+    {
+        var ship = body.AnyShip ? PowerMark.AnyShip : Ship().Class ?? PowerMark.AnyShip;
+        if (powerMarks is null) return new PowerMarkResult(false, ship, null, "this copy keeps no power screen marks");
+        var mark = new PowerMark(ship, body.Corners ?? [], DateTimeOffset.UtcNow);
+        if (!mark.Valid()) return new PowerMarkResult(false, ship, null, "the four corners do not make a screen - mark them clockwise from the top left");
+
+        var frame = Core.AppPaths.In("live", "frame.bmp");
+        if (!settings.Current.Enabled || FrameSize(frame) is not { } size)
+            return new PowerMarkResult(false, ship, null, "there is no frame to check the mark on - turn on reading the screen and look at the game first");
+
+        var look = await insight.ReadPowerAsync(frame, mark, size.Width, size.Height, PowerFlat, token);
+        if (look.Reading is null) return new PowerMarkResult(false, ship, null, look.Why);
+
+        powerMarks.Save(mark with { OutputAt = look.Text?.OutputAt });
+        lock (_gate) _power = _power with { Reading = look.Reading, ReadAt = DateTimeOffset.UtcNow, Why = null };
+        return new PowerMarkResult(true, ship, look.Reading, null);
+    }
+
+    /// <summary>
+    /// The frame's size from its header: a BMP from the capture, or the
+    /// JPEG or PNG a replay copies under the same name.
+    /// </summary>
+    private static (int Width, int Height)? FrameSize(string frame)
+    {
+        try
+        {
+            using var stream = new FileStream(frame, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var codec = SkiaSharp.SKCodec.Create(stream);
+            return codec is null ? null : (codec.Info.Width, codec.Info.Height);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Forgets one ship's mark.</summary>
+    public bool ForgetPower(string ship) => powerMarks?.Forget(ship) == true;
+
+    /// <summary>
+    /// Looks at the power screen through this ship's mark, at most once in
+    /// <see cref="PowerEvery"/>: pixels from the frame just copied, then a
+    /// text read of the patch to know it is the power screen and where.
+    /// </summary>
+    private async Task Power(string frame, GameCapture taken, DateTimeOffset at, CancellationToken token)
+    {
+        if (powerMarks?.For(Ship().Class) is not { } mark || at - _powerTried < PowerEvery) return;
+        _powerTried = at;
+
+        PowerLook look;
+        try
+        {
+            look = await insight.ReadPowerAsync(frame, mark, taken.Width, taken.Height, PowerFlat, token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Power screen read failed");
+            look = PowerLook.Not($"the power screen could not be read ({e.GetType().Name})");
+        }
+
+        // A failed look keeps the last reading: the page greys it with its age
+        // rather than dropping pips the pilot set a moment ago.
+        lock (_gate)
+            _power = look.Reading is { } reading
+                ? _power with { Reading = reading, ReadAt = at, Why = null }
+                : _power with { Why = look.Why };
     }
 
     /// <summary>The place with a deposit table the log puts the pilot at: the body, the place, then where a jump is headed.</summary>
@@ -416,6 +596,7 @@ public sealed class LiveScreenService(
                     _bar = null;
                     _notFlight = false;
                     Forget(frame);
+                    Forget(PowerFlat);
                     continue;
                 }
 
@@ -453,6 +634,7 @@ public sealed class LiveScreenService(
         {
             Record(flush: true);
             Forget(frame);
+            Forget(PowerFlat);
         }
     }
 
@@ -485,6 +667,10 @@ public sealed class LiveScreenService(
 
         var at = DateTimeOffset.UtcNow;
         _frameHeight = taken.Height;
+
+        // The power screen's pips (1.3.53), on every kind of tick: they are
+        // read through the pilot's own mark, whatever else the frame holds.
+        await Power(frame, taken, at, token);
 
         lock (_gate)
         {

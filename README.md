@@ -450,7 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.52
+### 1.3.53
+
+- **Power pips on the MFD.** The POWER page now shows how many pips each
+  system has (weapons, thrusters, shields) and the OUTPUT figures, read off
+  your ship’s own POWER MANAGEMENT screen. The game’s telemetry does not
+  send them. Put the power page up on a cockpit display, then in Log → Read
+  from the game click its four corners once for each ship. Quantum Wake
+  checks the frame through your mark before keeping it, and tells you what
+  it read. The line says the pips come off the screen. If you look away or
+  switch the display to another page, it greys out and says so rather than
+  showing old pips as current. Screen reading has to be on.
 
 - **Game actions in Star Citizen 5.0.** The game can now run actions for
   Quantum Wake without a key bound: landing gear, lights, doors, flight

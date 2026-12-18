@@ -2480,6 +2480,101 @@ with no rank. The screenshot watch reads those files again, once each, when
 nothing new is waiting; a reading whose file has gone is shown without a rank
 and counted as such.
 
+## The power screen's pips (1.3.53)
+
+Game telemetry carries whether each system has power
+(`vehicle.state.power`) and nothing about the pips, and TriggerGameAction
+cannot set them, so the cockpit's POWER MANAGEMENT screen is the only place
+they are. Nicolas asked on 2026-12-18 for them on the MFD's POWER page, read
+off the screen; see [mfd-mode.md](mfd-mode.md#pips-off-the-games-power-screen-1353).
+
+### What the screen is, from two frames on this install
+
+| Frame | Ship | Screen read by eye |
+|---|---|---|
+| 2026-10-03 16:02:48 | Prospector, top-left glass display, nearly square on | OUTPUT 3/15; weapons 1 of 4, thrusters 1 of 4, shields 2 of 3, a fourth system (atom icon) unpowered |
+| 2026-11-17 21:34:19 | Drake, right-hand display, seen at a steep angle | OUTPUT 3/24; weapons 5 of 10, thrusters unpowered, shields 4 of 5 |
+
+Both are the same layout: the OUTPUT box on the left, then a column a
+system, each a stack of boxes over an icon, readouts (IR, EM, CS) across the
+top and the title along the bottom. Lit pips are filled; lit pips next to
+each other on the Prospector and the Drake's shields merge into one block
+split by dividers, while the Drake's weapons are five separate bars. A
+system with no power has no stack at all, only a grey box with a warning
+triangle. A small ▸ marks the top lit pip; it is not read.
+
+Unlike the kiosk or the scan panel this is a display in the cockpit, not the
+flat HUD: where it is, its size and its angle depend on the ship, the seat
+and the field of view. Hence the mark.
+
+### How it is read
+
+1. **The mark.** On Log → Read from the game the pilot clicks the screen's
+   four corners on the last frame the live reader copied. They are kept as
+   fractions of the frame, a ship each by telemetry's class name, or for
+   "any ship" (`power-screens.json`). The frame is read through the mark
+   before it is kept, and refused, saying why, when the power screen is not
+   found - so a mark that misses is caught while the pilot is looking at it.
+2. **Flat.** The quadrilateral is drawn flat to 640 x 420 by a projective
+   map, so everything after is in fractions of the screen.
+3. **Text.** The flat picture goes through the text engine once:
+   POWER, MANAGEMENT or OUTPUT anywhere says it is the power screen (the
+   engine read "POWER HANAGEMENT" on the Prospector, "POWE" on the Drake),
+   and the first n/m under OUTPUT is the output - the battery's 0/0 under
+   it is not. Where OUTPUT sits is kept with the mark; a later look that
+   finds it more than 4% of the screen away is the pilot's head having
+   moved, and is not a reading.
+4. **Pips.** Pixels only. Lit is 60% of the way from the screen's median
+   brightness to its 99.5th percentile; a lit pip is a filled block a
+   tenth of the screen wide (7 to 30%, at most ten times wider than tall,
+   60% filled, and within 0.6-1.6 of the other blocks' width - which is
+   what turns away the OUTPUT box's lit badge). Blocks above one another are
+   a column. In a block, a divider is a run of rows 5% of the contrast under
+   the block's level with lit rows on both sides; the fade at a bar's own
+   edges has lit rows on one side only, which is what kept the Drake's five
+   bars from reading as fourteen. Empty pips are counted up from the lit top
+   by their outlines, a pip's pitch at a time, until the outlines stop, a
+   band thicker than 3% of the screen (the readouts' text) is met, or the
+   mark's top edge cuts one.
+5. **Names, by place.** WPN, THR, SHD left to right as on both frames, then
+   OTHER. An unpowered system has no block, so its place comes from the gap:
+   one more column for each 1.55 column widths between two lit ones.
+
+### Measured
+
+- Both frames read exactly as above, by eye.
+- Corners moved at random by up to 14 px each way - more than a careful
+  click on a screen 400-450 px wide - 40 reads of each frame: 80 of 80
+  right, after the three fixes the first sweeps found (the badge, the bar
+  fades, a cut readout).
+- The Prospector's mark over 16 frames without the power page on it - the
+  contracts app, kiosks, another cockpit view, the Drake - read as not the
+  power screen every time. One of them, 16:01:49 the same day, is the
+  Prospector's screen with the pilot's head moved: it slid a fifth of its
+  width and blurred, the title did not read, and the pixels alone would have
+  given weapons 3 of 4. That frame is why the OUTPUT position is kept.
+- 115-130 ms for the pixels and about 400 ms with the text on the CLI's ONNX
+  reader; the live loop looks at most once in 0.9 s.
+- On the server with the Drake frame replayed: the wrong mark refused with
+  "the power screen is not where it was marked", the right one kept with
+  WPN 5/10, THR off, SHD 4/5, OUTPUT 3/24, and the loop reading it again.
+
+`Quantumwake.Cli --power-screen <frame> --corners x0,y0,...` reads a frame
+through four corners in its own pixels and writes the flat picture, for the
+next ship that reads wrong.
+
+### Not known yet
+
+- Only two ships, both with the orange screens of MISC and Drake. A blue or
+  white manufacturer's screen should read the same - nothing is tied to the
+  colour - but none has been seen.
+- An unpowered system at either end of the row leaves no gap to find, so it
+  is not listed rather than guessed: a ship whose weapons are off would read
+  its thrusters as WPN. Both frames had weapons lit.
+- What the fourth column with the atom icon is.
+- Live frames are BMPs and the two measured were JPEG screenshots; a BMP is
+  cleaner, which should only help.
+
 ## Open questions
 
 1. **Whole frame or a region?** Reading the whole screenshot is simple and

@@ -126,3 +126,12 @@ p.read-line .warn { color: #ffb054; font-weight: 700; }
 p.read-line .danger { color: #ff5a4d; font-weight: 700; }
 p.read-line .ok { color: #4fd48a; font-weight: 700; }
 p.read-line.hull { font-weight: 700; }
+/* PIPS (1.3.53): a box a pip, lit as the game lights them. */
+p.read-line.pips .pip-col { display: inline-flex; align-items: center; gap: .35em; }
+p.read-line.pips .pip-col b { font-weight: 700; }
+p.read-line.pips .pip-col.off { color: #ffb054; }
+p.read-line.pips .pip-boxes { display: inline-flex; gap: 2px; }
+p.read-line.pips .pip-boxes i { display: inline-block; width: .5em; height: .85em; border: 1px solid currentColor; opacity: .5; }
+p.read-line.pips .pip-boxes i.on { background: var(--hot); border-color: var(--hot); opacity: 1; }
+p.read-line.pips .src { font-size: .8em; }
+p.read-line.pips.stale { opacity: .5; }

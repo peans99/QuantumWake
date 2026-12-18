@@ -1702,6 +1702,30 @@
               <em class="muted live-strays-kept" id="live-strays-kept" hidden></em>
             </span>
           </label>
+          <!-- The power screen's pips for the MFD (1.3.53): the one MFD figure
+               read off the screen. Marked once a ship, on the last frame. -->
+          <div class="live-power" id="live-power-row" hidden>
+            <p>
+              <strong>Power screen pips on the MFD</strong>
+              <em class="muted">The pips on your ship&rsquo;s POWER MANAGEMENT screen, read off the screen and shown on the MFD&rsquo;s POWER page &mdash; the game&rsquo;s telemetry does not send them. Put the power page up on a cockpit display, look at it the way you sit, then come here and click its four corners on the last frame. Once a ship. While you look around, or with the display on another page, the MFD says so rather than guess.</em>
+            </p>
+            <p class="muted" id="live-power-state" aria-live="polite"></p>
+            <div class="option-head">
+              <button type="button" class="ghost" id="live-power-mark">Mark the power screen</button>
+              <label class="muted" title="Used for every ship that has no mark of its own"><input type="checkbox" id="live-power-any"> <span>For any ship</span></label>
+            </div>
+            <div class="live-power-marker" id="live-power-marker" hidden>
+              <p class="muted" id="live-power-help"></p>
+              <div class="live-power-frame" id="live-power-frame"><img id="live-power-img" alt="The last frame copied from the game"></div>
+              <div class="option-head">
+                <button type="button" id="live-power-save" disabled>Keep this mark</button>
+                <button type="button" class="ghost" id="live-power-redo">Start again</button>
+                <button type="button" class="ghost" id="live-power-cancel">Cancel</button>
+              </div>
+            </div>
+            <p class="muted" id="live-power-result" aria-live="polite"></p>
+            <ul class="live-power-marks" id="live-power-marks"></ul>
+          </div>
         </div>
         </div>
       </details>

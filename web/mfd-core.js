@@ -1251,6 +1251,28 @@ window.QwMfd = (() => {
     return { rate: Math.round(Math.abs(rate)), dir: Math.abs(rate) < CLOSURE_STILL ? 'holding' : rate < 0 ? 'closing' : 'opening' };
   }
   const kilo = n => `${(n / 1000).toFixed(1)}K`;
+  /* PIPS (1.3.53): read off the game's POWER MANAGEMENT screen through the
+     pilot's mark, the one figure on the telemetry pages the game does not
+     send (Nicolas, 2026-12-18). Said to be off the screen, greyed with its
+     age once older than PIPS_STALE, and never made up: a ship with no mark
+     gets a pointer to Settings, a copy not reading the screen gets nothing. */
+  const PIPS_STALE = 5000;
+  function powerPips(live, now = Date.now()) {
+    const p = live?.enabled ? live.power : null;
+    if (!p) return null;
+    if (!p.marked) return { hint: say('Mark the power screen in Log → Read from the game to see its pips here.') };
+    const at = p.readAt ? Date.parse(p.readAt) : NaN;
+    const age = Number.isFinite(at) ? Math.max(0, now - at) : null;
+    const r = p.reading;
+    return {
+      columns: (r?.columns || []).map(c => ({ name: say(c.name), lit: c.lit, total: c.total ?? null, off: !c.lit })),
+      output: r && r.output != null && r.outputOf != null ? `${r.output}/${r.outputOf}` : null,
+      age: age === null ? null : Math.round(age / 1000),
+      stale: age === null || age > PIPS_STALE,
+      why: p.why || null,
+    };
+  }
+
   function pageInstrument(screen, { state, briefing, live, map, now, trail, extra } = {}) {
     const s = state || {};
     if (screen === 'target') {
@@ -2346,7 +2368,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { powerPips, PIPS_STALE, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

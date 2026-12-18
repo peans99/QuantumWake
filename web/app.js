@@ -41329,6 +41329,7 @@ function renderLiveScreen() {
           + (kept >= 20 ? ` ${tx('- the most it keeps, so no more are taken.')}` : '')
         : tx('None kept yet.');
     }
+    renderLivePower(state);
     const trouble = $('#live-voice-trouble');
     if (trouble) {
       trouble.hidden = !((state.enabled || state.telemetry) && state.voice && state.voiceTrouble);
@@ -41353,6 +41354,139 @@ function renderLiveScreen() {
     line.textContent = status.why ? tx('Waiting: {why}.', { why: screenText(status.why) }) : tx('Starting…');
   }
 }
+
+/* The power screen's pips for the MFD (1.3.53). The pilot marks the
+   screen's four corners on the last frame the reader copied, once a ship;
+   the server reads through the mark before keeping it, so a mark that
+   misses is said here rather than found later as an MFD with no pips. */
+const POWER_CORNERS = ['top left', 'top right', 'bottom right', 'bottom left'];
+let powerMarkPoints = [];
+
+function pipsText(reading) {
+  if (!reading?.columns?.length) return '';
+  const parts = reading.columns.map(c => c.lit ? `${c.name} ${c.lit}/${c.total ?? '?'}` : tx('{name} off', { name: c.name }));
+  if (reading.output != null && reading.outputOf != null) parts.push(tx('output {v}', { v: `${reading.output}/${reading.outputOf}` }));
+  return parts.join(' · ');
+}
+
+const powerShipName = ship => ship === '*' ? tx('any ship') : ship;
+
+function renderLivePower(state) {
+  const row = $('#live-power-row');
+  if (!row) return;
+  const power = state?.power;
+  row.hidden = !state?.enabled || !power;
+  if (row.hidden) return;
+  const ship = power.shipName || power.ship;
+  const line = $('#live-power-state');
+  if (line) {
+    const where = power.marked
+      ? tx('Marked for {ship}.', { ship: powerShipName(power.markedFor) })
+      : ship ? tx('No mark for the {ship} yet.', { ship }) : tx('No mark yet.');
+    const read = power.reading?.columns?.length
+      ? tx('Last read {when}: {pips}.', { when: power.readAt ? new Date(power.readAt).toLocaleTimeString(QW_DATE_LOCALES) : '', pips: pipsText(power.reading) })
+      : '';
+    const why = power.marked && power.why ? tx('Now: {why}.', { why: power.why }) : '';
+    line.textContent = [where, read, why].filter(Boolean).join(' ');
+  }
+  const list = $('#live-power-marks');
+  if (list) {
+    list.replaceChildren(...(power.marks || []).map(marked => {
+      const item = document.createElement('li');
+      item.textContent = tx('Marked: {ship}', { ship: powerShipName(marked) }) + ' ';
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'ghost tiny';
+      forget.textContent = tx('Forget');
+      forget.addEventListener('click', () => forgetPowerMark(marked));
+      item.append(forget);
+      return item;
+    }));
+  }
+}
+
+function drawPowerDots() {
+  const frame = $('#live-power-frame');
+  if (!frame) return;
+  frame.querySelectorAll('.power-dot').forEach(dot => dot.remove());
+  powerMarkPoints.forEach(([x, y], i) => {
+    const dot = document.createElement('span');
+    dot.className = 'power-dot';
+    dot.textContent = String(i + 1);
+    dot.style.left = `${(x * 100).toFixed(2)}%`;
+    dot.style.top = `${(y * 100).toFixed(2)}%`;
+    frame.append(dot);
+  });
+  const help = $('#live-power-help');
+  if (help) help.textContent = powerMarkPoints.length < 4
+    ? tx('Click the power screen’s {corner} corner.', { corner: tx(POWER_CORNERS[powerMarkPoints.length]) })
+    : tx('Four corners marked. Keeping the mark reads this frame through it first.');
+  const save = $('#live-power-save');
+  if (save) save.disabled = powerMarkPoints.length < 4;
+}
+
+function openPowerMarker() {
+  const marker = $('#live-power-marker');
+  const img = $('#live-power-img');
+  if (!marker || !img) return;
+  powerMarkPoints = [];
+  $('#live-power-result').textContent = '';
+  img.onerror = () => {
+    marker.hidden = true;
+    $('#live-power-result').textContent = tx('There is no frame to mark yet: with reading on, look at the game for a few seconds, then come back.');
+  };
+  img.onload = () => { marker.hidden = false; drawPowerDots(); };
+  img.src = '/api/live/power/frame?at=' + Date.now();
+}
+
+function powerCornerClick(event) {
+  const img = event.currentTarget;
+  if (powerMarkPoints.length >= 4 || !img.clientWidth || !img.clientHeight) return;
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+  powerMarkPoints.push([clamp01(event.offsetX / img.clientWidth), clamp01(event.offsetY / img.clientHeight)]);
+  drawPowerDots();
+}
+
+async function savePowerMark() {
+  const result = $('#live-power-result');
+  result.textContent = tx('Reading the frame through the mark…');
+  try {
+    const response = await fetch('/api/live/power/mark', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ corners: powerMarkPoints.flat(), anyShip: $('#live-power-any')?.checked === true }),
+    });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok || !answer.kept) {
+      result.textContent = tx('Not kept: {why}.', { why: answer.why || response.status });
+      return;
+    }
+    result.textContent = tx('Kept for {ship}. It read {pips} - if that is not what the game shows, mark it again.',
+      { ship: powerShipName(answer.ship), pips: pipsText(answer.reading) });
+    $('#live-power-marker').hidden = true;
+    powerMarkPoints = [];
+    await loadLiveScreen();
+  } catch {
+    result.textContent = tx('The mark did not save.');
+  }
+}
+
+async function forgetPowerMark(ship) {
+  try {
+    const response = await fetch('/api/live/power/mark?ship=' + encodeURIComponent(ship), { method: 'DELETE' });
+    if (!response.ok) throw new Error(`forget ${response.status}`);
+    await loadLiveScreen();
+  } catch {
+    const result = $('#live-power-result');
+    if (result) result.textContent = tx('The mark was not forgotten.');
+  }
+}
+
+$('#live-power-mark')?.addEventListener('click', openPowerMarker);
+$('#live-power-img')?.addEventListener('click', powerCornerClick);
+$('#live-power-save')?.addEventListener('click', savePowerMark);
+$('#live-power-redo')?.addEventListener('click', () => { powerMarkPoints = []; drawPowerDots(); });
+$('#live-power-cancel')?.addEventListener('click', () => { powerMarkPoints = []; $('#live-power-marker').hidden = true; });
 
 async function loadLiveScreen() {
   try {
