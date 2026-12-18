@@ -5264,7 +5264,7 @@
         <input type="checkbox" id="telemetry-enabled">
         <span>
           Read the game&rsquo;s telemetry
-          <em class="muted">The game can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. Quantum Wake only listens, on this PC, and sends nothing to the game. It has no position, no target and no cargo. Off until you turn it on.</em>
+          <em class="muted">The game can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. Quantum Wake listens, on this PC. It asks the game to do something only if you allow game actions below and then press a key or say a command yourself. It has no position, no target and no cargo. Off until you turn it on.</em>
         </span>
       </label>
       <div class="telemetry-cfg" id="telemetry-cfg" hidden>
@@ -5285,6 +5285,18 @@
           <button type="button" class="ghost tiny" id="telemetry-pass-save">Use this one</button>
           <button type="button" class="ghost tiny" id="telemetry-pass-forget" hidden>Forget it</button>
         </div>
+      </div>
+      <!-- Star Citizen 5.0's game actions (1.3.52): the game runs an action
+           for us without a key bound. Its own permission, in the game and in
+           user.cfg. docs/plan-streamdeck.md, S1. -->
+      <div class="telemetry-actions" id="telemetry-actions" hidden>
+        <p class="muted" id="telemetry-actions-state"></p>
+        <div class="mcp-line">
+          <code id="telemetry-actions-line"></code>
+          <button type="button" class="ghost tiny" id="telemetry-actions-add" hidden>Add the line</button>
+          <button type="button" class="ghost tiny" id="telemetry-actions-read">Ask the game for its list</button>
+        </div>
+        <p class="muted" id="telemetry-actions-list" aria-live="polite"></p>
       </div>
       <p class="muted" id="telemetry-state" aria-live="polite"></p>
       <dl class="telemetry-now" id="telemetry-now" hidden></dl>

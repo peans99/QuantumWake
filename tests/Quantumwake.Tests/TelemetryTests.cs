@@ -118,13 +118,13 @@ public class TelemetryFrameTests
     {
         var bytes = new ProtoWriter()
             .Message(3, v => v.Message(2, s => s.Text(1, "Aurora").Float(42, 1f)))
-            .Message(9, _ => { })
+            .Message(10, _ => { })
             .ToArray();
 
         var frame = TelemetryFrame.Decode(bytes);
 
         Assert.Equal("Aurora", frame.Text("vehicle.state.name"));
-        Assert.Equal(["vehicle.state.#42", "#9"], frame.Unknown);
+        Assert.Equal(["vehicle.state.#42", "#10"], frame.Unknown);
     }
 
     [Fact]
@@ -424,7 +424,7 @@ public class TelemetrySchemaCheckTests
     {
         [TelemetryKind.Bool] = 8, [TelemetryKind.Float] = 2, [TelemetryKind.Int32] = 5, [TelemetryKind.Int64] = 3,
         [TelemetryKind.UInt32] = 13, [TelemetryKind.String] = 9, [TelemetryKind.Enum] = 14, [TelemetryKind.Message] = 11,
-        [TelemetryKind.Double] = 1,
+        [TelemetryKind.Double] = 1, [TelemetryKind.UInt64] = 4,
     };
 
     private static string Screaming(string pascal) =>
@@ -478,8 +478,16 @@ public class TelemetrySchemaCheckTests
             .Text(3, "sc/game/telemetry/v1/types.proto");
         api.Message(4, m => Message(m, "TelemetryStreamRequest"));
         api.Message(4, m => Message(m, TelemetrySchema.Root));
-        api.Message(6, s => s.Text(1, TelemetrySchema.Service).Message(2, m => m
-            .Text(1, TelemetrySchema.StreamMethod).Text(2, pkg + "TelemetryStreamRequest").Text(3, pkg + TelemetrySchema.Root).Bool(6, true)));
+        api.Message(6, s =>
+        {
+            s.Text(1, TelemetrySchema.Service);
+            foreach (var call in TelemetrySchema.Calls)
+                s.Message(2, m =>
+                {
+                    m.Text(1, call.Name).Text(2, pkg + call.Request).Text(3, pkg + call.Response);
+                    if (call.Streams) m.Bool(6, true);
+                });
+        });
         api.Text(12, "proto3");
 
         // Noise either side, and the bare file name as a plain string the way

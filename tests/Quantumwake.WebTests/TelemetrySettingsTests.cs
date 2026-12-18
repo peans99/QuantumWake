@@ -265,4 +265,56 @@ public sealed class TelemetrySettingsTests
         page.Do("__dom.node('#telemetry-pass-forget').click();");
         Assert.Contains("\"passphrase\":\"\"", page.BodyOf("/api/telemetry"));
     }
+
+    /// <summary>
+    /// Game actions (1.3.52): offered while telemetry is on, with the line when
+    /// user.cfg lacks it and the game's Options path either way.
+    /// </summary>
+    private static Page LoadActions(bool? actions, string list = """{"build":null,"installed":"5.0.205.26720","current":false,"readAt":null,"error":null,"actions":[]}""", bool enabled = true)
+    {
+        var state = State(enabled: enabled, link: enabled ? "streaming" : "off")
+            .Replace("\"line\":", $"\"actions\":{Json(actions)},\"actionsLine\":\"server.game.telemetry.trigger.actions.enabled = 1\",\"line\":");
+        var page = new Page();
+        page.Serve("/api/telemetry", state);
+        page.Serve("/api/telemetry/actions", list);
+        page.Do("await loadTelemetry();");
+        return page;
+    }
+
+    [Fact]
+    public void Game_actions_are_offered_with_their_own_line_and_the_options_path()
+    {
+        var page = LoadActions(actions: false);
+
+        Assert.False(page.Truth("__dom.node('#telemetry-actions').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-actions-add').hidden"));
+        Assert.Equal("server.game.telemetry.trigger.actions.enabled = 1", page.NodeText("#telemetry-actions-line"));
+        Assert.Contains("Game Telemetry Actions", page.NodeText("#telemetry-actions-state"));
+        Assert.Contains("Combat actions are never", page.NodeText("#telemetry-actions-state"));
+        Assert.Contains("No list yet", page.NodeText("#telemetry-actions-list"));
+    }
+
+    [Fact]
+    public void Allowed_actions_hide_the_button_and_the_kept_list_is_counted()
+    {
+        var page = LoadActions(actions: true, list: """
+            {"build":"5.0.205.24958","installed":"5.0.205.26720","current":false,"readAt":"2026-12-18T20:00:00Z","error":null,
+             "actions":[{"name":"v_lights","category":"lights_controller","holdable":false},
+                        {"name":"v_invoke_ping","category":"spaceship_radar","holdable":true}]}
+            """);
+
+        Assert.True(page.Truth("__dom.node('#telemetry-actions-add').hidden"));
+        Assert.Contains("allowed in your user.cfg", page.NodeText("#telemetry-actions-state"));
+        var line = page.NodeText("#telemetry-actions-list");
+        Assert.Contains("offers 2 actions", line);
+        Assert.Contains("build 5.0.205.24958", line);
+    }
+
+    [Fact]
+    public void With_telemetry_off_game_actions_are_not_offered()
+    {
+        var page = LoadActions(actions: false, enabled: false);
+
+        Assert.True(page.Truth("__dom.node('#telemetry-actions').hidden"));
+    }
 }

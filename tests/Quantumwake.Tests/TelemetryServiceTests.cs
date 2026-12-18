@@ -460,4 +460,36 @@ public class TelemetryUserCfgTests : IDisposable
         Assert.False(TelemetryUserCfg.SwitchOff(_root));
         Assert.False(File.Exists(TelemetryUserCfg.PathIn(_root)));
     }
+
+    /// <summary>
+    /// Game Telemetry Actions (1.3.52) is a permission of its own: turning
+    /// telemetry on never adds it, its button adds it with whatever telemetry
+    /// line is missing, and switching off takes it out with the rest.
+    /// </summary>
+    [Fact]
+    public void Actions_are_their_own_line_and_leave_with_the_rest()
+    {
+        var path = TelemetryUserCfg.PathIn(_root);
+        File.WriteAllText(path, "g_language = english\r\n");
+
+        Assert.True(TelemetryUserCfg.SwitchOn(_root));
+        Assert.False(TelemetryUserCfg.ActionsOn(File.ReadAllText(path)));
+
+        Assert.True(TelemetryUserCfg.SwitchActionsOn(_root));
+        Assert.Equal("g_language = english\r\n" + Both + TelemetryUserCfg.ActionsLine + "\r\n", File.ReadAllText(path));
+        Assert.True(TelemetryUserCfg.ActionsOn(File.ReadAllText(path)));
+        Assert.False(TelemetryUserCfg.SwitchActionsOn(_root));
+
+        Assert.True(TelemetryUserCfg.SwitchOff(_root));
+        Assert.Equal("g_language = english\r\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void The_actions_button_alone_brings_the_telemetry_lines_it_needs()
+    {
+        Assert.True(TelemetryUserCfg.SwitchActionsOn(_root));
+        var text = File.ReadAllText(TelemetryUserCfg.PathIn(_root));
+        Assert.True(TelemetryUserCfg.IsOn(text));
+        Assert.True(TelemetryUserCfg.ActionsOn(text));
+    }
 }

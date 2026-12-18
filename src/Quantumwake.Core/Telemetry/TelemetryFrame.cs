@@ -125,6 +125,11 @@ public sealed class TelemetryFrame
             case TelemetryKind.UInt32 when raw.WireType == ProtoField.VarintType:
                 _values[path] = (long)(uint)raw.Varint;
                 return true;
+            // The header's sequence: one a frame since the game started, so
+            // it stays far inside a long.
+            case TelemetryKind.UInt64 when raw.WireType == ProtoField.VarintType:
+                _values[path] = (long)raw.Varint;
+                return true;
             default:
                 return false;
         }

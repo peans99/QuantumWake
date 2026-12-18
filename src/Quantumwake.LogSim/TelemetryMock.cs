@@ -56,6 +56,25 @@ public sealed class TelemetryMock : IAsyncDisposable
     private bool? _worldHeld;
     private WebApplication? _app;
 
+    /// <summary>
+    /// The actions this stand-in will run (1.3.52). A handful from our own
+    /// presets, enough for the bench and the tests: the game's real list comes
+    /// from the game, and is never copied in here.
+    /// </summary>
+    private readonly List<TriggerableAction> _actions =
+    [
+        new("v_toggle_landing_system", "spaceship_movement", false),
+        new("v_vtol_toggle", "spaceship_movement", false),
+        new("v_flightready", "spaceship_general", false),
+        new("v_toggle_all_doors", "spaceship_general", false),
+        new("v_power_toggle", "spaceship_power", false),
+        new("v_lights", "lights_controller", false),
+        new("mobiglas", "spaceship_hud", false),
+        new("v_invoke_ping", "spaceship_radar", true),
+    ];
+
+    private readonly List<object> _triggered = [];
+
     public TelemetryMock(ITelemetryScript script, TimeSpan? interval = null)
     {
         _script = script;
@@ -100,6 +119,32 @@ public sealed class TelemetryMock : IAsyncDisposable
         var app = builder.Build();
 
         app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetrySchema.StreamMethod}", Stream);
+        app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetryActions.ListMethod}", async context =>
+        {
+            await context.Request.Body.CopyToAsync(System.IO.Stream.Null);
+            byte[] list;
+            lock (_gate) list = TelemetryActions.EncodeList(_actions);
+            await Unary(context, list);
+        });
+        app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetryActions.TriggerMethod}", async context =>
+        {
+            using var body = new MemoryStream();
+            await context.Request.Body.CopyToAsync(body);
+            var bytes = body.ToArray();
+            var length = bytes.Length >= 5 ? (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(1)) : 0;
+            var (action, hold) = TelemetryActions.DecodeTriggerRequest(bytes.AsMemory(5, Math.Min(length, Math.Max(0, bytes.Length - 5))));
+            TriggerStatus status;
+            lock (_gate)
+            {
+                var known = _actions.Find(a => a.Name == action);
+                status = known is null ? TriggerStatus.UnknownAction
+                    : hold is > 0 && !known.Holdable ? TriggerStatus.HoldNotAllowed
+                    : TriggerStatus.Ok;
+                _triggered.Add(new { action, holdMs = hold, status = status.ToString(), at = Math.Round(Now, 2) });
+                if (_triggered.Count > 50) _triggered.RemoveAt(0);
+            }
+            await Unary(context, TelemetryActions.EncodeTriggerResult(status));
+        });
         app.MapGet("/", () => Results.Content(ControlPage, "text/html; charset=utf-8"));
         app.MapGet("/state", () => Results.Ok(State()));
         app.MapPost("/set", async (HttpRequest request) =>
@@ -242,7 +287,19 @@ public sealed class TelemetryMock : IAsyncDisposable
                 inWorld = frame is not null,
                 held = _held,
                 values = frame?.Values,
+                // What has been triggered through the action call, newest last (1.3.52).
+                triggered = _triggered.ToArray(),
             };
+    }
+
+    private static async Task Unary(HttpContext context, byte[] message)
+    {
+        context.Response.ContentType = "application/grpc";
+        var prefix = new byte[5];
+        BinaryPrimitives.WriteUInt32BigEndian(prefix.AsSpan(1), (uint)message.Length);
+        await context.Response.Body.WriteAsync(prefix);
+        await context.Response.Body.WriteAsync(message);
+        context.Response.AppendTrailer("grpc-status", "0");
     }
 
     private async Task Stream(HttpContext context)

@@ -23672,6 +23672,7 @@ async function loadTelemetry() {
     telemetryState = null;
   }
   renderTelemetry();
+  if (telemetryState?.enabled && !gameActionsState) loadGameActions();
 }
 
 /**
@@ -23729,8 +23730,55 @@ function renderTelemetry() {
     }[pass.source] || tx('Star Citizen 5.0 asks programs for a passphrase. The game makes one the first time Game Telemetry is on, and Quantum Wake reads it from the game’s profile. If it cannot, copy it from the game’s options (Game Telemetry Passphrase) and paste it here. The live game does not ask.');
   }
 
+  renderTelemetryActions(state);
   $('#telemetry-state').textContent = telemetryLine(state);
   renderTelemetryNow(state);
+}
+
+/** The game's action list as last read (1.3.52), or null before the first answer. */
+let gameActionsState = null;
+
+/**
+ * Game actions (1.3.52): Star Citizen 5.0 runs an action for a program
+ * without a key bound, once the pilot allows it in the game's options or
+ * user.cfg. Shown while telemetry is on. The list is the game's own, read
+ * when asked and kept per build, so the page can say what it covers before
+ * the game runs again.
+ */
+function renderTelemetryActions(state) {
+  const box = $('#telemetry-actions');
+  if (!box) return;
+  const on = Boolean(state?.enabled);
+  box.hidden = !on;
+  if (!on) return;
+  const cfg = state?.userCfg;
+  $('#telemetry-actions-line').textContent = cfg?.actionsLine || 'server.game.telemetry.trigger.actions.enabled = 1';
+  $('#telemetry-actions-add').hidden = !cfg?.found || cfg?.actions !== false;
+  $('#telemetry-actions-state').textContent = cfg?.actions
+    ? tx('Game actions are allowed in your user.cfg. Star Citizen 5.0 runs landing gear, lights, doors, flight modes and other actions for Quantum Wake without a key bound, when you press or say them. Combat actions are never on the game’s list.')
+    : tx('Star Citizen 5.0 can run actions for Quantum Wake without a key bound: landing gear, lights, doors, flight modes. Combat actions are never on its list. Allow it in the game (Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Actions) or with this line in user.cfg:');
+  $('#telemetry-actions-list').textContent = gameActionsLine(gameActionsState);
+}
+
+function gameActionsLine(list) {
+  if (!list) return '';
+  if (list.error && !list.actions?.length) return tx('The game did not give its list: {error}', { error: list.error });
+  if (!list.actions?.length) return tx('No list yet. With Star Citizen running, press Ask the game for its list.');
+  const when = list.readAt ? new Date(list.readAt).toLocaleString() : '';
+  let line = tx('The game offers {count} actions, as read {when}.', { count: list.actions.length, when });
+  if (list.build && !list.current) line += ` ${tx('That was build {build}; the game has been updated since, so ask again.', { build: list.build })}`;
+  if (list.error) line += ` ${tx('Asking again did not work: {error}', { error: list.error })}`;
+  return line;
+}
+
+async function loadGameActions(refresh = false) {
+  try {
+    gameActionsState = await getJson(`/api/telemetry/actions${refresh ? '?refresh=1' : ''}`);
+  } catch {
+    gameActionsState = { error: tx('The app did not answer.'), actions: [] };
+  }
+  const line = $('#telemetry-actions-list');
+  if (line) line.textContent = gameActionsLine(gameActionsState);
 }
 
 function telemetryLine(state) {
@@ -23823,6 +23871,8 @@ async function postTelemetry(path, change, box, method = 'POST') {
 $('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
 $('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
 $('#telemetry-cfg-remove')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg', null, null, 'DELETE'));
+$('#telemetry-actions-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg/actions'));
+$('#telemetry-actions-read')?.addEventListener('click', () => loadGameActions(true));
 $('#telemetry-pass-save')?.addEventListener('click', () => {
   const box = $('#telemetry-pass-input'), value = box.value.trim();
   if (!value) return;

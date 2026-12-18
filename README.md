@@ -450,7 +450,24 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.51
+### 1.3.52
+
+- **Game actions in Star Citizen 5.0.** The game can now run actions for
+  Quantum Wake without a key bound: landing gear, lights, doors, flight
+  modes. You have to allow it first. Settings → Game telemetry has a new line
+  for this: turn on *Game Telemetry Actions* in the game (Options → Comms,
+  FOIP, VR & Head Tracking), or press *Add the line* to put it in your
+  user.cfg. *Ask the game for its list* reads which actions your build
+  offers. The game never offers combat actions. Nothing uses them yet: the
+  Stream Deck and voice commands switch to them in the next versions, and
+  keep pressing keys for anything the game does not offer.
+- **The telemetry reader matches CIG's published definition.** CIG made the
+  telemetry API official on 18 December, and what Quantum Wake already read
+  matched their definition field for field. It now also reads the parts it
+  had left out, and today's PTU shows no difference from it.
+- **Clearer passphrase messages.** When the game locks every call out for a
+  second after wrong passphrases, or has no passphrase yet, the telemetry
+  line now says so in words instead of showing a bare error code.
 
 - **Loops on the recon.** A **Loop** button now sits at the foot of the
   recon, beside *Plan the run now*. It lists the circuits through the recon's

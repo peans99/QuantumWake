@@ -619,16 +619,95 @@ when last tried):
   will say which is which. The pressed picture stays as it was.
 - **`spooled`** is decoded and not shown: it could be the mode switch's
   spool or the quantum drive's.
-- **Left out of the table:** the frame header (sequence, game time), the
-  `game` frame (state, menu open, mode and a debug block of network and
-  memory figures), and the two action calls, `TriggerGameAction` and
-  `ListTriggerableActions`. The actions could press a game action without a
-  key binding, which would retire the free-keys work for MFD buttons. That
-  is a change of its own, after the stream has been seen working on 5.0.
+- **Left out of the table:** the frame header, the `game` frame and the two
+  action calls. 1.3.52 added all of them; see below.
 
 The decoder gained two things for this: a `Double` kind (wire type 1, for the
 remaining distance) and packed repeated floats, read either packed or one
 tag per value. The mock and the tests encode them packed, as proto3 does.
+
+## CIG's SDK and game actions (1.3.52)
+
+On 2026-12-18 CIG published the API as official, in the comm-link
+*Introducing Telemetry & StarDeck*:
+
+- docs at `developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/`;
+- the Star Citizen SDK 5.0.4, game 5.0.0, with `api.proto` at Perforce 13359035
+  and `types.proto` at 13267051 (`github.com/cig-oss/starcitizen-sdk`);
+- their own Stream Deck plugin, StarDeck.
+
+What that settled:
+
+- **The table was right.** All 34 messages and 12 enums it had match the
+  published protos field for field, number for number.
+- **What it lacked** is now in it: `header` (1: `sequence` as uint64, game time
+  in ms), `game` (9: `GameState` FRONT_END / LOADING / IN_GAME, `menu_open`,
+  `game_mode`, and `debug` while *Game Telemetry Debug Info* is on) and the
+  action calls' own messages. `--telemetry-schema` against the PTU exe of
+  2026-12-18 (5.0.205.26720) now prints **0 differences**, where it printed 8.
+- **Shield faces** are health ratios 0..1 in the order Front, Back, Left,
+  Right, with 1, 2 or 4 of them. `health` is a ratio 0..1. `spooled` is the
+  master-mode switch, not the quantum drive.
+- **`altitude` is `optional` in 5.0** and is set only near a planet. The
+  float-max marker the 4.10 stream used should therefore not appear in 5.0.
+  This has not been seen in a 5.0 frame yet.
+
+The two calls are unary and use the stream's connection code
+(`TelemetryClient.ListActionsAsync`, `TriggerAsync`). The bodies are written
+by hand in `TelemetryActions`, like the frame:
+
+| Call | Request | Answer |
+|---|---|---|
+| `ListTriggerableActions` | empty | `actions[]`: `action_name`, `category` (the action map), `holdable` |
+| `TriggerGameAction` | `action_name`, optional `hold_ms` (clamped to 10 s, holdable actions only) | `status` (OK, UNKNOWN_ACTION, MAP_INACTIVE, RATE_LIMITED, FAILED, HOLD_NOT_ALLOWED, FILTERED) and `message` |
+
+CIG's docs set three rules for actions:
+
+- The game runs an action whatever the pilot's bindings are.
+- It never offers combat actions.
+- It runs nothing until the pilot turns on *Game Telemetry Actions*, either in
+  Options → Comms, FOIP, VR & Head Tracking or with
+  `server.game.telemetry.trigger.actions.enabled = 1` in user.cfg.
+
+Settings → Game telemetry offers that line on its own button. *Add the lines*
+never adds it, because reading the game and pressing things in it are two
+separate permissions. *Take them out* removes it with the rest.
+
+The rules the app keeps, from the SDK's Developer Terms (section 4) and the
+game's rate limit:
+
+- **Only on a press.** A trigger always answers something the pilot did:
+  a key, a spoken command, a button. Telemetry may redraw a key, never press one.
+- **A bounce is held back here.** A second trigger of the same action
+  within 150 ms is not sent. The game would refuse it with RATE_LIMITED,
+  which reads as a fault.
+- **Loopback only.** `POST /api/telemetry/trigger` is a write, and the server's
+  guard keeps writes to pages on this machine.
+
+`TelemetryActionService` keeps the game's list in `telemetry-actions.json`
+with the exe version it was read from. A page can then say what the game
+offers before the game is running, and can say when the build has changed
+since. Settings shows the count and has *Ask the game for its list*.
+
+Auth codes the stream only named before:
+
+| Code | Meaning |
+|---|---|
+| RESOURCE_EXHAUSTED (8) | After a burst of wrong passphrases, every call is locked out for up to a second. |
+| UNAVAILABLE (14) | The game has no passphrase yet. |
+| UNAUTHENTICATED (16) | The passphrase is wrong. Making a new one in the game also ends every open stream this way. |
+
+The error message now says what each one means.
+
+**Not measured yet**, because no 5.0 session with actions on has run here:
+
+- the real list for this build;
+- what a trigger answers when *Game Telemetry Actions* is off;
+- what `trigger.debounce.ms` defaults to.
+
+The stand-in game (below) offers eight actions taken from our own presets,
+not the game's list. It answers UNKNOWN_ACTION and HOLD_NOT_ALLOWED as the
+docs describe.
 
 ## The mock
 
@@ -663,6 +742,9 @@ The control page on the next port (2943 by default) seeks the script,
 pauses it, holds any value over it (gear down, decoupled, missile warning,
 hydrogen at 8%), fires an event or sends the stream back to the menu. Its
 `POST /set` takes `{"path": value}` with the same paths the decoder prints.
+Since 1.3.52 it also answers the two action calls, and its `/state` lists
+what it was asked to run under `triggered`, newest last. That is how a deck
+key or a spoken command can be checked without the game.
 
 Checked on this machine, 2026-11-29: with the mock on 2952 and a second
 server pointed at it, the Settings card read 15.8 frames a second and showed
@@ -671,6 +753,10 @@ An endpoint of `http://192.168.1.5:2942` was refused. Pressing "Add the line"
 twice on a LogSim install added one line and kept one copy.
 
 ## History
+
+- **2026-12-18:** CIG made the API official and published SDK 5.0.4 and
+  StarDeck (see above). The PTU of the same day (5.0.205.26720, 13461600)
+  matches the table with 0 differences.
 
 - **5.0 PTU, 2026-11-25 onward:** the server stopped answering from build
   13273298 (GitHub issue ROBdk97/star-citizen-local-telemetry#1). On this

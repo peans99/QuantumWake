@@ -24,11 +24,15 @@ public sealed class TelemetryUnavailableException(TelemetryFailure failure, stri
     : Exception(message, inner)
 {
     public TelemetryFailure Failure { get; } = failure;
+
+    /// <summary>The gRPC status the game answered with, when it answered with one.</summary>
+    public int? GrpcCode { get; init; }
 }
 
 /// <summary>
-/// The game's <c>GameTelemetryService.TelemetryStream</c> call, made by hand
-/// over HTTP/2.
+/// The game's <c>GameTelemetryService</c> calls, made by hand over HTTP/2:
+/// <c>TelemetryStream</c>, and in 5.0 <c>ListTriggerableActions</c> and
+/// <c>TriggerGameAction</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -77,13 +81,70 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
     /// <exception cref="TelemetryUnavailableException">The call could not be made or ended in error.</exception>
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamAsync(Action? accepted = null, [EnumeratorCancellation] CancellationToken cancel = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post,
-            $"{Endpoint}/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetrySchema.StreamMethod}")
+        // An empty TelemetryStreamRequest.
+        using var response = await SendAsync(TelemetrySchema.StreamMethod, [], cancel);
+        accepted?.Invoke();
+        await using var body = await response.Content.ReadAsStreamAsync(cancel);
+        await foreach (var message in Messages(body, cancel))
+            yield return message;
+        if (Status(response.TrailingHeaders) is { } end && end.Code != 0)
+            throw StatusError(end);
+    }
+
+    /// <summary>
+    /// <c>ListTriggerableActions</c>: the actions the game will run for an
+    /// application, which it filters to what is not used in combat.
+    /// </summary>
+    /// <exception cref="TelemetryUnavailableException">The call could not be made or ended in error.</exception>
+    public async Task<IReadOnlyList<TriggerableAction>> ListActionsAsync(CancellationToken cancel = default) =>
+        TelemetryActions.DecodeList(await CallAsync(TelemetryActions.ListMethod, [], cancel));
+
+    /// <summary>
+    /// <c>TriggerGameAction</c>: has the game run one action, whatever the
+    /// player's key bindings are.
+    /// </summary>
+    /// <remarks>
+    /// Only ever in answer to something the player did. The SDK's terms allow a
+    /// display to follow telemetry by itself, never a command, and the game
+    /// rate-limits these hard: a loop would be refused as well as forbidden.
+    /// </remarks>
+    /// <param name="holdMs">Press, then release after this long (the game clamps it to 10 s). Holdable actions only.</param>
+    /// <exception cref="TelemetryUnavailableException">The call could not be made or ended in error.</exception>
+    public async Task<TriggerResult> TriggerAsync(string action, uint? holdMs = null, CancellationToken cancel = default) =>
+        TelemetryActions.DecodeTrigger(await CallAsync(TelemetryActions.TriggerMethod, TelemetryActions.EncodeTrigger(action, holdMs), cancel));
+
+    /// <summary>A unary call: one request message, one response message.</summary>
+    private async Task<ReadOnlyMemory<byte>> CallAsync(string method, byte[] payload, CancellationToken cancel)
+    {
+        using var response = await SendAsync(method, payload, cancel);
+        await using var body = await response.Content.ReadAsStreamAsync(cancel);
+        ReadOnlyMemory<byte>? reply = null;
+        await foreach (var message in Messages(body, cancel))
+            reply ??= message;
+        if (Status(response.TrailingHeaders) is { } end && end.Code != 0)
+            throw StatusError(end);
+        return reply ?? throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
+            $"{Endpoint} ended {method} without a reply.");
+    }
+
+    /// <summary>
+    /// Posts one gRPC request and returns the response once its headers show a
+    /// gRPC answer, or throws with what came back instead.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendAsync(string method, byte[] payload, CancellationToken cancel)
+    {
+        var framed = new byte[5 + payload.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(framed.AsSpan(1), (uint)payload.Length);
+        payload.CopyTo(framed, 5);
+        // Not disposed here: an HTTP/2 request body can still be on its way
+        // out when the response headers arrive, and a ByteArrayContent holds
+        // nothing that needs releasing early.
+        var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{Endpoint}/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{method}")
         {
             Version = HttpVersion.Version20,
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-            // An empty TelemetryStreamRequest: uncompressed, zero length.
-            Content = new ByteArrayContent(new byte[5]),
+            Content = new ByteArrayContent(framed),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
         request.Headers.TryAddWithoutValidation("te", "trailers");
@@ -115,47 +176,50 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
                 $"{Endpoint} answered, but not as an HTTP/2 gRPC service: {e.Message}", e);
         }
 
-        using (response)
+        // A call refused outright comes back "trailers-only": the status is
+        // in the headers and there is no body.
+        if (Status(response.Headers) is { } early && early.Code != 0)
         {
-            // A call refused outright comes back "trailers-only": the status is
-            // in the headers and there is no body.
-            if (Status(response.Headers) is { } early && early.Code != 0)
-                throw StatusError(early);
+            response.Dispose();
+            throw StatusError(early);
+        }
 
-            var type = response.Content.Headers.ContentType?.MediaType ?? "";
-            if (response.StatusCode != HttpStatusCode.OK || !type.StartsWith("application/grpc", StringComparison.Ordinal))
-                throw new TelemetryUnavailableException(TelemetryFailure.NotGrpc,
-                    $"{Endpoint} answered HTTP {(int)response.StatusCode} with '{type}', not a gRPC stream.");
+        var type = response.Content.Headers.ContentType?.MediaType ?? "";
+        if (response.StatusCode != HttpStatusCode.OK || !type.StartsWith("application/grpc", StringComparison.Ordinal))
+        {
+            response.Dispose();
+            throw new TelemetryUnavailableException(TelemetryFailure.NotGrpc,
+                $"{Endpoint} answered HTTP {(int)response.StatusCode} with '{type}', not a gRPC stream.");
+        }
+        return response;
+    }
 
-            accepted?.Invoke();
-            await using var body = await response.Content.ReadAsStreamAsync(cancel);
-            var prefix = new byte[5];
-            while (true)
-            {
-                var got = await ReadFully(body, prefix, cancel);
-                if (got == 0)
-                    break;
-                if (got < prefix.Length)
-                    throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
-                        $"The stream ended {got} bytes into a message header.");
-                if (prefix[0] != 0)
-                    throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
-                        "The game sent a compressed message although only identity was offered.");
+    /// <summary>The length-prefixed messages of a gRPC response body, until it ends.</summary>
+    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> Messages(Stream body, [EnumeratorCancellation] CancellationToken cancel)
+    {
+        var prefix = new byte[5];
+        while (true)
+        {
+            var got = await ReadFully(body, prefix, cancel);
+            if (got == 0)
+                yield break;
+            if (got < prefix.Length)
+                throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
+                    $"The stream ended {got} bytes into a message header.");
+            if (prefix[0] != 0)
+                throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
+                    "The game sent a compressed message although only identity was offered.");
 
-                var length = BinaryPrimitives.ReadUInt32BigEndian(prefix.AsSpan(1));
-                if (length > 16 * 1024 * 1024)
-                    throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
-                        $"A message claims {length:N0} bytes.");
+            var length = BinaryPrimitives.ReadUInt32BigEndian(prefix.AsSpan(1));
+            if (length > 16 * 1024 * 1024)
+                throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
+                    $"A message claims {length:N0} bytes.");
 
-                var message = new byte[length];
-                if (await ReadFully(body, message, cancel) < message.Length)
-                    throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
-                        "The stream ended part way through a message.");
-                yield return message;
-            }
-
-            if (Status(response.TrailingHeaders) is { } end && end.Code != 0)
-                throw StatusError(end);
+            var message = new byte[length];
+            if (await ReadFully(body, message, cancel) < message.Length)
+                throw new TelemetryUnavailableException(TelemetryFailure.BadFrame,
+                    "The stream ended part way through a message.");
+            yield return message;
         }
     }
 
@@ -183,7 +247,22 @@ public sealed class TelemetryClient(string endpoint = TelemetrySchema.DefaultEnd
     private TelemetryUnavailableException StatusError((int Code, string Message) status) =>
         new(status.Code == 16 ? TelemetryFailure.Unauthenticated : TelemetryFailure.GrpcStatus,
             $"{Endpoint} refused the call: gRPC status {status.Code} ({StatusName(status.Code)})"
-            + (status.Message.Length > 0 ? $": {status.Message}" : "."));
+            + (status.Message.Length > 0 ? $": {status.Message}" : ".")
+            + Meaning(status.Code))
+        { GrpcCode = status.Code };
+
+    /// <summary>
+    /// What the 5.0 service means by the codes that are not plain refusals
+    /// (api.proto, SDK 5.0.4), so a pilot reading the status line knows
+    /// whether to wait, copy the passphrase again, or turn something on.
+    /// </summary>
+    private static string Meaning(int code) => code switch
+    {
+        8 => " The game locks every call out for up to a second after a burst of wrong passphrases.",
+        14 => " The game has no telemetry passphrase yet.",
+        16 => " Copy the passphrase from the game's Options again: making a new one ends every open stream.",
+        _ => "",
+    };
 
     /// <summary>The gRPC status names, for the codes a refused stream is likely to carry.</summary>
     public static string StatusName(int code) => code switch

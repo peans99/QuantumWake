@@ -149,6 +149,7 @@ public static class TelemetryEncoder
                     break;
                 case TelemetryKind.Int32:
                 case TelemetryKind.Int64:
+                case TelemetryKind.UInt64:
                     var l = Convert.ToInt64(value, CultureInfo.InvariantCulture);
                     if (l != 0) { Tag(output, field.Number, 0); Varint(output, (ulong)l); }
                     break;
