@@ -699,6 +699,10 @@ Auth codes the stream only named before:
 
 The error message now says what each one means.
 
+Since 1.3.54 the deck, voice and the MFD's buttons press through this call
+first and fall back to the key; which presses go where, and what each status
+does, is in [stream-deck.md](stream-deck.md#presses-through-the-game-1354).
+
 **Not measured yet**, because no 5.0 session with actions on has run here:
 
 - the real list for this build;

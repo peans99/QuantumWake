@@ -13,7 +13,8 @@ namespace Quantumwake.Server;
 public sealed record TriggerableList(string? Build, DateTimeOffset? ReadAt, IReadOnlyList<TriggerableAction> Actions, bool Current, string? Error = null);
 
 /// <param name="Sent">Whether the request reached the game. False means it was stopped here, and <see cref="Message"/> says why.</param>
-public sealed record TriggerOutcome(bool Sent, TriggerStatus? Status, string Message)
+/// <param name="Bounced">Stopped here as a second press of the same action too soon after the first, which was sent (1.3.54).</param>
+public sealed record TriggerOutcome(bool Sent, TriggerStatus? Status, string Message, bool Bounced = false)
 {
     public bool Ok => Status == TriggerStatus.Ok;
 }
@@ -94,6 +95,9 @@ public sealed class TelemetryActionService
                 : new TriggerableList(null, null, [], false);
     }
 
+    /// <summary>Whether game telemetry is on in Settings: the game is asked nothing while it is off.</summary>
+    public bool Enabled => _store.Current.Enabled;
+
     /// <summary>One action from the list as last read, or null when the game did not offer it.</summary>
     public TriggerableAction? Find(string action)
     {
@@ -140,7 +144,7 @@ public sealed class TelemetryActionService
         lock (_gate)
         {
             if (_last.TryGetValue(action, out var before) && now - before < Repeat)
-                return new TriggerOutcome(false, null, "Pressed again too soon; the first press was sent.");
+                return new TriggerOutcome(false, null, "Pressed again too soon; the first press was sent.", Bounced: true);
             _last[action] = now;
         }
         try

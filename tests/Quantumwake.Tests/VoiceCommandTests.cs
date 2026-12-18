@@ -15,7 +15,7 @@ namespace Quantumwake.Tests;
 /// </remarks>
 public class VoiceCommandTests
 {
-    private const string Catalogue = """
+    internal const string Catalogue = """
         <profile version="1">
          <ActivationModes>
           <ActivationMode name="tap" onPress="0" onHold="0" onRelease="1" multiTap="1" multiTapBlock="1" pressTriggerThreshold="-1" releaseTriggerThreshold="0.25" releaseTriggerDelay="0" retriggerable="0"/>

@@ -16,8 +16,11 @@ namespace Quantumwake.Server;
 /// <param name="Action">The game action a preset presses; a catalogue command's id already is one.</param>
 /// <param name="Folder">For a command picked from the whole catalogue, the preset folder it joins on the deck
 /// (1.2.144); null keeps it in a folder named for its <paramref name="Group"/>, as before.</param>
+/// <summary>A press from the plugin (1.3.54): the key's action, its fixed hold and whether it is a tap key.</summary>
+public sealed record DeckPressBody(string? Action, int? HoldMs = null, bool Tap = false);
+
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
-    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null)
+    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null, bool Game = false)
 {
     public DeckAppearance Appearance => StreamDeckProfiles.Appearance(Id, Group, Label);
 
@@ -51,7 +54,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.4.0";
+    public const string PluginVersion = "1.2.5.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -291,12 +294,12 @@ public static class StreamDeckProfiles
     public static void Map(WebApplication app, GameInstall? install)
     {
         app.MapGet("/api/streamdeck/art.js", () => Results.Bytes(Resource("art"), "text/javascript; charset=utf-8"));
-        app.MapGet("/api/streamdeck", (LogLibrary lib, bool? defaults) =>
+        app.MapGet("/api/streamdeck", (LogLibrary lib, bool? defaults, GameRoute route) =>
         {
             try
             {
                 var profile = defaults == true ? null : Profile(install);
-                var commands = Commands(lib.GameCommodities.Controls.Catalogue, profile);
+                var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, profile), route);
                 // The version goes back with a remembered choice, so presets added
                 // after it was saved can be ticked when it is restored (1.2.66).
                 return Results.Ok(new { ready = !lib.GameCommodities.Controls.Catalogue.IsEmpty, profileFound = profile is not null,
@@ -308,33 +311,33 @@ public static class StreamDeckProfiles
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
         });
-        app.MapPost("/api/streamdeck/profile", (DeckExport request, LogLibrary lib, HttpContext http) =>
+        app.MapPost("/api/streamdeck/profile", (DeckExport request, LogLibrary lib, HttpContext http, GameRoute route) =>
         {
             try
             {
-                var commands = Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install));
+                var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install)), route);
                 var ids = request.Actions?.ToHashSet(StringComparer.Ordinal) ?? [];
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http)),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Refresh and try again." }); }
         });
-        app.MapPost("/api/streamdeck/open", (DeckExport request, LogLibrary lib, HttpContext http) =>
+        app.MapPost("/api/streamdeck/open", (DeckExport request, LogLibrary lib, HttpContext http, GameRoute route) =>
         {
             if (!OperatingSystem.IsWindows()) return Results.BadRequest(new { message = "Opening Stream Deck is available on Windows only. Download the profile instead." });
             try
             {
-                var commands = Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install));
+                var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install)), route);
                 var ids = request.Actions?.ToHashSet(StringComparer.Ordinal) ?? [];
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages);
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http));
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -366,6 +369,26 @@ public static class StreamDeckProfiles
             var frame = telemetry.Fresh();
             return Results.Ok(new { fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame) });
         });
+        // A key press from the plugin (1.3.54): run by the game when it can,
+        // else answered "key" and the plugin presses its key as it always has.
+        // A POST from the plugin's own process carries no Origin, which the
+        // guard lets through on loopback, as it does for the lit-key reads.
+        app.MapPost("/api/streamdeck/press", async (DeckPressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
+        {
+            var id = body.Action ?? "";
+            var slash = id.IndexOf('/');
+            if (slash <= 0 || slash == id.Length - 1 || id.Length > 200)
+                return Results.BadRequest(new { route = "key", why = "Name one game action, as actionmap/action." });
+            var (map, name) = (id[..slash], id[(slash + 1)..]);
+            var hold = DeckHold(body, VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), map, name));
+            if (hold is null)
+                return Results.Ok(new { route = "key", why = "this key waits for your finger, and the game's route cannot" });
+            var game = await route.RunAsync(map, name, hold.Value);
+            return Results.Ok(game.UseKey
+                ? new { route = "key", why = game.Message, ok = false }
+                : new { route = "game", why = game.Message, ok = game.Ran });
+        });
+
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));
     }
 
@@ -382,10 +405,74 @@ public static class StreamDeckProfiles
     /// </summary>
     private static string StateUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/state";
 
+    /// <summary>Where the plugin sends a press to be run by the game (1.3.54), on the same port.</summary>
+    private static string PressUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/press";
+
+    /// <summary>
+    /// A command key's settings. <c>action</c> and <c>stateUrl</c> (1.2.73) go
+    /// only on keys the stream can light, so the plugin polls only for those;
+    /// <c>action</c> and <c>pressUrl</c> (1.3.54) on every key, so a press can
+    /// ask the app to have the game run it. A plugin before 1.2 ignores all
+    /// three, and one before 1.2.5 ignores <c>pressUrl</c> and presses the key.
+    /// </summary>
+    internal static Dictionary<string, object?> KeySettings(DeckCommand c, string? stateUrl, string? pressUrl)
+    {
+        var settings = new Dictionary<string, object?>
+        {
+            ["command"] = "flight_ready", ["keyOverride"] = c.Key, ["label"] = c.Label, ["holdMs"] = c.Hold,
+            ["tap"] = c.Tap ?? (c.Activation == "tap"), ["color"] = c.Appearance.Color, ["icon"] = c.Appearance.Icon,
+        };
+        var lights = StreamDeckState.CanLight(c.GameAction) && stateUrl is not null;
+        if (lights || pressUrl is not null) settings["action"] = c.GameAction;
+        if (lights) settings["stateUrl"] = stateUrl;
+        if (pressUrl is not null) settings["pressUrl"] = pressUrl;
+        return settings;
+    }
+
     /// <param name="stateUrl">Where the plugin asks which keys are lit; null builds keys that never light.</param>
+    /// <param name="pressUrl">Where the plugin asks the app to have the game run a key (1.3.54); null builds keys that only press.</param>
     /// <param name="pages">What the preview arranged, by folder; see <see cref="DeckExport.Pages"/>.</param>
+    private static List<DeckCommand> Routed(List<DeckCommand> commands, GameRoute route) =>
+        Routed(commands, (map, name, hold) => route.Offer(map, name, hold).Game);
+
+    /// <summary>
+    /// The commands with the game's route marked (1.3.54): <see cref="DeckCommand.Game"/>
+    /// on each the game's list runs as its key would be pressed, and an action
+    /// with no key made usable by that alone. A key it has is kept, for when
+    /// the game is not running or has Game Telemetry Actions off.
+    /// </summary>
+    internal static List<DeckCommand> Routed(List<DeckCommand> commands, Func<string, string, double, bool> offers) =>
+        commands.Select(c =>
+        {
+            var slash = c.GameAction.IndexOf('/');
+            if (slash <= 0 || slash == c.GameAction.Length - 1) return c;
+            var hold = DeckHold(new DeckPressBody(c.GameAction, c.Hold, c.Tap ?? (c.Activation == "tap")), c.HoldFor);
+            if (hold is null || !offers(c.GameAction[..slash], c.GameAction[(slash + 1)..], hold.Value)) return c;
+            return c with { Game = true, Problem = c.Key.Length == 0 ? null : c.Problem };
+        }).ToList();
+
+    /// <summary>
+    /// The hold a deck key asks the game for, in seconds: none on a tap key, the
+    /// key's own fixed hold when it has one, and null - press the key - when
+    /// the action waits for a held key and this key has no fixed hold.
+    /// </summary>
+    /// <remarks>
+    /// The plugin mirrors the finger on a key with no fixed hold (1.2.9): a
+    /// brushed button does not fire self destruct, whose half second is its
+    /// safety catch. The game's call takes one hold, fixed when it is sent, so
+    /// such a key keeps the keyboard. A fixed hold already presses for that
+    /// long however briefly the key is touched, and goes to the game as it is.
+    /// </remarks>
+    public static double? DeckHold(DeckPressBody body, double needed)
+    {
+        if (body.Tap) return 0;
+        var fixedHold = Math.Max(0, body.HoldMs ?? 0) / 1000.0;
+        if (fixedHold > 0) return Math.Max(fixedHold, needed);
+        return needed > 0 ? null : 0;
+    }
+
     public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
-        IReadOnlyDictionary<string, string[][]>? pages = null)
+        IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
         // Presets first (1.2.144): the catalogue comes ahead of them in the list,
@@ -404,11 +491,7 @@ public static class StreamDeckProfiles
             void Json(string path, object value) => Bytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
             object Command(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
                 Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
-                // action and stateUrl (1.2.73) only on keys the stream can light: a
-                // plugin before 1.2 ignores both, and the rest have nothing to ask.
-                Settings = StreamDeckState.CanLight(c.GameAction) && stateUrl is not null
-                    ? (object)new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon, action = c.GameAction, stateUrl }
-                    : new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon },
+                Settings = KeySettings(c, stateUrl, pressUrl),
                 State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.command" };
             // The art carries no words: the first folder.png had "Ship & Utilities"
             // drawn into it, and every folder's own title landed on top of that,

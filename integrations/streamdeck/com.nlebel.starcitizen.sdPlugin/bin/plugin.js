@@ -1,6 +1,7 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import "../data/commands.js"; // defines globalThis.SC_COMMANDS / SC_GROUPS
 import { readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { parseCombo, press, release, foregroundProcessName } from "./keys.js";
 import { renderKey, svgDataUrl, prettyKey, classify } from "./icons.js";
 
@@ -98,6 +99,56 @@ function startPolling(heldKeys) {
   })();
 }
 
+/*
+ * Through the game (1.3.54). A key built by Quantum Wake 1.3.54 or later
+ * carries its action and where to send it. A press asks the app first, and
+ * the app has Star Citizen 5.0 run the action through its own action call:
+ * no key needs binding, and the game need not be in front. The app answers
+ * "key" when the game cannot (telemetry off, the action not on the game's
+ * list, a hold the game cannot do, the game not running), and the key is
+ * pressed exactly as before. An app that does not answer is left alone for
+ * a while, so a closed app costs one short wait, not one on every press.
+ */
+const CONNECT_MS = 250;   // loopback answers at once when the app is up; Windows takes ~2 s to refuse it when not
+const ANSWER_MS = 1500;   // the app waits up to a second on the game
+const APP_QUIET_MS = 30000;
+let appQuietUntil = 0;
+
+const wantsGame = (settings) => typeof settings?.action === "string" && /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(settings?.pressUrl || "");
+
+/** The app's answer for a press, or null to press the key. */
+function askGame(settings, r) {
+  if (!wantsGame(settings) || Date.now() < appQuietUntil) return Promise.resolve(null);
+  const body = JSON.stringify({ action: settings.action, holdMs: r.hold, tap: r.tap });
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (answer, quiet = false) => {
+      if (settled) return;
+      settled = true;
+      if (quiet) appQuietUntil = Date.now() + APP_QUIET_MS;
+      resolve(answer);
+    };
+    const req = httpRequest(settings.pressUrl, {
+      method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
+    }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { text += chunk; });
+      res.on("end", () => {
+        try {
+          const answer = res.statusCode === 200 ? JSON.parse(text) : null;
+          finish(answer?.route === "game" ? answer : null);
+        } catch { finish(null); }
+      });
+    });
+    const connect = setTimeout(() => { req.destroy(); finish(null, true); }, CONNECT_MS);
+    req.on("socket", (socket) => socket.once("connect", () => clearTimeout(connect)));
+    req.setTimeout(ANSWER_MS, () => { req.destroy(); finish(null); });
+    req.on("error", () => { clearTimeout(connect); finish(null, true); });
+    req.end(body);
+  });
+}
+
 class ScCommand extends SingletonAction {
   manifestId = "com.nlebel.starcitizen.command";
 
@@ -136,18 +187,46 @@ class ScCommand extends SingletonAction {
     const settings = ev.payload.settings;
     const r = resolve(settings);
     if (this.held.has(ev.action.id)) return;
+    // Held from the start, so a key let go while the app is still answering
+    // waits for this press rather than finding nothing to release.
+    let started;
+    const state = { inputs: null, downAt: Date.now(), hold: r.hold, started: new Promise((done) => { started = done; }) };
+    this.held.set(ev.action.id, state);
     try {
+      const game = await askGame(settings, r);
+      if (game) {
+        state.game = true;
+        ev.action.setImage(face(settings, true, false, this.litOf(ev), this.valueOf(ev)));
+        if (game.ok) log.debug(`Game ran ${settings.action}`);
+        else {
+          // The game was asked and said no (not here, a menu open, too soon):
+          // the key would only do whatever else it does where the pilot is.
+          log.info(`${settings.action}: the game said no: ${game.why}`);
+          await ev.action.showAlert();
+        }
+        return;
+      }
+      // A key the game runs and that has no key of its own (1.3.54) presses
+      // nothing when the game cannot run it. Without this the blank key fell
+      // back to the placeholder command's, which is Flight Ready's.
+      if (wantsGame(settings) && !(settings.keyOverride || "").trim()) {
+        log.info(`${settings.action}: no key, and the game did not run it`);
+        this.held.delete(ev.action.id);
+        await ev.action.showAlert();
+        return;
+      }
       if (globals.onlyWhenFocused) {
         const fg = foregroundProcessName();
         if (!fg || !/^starcitizen/i.test(fg)) {
           log.info(`Skipped ${r.cmd.id}: foreground is ${fg}`);
+          this.held.delete(ev.action.id);
           await ev.action.showAlert();
           return;
         }
       }
       const inputs = parseCombo(r.key, globals.layout);
-      const state = { inputs, downAt: Date.now(), hold: r.hold };
-      this.held.set(ev.action.id, state);
+      state.inputs = inputs;
+      state.downAt = Date.now();
       ev.action.setImage(face(settings, true, false, this.litOf(ev), this.valueOf(ev)));
       if (r.tap) {
         // Fixed quick tap, independent of how long the button is held (e.g. F5 tap = +1 pip, hold = max).
@@ -161,12 +240,21 @@ class ScCommand extends SingletonAction {
       log.error(`${r.cmd.id}: ${err.message}`);
       this.held.delete(ev.action.id);
       await ev.action.showAlert();
+    } finally {
+      started();
     }
   }
 
   async onKeyUp(ev) {
     const state = this.held.get(ev.action.id);
     if (!state) return;
+    await state.started;
+    if (this.held.get(ev.action.id) !== state) return;
+    if (state.game || !state.inputs) {
+      this.held.delete(ev.action.id);
+      await ev.action.setImage(face(ev.payload.settings, false, false, this.litOf(ev), this.valueOf(ev)));
+      return;
+    }
     if (state.tapDone) {
       await state.tapDone.catch(() => {});
       this.held.delete(ev.action.id);
@@ -193,7 +281,8 @@ class ScCommand extends SingletonAction {
     const state = this.held.get(ev.action.id);
     if (state) {
       this.held.delete(ev.action.id);
-      await release(state.inputs).catch(() => {});
+      await state.started;
+      if (state.inputs) await release(state.inputs).catch(() => {});
     }
   }
 

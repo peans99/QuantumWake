@@ -31,7 +31,8 @@ public sealed class VoiceCommandService(
     ISpeechListener? listener = null,
     IGameKeyboard? keyboard = null,
     ICalloutVoice? voice = null,
-    TelemetryService? telemetry = null) : BackgroundService
+    TelemetryService? telemetry = null,
+    GameRoute? route = null) : BackgroundService
 {
     /// <summary>The loop's pace: fast enough that push-to-talk feels held the moment it is.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(50);
@@ -181,10 +182,54 @@ public sealed class VoiceCommandService(
             return;
         }
         var via = chosen.Via;
+
+        // Through the game first (1.3.54): it needs no key and no focus. Only
+        // when it cannot run the action does the key below get pressed.
+        if (route is not null && SplitAction(plan.Action) is { } action)
+        {
+            var hold = VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), action.Map, action.Name, command.HoldSeconds);
+            _ = Task.Run(async () =>
+            {
+                var game = await route.RunAsync(action.Map, action.Name, hold);
+                if (game.UseKey)
+                {
+                    PressKey(heard, settings, command, plan, via, $" (not through the game: {game.Message})");
+                    return;
+                }
+                if (game.Ran)
+                {
+                    Say(settings, command.Reply);
+                    Record(heard, $"Done in the game{via}.", command.Id);
+                }
+                else
+                {
+                    Say(settings, VoiceCommands.SayCannotPress);
+                    Record(heard, $"The game said no: {game.Message}", command.Id);
+                }
+            });
+            return;
+        }
+        PressKey(heard, settings, command, plan, via, "");
+    }
+
+    /// <summary>Whether the game's list, as kept, runs this command as voice presses it (1.3.54).</summary>
+    private bool ByGame(VoiceCommand c) =>
+        route is not null && route.Offer(c.ActionMap, c.Action,
+            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds)).Game;
+
+    private static (string Map, string Name)? SplitAction(string? id)
+    {
+        var slash = id?.IndexOf('/') ?? -1;
+        return slash > 0 && slash < id!.Length - 1 ? (id[..slash], id[(slash + 1)..]) : null;
+    }
+
+    /// <summary>The key, as before 1.3.54: only while Star Citizen is in front.</summary>
+    private void PressKey(HeardPhrase heard, VoiceCommandSettings settings, VoiceCommand command, KeyPlan plan, string via, string note)
+    {
         if (!plan.CanPress)
         {
             Say(settings, VoiceCommands.SayCannotPress);
-            Record(heard, $"{command.Phrase}: {plan.Why}", command.Id);
+            Record(heard, $"{command.Phrase}: {plan.Why}{note}", command.Id);
             return;
         }
         if (keyboard is null)
@@ -327,7 +372,8 @@ public sealed class VoiceCommandService(
             learning = _learnUntil is { } until && until > now;
             heard = [.. _log];
         }
-        var spare = SpareKeys();
+        // Not offered a key when the game runs it for itself (1.3.54).
+        var spare = SpareKeys().Where(k => !ByGame(k.Command)).ToList();
         var stick = settings.ButtonDevice is { } guid && joysticks.Available
             ? joysticks.Devices().FirstOrDefault(d => string.Equals(d.Guid, guid, StringComparison.OrdinalIgnoreCase))
             : null;
@@ -369,6 +415,7 @@ public sealed class VoiceCommandService(
                     action = action?.Label ?? c.Action,
                     key = plan.Shown,
                     canPress = plan.CanPress,
+                    game = ByGame(c),
                     why = plan.Why,
                     fromProfile = plan.FromProfile,
                     says = SpokenFor(c),

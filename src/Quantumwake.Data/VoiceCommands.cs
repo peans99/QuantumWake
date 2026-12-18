@@ -364,6 +364,32 @@ public static class VoiceBinding
     }
 
     /// <summary>
+    /// The hold an action needs before it fires, in seconds, or 0 when a plain
+    /// press runs it (1.3.54). For the game's own action call, which runs an
+    /// action without a key: a hold here is part of what the action means -
+    /// self destruct's half second is its safety catch - so the route through
+    /// the game must either carry it or leave the press to the key.
+    /// </summary>
+    /// <remarks>
+    /// The mode is the pilot's own when a binding of theirs names one, else the
+    /// game's, as <see cref="Plan"/> reads it; an action with no key still has
+    /// the game's rule, which is the case the game's route is for.
+    /// </remarks>
+    public static double HoldNeeded(ControlCatalogue catalogue, ControlProfile? profile, string actionMap, string actionName, double? holdFor = null)
+    {
+        if (holdFor is > 0) return holdFor.Value;
+        var action = catalogue.Find(actionMap, actionName);
+        if (action is null) return 0;
+        var mode = (profile?.Bindings ?? [])
+            .Where(b => b.Action == actionName && (b.ActionMap == actionMap || b.ActionMap == action.ActionMap) && b.Input.Kind != InputKind.None)
+            .Select(b => b.ActivationMode)
+            .FirstOrDefault(m => !string.IsNullOrEmpty(m));
+        var rule = catalogue.RuleFor(action, mode);
+        var waits = rule.PressTriggerThreshold > 0 || (rule.OnHold && rule.HoldTriggerDelay > 0);
+        return waits ? Timing(rule).Hold : 0;
+    }
+
+    /// <summary>
     /// Keys the app offers for commands that have none: a right-hand modifier
     /// with a numpad key or a function key, which the game leaves free by
     /// default. Any key already used - by the pilot's profile or by any of the

@@ -42647,7 +42647,7 @@ function renderVoiceCommands() {
     // can use the toggle's key when its own action has none.
     const guarded = Boolean(c.guard?.telemetry);
     const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
-    const row = el('div', `voice-command${c.canPress || viaToggle ? '' : ' voice-command-unbound'}`);
+    const row = el('div', `voice-command${c.canPress || viaToggle || c.game ? '' : ' voice-command-unbound'}`);
     row.dataset.voiceRow = c.id;
     const input = el('input');
     input.type = 'checkbox';
@@ -42660,7 +42660,10 @@ function renderVoiceCommands() {
       words.append(el('em', 'muted', tx('or {phrases}', { phrases: c.also.map((p) => `“${p}”`).join(', ') })));
     }
     label.append(input, words);
-    const key = c.canPress
+    // Run by the game itself first (1.3.54), its key only when the game cannot.
+    const key = c.game
+      ? el('span', 'voice-command-key', c.canPress ? tx('the game, else {key}', { key: c.key }) : tx('the game'))
+      : c.canPress
       ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
       : viaToggle
         ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
@@ -43510,8 +43513,15 @@ function renderStreamDeck() {
       }
     }
     else {
-      const binding = el('span', 'deck-command-binding'); binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
+      // The route a press takes (1.3.54): the game's own action call, with
+      // the key, if it has one, for when the game cannot run it.
+      const binding = el('span', 'deck-command-binding');
+      if (command.game) binding.append(el('kbd', 'deck-route-game', tx('game')));
+      if (command.key) binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
       if (timing) binding.append(el('small', 'deck-command-timing', timing));
+      if (command.game) binding.title = command.key
+        ? tx('Run by Star Citizen itself while it is running with Game Telemetry Actions on; the key otherwise.')
+        : tx('Run by Star Citizen itself while it is running with Game Telemetry Actions on. It has no key, so it does nothing otherwise.');
       copy.append(binding);
     }
     if (!command.problem) {

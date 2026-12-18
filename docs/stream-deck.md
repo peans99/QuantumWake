@@ -260,6 +260,86 @@ The plugin's version is held in two places, its `manifest.json` and
 when it is newer than the one in place, and a test fails if the packed installer
 differs from its source.
 
+## Presses through the game (1.3.54)
+
+Star Citizen 5.0 runs some actions for an application through its own call
+(`TriggerGameAction`, docs/telemetry.md), whatever the pilot's bindings and
+with the game in the background. Since 1.3.54 every press - a deck key, a
+voice command, an MFD button - asks the game first, through one route
+(`GameRoute`), and presses the key exactly as before only when the game
+cannot run the action.
+
+**When the game is asked.** All of these, else the key:
+
+- game telemetry is on in Settings and the stream is live. A closed game is
+  never dialled: Windows takes about two seconds to refuse a connect to a
+  closed loopback port, and the key would wait behind it;
+- the game's list of actions has been read for the installed build. A press
+  that finds it missing or from before a patch reads it again in the
+  background (at most once a minute), so that press goes by key and the next
+  by the game;
+- the action is on that list, in its own action map, or by name alone when
+  only one entry has that name;
+- the hold works out. A press that needs a hold (self destruct's half
+  second, shields to max) goes to the game with `hold_ms` only when the game
+  says the action is holdable. Otherwise the key keeps it: the hold is what
+  the action means, and for self destruct it is the safety catch.
+
+**What each answer does.**
+
+| The game says | The press |
+|---|---|
+| OK | done; no key |
+| MAP_INACTIVE, FILTERED, RATE_LIMITED | stops, with the game's reason: the key would only do what else it does where the pilot is, a menu is open, or it is too soon |
+| a second press within 150 ms | stops: the first went |
+| UNKNOWN_ACTION | the key, and the list is read again |
+| FAILED, HOLD_NOT_ALLOWED, no answer within a second, nothing listening | the key |
+
+**The deck.** A key built by 1.3.54 carries its action and `pressUrl`, the
+app's `/api/streamdeck/press` on the port the deck page came in on. The
+plugin (1.2.5.0) posts the action with the key's fixed hold and tap setting;
+the app answers `game` (done, or the game's no, shown as the key's alert) or
+`key`, and the plugin presses the key as it always has, focus check
+included. The game's route needs no focus. Three deck rules on top of the
+shared ones:
+
+- a tap key asks for no hold, and a key with a fixed hold asks for that hold
+  (or the action's own, if longer);
+- a key with no fixed hold on an action that waits for a held key stays on
+  the keyboard. The plugin mirrors the finger there (1.2.9), so a brushed
+  key does not fire self destruct; the game's call takes one hold, fixed
+  when it is sent, and cannot;
+- a command with no key at all, that the game runs, is no longer greyed: the
+  page shows it as GAME, and the free-key finder leaves it out. Pressed when
+  the game cannot run it, its key alerts and presses nothing. Before that
+  rule a blank key fell back to the placeholder command's key, which is
+  Flight Ready's.
+
+The page shows the route beside each command: GAME, the key, or both. While
+the app is closed the plugin waits at most 250 ms to find out, then leaves
+the app alone for 30 s and presses keys directly.
+
+Keys from older profiles carry no `pressUrl` and press their keys as
+before; build the profile again to route them. *Open in Stream Deck* offers
+the plugin update first, since a key with no key of its own needs 1.2.5.0.
+
+**Checked** against the stand-in game (LogSim `--telemetry-mock`) and a
+scratch server, by loading the real `plugin.js` in Node with the Stream Deck
+SDK and the key sender stubbed:
+
+- gear ran in the game with Star Citizen not in front, and no key was typed;
+- ping with a 300 ms fixed hold reached the game as `hold_ms` 300;
+- self destruct, not on the list, alerted with the game not in front and
+  pressed Backspace with it in front, as before;
+- a game-only key the game could not run alerted and pressed nothing;
+- with the app closed the key was pressed after 62 ms;
+- the first press before any list went by key and read the list; the next
+  went to the game;
+- a press posted with another site's Origin was refused (403).
+
+The real list, and what the game answers with Game Telemetry Actions off,
+are still to be seen in a 5.0 session.
+
 ## Lit keys (1.2.73)
 
 With Settings → Game telemetry on, keys for switches the game reports show a

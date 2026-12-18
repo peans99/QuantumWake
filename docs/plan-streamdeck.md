@@ -75,7 +75,14 @@ real list, the answer when actions are off, and the debounce default.
 - Settings → Game telemetry gets the *Game Telemetry Actions* line and
   `server.game.telemetry.trigger.actions.enabled = 1` for user.cfg.
 
-### S2. Presses through the game
+### S2. Presses through the game: built, 1.3.54
+
+Done as written below, with one change: a hold the game cannot do stays on
+the key rather than becoming a tap, and a deck key that waits for the finger
+stays on the key even when the action is holdable. Details in
+[stream-deck.md](stream-deck.md#presses-through-the-game-1354). Still
+unmeasured: what a trigger answers in a real 5.0 session with Game Telemetry
+Actions off, which decides whether such a press falls back or stops.
 
 - The SC Command key asks the app to trigger its action when the action is on
   the list and actions are on. Otherwise it presses the key as now.

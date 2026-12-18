@@ -169,6 +169,20 @@ known bad, and each command's Hear it button is how to listen.
   With the game not running the press is refused, as checked on this PC.
   Keys come up in reverse order in a `finally`, so a key is never left held.
 
+### Through the game first (1.3.54)
+
+In Star Citizen 5.0, with game telemetry on and streaming, a heard command is
+first sent to the game's own action call, and the key below is pressed only
+when the game cannot run it. Through the game a command needs no key and no
+focus. The heard list says which happened: "Done in the game", "The game
+said no" with its reason (pressing the key then would only do what else that
+key does where you are), or the key pressed with "not through the game" and
+why. A command with an explicit hold (ping 0.2 s, scan 3 s) goes to the game
+only if the game can hold that action; otherwise the key holds it as before.
+On the Voice page a command the game runs shows "the game", or "the game,
+else" its key, and is not offered a spare key. The rules are the deck's:
+[stream-deck.md](stream-deck.md#presses-through-the-game-1354).
+
 ## What it can press on this install
 
 As it was in 1.2.0, against this install's catalogue and Nicolas's

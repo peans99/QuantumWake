@@ -192,7 +192,8 @@ public sealed class TelemetryService : BackgroundService
         }
     }
 
-    private void Take(TelemetryFrame frame)
+    // Internal for tests that need a live stream without a game (1.3.54).
+    internal void Take(TelemetryFrame frame)
     {
         var now = _clock.GetUtcNow();
         lock (_gate)

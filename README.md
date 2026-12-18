@@ -450,7 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.53
+### 1.3.54
+
+- **Stream Deck, voice and MFD buttons press through the game.** In Star
+  Citizen 5.0, with game telemetry on, each press now asks the game to run
+  the action itself first. It works without a key bound and with the game in
+  the background. Anything the game does not offer, or cannot do as pressed,
+  still presses its key exactly as before. Actions that need a hold, like
+  self destruct, keep the hold. You have to turn on *Game Telemetry Actions*
+  in the game first (Options → Comms, FOIP, VR & Head Tracking). The Stream Deck
+  page shows GAME beside each command the game runs, and no longer asks you
+  to bind keys for those. Build your deck profile again to use it; *Open in
+  Stream Deck* updates the plugin to 1.2.5.0 first.
 
 - **Power pips on the MFD.** The POWER page now shows how many pips each
   system has (weapons, thrusters, shields) and the OUTPUT figures, read off

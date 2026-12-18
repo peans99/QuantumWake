@@ -240,6 +240,7 @@ public static partial class ServerHost
         // 5.0's game actions (1.3.52): the list the game will run for us and
         // the trigger, on short calls of their own. docs/plan-streamdeck.md.
         builder.Services.AddSingleton<TelemetryActionService>();
+        builder.Services.AddSingleton<GameRoute>();
         builder.Services.AddHostedService<TelemetryCalloutService>();
         builder.Services.AddSingleton<TelemetryWalletStore>();
         builder.Services.AddHostedService<TelemetryWalletService>();

@@ -884,7 +884,8 @@ async function refreshGameKeys() {
     const ids = QwMfd.pageGameActions();
     const response = await fetch('/api/game/actions?ids=' + encodeURIComponent(ids.join(',')), { signal: AbortSignal.timeout(8000) });
     if (!response.ok) return;
-    noKey = new Set((await response.json()).filter(a => !a.missing && !a.canPress).map(a => a.id));
+    // One the game runs for itself (1.3.54) is not dimmed for having no key.
+    noKey = new Set((await response.json()).filter(a => !a.missing && !a.canPress && !a.game).map(a => a.id));
     drawLabels();
   } catch { /* without the list, no button is dimmed */ }
 }
@@ -906,8 +907,9 @@ async function pressGame(id, number) {
       body: JSON.stringify({ id }), signal: AbortSignal.timeout(8000) });
     const result = await response.json();
     if (!response.ok) { note(result.message || say('The game has no such action.')); return; }
+    if (result.route === 'game' && !result.sent) { note(say('{caption}: the game said no. {why}', { caption, why: result.why || '' })); return; }
     if (result.sent) {
-      note(say('{caption}: sent {key}', { caption, key: result.key }));
+      note(result.route === 'game' ? say('{caption}: done in the game', { caption }) : say('{caption}: sent {key}', { caption, key: result.key }));
       // The faces as pressed (QwMfd.shieldStep): what SHIELDS draws.
       const faces = QwMfd.shieldStep(shieldFaces, id);
       if (faces !== shieldFaces) { shieldFaces = faces; render(); }

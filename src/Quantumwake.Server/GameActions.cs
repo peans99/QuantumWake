@@ -60,21 +60,29 @@ public static class GameActions
         return new VoiceCommand("game:" + id, action.Label, [], action.ActionMap, action.Name, action.Label);
     }
 
-    private static object Describe(string id, VoiceCommand command, VoiceCommandService voice)
+    private static object Describe(string id, VoiceCommand command, VoiceCommandService voice, LogLibrary lib, GameRoute? route)
     {
         var plan = voice.PlanFor(command);
-        var spare = plan.CanPress ? null : voice.SpareKeysFor([command]).FirstOrDefault();
+        var game = Offered(command, voice, lib, route);
+        var spare = plan.CanPress || game ? null : voice.SpareKeysFor([command]).FirstOrDefault();
         return new
         {
             id,
             label = command.Phrase,
             key = plan.Shown,
             canPress = plan.CanPress,
+            // Runs through the game's own action call (1.3.54), key or not.
+            game,
             why = plan.Why,
             fromProfile = plan.FromProfile,
             spare = spare is null ? null : new { actionMap = command.ActionMap, action = command.Action, input = spare.Input, shown = spare.Shown },
         };
     }
+
+    /// <summary>Whether the game's list, as kept, would run this command as it is pressed (1.3.54).</summary>
+    private static bool Offered(VoiceCommand command, VoiceCommandService voice, LogLibrary lib, GameRoute? route) =>
+        route is not null && route.Offer(command.ActionMap, command.Action,
+            VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action)).Game;
 
     /// <summary>The game actions bound to either Cougar, once each.</summary>
     private static List<VoiceCommand> CougarCommands(LogLibrary lib, ControlProfile? profile) =>
@@ -86,19 +94,24 @@ public static class GameActions
 
     public static void Map(WebApplication app, GameInstall? install)
     {
-        app.MapGet("/api/game/actions", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
+        app.MapGet("/api/game/actions", (string? ids, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
         {
             var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(64);
-            return Results.Ok(list.Select(id => Command(id, lib) is { } c ? Describe(id, c, voice) : new { id, missing = true }).ToArray());
+            return Results.Ok(list.Select(id => Command(id, lib) is { } c ? Describe(id, c, voice, lib, route) : new { id, missing = true }).ToArray());
         });
 
-        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice) =>
+        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
         {
             if (Command(body.Id, lib) is not { } command)
                 return Results.NotFound(new { message = $"This version of the game has no {body.Id} action." });
+            // Through the game first (1.3.54); the key only when it cannot.
+            var hold = VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action);
+            var game = await route.RunAsync(command.ActionMap, command.Action, hold);
+            if (!game.UseKey)
+                return Results.Ok(new { sent = game.Ran, route = "game", key = "the game", why = game.Ran ? null : game.Message });
             var plan = voice.PlanFor(command);
             if (!plan.CanPress)
-                return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice) });
+                return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice, lib, route) });
             // Off the request thread's clock but awaited: a hold-to-fire action
             // keeps its key down for its threshold, and the page waits to say so.
             var pressed = await Task.Run(() => voice.PressPlan(plan));
@@ -111,7 +124,7 @@ public static class GameActions
         // /api/controls/bindings.
         // The Stream Deck page asks the same question for its unbound keys
         // (1.2.117), with source=deck so the import file and backup say so.
-        app.MapGet("/api/mfd/free-keys", (string? ids, string? source, string? keep, LogLibrary lib, VoiceCommandService voice) =>
+        app.MapGet("/api/mfd/free-keys", (string? ids, string? source, string? keep, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
         {
             var profile = voice.CurrentProfile();
             var pending = PendingImports.For(install);
@@ -121,6 +134,9 @@ public static class GameActions
                 .OfType<VoiceCommand>()
                 .DistinctBy(c => c.Id)
                 .Where(c => !HasOwnKey(voice.PlanFor(c)))
+                // One the game runs for itself needs no key (1.3.54): with the
+                // game closed it is not pressed either way.
+                .Where(c => !Offered(c, voice, lib, route))
                 .ToList();
             // A key given already, in an import file the game has not loaded,
             // is said to be waiting rather than offered again (1.2.143): the
