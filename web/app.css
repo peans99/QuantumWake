@@ -9823,3 +9823,21 @@ body.overlay .console-tile-head em { display: none; }
   .actions-keys { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 }
 
+/* Pairing a tablet (1.3.77): folded away on the PC, the whole point on a tablet that is not paired yet. */
+.actions-tablets { margin: 0 0 10px; }
+.actions-tablets-panel { border: 1px solid #1b2d35; border-radius: 4px; padding: 8px 12px; background: #050b0f; }
+.actions-tablets-panel summary { cursor: pointer; font: 700 11px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #9ab5bf; }
+.actions-tablets-panel[open] summary { margin-bottom: 10px; color: #59cee0; }
+.actions-tablets-line { margin: 6px 0; font-size: 13px; color: #9ab5bf; }
+.actions-tablets-line.warn { color: #ffd9a3; }
+.actions-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 0; }
+.actions-code strong { font: 700 34px "Bahnschrift", var(--display); letter-spacing: .3em; color: #59cee0; }
+.actions-tablet-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.actions-tablet-list li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #1b2d35; font-size: 13px; }
+.actions-tablet-list li span { color: #5f7b86; }
+.actions-tablet-list li button { margin-left: auto; }
+.actions-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border: 1px dashed rgba(89, 206, 224, .45); border-radius: 4px; }
+.actions-pair p { flex-basis: 100%; margin: 0; color: #9ab5bf; font-size: 14px; }
+.actions-pair input { width: 7.6em; box-sizing: border-box; font: 700 26px "Bahnschrift", var(--display); letter-spacing: .25em; text-align: center; padding: 6px 8px; }
+.actions-paired { margin: 0; font-size: 12px; color: #4fd48a; letter-spacing: .08em; }
+

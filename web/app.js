@@ -42106,6 +42106,7 @@ function actionLamp(command, state = actionsState) {
 }
 
 async function loadActions() {
+  loadActionsTablets().catch(() => {});
   try {
     actionsData = await getJson('/api/streamdeck');
   } catch {
@@ -42190,11 +42191,19 @@ async function pressAction(command) {
   actionsPressing.add(command.id);
   renderActions();
   try {
-    const response = await fetch('/api/game/press', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: command.action }),
-    });
+    const headers = { 'Content-Type': 'application/json' };
+    const token = actionsToken();
+    if (token) headers['X-Quantumwake-Tablet'] = token;
+    const response = await fetch('/api/game/press', { method: 'POST', headers, body: JSON.stringify({ id: command.action }) });
     if (response.status === 403) {
-      actionsNote = { tone: 'warn', text: tx('Pressing from another device is not on: this page presses only on the PC running Quantum Wake for now.') };
+      // Refused for want of pairing: with a secret, the PC has forgotten
+      // this device, so the secret is dropped and the form comes back.
+      if (token) actionsForgetToken();
+      actionsNote = { tone: 'warn', text: token
+        ? tx('This device is no longer paired. Pair it again with a new code from the PC.')
+        : tx('This device can show the keys but not press them until it is paired. Type the code from the PC\'s Actions page below.') };
+      actionsTablet = { ...(actionsTablet || {}), here: false, paired: false };
+      renderActionsTablets();
       return;
     }
     const answer = await response.json().catch(() => ({}));
@@ -42212,6 +42221,179 @@ async function pressAction(command) {
 function actionRefusal(command, answer) {
   const why = serverText(answer?.why || answer?.message || '') || tx('the game did not take it');
   return tx('{label} was not pressed: {why}', { label: command.label.replace(/\s+/g, ' '), why });
+}
+
+/* ---------- pairing a tablet (1.3.77) ----------
+   Off the PC the server is read-only, there being no login. A tablet that
+   types the code the PC shows is given a secret, kept here in its browser,
+   which opens one thing: pressing game actions. Everything else stays the
+   PC's. */
+const ACTIONS_TOKEN_KEY = 'qw-tablet-token';
+let actionsTablet = null;
+let actionsTabletTick = 0;
+
+function actionsToken() {
+  try { return localStorage.getItem(ACTIONS_TOKEN_KEY) || null; } catch { return null; }
+}
+function actionsForgetToken() {
+  try { localStorage.removeItem(ACTIONS_TOKEN_KEY); } catch { /* optional */ }
+}
+
+/** What a device calls itself when it pairs, so the PC's list can be told apart. */
+function actionsDeviceName(agent = navigator.userAgent || '') {
+  const kind = /iPad/.test(agent) ? 'iPad'
+    : /iPhone/.test(agent) ? 'iPhone'
+    : /Android/.test(agent) ? (/Mobile/.test(agent) ? 'Android phone' : 'Android tablet')
+    : /Macintosh/.test(agent) ? (navigator.maxTouchPoints > 1 ? 'iPad' : 'Mac')
+    : /Windows/.test(agent) ? 'Windows PC'
+    : /Linux|CrOS/.test(agent) ? 'Linux or Chromebook' : 'Browser';
+  const browser = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox'
+    : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : '';
+  return browser ? `${kind} · ${browser}` : kind;
+}
+
+async function loadActionsTablets() {
+  const token = actionsToken();
+  try {
+    const response = await fetch('/api/tablets', token ? { headers: { 'X-Quantumwake-Tablet': token } } : undefined);
+    actionsTablet = response.ok ? await response.json() : null;
+  } catch {
+    actionsTablet = null;
+  }
+  // A secret the PC no longer knows is no use and hides the form.
+  if (actionsTablet && !actionsTablet.here && token && !actionsTablet.paired) actionsForgetToken();
+  renderActionsTablets();
+}
+
+/**
+ * The pairing panel, drawn only when its answer changes: on the PC a folded
+ * panel with the network switch, the code and the devices; on another
+ * device the code box until it is paired, then one line.
+ */
+function renderActionsTablets() {
+  const box = $('#actions-tablets');
+  if (!box) return;
+  const t = actionsTablet;
+  box.hidden = !t;
+  if (!t) return box.replaceChildren();
+  box.className = `actions-tablets ${t.here ? 'here' : 'away'}`;
+
+  if (!t.here) {
+    if (t.paired) {
+      box.replaceChildren(el('p', 'actions-paired', tx('Paired with the PC: keys pressed here go to the game.')));
+      return;
+    }
+    const form = el('form', 'actions-pair');
+    form.id = 'actions-pair';
+    const input = el('input');
+    input.id = 'actions-pair-code';
+    input.inputMode = 'numeric';
+    input.autocomplete = 'one-time-code';
+    input.maxLength = 6;
+    input.placeholder = '000000';
+    input.setAttribute('aria-label', tx('Pairing code'));
+    const go = el('button', 'primary', tx('Pair'));
+    go.type = 'submit';
+    form.append(
+      el('p', null, tx('To press from this device, pair it: on the PC open Actions → Tablets → Pair a device, and type the six digits it shows.')),
+      input, go);
+    box.replaceChildren(form);
+    return;
+  }
+
+  const details = el('details', 'actions-tablets-panel');
+  details.open = Boolean(t.code) || box.querySelector?.('details')?.open || false;
+  const count = (t.tablets || []).length;
+  details.append(el('summary', null, count ? tx('Tablets · {count} paired', { count }) : tx('Tablets')));
+
+  const network = el('label', 'toggle');
+  const tick = el('input');
+  tick.type = 'checkbox';
+  tick.id = 'actions-network';
+  tick.checked = Boolean(t.network);
+  network.append(tick, el('span', null, tx('Let devices on this network open Quantum Wake')));
+  details.append(network);
+  const restart = Boolean(t.network) !== Boolean(t.listening);
+  details.append(el('p', restart ? 'actions-tablets-line warn' : 'actions-tablets-line',
+    restart
+      ? (t.network ? tx('On from the next start: close Quantum Wake and open it again. Windows may ask whether to let it through the firewall; allow private networks.')
+        : tx('Off from the next start. Until then devices on this network can still open it.'))
+      : t.listening
+        ? tx('Open it on the tablet at {addresses}. Any device on this network can read your history there; only paired ones can press.', { addresses: (t.addresses || []).join(' or ') || tx('this PC\'s address') })
+        : tx('Only this PC can open Quantum Wake.')));
+
+  if (t.listening) {
+    const pair = el('div', 'actions-code');
+    if (t.code) {
+      pair.append(el('strong', null, t.code), el('span', null, tx('Type this on the tablet. It works once, until {time}.', { time: new Date(t.codeExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })));
+      const stop = el('button', 'ghost', tx('Cancel'));
+      stop.type = 'button';
+      stop.dataset.tablet = 'cancel';
+      pair.append(stop);
+    } else {
+      const make = el('button', 'primary', tx('Pair a device'));
+      make.type = 'button';
+      make.dataset.tablet = 'code';
+      pair.append(make);
+    }
+    details.append(pair);
+  }
+
+  if (count) {
+    const list = el('ul', 'actions-tablet-list');
+    for (const tablet of t.tablets) {
+      const row = el('li');
+      const when = tablet.lastPress ? tx('last pressed {date}', { date: dayOf(tablet.lastPress) }) : tx('paired {date}', { date: dayOf(tablet.pairedAt) });
+      const forget = el('button', 'ghost', tx('Forget'));
+      forget.type = 'button';
+      forget.dataset.tablet = 'forget';
+      forget.dataset.id = tablet.id;
+      row.append(el('b', null, tablet.name), el('span', null, when), forget);
+      list.append(row);
+    }
+    details.append(list);
+  }
+  box.replaceChildren(details);
+}
+
+async function actionsTabletCall(url, method, body) {
+  const response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  await loadActionsTablets();
+  return response;
+}
+
+$('#actions-tablets')?.addEventListener('click', (event) => {
+  const button = event.target?.closest?.('[data-tablet]');
+  if (!button) return;
+  const what = button.dataset.tablet;
+  if (what === 'code') actionsTabletCall('/api/tablets/code', 'POST').catch(() => {});
+  else if (what === 'cancel') actionsTabletCall('/api/tablets/code', 'DELETE').catch(() => {});
+  else if (what === 'forget') actionsTabletCall(`/api/tablets/${encodeURIComponent(button.dataset.id)}`, 'DELETE').catch(() => {});
+});
+$('#actions-tablets')?.addEventListener('change', (event) => {
+  if (event.target?.id !== 'actions-network') return;
+  actionsTabletCall('/api/tablets/network', 'POST', { on: Boolean(event.target.checked) }).catch(() => {});
+});
+$('#actions-tablets')?.addEventListener('submit', (event) => {
+  event.preventDefault?.();
+  pairActionsDevice($('#actions-pair-code')?.value).catch(() => {});
+});
+
+/** Trades the PC's code for this device's secret. */
+async function pairActionsDevice(code) {
+  const response = await fetch('/api/tablets/pair', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: String(code || '').replace(/\D/g, ''), name: actionsDeviceName() }),
+  });
+  const answer = await response.json().catch(() => ({}));
+  if (response.ok && answer.token) {
+    try { localStorage.setItem(ACTIONS_TOKEN_KEY, answer.token); } catch { /* optional */ }
+    actionsNote = null;
+  } else {
+    actionsNote = { tone: 'warn', text: serverText(answer.message || '') || tx('That code did not work. Make a new one on the PC.') };
+  }
+  await loadActionsTablets();
+  renderActions();
 }
 
 $('#actions-decks')?.addEventListener('click', (event) => {
@@ -42237,6 +42419,8 @@ $('#actions-board')?.addEventListener('click', (event) => {
 setInterval(() => {
   if (shownView !== 'actions' || document.visibilityState === 'hidden') return;
   refreshActionsState().then(renderActions).catch(() => {});
+  // While a code is showing, watch for the tablet that types it, and for it running out.
+  if (actionsTablet?.here && actionsTablet.code && ++actionsTabletTick % 3 === 0) loadActionsTablets().catch(() => {});
 }, 1000);
 
 /* ---------- the Telemetry view (1.2.118) ----------

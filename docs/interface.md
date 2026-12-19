@@ -204,9 +204,37 @@ are left out; they are the console's.
   under the deck instead of failing silently. A command without a binding
   is drawn greyed out and cannot be pressed.
 - **From another device** the LAN guard keeps the API read-only, so a
-  tablet sees the keys and lamps but a press is answered 403. The page says
-  so. Pairing a device to allow presses is the next step.
+  tablet that is not paired sees the keys and lamps, but a press is
+  answered 403 and the page asks for the pairing code instead.
 - **Not in the overlay yet.** An overlay that accepts clicks takes the
   focus from the game, so its key presses would be refused like a browser's.
   It needs the game brought back to the front before the key goes down.
+
+### Pairing a tablet (1.3.77)
+
+There is no login, so off the PC the server is read-only (`LanGuard`).
+Pairing opens exactly one write, `POST /api/game/press`, and only for a
+device that proved it was in front of the PC.
+
+- **Listening.** *Let devices on this network open Quantum Wake*
+  (`POST /api/tablets/network`) is kept in `tablets.json` and binds every
+  interface from the next start, the same as `start.ps1 -Lan`; the desktop
+  app had no other way to do it. The panel says when a restart is pending,
+  and lists the PC's IPv4 addresses once it is listening (169.254 ones are
+  left out, since they mean DHCP failed).
+- **The code.** `POST /api/tablets/code` (PC only) makes six random digits
+  that live five minutes, work once, and are dropped after five wrong
+  guesses. Someone guessing has a one in two hundred thousand chance, and
+  only while the code is showing.
+- **The secret.** `POST /api/tablets/pair` is the one write open to other
+  machines. The code is the proof. It answers a 32-byte random secret,
+  which the device keeps in its browser and sends as `X-Quantumwake-Tablet`
+  on each press. It is a header rather than a cookie, so another site's
+  form cannot carry it. Only the SHA-256 of the secret is written to disk.
+- **Forgetting** (`DELETE /api/tablets/{id}`, PC only) stops the secret at
+  once. The device's next press is refused; it drops the secret and shows
+  the code box again.
+- **What a device sees of it.** `GET /api/tablets` from another machine
+  answers only whether that device is paired. The code and the list of
+  devices are the PC's.
 

@@ -30,8 +30,23 @@ public static class LanGuard
     /// no callable methods, so it only ever broadcasts outwards, and refusing it
     /// would take the live feed off the second screen - which is the feature.
     /// </remarks>
-    public static bool AllowsFromElsewhere(string method, string path) =>
-        IsRead(method) || IsHub(path);
+    /// <param name="paired">
+    /// Whether the request carries a paired device's secret (1.3.77). It opens
+    /// exactly one write, pressing a game action, and nothing else: a tablet
+    /// was paired to be the Actions page, not to change settings.
+    /// </param>
+    public static bool AllowsFromElsewhere(string method, string path, bool paired = false) =>
+        IsRead(method) || IsHub(path) || IsPairing(method, path) || (paired && IsPress(method, path));
+
+    /// <summary>The path a device trades the PC's code at. The code is the proof; there is no other.</summary>
+    private static bool IsPairing(string method, string path) =>
+        method.Equals("POST", StringComparison.OrdinalIgnoreCase)
+        && path.Equals("/api/tablets/pair", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The press a paired device may make, matched whole.</summary>
+    public static bool IsPress(string method, string path) =>
+        method.Equals("POST", StringComparison.OrdinalIgnoreCase)
+        && path.Equals("/api/game/press", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsRead(string method) =>
         method.Equals("GET", StringComparison.OrdinalIgnoreCase)

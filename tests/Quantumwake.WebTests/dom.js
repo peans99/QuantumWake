@@ -387,7 +387,7 @@ for (const [selector, card] of [
 globalThis.__fetch = { routes: {}, calls: [], unreachable: [], headers: {}, failures: {} };
 
 globalThis.fetch = (url, options) => {
-  globalThis.__fetch.calls.push({ url, method: (options && options.method) || 'GET', body: options && options.body });
+  globalThis.__fetch.calls.push({ url, method: (options && options.method) || 'GET', body: options && options.body, headers: options && options.headers });
 
   // A dropped connection rejects rather than answering with a status, and the
   // app's error paths are reached only by that shape - not by a 404.

@@ -450,8 +450,20 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.76
+### 1.3.77
 
+- **Press from a tablet.** Pair a tablet or phone once and the Actions page
+  presses keys from it too. On the PC, open *Actions → Tablets* and tick
+  *Let devices on this network open Quantum Wake*, then start the app
+  again. The panel shows the address to open on the tablet and a *Pair a
+  device* button. That makes a six-digit code that works once, for five
+  minutes, and stops working after five wrong tries. Type it on the tablet
+  and that device can press. The PC's list shows every paired device and
+  when it last pressed, with *Forget* to take it away at once.
+- **Still read-only for everything else.** A paired device can press game
+  actions and nothing more. Settings, imports, the wipe line and everything
+  else that changes something stay the PC's, as before. A device that is
+  not paired can still open the dashboard and watch.
 - **An Actions page for a tablet or touch screen.** *Actions*, next to
   *Now*, shows your Stream Deck's folders as big touch keys: Flight, Combat,
   Ship Systems (with Power, Shields, Scan, Tractor Beam and Doors), Mining,
@@ -466,9 +478,6 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   the browser takes the focus, the page tells you the press did not go
   rather than typing into the browser. A key with no binding is greyed out.
   The Stream Deck page can give it a free key.
-- **From another device the page shows but does not press yet.** A tablet
-  that opens Quantum Wake over your network sees the keys and lamps, but
-  pressing from another device stays off until it can be paired safely.
 - **A cleaner Now page that works as a second screen.** The top of Now is
   now a console. On the left is where you are, the ship you are in, its
   modes (flying, SCM, gear) and any quantum jump with its distance and time

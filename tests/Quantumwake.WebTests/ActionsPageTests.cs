@@ -99,13 +99,100 @@ public sealed class ActionsPageTests
     }
 
     [Fact]
-    public void From_another_device_the_page_says_pressing_is_this_pc_only()
+    public void From_a_device_that_is_not_paired_the_page_says_to_pair_it()
     {
         var page = Loaded();
         page.Fail("/api/game/press", 403, """{"message":"read-only"}""");
 
         page.Do("await pressAction(actionsData.commands[0]);");
 
-        Assert.Contains("presses only on the PC running Quantum Wake", page.NodeText("#actions-note"));
+        Assert.Contains("not press them until it is paired", page.NodeText("#actions-note"));
+    }
+}
+
+/// <summary>Pairing a tablet from the Actions page (1.3.77).</summary>
+public sealed class ActionsPairingTests
+{
+    private static Page Loaded(string tablets)
+    {
+        var page = new Page();
+        page.Serve("/api/streamdeck", """{"ready":true,"commands":[{"id":"preset/Flight/gear","group":"Flight","label":"Landing\nGear","key":"n","preset":true,"action":"spaceship_movement/v_toggle_landing_system","appearance":{"icon":"gear","color":"#77d8f0"}}],"parents":{},"groups":[],"situations":[]}""");
+        page.Serve("/api/streamdeck/state", """{"status":"offline","lit":{}}""");
+        page.Serve("/api/tablets", tablets);
+        page.Do("localStorage.store = {}; actionsNote = null; await loadActions(); await loadActionsTablets();");
+        return page;
+    }
+
+    [Fact]
+    public void A_device_that_is_not_paired_is_asked_for_the_code()
+    {
+        var page = Loaded("""{"here":false,"listening":true,"paired":false}""");
+
+        Assert.Contains("type the six digits", page.NodeText("#actions-tablets"));
+        Assert.True(page.Truth("Boolean(__dom.node('#actions-pair-code'))"));
+    }
+
+    [Fact]
+    public void The_code_is_traded_for_a_secret_that_every_press_then_carries()
+    {
+        var page = Loaded("""{"here":false,"listening":true,"paired":false}""");
+        page.Serve("/api/tablets/pair", """{"id":"ab12cd34","name":"iPad","token":"s3cret"}""");
+        page.Serve("/api/tablets", """{"here":false,"listening":true,"paired":true}""");
+
+        page.Do("await pairActionsDevice('12 34 56');");
+        Assert.Contains("\"code\":\"123456\"", page.BodyOf("/api/tablets/pair"));
+        Assert.Contains("Paired with the PC", page.NodeText("#actions-tablets"));
+        Assert.Equal("s3cret", page.Text("localStorage.getItem('qw-tablet-token')"));
+
+        page.Serve("/api/game/press", """{"sent":true,"route":"game"}""");
+        page.Do("await pressAction(actionsData.commands[0]);");
+        Assert.Equal("s3cret", page.Text("__fetch.calls.filter((c) => c.url === '/api/game/press').pop().headers['X-Quantumwake-Tablet']"));
+    }
+
+    [Fact]
+    public void A_device_the_pc_forgot_drops_its_secret_and_is_told()
+    {
+        var page = Loaded("""{"here":false,"listening":true,"paired":true}""");
+        page.Do("localStorage.setItem('qw-tablet-token', 'old');");
+        page.Fail("/api/game/press", 403, """{"message":"read-only"}""");
+
+        page.Do("await pressAction(actionsData.commands[0]);");
+
+        Assert.Contains("no longer paired", page.NodeText("#actions-note"));
+        Assert.True(page.Truth("localStorage.getItem('qw-tablet-token') === null"));
+    }
+
+    [Fact]
+    public void The_pc_shows_the_code_the_address_and_the_paired_devices()
+    {
+        var page = Loaded("""
+            {"here":true,"listening":true,"network":true,"addresses":["http://192.168.1.20:31337/"],
+             "code":"482913","codeExpiresAt":"2026-12-19T20:05:00Z",
+             "tablets":[{"id":"ab12cd34","name":"iPad · Safari","pairedAt":"2026-12-19T19:00:00Z"}]}
+            """);
+
+        var panel = page.NodeText("#actions-tablets");
+        Assert.Contains("482913", panel);
+        Assert.Contains("http://192.168.1.20:31337/", panel);
+        Assert.Contains("iPad · Safari", panel);
+        Assert.Contains("Tablets · 1 paired", panel);
+    }
+
+    [Fact]
+    public void Turning_the_network_on_says_it_takes_a_restart()
+    {
+        var page = Loaded("""{"here":true,"listening":false,"network":true,"tablets":[]}""");
+
+        Assert.Contains("next start", page.NodeText("#actions-tablets"));
+        Assert.DoesNotContain("Pair a device", page.NodeText("#actions-tablets"));
+    }
+
+    [Fact]
+    public void The_device_name_says_what_it_is()
+    {
+        var page = Loaded("""{"here":true,"listening":false,"network":false,"tablets":[]}""");
+
+        Assert.Equal("iPad · Safari", page.Text("actionsDeviceName('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1')"));
+        Assert.Equal("Android tablet · Chrome", page.Text("actionsDeviceName('Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/131.0 Safari/537.36')"));
     }
 }

@@ -302,7 +302,11 @@ public static partial class ServerHost
         // Bind to loopback unless explicitly opened up. Standalone mode is local-only;
         // exposing the dashboard to the LAN (for a tablet as second screen) is opt-in.
         var port = builder.Configuration.GetValue("Port", 31337);
-        var lan = builder.Configuration.GetValue<bool>("Lan");
+        // Or the pilot's own switch on the Actions page (1.3.77): the desktop
+        // app had no -Lan, so a tablet had nothing to connect to.
+        var tablets = new TabletPairingStore();
+        builder.Services.AddSingleton(tablets);
+        var lan = builder.Configuration.GetValue<bool>("Lan") || tablets.Current.Network;
         builder.WebHost.UseUrls($"http://{(lan ? "0.0.0.0" : "127.0.0.1")}:{port}");
 
         var app = builder.Build();
@@ -349,8 +353,7 @@ public static partial class ServerHost
                 var remote = context.Connection.RemoteIpAddress;
                 var here = remote is null || IPAddress.IsLoopback(remote);
 
-                if (here || LanGuard.AllowsFromElsewhere(
-                        context.Request.Method, context.Request.Path.Value ?? "/"))
+                if (here || TabletEndpoints.AllowsFromElsewhere(context, tablets))
                 {
                     await next();
                     return;
@@ -908,6 +911,7 @@ public static partial class ServerHost
         TelemetryEndpoints.Map(app, install);
         TelemetryActionEndpoints.Map(app, install);
         GameActions.Map(app, install);
+        TabletEndpoints.Map(app, lan, port);
         AppKeys.Map(app);
         McpEndpoints.Map(app);
         StreamDeckProfiles.Map(app, install);
