@@ -43220,6 +43220,7 @@ async function loadDeckKeys(force = false) {
   const unkeyed = moves.filter(m => !m.also), shared = moves.filter(m => m.also);
   // Kept open while it still has something to say about the last click.
   block.hidden = !moves.length && !waiting.length && !$('#deck-keys-note').textContent;
+  if (!waiting.length && !deckReloadAfterWrite) showDeckReload(null);
   if (!moves.length && !waiting.length) { $('#deck-keys-state').textContent = ''; $('#deck-keys-list').replaceChildren(); $('#deck-keys-go').hidden = true; return; }
   // Said apart, because they are different news: a dead button, a button
   // that does two things, and keys already given that the game has yet to
@@ -43229,8 +43230,8 @@ async function loadDeckKeys(force = false) {
     '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing.', { count: unkeyed.length }));
   if (shared.length) lines.push(txn(shared.length, '{count} key does two things in Star Citizen, so one press fires both.',
     '{count} keys do two things in Star Citizen, so one press fires both.', { count: shared.length }));
-  if (waiting.length) lines.push(tx('Keys already given are waiting for Star Citizen to load them: type {command} in the game console, then Refresh bindings here.',
-    { command: waiting[0].command }));
+  if (waiting.length) lines.push(tx('Keys already given are waiting for Star Citizen to load them, with the console command below.'));
+  showDeckReload(waiting.length ? waiting[0].command : null);
   $('#deck-keys-state').textContent = lines.join(' ');
   $('#deck-keys-list').replaceChildren(
     ...unkeyed.map(m => el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')))),
@@ -43247,6 +43248,21 @@ async function loadDeckKeys(force = false) {
   go.hidden = !moves.length;
   go.disabled = !(deckKeysPlan.changes || []).length;
 }
+/* How to load keys written as an import file (1.3.69): the console command,
+   step by step, on the page, with a button to copy it. One line in the note
+   was not enough - "reloading the key mapping" from the game's menu reloads
+   the profile the game already has, and the doors stayed without keys. Shown
+   while keys wait in a file and after a write, until the page is reloaded. */
+let deckReloadAfterWrite = false;
+function showDeckReload(command) {
+  const block = $('#deck-reload');
+  if (!block) return;
+  if (command) $('#deck-reload-command').textContent = command;
+  block.hidden = !command && !deckReloadAfterWrite;
+  if (!block.hidden) $('#deck-keys').hidden = false;
+}
+$('#deck-reload-copy')?.addEventListener('click', (event) => copyServerText($('#deck-reload-command').textContent, event.currentTarget));
+$('#deck-reload-refresh')?.addEventListener('click', async () => { deckReloadAfterWrite = false; await loadStreamDeck(); await loadDeckKeys(true); });
 async function giveDeckKeys() {
   if (!deckKeysPlan?.changes?.length) return;
   if (!deckKeysArmed) {
@@ -43267,7 +43283,8 @@ async function giveDeckKeys() {
     for (const c of deckCommands) if (bound.has(deckGameAction(c))) deckKeysPending.add(c.id);
     const done = result.how === 'live'
       ? tx('Bound. Star Citizen reads the new keys when it next starts.')
-      : tx('Saved as an import file: type {command} in the game console to load it, then Refresh bindings here.', { command: result.command || 'pp_rebindkeys' });
+      : tx('Saved as an import file for Star Citizen to load, with the console command below.');
+    if (result.how !== 'live') { deckReloadAfterWrite = true; showDeckReload(result.command || null); }
     const moved = (deckKeysPlan.moves || []).some(m => m.also);
     await loadStreamDeck();
     $('#deck-keys-note').textContent = done + ' ' + (moved ? tx('Keys that moved show their new chord on the deck once you download and install the profile again.') + ' ' : '')
@@ -43487,18 +43504,32 @@ function renderStreamDeck() {
   renderDeckLamps();
   const categories = $('#deck-categories'); categories.textContent = '';
   for (const group of [...new Set(deckCommands.filter(c => c.preset).map(c => c.group))]) {
-    const commands = deckCommands.filter(c => c.preset && c.group === group && !c.problem);
+    const bound = deckCommands.filter(c => c.preset && c.group === group && !c.problem);
+    /* A folder none of whose keys has a binding (1.3.69). It could not be
+       ticked, and only a ticked folder is offered free keys, so it could
+       never be given any: on 5.0 that was Doors, whose actions the game
+       moved to another map, leaving every pilot's old door keys behind.
+       Ticking it now asks for its keys instead, and they join the deck once
+       bound, as one asked for by name does. */
+    const unkeyed = bound.length ? [] : deckCommands.filter(c => c.preset && c.group === group && c.problem && !c.key && deckGameAction(c));
+    const commands = bound.length ? bound : unkeyed, asks = !bound.length;
     const row = el('label', 'deck-category'), check = document.createElement('input'); check.type = 'checkbox';
-    const chosen = commands.filter(c => deckSelection.has(c.id)).length;
+    const chosen = commands.filter(c => (asks ? deckKeysWanted : deckSelection).has(c.id)).length;
     check.checked = commands.length > 0 && chosen === commands.length; check.indeterminate = chosen > 0 && chosen < commands.length; check.disabled = !commands.length;
     row.classList.toggle('deck-category-selected', chosen > 0);
     // A folder that opens from another says which, so Power under Ship Systems is not looked for on the first page.
     row.classList.toggle('deck-category-child', !!deckParents[group]);
     if (deckParents[group]) row.title = tx('Opens from {folder} on the deck', { folder: tx(deckParents[group]) });
-    check.addEventListener('change', () => { for (const c of commands) if (check.checked) deckSelection.add(c.id); else deckSelection.delete(c.id); renderStreamDeck(); });
+    if (asks && commands.length) row.title = (row.title ? row.title + '. ' : '') + tx('No key in Star Citizen yet: tick it to be offered free keys for its commands.');
+    check.addEventListener('change', () => {
+      const into = asks ? deckKeysWanted : deckSelection;
+      for (const c of commands) if (check.checked) into.add(c.id); else into.delete(c.id);
+      renderStreamDeck();
+      if (asks && check.checked) $('#deck-keys')?.scrollIntoView?.({ block: 'nearest' });
+    });
     row.append(check, deckIcon(deckArt({ group }, true)));
     if (deckParents[group]) row.append(el('small', 'muted deck-category-parent', tx(deckParents[group]) + ' ›'));
-    row.append(el('span', '', tx(group)), el('small', 'muted', chosen + '/' + commands.length)); categories.append(row);
+    row.append(el('span', '', tx(group)), el('small', 'muted', asks ? tx('no keys') : chosen + '/' + commands.length)); categories.append(row);
   }
   const list = $('#deck-commands'); list.textContent = '';
   let group = '';

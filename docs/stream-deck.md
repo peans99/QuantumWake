@@ -157,6 +157,26 @@ named `quantumwake-deck`. A command outside the picked folders gets a *Give it
 a key* button, which adds it to the same list. Once bound, the command is
 ticked, since it was asked for to be on the deck.
 
+**A folder with no key at all can be ticked (1.3.70).** The 1.3.64 match let the
+door keys be found, but they still could not be mapped. The folder tick
+counted only keys with a binding, so Doors (0 of 6) was greyed out, and the
+offer covers only ticked folders. The doors were never offered keys. The
+import file the game loaded at 21:49 on 18 Dec held 190 actions and no door,
+so the pilot's reload in the game changed nothing. Such a folder now reads
+"no keys", and ticking it asks for free keys for all of its keys. They join
+the deck once bound.
+
+**How to load them, on the page (1.3.70).** With the game running, keys are
+written to `layout_quantumwake-deck_exported.xml`, and only the console loads
+it. Until a refresh, the page keeps four steps under the offer:
+- open the console with `~`;
+- type `pp_rebindkeys layout_quantumwake-deck_exported.xml`, with a button to
+  copy it;
+- wait for "… loaded. Enjoy!";
+- *Refresh bindings*, then install the profile again.
+
+The same command used to be one line in the note after the click.
+
 ## Arranging folders by hand (1.2.127)
 
 Every other folder used to fill in the order its keys came, which put

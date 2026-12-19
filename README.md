@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.69
+### 1.3.70
 
+- **Door keys can be mapped on Star Citizen 5.0.** 5.0 moved the door
+  commands, so the keys you had for them no longer count, and the Stream
+  Deck page could not tick a folder where no key had a binding. That meant
+  it never offered the doors free keys. A folder like that now reads "no
+  keys" and ticking it offers them.
+- **The page says how to load new keys.** With the game running, new keys
+  are saved for the game to load. The Stream Deck page now lists the steps:
+  open the console with ~, type the command shown (there is a Copy button),
+  then Refresh bindings and install the profile again.
 - **Stream Deck folder names fit their keys.** Names such as Tractor Beam,
   Ship Systems, Live Combat and Live Fuel & Hull ran off both sides of the
   key. They now wrap onto two or three lines at a size that fits, and game

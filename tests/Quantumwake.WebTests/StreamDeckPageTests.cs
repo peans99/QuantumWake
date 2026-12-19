@@ -512,6 +512,36 @@ public class StreamDeckPageTests
     /// offers nothing to click: it used to offer the same key again on every
     /// visit, and each yes wrote the same file again.
     /// </summary>
+    /// <summary>
+    /// Keys written while the game runs go to an import file, and the page
+    /// shows how to load it with the console command, step by step (1.3.69):
+    /// one line in the note was missed, and reloading from the game's menu
+    /// loads the profile the game already has.
+    /// </summary>
+    [Fact]
+    public void Keys_saved_as_an_import_file_show_the_console_steps_until_refreshed()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
+            "{\"moves\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\"}],\"changes\":[{\"actionMap\":\"spaceship_general\",\"action\":\"v_lock_all_doors\",\"input\":\"kb1_rctrl+np_1\"}],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+        Assert.True(page.Truth("__dom.node('#deck-reload').hidden"));
+
+        page.Serve("/api/controls/bindings", "{\"how\":\"export\",\"command\":\"pp_rebindkeys layout_quantumwake-deck_exported.xml\"}");
+        page.Do("await giveDeckKeys(); await giveDeckKeys();");
+        Assert.False(page.Truth("__dom.node('#deck-reload').hidden"));
+        Assert.Equal("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-reload-command"));
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "index.html"));
+        Assert.Contains("open the console with the <kbd>~</kbd> key", html);
+        Assert.Contains("id=\"deck-reload-copy\"", html);
+        Assert.Contains("console command below", page.NodeText("#deck-keys-note"));
+
+        page.Do("await __dom.node('#deck-reload-refresh').fire('click');");
+        Assert.True(page.Truth("__dom.node('#deck-reload').hidden"));
+    }
+
     [Fact]
     public void Keys_waiting_in_an_import_file_are_named_with_the_command_not_offered_again()
     {
@@ -523,7 +553,10 @@ public class StreamDeckPageTests
         page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
 
         Assert.False(page.Truth("__dom.node('#deck-keys').hidden"));
-        Assert.Contains("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-keys-state"));
+        Assert.Contains("waiting for Star Citizen to load them", page.NodeText("#deck-keys-state"));
+        // The console steps, with the command to copy (1.3.69).
+        Assert.False(page.Truth("__dom.node('#deck-reload').hidden"));
+        Assert.Equal("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-reload-command"));
         Assert.Contains("Lock All Doors → RCtrl + Numpad 1, waiting", page.NodeText("#deck-keys-list"));
         Assert.DoesNotContain("no key in Star Citizen", page.NodeText("#deck-keys-state"));
         Assert.True(page.Truth("__dom.node('#deck-keys-go').hidden"));
@@ -553,6 +586,32 @@ public class StreamDeckPageTests
         page.Do("await giveDeckKeys(); await giveDeckKeys();");
         Assert.Contains("kb1_rctrl+insert", page.BodyOf("/api/controls/bindings"));
         Assert.Contains("download and install the profile again", page.NodeText("#deck-keys-note"));
+    }
+
+    /// <summary>
+    /// A folder none of whose keys has a binding can be ticked (1.3.69). On
+    /// 5.0 every door key was unbound - the game moved the actions to
+    /// seat_general and the pilot's keys stayed behind - so Doors could not be
+    /// ticked, an unticked folder is never offered keys, and reloading the
+    /// bindings in the game changed nothing.
+    /// </summary>
+    [Fact]
+    public void A_folder_with_no_key_bound_can_be_ticked_to_ask_for_its_keys()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck();");
+
+        Assert.False(page.Truth("deckUnbound().some(c => c.id === 'preset/Mining/x')"));
+        const string mining = "[...__dom.node('#deck-categories').children].find(r => r.textContent.includes('Mining'))";
+        Assert.False(page.Truth(mining + ".children[0].disabled"));
+        Assert.Contains("no keys", page.Text(mining + ".textContent"));
+
+        page.Do(mining + ".children[0].checked = true; " + mining + ".children[0].fire('change');");
+        Assert.True(page.Truth("deckUnbound().some(c => c.id === 'preset/Mining/x')"));
+        // Asked for, not placed: it has no key to press until the game has one.
+        Assert.False(page.Truth("deckSelection.has('preset/Mining/x')"));
     }
 
     [Fact]
