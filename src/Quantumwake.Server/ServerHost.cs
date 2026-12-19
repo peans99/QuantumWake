@@ -23,6 +23,9 @@ namespace Quantumwake.Server;
 /// </remarks>
 public static partial class ServerHost
 {
+    /// <summary>Streamed hours before the balance's rate leads over trading alone (1.3.83).</summary>
+    private const double BalanceLeads = 0.5;
+
     /// <summary>
     /// Configures the server without starting it. Call <c>Run</c> to block, or
     /// <c>StartAsync</c> to run it alongside a UI.
@@ -1243,7 +1246,11 @@ public static partial class ServerHost
         // What trading is making per in-game hour, and how far that leaves the
         // thing being saved for. Two windows, because a lifetime average goes
         // stale and a recent one is thin - and the page shows which is which.
-        app.MapGet("/api/earnings", (LogLibrary lib, GoalStore goals, int? days) =>
+        // Since 1.3.83 the game's balance makes a second, wider rate: every
+        // aUEC over the hours the telemetry streamed, contracts and fines
+        // included. It leads once there is half an hour of it, and the goal
+        // counts down from the balance itself rather than from zero.
+        app.MapGet("/api/earnings", (LogLibrary lib, GoalStore goals, TelemetryWalletStore game, int? days) =>
         {
             var window = lib.Earnings(days ?? 30);
             var lifetime = lib.Earnings();
@@ -1253,15 +1260,27 @@ public static partial class ServerHost
             // it to mean anything, and the lifetime one otherwise.
             var rate = window.PerHour > 0 ? window : lifetime;
 
+            var now = DateTimeOffset.UtcNow;
+            var points = game.Points;
+            var spans = game.Spans;
+            var balanceWindow = BalanceRates.Over(points, spans, now, days ?? 30);
+            var balanceLifetime = BalanceRates.Over(points, spans, now);
+            var balanceRate = balanceWindow.Hours >= BalanceLeads ? balanceWindow : balanceLifetime.Hours >= BalanceLeads ? balanceLifetime : null;
+            var have = game.Last?.Point.Balance;
+            var toGo = goal is null ? (decimal?)null : have is { } h ? Math.Max(goal.Target - h, 0m) : goal.Target;
+            var planRate = balanceRate?.PerHour ?? rate.PerHour;
+
             return Results.Ok(new
             {
                 window,
                 lifetime,
+                balance = new { window = balanceWindow, lifetime = balanceLifetime, leads = balanceRate is not null, have },
                 goal,
-                hoursToGoal = goal is not null && rate.PerHour > 0
-                    ? (double?)decimal.ToDouble(goal.Target / rate.PerHour)
+                toGo,
+                hoursToGoal = toGo is > 0 && planRate > 0
+                    ? (double?)decimal.ToDouble(toGo.Value / planRate)
                     : null,
-                basis = rate.Days == 0 ? "lifetime" : "recent",
+                basis = balanceRate is not null ? (balanceRate.Days == 0 ? "balance-lifetime" : "balance") : rate.Days == 0 ? "lifetime" : "recent",
             });
         });
 
@@ -2038,6 +2057,7 @@ public static partial class ServerHost
         app.MapGet("/api/ledger/wallet", (LogLibrary lib, ScreenReadingStore readings, TelemetryWalletStore game) =>
         {
             var points = game.Points;
+            var spans = game.Spans;
             var unlogged = points.Count > 1
                 ? WalletMoves.Unlogged(points, lib.Ledger()).Reverse().Take(20).ToArray()
                 : [];
@@ -2046,6 +2066,9 @@ public static partial class ServerHost
                 read = WalletStandings.Now(readings, lib, game),
                 unlogged,
                 gameSince = points.Count > 0 ? points[0].At : (DateTimeOffset?)null,
+                // Money by day from the balance (1.3.83): the trend the ledger's own lines cannot draw.
+                days = BalanceRates.ByDay(points, spans, TimeZoneInfo.Local).Take(30).ToArray(),
+                spansSince = spans.Count > 0 ? spans[0].From : (DateTimeOffset?)null,
             });
         });
 

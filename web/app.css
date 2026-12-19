@@ -9915,3 +9915,16 @@ body.overlay .console-tile-head em { display: none; }
 .telemetry-record-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; font-size: 12px; }
 .telemetry-record-files li button, .telemetry-record-files li em { margin-left: auto; }
 
+/* Money by day from the game's balance (1.3.83). */
+.money-days { flex-basis: 100%; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.money-days-table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.money-days-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 2px 8px 4px 0; }
+.money-days-table td { padding: 3px 8px 3px 0; white-space: nowrap; }
+.money-days-table td.num, .money-days-table th.num { text-align: right; }
+.money-days > .muted { font-size: 11.5px; line-height: 1.5; }
+.money-days-bar { width: 22%; }
+.money-days-bar span { display: block; height: 8px; border-radius: 2px; background: var(--cyan); }
+.money-days-table tr.out .money-days-bar span { background: var(--amber, #ffbf3c); }
+.money-days-table tr.out td:nth-child(2) { color: var(--amber, #ffbf3c); }
+#now-earning-rate.negative { color: var(--amber, #ffbf3c); }
+

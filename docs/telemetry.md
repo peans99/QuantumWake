@@ -568,6 +568,35 @@ The first check this is for: on 2026-11-29 telemetry read 10,477,490 while
 the morning's screen reading was 10,500,376, with no log line between. That
 22,886 is the kind of move this lists. What it was is still unknown.
 
+### Earning rate and money by day (1.3.83)
+
+The trading rate on Now divides commodity profit by in-game hours, because
+commodity trades are the only income the logs write. The balance has
+everything: on 2026-12-13 it rose 6,366,000 with no trade in the log to
+explain it. So since 1.3.83 the store also keeps **streamed spans**, the
+stretches the balance was being reported (a silence over two minutes ends
+one), and `BalanceRates` works from them:
+
+- **Earning rate** = what the balance did inside streamed spans ÷ their
+  hours. The balance at a span's start is the last point at or before it, so
+  money moved while the stream was off (the next span's first point) is left
+  out rather than credited to an evening it was not earned in. It is net:
+  repairs and fines are subtracted, and cargo not yet sold counts as spent.
+  Over the last 30 days once there are 30 streamed minutes, all time
+  otherwise; under half an hour Now keeps the trading rate. When it leads,
+  Now calls the card *Earning rate*, shows trading alone beneath it, and a
+  spending stretch reads below zero rather than being hidden.
+- **The goal** counts down from the balance: `toGo` = target − balance, and
+  the hours are of play at the earning rate. Without the balance it stays
+  target ÷ trading rate, as before.
+- **Money by day** on the Ledger, newest first: net, in, out, streamed hours
+  and per hour. A span is filed under the local day it started. Days from
+  before 1.3.83 add up the changes within the day and have no hours, since
+  an unchanged hour left no trace; the change carried in from the day before
+  is left out, as when it happened is not known. On this install the 240
+  points give 13 such days, from −6,951,244 on 2026-11-30 to +6,202,608 on
+  2026-12-13, the same figures as a count straight from the file.
+
 ## The ship you are in (1.2.76)
 
 The log knows the ship last retrieved, which is not always the one flown: a

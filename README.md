@@ -450,8 +450,24 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.82
+### 1.3.83
 
+- **Money from the game's own balance.** With *Game telemetry* on, the app
+  now counts the hours the game was sending your balance, and from that:
+  - **An earning rate that includes everything.** The Now card used to show
+    the trading rate only, because commodity trades are the only income the
+    game's log records. Your balance has every aUEC: contracts, bounties,
+    sales, and repairs and fines going out. Once the game has streamed half
+    an hour, the card shows *Earning rate* from your balance, per hour
+    played, with trading alone beneath it. It is net: cargo bought and not
+    yet sold counts as spent until it sells, and an evening of spending
+    reads below zero. Money that moved while telemetry was off is left out.
+  - **Your goal counts down from what you have.** *Saving for* now says how
+    much is left to go and how many hours of play that is at your rate.
+  - **Money by day on the Ledger**: what came in, what went out and the net
+    for each day, with a bar to see the trend, and the hours and rate per
+    hour from now on. Days from before this version show their totals
+    without hours, since how long the game was streaming was not kept then.
 - **Record the game's telemetry to a file.** *Settings → Game telemetry →
   Record the stream to a file* keeps what Star Citizen sends while you play:
   every change of a state, warning light, name or event the moment it

@@ -38,7 +38,9 @@ public static partial class McpTools
                    ("limit", Count("How many entries, 1-25.", 20), false)), false, MyLedger),
 
         new("my_earnings", "My earnings",
-            "aUEC earned, time in game and the hourly rate over a window of days, and over the pilot's whole history.",
+            "Trading profit, time in game and the hourly rate over a window of days and over the pilot's whole history, from the logs. "
+            + "Under 'balance', the same from the game's own balance via telemetry: every aUEC, contracts and fines included, net, "
+            + "over the hours the telemetry streamed; 'leads' says it is the rate the pilot sees.",
             Schema(("days", Number("The window, in days; 30 when left out."), false)), false,
             async (a, api, t) => await api.Get($"/api/earnings?days={(int)(Num(a, "days") ?? 30)}", t)),
 
@@ -510,8 +512,10 @@ public static partial class McpTools
             ["goal"] = earnings["goal"]?.DeepClone(),
             ["hoursToGoal"] = earnings["hoursToGoal"]?.DeepClone(),
             ["basis"] = earnings["basis"]?.DeepClone(),
-            ["note"] = "Shown on Now. Hours are of trading at the pilot's recent rate, or their lifetime one when recent "
-                + "flying is too thin; there is none when the logs hold no trading to divide by.",
+            ["toGo"] = earnings["toGo"]?.DeepClone(),
+            ["note"] = "Shown on Now. With the game's telemetry balance, toGo counts down from what the pilot has and the hours "
+                + "are of play at their balance's rate; without it, hours are of trading at their recent or lifetime trading rate, "
+                + "and there is none when nothing is there to divide by.",
         };
     }
 

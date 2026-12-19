@@ -572,7 +572,7 @@
       </article>
 
       <article class="card span2" id="now-earning-card" data-card="earning" hidden>
-        <div class="card-label">Trading rate</div>
+        <div class="card-label" id="now-earning-label">Trading rate</div>
         <div class="card-source source-slot" id="now-earning-source" data-sources="logs screenshot"></div>
         <!-- The one figure the logs cannot make, from the last screenshot that
              showed it. Shown only once one has; it is what a pilot at a kiosk
@@ -581,6 +581,8 @@
         <div class="note" id="now-cash-note" hidden></div>
         <div class="value" id="now-earning-rate">&mdash;</div>
         <div class="sub" id="now-earning-sub"></div>
+        <!-- Trading alone, under the balance's rate once that leads (1.3.83). -->
+        <div class="statline" id="now-earning-trading" hidden><span>Trading alone</span><b id="now-earning-trading-value"></b></div>
 
         <div class="goal" id="now-goal" hidden>
           <div class="goal-line">

@@ -1819,6 +1819,16 @@ async function loadEarnings() {
   const state = await getJson('/api/earnings').catch(() => null);
   if (!state) { card.hidden = true; return; }
 
+  // The balance's rate leads once the game has streamed half an hour (1.3.83).
+  if (state.balance?.leads) {
+    card.hidden = false;
+    renderBalanceEarning(state);
+    renderGoal(state);
+    return;
+  }
+  $('#now-earning-label').textContent = tx('Trading rate');
+  $('#now-earning-trading').hidden = true;
+
   const rate = state.basis === 'recent' ? state.window : state.lifetime;
 
   // Nothing traded means no rate. A zero here would read as "you earn nothing
@@ -1852,6 +1862,39 @@ async function loadEarnings() {
     tx('Commodity sales are the only income the logs record, so contracts, bounties and mission rewards are not in this. It is a floor on what you earn, and menu time is left out of the hours.');
 
   renderGoal(state);
+}
+
+/**
+ * The rate from the game's own balance (1.3.83): every aUEC that came and
+ * went while the telemetry streamed, over those hours. Contracts, bounties,
+ * fines and repairs are in it, which trading alone never had; it is net, so
+ * an evening of buying cargo not yet sold reads low, and a spending evening
+ * reads below zero rather than being hidden.
+ */
+function balanceEarningLines(state) {
+  const recent = state.balance.window.hours >= 0.5;
+  const rate = recent ? state.balance.window : state.balance.lifetime;
+  const perHour = Number(rate.perHour) || 0;
+  const value = perHour < 0 ? `−${money(-perHour)}/h` : `${money(perHour)}/h`;
+  const sub = recent
+    ? tx('net from your balance, last {days} days · {hours} streamed', { days: rate.days, hours: hoursOf(rate.hours) })
+    : tx('net from your balance, all time · {hours} streamed', { hours: hoursOf(rate.hours) });
+  const trade = state.basis !== 'lifetime' && state.window?.perHour > 0 ? state.window : state.lifetime;
+  const trading = trade?.perHour > 0 ? `${money(trade.perHour)}/h` : null;
+  return { value, sub, trading, negative: perHour < 0 };
+}
+
+function renderBalanceEarning(state) {
+  const lines = balanceEarningLines(state);
+  $('#now-earning-label').textContent = tx('Earning rate');
+  for (const id of ['#now-earning-rate', '#now-earning-sub', '#now-earning-note']) $(id).hidden = false;
+  $('#now-earning-rate').textContent = lines.value;
+  $('#now-earning-rate').classList.toggle('negative', lines.negative);
+  $('#now-earning-sub').textContent = lines.sub;
+  $('#now-earning-trading').hidden = !lines.trading;
+  $('#now-earning-trading-value').textContent = lines.trading || '';
+  $('#now-earning-note').textContent =
+    tx('From the game’s telemetry: contracts, bounties, fees and repairs are all in it, and only the hours it was streaming count. Cargo bought and not yet sold counts as spent until it sells.');
 }
 
 /**
@@ -1920,6 +1963,21 @@ function spanHours(text) {
  * whole thing is worth. A bar would have drawn a number that looks like progress
  * and is not.
  */
+/**
+ * How far the goal is. With the game's balance (1.3.83) it counts down from
+ * what you have, not from zero, and at the rate that includes contracts.
+ */
+function goalEtaLine(state) {
+  const have = state.balance?.have;
+  if (have != null && state.toGo != null && Number(state.toGo) <= 0) return tx('you have it');
+  const left = have != null && state.toGo != null ? tx('{money} to go', { money: money(state.toGo) }) : null;
+  if (!state.hoursToGoal) return left ? tx('{left} · no rate yet', { left }) : tx('no rate yet');
+  const hours = state.balance?.leads
+    ? tx('{hours} of play', { hours: hoursOf(state.hoursToGoal) })
+    : tx('{hours} of trading', { hours: hoursOf(state.hoursToGoal) });
+  return left ? `${left} · ${hours}` : hours;
+}
+
 function renderGoal(state) {
   const goal = state.goal;
   const block = $('#now-goal');
@@ -1942,9 +2000,7 @@ function renderGoal(state) {
 
   // Hours of flying, not a calendar date. The app has no idea how often
   // somebody plays, and a date would be inventing that.
-  $('#now-goal-eta').textContent = state.hoursToGoal
-    ? tx('{hours} of trading', { hours: hoursOf(state.hoursToGoal) })
-    : tx('no rate yet');
+  $('#now-goal-eta').textContent = goalEtaLine(state);
 
 }
 
@@ -4169,6 +4225,7 @@ async function loadLedgerWallet() {
   }
 
   renderLedgerWallet(got.read, got.unlogged);
+  renderMoneyByDay(got.days || [], got.spansSince);
 }
 
 function renderLedgerWallet(read, unlogged = []) {
@@ -4250,6 +4307,58 @@ function renderUnlogged(body, unlogged) {
   }
   block.append(list);
   body.append(block);
+}
+
+/**
+ * Money by day from the game's balance (1.3.83): every aUEC, contracts and
+ * fines included, which the ledger's own lines never had. Days from before
+ * 1.3.83 add up what moved within the day; the hours the game streamed were
+ * not kept then, so those days have no rate rather than a guessed one.
+ */
+function moneyByDayRows(days) {
+  const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+  const widest = Math.max(1, ...days.map((d) => Math.abs(Number(d.net) || 0)));
+  return days.map((d) => {
+    const net = Number(d.net) || 0;
+    return {
+      day: d.day,
+      net: `${sign(net)}${money(Math.abs(net))}`,
+      moved: tx('{in} in · {out} out', { in: money(d.gained), out: money(d.spent) }),
+      hours: d.hours == null ? '—' : hoursOf(d.hours),
+      perHour: d.perHour == null ? '—' : `${sign(Number(d.perHour))}${money(Math.abs(Number(d.perHour)))}/h`,
+      share: Math.round((Math.abs(net) / widest) * 100),
+      out: net < 0,
+    };
+  });
+}
+
+function renderMoneyByDay(days, spansSince) {
+  const card = $('#ledger-wallet');
+  if (!card || !days.length) return;
+  const block = el('div', 'money-days');
+  block.append(el('div', 'l', tx('Money by day, from the game’s balance')));
+  const table = el('table', 'money-days-table');
+  const head = el('tr');
+  for (const [name, cls] of [[tx('Day')], [tx('Net'), 'num'], [''], [tx('In and out')], [tx('Streamed'), 'num'], [tx('Per hour'), 'num']]) head.append(el('th', cls || null, name));
+  table.append(el('thead'));
+  table.tHead.append(head);
+  const body = el('tbody');
+  for (const row of moneyByDayRows(days)) {
+    const tr = el('tr', row.out ? 'out' : 'in');
+    const bar = el('td', 'money-days-bar');
+    const fill = el('span');
+    fill.style.width = `${row.share}%`;
+    bar.append(fill);
+    const day = new Date(`${row.day}T12:00:00`).toLocaleDateString(QW_DATE_LOCALES, { weekday: 'short', month: 'short', day: 'numeric' });
+    tr.append(el('td', null, day), el('td', 'num', row.net), bar, el('td', 'muted', row.moved), el('td', 'num', row.hours), el('td', 'num', row.perHour));
+    body.append(tr);
+  }
+  table.append(body);
+  block.append(table);
+  block.append(el('div', 'muted', spansSince
+    ? tx('Everything the balance did while the game streamed telemetry, contracts, fines and repairs included; money that moved while it was off is left out. Cargo bought and not yet sold counts as spent. A day with no hours is from before {date}, when the streamed time was not yet kept.', { date: new Date(spansSince).toLocaleDateString(QW_DATE_LOCALES) })
+    : tx('Everything the balance did while the game streamed telemetry, contracts, fines and repairs included. The hours it streamed are kept from this version on, so the per-hour column fills from your next session.')));
+  card.append(block);
 }
 
 function renderLedger() {

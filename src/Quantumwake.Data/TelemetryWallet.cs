@@ -5,6 +5,12 @@ namespace Quantumwake.Data;
 /// <summary>A balance the game reported, kept when it changed.</summary>
 public sealed record BalancePoint(DateTimeOffset At, long Balance);
 
+/// <summary>A stretch of time the game's telemetry was reporting the balance (1.3.83).</summary>
+public sealed record StreamedSpan(DateTimeOffset From, DateTimeOffset To)
+{
+    public TimeSpan Length => To - From;
+}
+
 /// <summary>
 /// A change in the game's balance the ledger has no line for: from the
 /// previous figure at <paramref name="From"/> to the one at <paramref name="To"/>,
@@ -36,11 +42,22 @@ public sealed class TelemetryWalletStore
     /// <summary>How often a balance that has not changed re-saves when it was last seen.</summary>
     private static readonly TimeSpan SeenSaveEvery = TimeSpan.FromMinutes(1);
 
-    private sealed record Saved(List<BalancePoint> Points, DateTimeOffset? SeenAt);
+    /// <summary>
+    /// A silence longer than this ends a streamed span. Frames come 15-17 a
+    /// second and the wallet service takes one a second, so two minutes is a
+    /// loading screen or a crash, never a lull.
+    /// </summary>
+    public static readonly TimeSpan SpanGap = TimeSpan.FromMinutes(2);
+
+    /// <summary>Spans kept: a few a session, so years of play.</summary>
+    public const int SpansKept = 5000;
+
+    private sealed record Saved(List<BalancePoint> Points, DateTimeOffset? SeenAt, List<StreamedSpan>? Spans = null);
 
     private readonly string _path;
     private readonly Lock _gate = new();
     private List<BalancePoint> _points = [];
+    private List<StreamedSpan> _spans = [];
     private DateTimeOffset? _seenAt;
     private DateTimeOffset _savedAt;
 
@@ -53,6 +70,16 @@ public sealed class TelemetryWalletStore
     public IReadOnlyList<BalancePoint> Points
     {
         get { lock (_gate) return [.. _points]; }
+    }
+
+    /// <summary>
+    /// When the game was streaming (1.3.83): the hours a balance-based rate
+    /// divides by. Kept from 1.3.83 on; the points from before have no spans,
+    /// because only changes were kept and an unchanged hour left no trace.
+    /// </summary>
+    public IReadOnlyList<StreamedSpan> Spans
+    {
+        get { lock (_gate) return [.. _spans]; }
     }
 
     /// <summary>The newest balance, and when the game last confirmed it.</summary>
@@ -71,6 +98,13 @@ public sealed class TelemetryWalletStore
         lock (_gate)
         {
             _seenAt = at;
+            if (_spans.Count > 0 && at >= _spans[^1].To && at - _spans[^1].To <= SpanGap)
+                _spans[^1] = _spans[^1] with { To = at };
+            else
+            {
+                _spans.Add(new StreamedSpan(at, at));
+                if (_spans.Count > SpansKept) _spans.RemoveRange(0, _spans.Count - SpansKept);
+            }
             if (_points.Count > 0 && _points[^1].Balance == balance)
             {
                 if (at - _savedAt >= SeenSaveEvery) Save(at);
@@ -89,7 +123,7 @@ public sealed class TelemetryWalletStore
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(new Saved(_points, _seenAt)));
+            File.WriteAllText(_path, JsonSerializer.Serialize(new Saved(_points, _seenAt, _spans)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -104,11 +138,13 @@ public sealed class TelemetryWalletStore
             {
                 _points = [.. saved.Points.OrderBy(p => p.At)];
                 _seenAt = saved.SeenAt;
+                _spans = [.. (saved.Spans ?? []).OrderBy(x => x.From)];
             }
         }
         catch (Exception e) when (e is IOException or JsonException)
         {
             _points = [];
+            _spans = [];
         }
     }
 }
@@ -191,3 +227,112 @@ public static class WalletMoves
         return null;
     }
 }
+
+/// <summary>
+/// What the balance did over some streamed hours: the net, everything that
+/// came in and went out, and per hour.
+/// </summary>
+public sealed record BalanceRate(long Net, long Gained, long Spent, double Hours, decimal PerHour, int Days);
+
+/// <summary>One local day of the balance, for the Ledger's money-by-day table.</summary>
+/// <param name="Hours">Streamed hours, or null for a day from before spans were kept.</param>
+public sealed record BalanceDay(DateOnly Day, long Net, long Gained, long Spent, double? Hours, decimal? PerHour);
+
+/// <summary>
+/// Earnings from the game's own balance (1.3.83): every aUEC, where the
+/// logs see only commodity trades.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Only what moved inside a streamed span counts, and only the span's hours
+/// divide it. The balance at a span's start is the last point at or before
+/// it - the store keeps a point only on a change, so an unchanged balance
+/// carried in is that last point - and money that moved while the stream was
+/// off, the app closed or the game on another PC, shows up as the first
+/// point of the next span and is left out rather than credited to an evening
+/// it was not earned in.
+/// </para>
+/// <para>
+/// Net, not income: cargo bought and not yet sold counts as spent, a
+/// repair or a fine is subtracted. That is how fast money accumulates, which
+/// is what a goal needs.
+/// </para>
+/// </remarks>
+public static class BalanceRates
+{
+    /// <summary>Below this many streamed hours there is no rate, the same floor the trading rate uses.</summary>
+    public const double MinHours = 0.1;
+
+    public static BalanceRate Over(IReadOnlyList<BalancePoint> points, IReadOnlyList<StreamedSpan> spans, DateTimeOffset now, int days = 0)
+    {
+        var since = days > 0 ? now.AddDays(-days) : DateTimeOffset.MinValue;
+        long net = 0, gained = 0, spent = 0;
+        double hours = 0;
+        foreach (var span in spans)
+        {
+            if (span.To < since) continue;
+            var from = span.From < since ? since : span.From;
+            var (n, g, x) = Moved(points, from, span.To);
+            net += n; gained += g; spent += x;
+            hours += (span.To - from).TotalHours;
+        }
+        return new BalanceRate(net, gained, spent, hours, hours >= MinHours ? net / (decimal)hours : 0m, days);
+    }
+
+    /// <summary>
+    /// The balance by local day, newest first. Days with spans say their
+    /// hours; days from before 1.3.83 add up the changes within the day and
+    /// leave the hours unknown, and the change carried in from the previous
+    /// day is left out of both, since when it happened is not known.
+    /// </summary>
+    public static IReadOnlyList<BalanceDay> ByDay(IReadOnlyList<BalancePoint> points, IReadOnlyList<StreamedSpan> spans, TimeZoneInfo zone)
+    {
+        DateOnly DayOf(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        var days = new Dictionary<DateOnly, (long Net, long Gained, long Spent, double Hours, bool Streamed)>();
+
+        // A span is filed under the day it started: an evening past midnight stays one evening.
+        foreach (var span in spans)
+        {
+            var (n, g, x) = Moved(points, span.From, span.To);
+            var day = DayOf(span.From);
+            days.TryGetValue(day, out var d);
+            days[day] = (d.Net + n, d.Gained + g, d.Spent + x, d.Hours + span.Length.TotalHours, true);
+        }
+
+        var firstSpan = spans.Count > 0 ? spans[0].From : DateTimeOffset.MaxValue;
+        for (var i = 1; i < points.Count; i++)
+        {
+            if (points[i].At >= firstSpan) break;
+            var day = DayOf(points[i].At);
+            if (DayOf(points[i - 1].At) != day || (days.TryGetValue(day, out var seen) && seen.Streamed)) continue;
+            var move = points[i].Balance - points[i - 1].Balance;
+            days.TryGetValue(day, out var d);
+            days[day] = (d.Net + move, d.Gained + Math.Max(move, 0), d.Spent + Math.Max(-move, 0), 0, false);
+        }
+
+        return [.. days.OrderByDescending(d => d.Key).Select(d => new BalanceDay(d.Key, d.Value.Net, d.Value.Gained, d.Value.Spent,
+            d.Value.Streamed ? d.Value.Hours : null,
+            d.Value.Streamed && d.Value.Hours >= MinHours ? d.Value.Net / (decimal)d.Value.Hours : null))];
+    }
+
+    /// <summary>What the balance did between two moments of one span.</summary>
+    private static (long Net, long Gained, long Spent) Moved(IReadOnlyList<BalancePoint> points, DateTimeOffset from, DateTimeOffset to)
+    {
+        long? last = null;
+        long net = 0, gained = 0, spent = 0;
+        foreach (var point in points)
+        {
+            if (point.At > to) break;
+            if (point.At <= from) { last = point.Balance; continue; }
+            if (last is { } before)
+            {
+                var move = point.Balance - before;
+                net += move;
+                if (move > 0) gained += move; else spent -= move;
+            }
+            last = point.Balance;
+        }
+        return (net, gained, spent);
+    }
+}
+
