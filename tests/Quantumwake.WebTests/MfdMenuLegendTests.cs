@@ -24,6 +24,25 @@ public class MfdMenuLegendTests
     }
 
     [Fact]
+    public void A_menu_with_more_than_five_entries_keeps_its_legends_on_one_row()
+    {
+        // Live has eight since LOADOUT and MSL (1.3.60); its second row of
+        // legends is what made the menu scroll on every frame size (1.3.61).
+        var panel = new Panel();
+        panel.Do("navigate('combat');");
+
+        Assert.Equal(8d, Keys(panel, "keys.length"));
+        Assert.Equal(8d, panel.Eval("__dom.node('#menu').children[0].style['--keys']"));
+        Assert.Equal(true, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
+        // Short names, so eight fit across.
+        Assert.Equal("TGT,CALL,FLT,PWR,SHLD,WPN,LOAD,MSL", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
+
+        panel.Do("navigate('home');");
+        Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
+        Assert.Equal(5d, panel.Eval("__dom.node('#menu').children[0].style['--keys']"));
+    }
+
+    [Fact]
     public void Only_a_legend_with_a_live_feed_behind_it_carries_a_lamp()
     {
         var panel = new Panel();

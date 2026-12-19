@@ -413,6 +413,10 @@ function drawBreadcrumb() {
 function drawMenu(plan, visibleExtra) {
   const menu = byId('menu'); menu.hidden = !isMenu();
   if (menu.hidden) return;
+  // More than the five top buttons (Live has eight) is a crowded menu: its
+  // legends go on one row under their short names, and the lines tighten,
+  // because a second row of legends is what made Live scroll (1.3.61).
+  const crowded = QwMfd.menuItems(screen).length > 5;
   const items = QwMfd.menuItems(screen).map(id => {
     const node = QwMfd.menuNode(id);
     const preview = QwMfd.previewPage(id);
@@ -420,7 +424,7 @@ function drawMenu(plan, visibleExtra) {
       { selected: 0, extra: visibleExtra, map: plan, now: Date.now() })[0];
     // A menu's own name when it is short enough to read under a button
     // (FLIGHT, PILOT, LIVE), its three-letter code when it is not.
-    const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
+    const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact || crowded);
     const feed = QwMfd.liveFeed(id, visibleExtra);
     // FLIGHT and POWER are pictures with no rows to quote, so their line says
     // whether the picture has anything to draw.
@@ -442,6 +446,8 @@ function drawMenu(plan, visibleExtra) {
      five columns and the press is the one directly above. What each holds
      right now is one line apiece below, which fits five without a scroll. */
   const keys = document.createElement('div'); keys.className = 'menu-keys';
+  keys.style.setProperty('--keys', Math.max(5, items.length));
+  menu.classList.toggle('crowded', crowded);
   const board = document.createElement('div'); board.className = 'menu-board';
   for (const item of items) {
     const number = osbs.find(n => QwMfd.resolveCommand(bindings[n], screen) === item.id);

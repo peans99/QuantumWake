@@ -450,10 +450,10 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.60
+### 1.3.61
 
 - **LOADOUT and MSL on the MFD.** Two new pages that show your guns and your
-  missiles on your ship, the way a fighter's stores pages do. It draws your ship from
+  missiles on your ship, the way a fighter's stores pages do. They draw your ship from
   above with a numbered box for each station and a line to where it sits on
   the hull. Each box gives the weapon's short name, its size and whether it is
   ready, powered or off, and the stations your weapon group fires are boxed
@@ -465,6 +465,13 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   steps WEAPONS, LOADOUT and MSL; both are on the Live menu too. They need
   the game installed to read your ship's shape, and size the drawing to the
   screen rather than scrolling.
+- **The Live menu no longer scrolls.** It has eight entries now, and the
+  legends past the fifth used to wrap onto a second row, which pushed its
+  lines below the fold at every screen size. A menu with more than five
+  entries now keeps every legend on one row under its short name (TGT, PWR,
+  WPN, MSL), with tighter lines. Checked at three panel sizes: only the
+  Activity and Crew lists still scroll, because they are longer than any
+  screen.
 
 - **A better-looking MFD.** The cockpit screens have more depth: a glass
   panel lit from above with corner brackets, legends drawn as keys, switches

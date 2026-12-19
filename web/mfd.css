@@ -78,7 +78,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    rather than clipping it out of reach. */
 #menu { display: flex; flex-direction: column; gap: 2.1cqmin; flex: 1; min-height: 0;
   overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-hot) transparent; }
-.menu-keys { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .7cqmin;
+.menu-keys { flex: 0 0 auto; display: grid; grid-template-columns: repeat(var(--keys, 5), minmax(0, 1fr)); gap: .7cqmin;
   border-top: 1px solid var(--line-hot);
   background: linear-gradient(rgb(89 206 224 / .055), transparent); }
 /* One shared rail keeps the five labels tied to the bezel without five frames. */
@@ -573,3 +573,12 @@ h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-backgrou
 .loadout-stations text.sta-state.held, .loadout-stations text.sta-state.mixed { fill: #ffb054; }
 p.read-line.loadout-foot { justify-content: center; }
 .loadout-stations .missile-dot { fill: #c9f7fb; stroke: #0a1a20; stroke-width: 1; filter: drop-shadow(0 0 2px rgb(89 206 224 / .8)); }
+
+/* A crowded menu (more than five entries, 1.3.61) keeps to one row of
+   legends and tighter lines, so Live's eight fit without a scroll. */
+#menu.crowded { gap: 1cqmin; }
+#menu.crowded .menu-key { padding-top: 2cqmin; gap: .6cqmin; }
+#menu.crowded .menu-key svg { width: clamp(13px, 5.6cqmin, 38px); height: clamp(13px, 5.6cqmin, 38px); }
+#menu.crowded .menu-line { padding-block: .45cqmin; line-height: 1.25; }
+#menu.crowded .menu-board { padding-top: 0; }
+#menu.crowded .menu-key { padding-bottom: .5cqmin; }

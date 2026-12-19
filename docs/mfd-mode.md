@@ -1097,6 +1097,12 @@ its own, so neither page scrolls at any panel size: checked at 560, 480 and
 those three sizes, only FEED and CREW scroll, and both are lists longer than
 any panel, paged with UP and DOWN.
 
+Live itself scrolled until 1.3.61: with six entries in 1.3.59 and eight in
+1.3.60, the legends past the fifth wrapped onto a second row, and the lines
+under them ran 103 px (six) and 168 px (eight) past a 560 px panel. A menu
+with more than five entries now keeps its legends on one row under their
+short names, with tighter lines, and fits at 560, 480 and 360 px.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds
