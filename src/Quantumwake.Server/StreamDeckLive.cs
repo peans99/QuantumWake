@@ -71,6 +71,32 @@ public sealed class StreamDeckLive
     private readonly Lock _gate = new();
     private Mission? _mission;
 
+    /// <summary>
+    /// The folder each live key goes in, under Live on the deck (1.3.65). One
+    /// folder of 33 readings ran to three pages of More on a 15-key deck,
+    /// "a mess of button" (Nicolas, 2026-12-18); sorted by what they are
+    /// about, each fits a page. Every key is listed, a test holds it to that.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Folders = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["speed"] = "Live Flight", ["altitude"] = "Live Flight", ["radar-altitude"] = "Live Flight", ["vertical-speed"] = "Live Flight",
+        ["heading"] = "Live Flight", ["g-force"] = "Live Flight", ["modes"] = "Live Flight", ["quantum"] = "Live Flight",
+        ["hydrogen"] = "Live Fuel & Hull", ["quantum-fuel"] = "Live Fuel & Hull", ["boost"] = "Live Fuel & Hull",
+        ["hull"] = "Live Fuel & Hull", ["status"] = "Live Fuel & Hull", ["annunciator"] = "Live Fuel & Hull",
+        ["power"] = "Live Power", ["pips-weapons"] = "Live Power", ["pips-thrusters"] = "Live Power", ["pips-shields"] = "Live Power",
+        ["shields"] = "Live Combat", ["decoys"] = "Live Combat", ["noise"] = "Live Combat",
+        ["pilot"] = "Live Pilot", ["health"] = "Live Pilot", ["oxygen"] = "Live Pilot",
+        ["food"] = "Live Pilot", ["water"] = "Live Pilot", ["heart"] = "Live Pilot",
+        ["mission"] = "Live Session", ["location"] = "Live Session", ["balance"] = "Live Session",
+        ["game"] = "Live Session", ["fps"] = "Live Session", ["ping"] = "Live Session",
+    };
+
+    /// <summary>The folders in the order Live shows them: flying first, the session last.</summary>
+    public static readonly string[] FolderOrder = ["Live Flight", "Live Fuel & Hull", "Live Power", "Live Combat", "Live Pilot", "Live Session"];
+
+    /// <summary>The folder a live key goes in; Live itself for one added without a place.</summary>
+    public static string FolderOf(string id) => Folders.TryGetValue(id, out var folder) ? folder : StreamDeckProfiles.LiveGroup;
+
     // Computed, not stored: a static initialiser above Table would read it as null.
     public static IEnumerable<LiveItem> Items => Table.Select(e => e.Item).Concat(StreamDeckPips.Items);
 

@@ -42907,8 +42907,9 @@ async function boot() {
    again on the server so a changed or cleared binding cannot send a stale key. */
 let deckGroups = new Map(), deckPreviewTrail = [];
 /* Folders a deck gets only when picked: Extended, and Live (1.3.55) - 29
-   keys of readings that nobody's existing deck should suddenly grow. */
-const deckOptIn = (group) => group === 'Extended' || group === 'Live';
+   keys of readings that nobody's existing deck should suddenly grow. Live
+   is six folders since 1.3.65, each opening from Live. */
+const deckOptIn = (group) => group === 'Extended' || group === 'Live' || deckParents[group] === 'Live';
 /* What each live key looks like on a made-up ship, for the preview: the app
    reads the same faces as the key itself, so the preview is the key. */
 let deckLiveSamples = {};

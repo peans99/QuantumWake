@@ -188,13 +188,38 @@ public class StreamDeckLiveTests
         Assert.Equal(StreamDeckLive.Items.Select(i => ((string?)i.Id, (string?)i.Title, (string?)i.Kind, (string?)i.Style, (string?)i.Description)), plugin);
     }
 
+    /// <summary>
+    /// 33 readings in one folder was three pages of More on a 15-key deck
+    /// (1.3.65). Each key has a folder, each folder fits one page beside Back,
+    /// and all six open from Live.
+    /// </summary>
+    [Fact]
+    public void Live_keys_sort_into_folders_that_open_from_live_and_fit_a_page()
+    {
+        Assert.All(StreamDeckLive.Items, i => Assert.True(StreamDeckLive.Folders.ContainsKey(i.Id), i.Id));
+        var groups = StreamDeckProfiles.Commands(new ControlCatalogue([], []), null).Where(c => c.Live is not null).GroupBy(c => c.Group).ToList();
+        Assert.Equal(["Live Flight", "Live Fuel & Hull", "Live Power", "Live Combat", "Live Pilot", "Live Session"], groups.Select(g => g.Key));
+        Assert.All(groups, g => Assert.InRange(g.Count(), 2, 14));
+        Assert.Equal(["shields", "decoys", "noise"], groups.Single(g => g.Key == "Live Combat").Select(c => c.Live));
+
+        var (folders, parent) = StreamDeckProfiles.Tree(groups.Select(g => g.Key));
+        Assert.Equal(["Live"], folders.Where(f => parent[f] == StreamDeckProfiles.HomePages));
+        Assert.All(groups, g => Assert.Equal("Live", parent[g.Key]));
+        // One folder picked stands on the first page: a folder of one folder is a press for nothing.
+        (folders, parent) = StreamDeckProfiles.Tree(["Live Power"]);
+        Assert.Equal(["Live Power"], folders);
+
+        // Each folder key looks like what it holds.
+        Assert.Equal(["flight", "engine", "power", "combat", "scan", "scan"], groups.Select(g => StreamDeckProfiles.GroupAppearance(g.Key).Icon));
+    }
+
     [Fact]
     public void Live_keys_are_a_folder_of_their_own_and_build_as_sc_live()
     {
         var commands = StreamDeckProfiles.Commands(new ControlCatalogue([], []), null);
         var live = commands.Where(c => c.Live is not null).ToList();
         Assert.Equal(StreamDeckLive.Items.Count(), live.Count);
-        Assert.All(live, c => Assert.Equal(StreamDeckProfiles.LiveGroup, c.Group));
+        Assert.All(live, c => Assert.True(StreamDeckProfiles.IsLive(c.Group), c.Group));
         Assert.All(live, c => Assert.Null(c.Problem));
 
         var shields = live.Single(c => c.Live == "shields") with { Key = "o" };

@@ -5,6 +5,12 @@
     "Shields": "Ship Systems",
     "Doors": "Ship Systems",
     "Scan": "Ship Systems",
-    "Tractor Beam": "Ship Systems"
+    "Tractor Beam": "Ship Systems",
+    "Live Flight": "Live",
+    "Live Fuel & Hull": "Live",
+    "Live Power": "Live",
+    "Live Combat": "Live",
+    "Live Pilot": "Live",
+    "Live Session": "Live"
   }
 }

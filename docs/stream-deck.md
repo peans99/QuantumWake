@@ -357,6 +357,14 @@ uninvited. The preview draws each with the same code as the key, on a
 made-up ship (`GET /api/streamdeck/live`). A key dragged in by hand from the
 Stream Deck app's list picks its reading in the key's settings.
 
+**Six folders under Live (1.3.65).** One folder of 33 keys was three pages
+of More on a 15-key deck, "a mess of button" (Nicolas, 2026-12-18). Each key
+now has a folder (`StreamDeckLive.Folders`; a test holds every key to having
+one): Live Flight 8, Live Fuel & Hull 6, Live Power 4, Live Combat 3, Live Pilot
+6, Live Session 6. Each fits one page beside Back. They open from Live through
+`folders.json`, the same as Power and Doors from Ship Systems, so one folder
+picked alone stands on the first page. All six are opt-in, as Live was.
+
 | Kind | Readings | Styles |
 |---|---|---|
 | Flight | speed, altitude, radar altitude, vertical speed, heading, g-force | number, bar, ring, graph |

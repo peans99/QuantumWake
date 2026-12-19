@@ -52,7 +52,8 @@ public class StreamDeckPageTests
         page.Serve("/api/streamdeck?defaults=false", """
             {"ready":true,"profileFound":true,"version":"1.3.55","commands":[
              {"id":"preset/gear","group":"Flight","label":"Gear","key":"n","preset":true},
-             {"id":"live/speed","group":"Live","label":"Speed","key":"","preset":true,"since":"1.3.55","live":"speed","style":"bar"}]}
+             {"id":"live/speed","group":"Live Flight","label":"Speed","key":"","preset":true,"since":"1.3.55","live":"speed","style":"bar"}],
+             "parents":{"Live Flight":"Live"}}
             """);
         page.Serve("/api/streamdeck/live", """
             {"items":[],"samples":{"speed":{"title":"SPEED","text":"212 m/s","ratio":0.85}}}

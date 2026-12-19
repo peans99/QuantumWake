@@ -100,6 +100,9 @@ public static class StreamDeckProfiles
     /// <summary>The deck folder live keys stand in, and the prefix their ids carry.</summary>
     public const string LiveGroup = "Live", LivePrefix = "live/";
 
+    /// <summary>Live or one of its folders (1.3.65): off unless picked, as Live always was.</summary>
+    public static bool IsLive(string group) => group == LiveGroup || Parents.TryGetValue(group, out var parent) && parent == LiveGroup;
+
     public static List<DeckCommand> Commands(ControlCatalogue catalogue, ControlProfile? profile)
     {
         var commands = catalogue.Actions.Select(action =>
@@ -174,10 +177,11 @@ public static class StreamDeckProfiles
         // Live keys (1.3.55): a folder of their own, picked one by one. One
         // with an action presses it with that action's key, as its command
         // key would; one without presses nothing, and needs no key.
-        foreach (var item in StreamDeckLive.Items)
+        // In folder order: the deck lays folders out as their first key comes.
+        foreach (var item in StreamDeckLive.Items.OrderBy(i => (uint)Array.IndexOf(StreamDeckLive.FolderOrder, StreamDeckLive.FolderOf(i.Id))))
         {
             var pressed = item.Action is null ? null : commands.FirstOrDefault(c => c.Id == item.Action);
-            commands.Add(new DeckCommand(LivePrefix + item.Id, LiveGroup, item.Title, pressed?.Key ?? "", pressed?.Activation ?? "press", null,
+            commands.Add(new DeckCommand(LivePrefix + item.Id, StreamDeckLive.FolderOf(item.Id), item.Title, pressed?.Key ?? "", pressed?.Activation ?? "press", null,
                 Preset: true, HoldFor: pressed?.HoldFor ?? 0, TapOrHold: pressed?.TapOrHold ?? false, Action: item.Action, Live: item.Id, Style: item.Style));
         }
         return commands;

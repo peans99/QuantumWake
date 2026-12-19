@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.64
+### 1.3.65
 
+- **The Stream Deck's Live folder is sorted.** Its 33 readings ran to three
+  pages of More on a 15-key deck. Live now opens on six folders: **Live
+  Flight** (speed, altitudes, heading, g-force, mode, quantum), **Live Fuel &
+  Hull** (fuel, boost, hull, status, warning lights), **Live Power** (pips and
+  power), **Live Combat** (shields, decoys, noise), **Live Pilot** (health,
+  oxygen, food, water, heart) and **Live Session** (mission, location, aUEC,
+  game, frame rate, ping). Each fits one page. Pick only one and it stands on
+  the deck's first page by itself, rather than inside a Live folder that holds
+  nothing else. Send the profile to the deck again to get the new layout.
 - **Stream Deck door keys work again.** Star Citizen moved its six door
   actions (open, close, lock, unlock and the two toggles) into another group of
   its controls. Quantum Wake still looked for them where they used to be, so
