@@ -582,7 +582,9 @@ one), and `BalanceRates` works from them:
   money moved while the stream was off (the next span's first point) is left
   out rather than credited to an evening it was not earned in. It is net:
   repairs and fines are subtracted, and cargo not yet sold counts as spent.
-  Over the last 30 days once there are 30 streamed minutes, all time
+  Since 1.4.6 a second in the main menu, a loading screen or Arena
+  Commander is not a streamed second, where 5.0 says so (below, *The game's
+  own state*). Over the last 30 days once there are 30 streamed minutes, all time
   otherwise; under half an hour Now keeps the trading rate. When it leads,
   Now calls the card *Earning rate*, shows trading alone beneath it, and a
   spending stretch reads below zero rather than being hidden.
@@ -823,6 +825,7 @@ shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 
 | Topic | From | Example |
 |---|---|---|
+| `game` | `game.state`, `game_mode`, `menu_open` (5.0, 1.4.6) | `in game · SC_Default · menu open` |
 | `ship` | `vehicle.state.class_name` | `ANVL_Hornet_F7C_Mk2` |
 | `seat` | `actor.state.locomotion`, `crew_role` | `SEATED · PILOT` |
 | `mode` | `actor.state.operator_mode` (5.0) | `MINING` |
@@ -871,6 +874,74 @@ be in the logbook.
 
 It is the history the next features read: money by activity, contracts
 named against balance jumps, hours by ship and place.
+
+## The game's own state (1.4.6)
+
+5.0 added a `game` block that the SDK's types.proto calls "always present":
+`state` (FRONT_END for the main menu, LOADING, IN_GAME), `menu_open` ("true
+while the pause menu is open") and `game_mode`, "for example SC_Default or
+EA_Duel". Until 1.4.6 one Stream Deck key read it. `GamePhase` now reads it
+for everything below.
+
+**What sends it today.** Nothing that has been seen. The 4.10 stream had no
+field 9 at all: the on-foot sample carried `actor` alone and the ship sample
+`vehicle`, `weapons` and `actor` (above). The stand-in game sends no `game`
+block either, and models 4.10 by sending nothing at all in menus. 5.0 is
+expected to keep streaming through menus and loading screens, which is what
+made this worth doing: without it the page would sit on the last place and
+ship as if frozen.
+
+**Mode names**, from the string table of the LIVE `StarCitizen.exe` on this
+machine: `SC_Default` (the universe), `SC_Frontend` (the main menu), and 28
+`EA_` modes (the names that appear three times each in the string table; the other
+`EA_` strings, such as `EA_Timer_Tick`, appear once and read as sounds and
+messages), whose names are Arena Commander's, Star Marine's and the
+races': `EA_Duel`, `EA_FreeFlight`,
+`EA_VanduulSwarm`, `EA_PirateSwarm`, `EA_SquadronBattle`, `EA_Elimination`,
+`EA_TheatersOfWar`, `EA_GravRace`, `EA_ClassicRace`, the twelve
+`EA_ExperimentalMode_n` and more. So `EA_` means not the universe. A name the
+app has not met counts as the universe, so a renamed mode does not lose an
+evening.
+
+Where it is used:
+
+- **The earning rate's hours** (`TelemetryWalletStore`): a second counts as
+  streamed play only when the game is not in the main menu, not loading and
+  not in an `EA_` mode. Such a second still records the balance, but it closes
+  the open span, so the next second of play opens a new one rather than the
+  two-minute gap bridging a trip to the menu. When the main menu sends no
+  balance at all, the span is closed anyway (`OutOfPlay`). Money that moves
+  outside play is kept as a point and left out of the rate, as money moved
+  with the stream off always was.
+- **The pause menu counts as play.** The universe does not stop while it is
+  open: a quantum jump, a refinery job or a cargo timer carries on. The log's
+  own in-game hours, which the trading rate divides by, count it too, so the
+  two rates keep the same clock. "Menu time is left out" on the trading card
+  means the main menu, and still does.
+- **Now.** The console says *Main menu* or *Loading* where the place goes,
+  with a MAIN MENU or LOADING chip, instead of the last place and ship. The
+  top bar's mode line and the Flight ribbon say the same. The pause menu adds
+  a MENU OPEN chip and changes nothing else. An `EA_` mode adds an
+  ARENA · <mode> chip (`EA_VanduulSwarm` reads *Vanduul Swarm*). The overlay
+  strip's first line says Main menu or Loading.
+- **The logbook** has a `game` topic: `front end · SC_Frontend`,
+  `loading`, `in game · SC_Default · menu open`. The Logbook list reads
+  SC_Default as "universe". Opening and closing the pause menu writes a
+  line each time.
+
+Without the block every one of these reads as before, and a closed game is
+closed whatever its last frame said.
+
+Checked against the stand-in game, with values held over its script on the
+control port: `/api/now` read `game` as null with nothing held; with
+`game.state = FRONT_END`, `game_mode = SC_Frontend` it read
+`countsAsPlay: false`; with IN_GAME, `EA_Duel` and `menu_open` it read
+`arena: true`; the logbook wrote `front end · SC_Frontend`,
+`in game · EA_Duel · menu open`, then null when the hold was cleared.
+**Unverified against the real game:** whether 5.0 sends the block in the
+main menu as the proto says, whether `actor.state.uec_balance` comes with it
+there, whether LOADING is a state that lasts long enough to see, and whether
+`menu_open` covers mobiGlas or only the Esc menu.
 
 ## Recording it (1.3.81)
 

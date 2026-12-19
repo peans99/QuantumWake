@@ -11,7 +11,8 @@ namespace Quantumwake.Core.Telemetry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Only things that change a few times an evening: the ship, the seat, the
+/// Only things that change a few times an evening: the game's own state
+/// (menu, loading, in game, and the mode, from 1.4.6), the ship, the seat, the
 /// activity, the place, the law, quantum travel, the tracked contract, the
 /// crime stat, the warning lights and the countermeasures left. Gauges that
 /// move every frame (speed, fuel, temperatures) are not here - they would
@@ -24,6 +25,8 @@ namespace Quantumwake.Core.Telemetry;
 /// </remarks>
 public static class TelemetryTopics
 {
+    /// <summary>Main menu, loading or in game, the mode and the pause menu (1.4.6), from 5.0's game block.</summary>
+    public const string Game = "game";
     public const string Ship = "ship";
     public const string Seat = "seat";
     public const string Mode = "mode";
@@ -36,13 +39,14 @@ public static class TelemetryTopics
     public const string Countermeasures = "countermeasures";
 
     /// <summary>The topics in the order they are written.</summary>
-    public static readonly string[] All = [Ship, Seat, Mode, Place, Law, Quantum, Contract, Crime, Lights, Countermeasures];
+    public static readonly string[] All = [Game, Ship, Seat, Mode, Place, Law, Quantum, Contract, Crime, Lights, Countermeasures];
 
     private static readonly string[] AnnunciatorNames = ["misl", "hit", "prox", "radr", "shld", "pwr", "thr", "wpn", "cool", "qdrv"];
 
     /// <summary>Every topic's current value in the frame.</summary>
     public static Dictionary<string, string?> Read(TelemetryFrame frame, TrackedContract? contract) => new(StringComparer.Ordinal)
     {
+        [Game] = GamePhase.Of(frame)?.Describe(),
         [Ship] = frame.Text("vehicle.state.class_name"),
         [Seat] = SeatOf(frame),
         [Mode] = frame.Text("actor.state.operator_mode"),

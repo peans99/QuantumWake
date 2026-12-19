@@ -210,6 +210,14 @@ keys and the Actions tab already used.
 
   Protobuf never sends a `false`, so leaving a zone is indistinguishable from
   not being told. Only "inside" is ever stated.
+- **Menus and loading screens (1.4.6).** On 5.0 the stream keeps coming in
+  the main menu and on a loading screen, and the game says which
+  (`GamePhase`). The console's place reads *Main menu* or *Loading* with a
+  chip, and the top bar and the overlay strip say the same, instead of
+  holding the last place as if frozen. The pause menu is a MENU OPEN chip; an
+  Arena Commander or Star Marine mode is ARENA · <mode>. With no game block
+  (4.10, the stand-in game) nothing changes. See
+  [telemetry.md](telemetry.md#the-games-own-state-146).
 
 None of the 5.0 fields has been seen in a real stream yet; they show as soon
 as the game sends them, and the logs' reading stays until then. Checked

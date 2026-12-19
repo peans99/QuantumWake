@@ -61,6 +61,12 @@ public sealed class TelemetryWalletStore
     private DateTimeOffset? _seenAt;
     private DateTimeOffset _savedAt;
 
+    /// <summary>
+    /// The last reading was out of play, so the next one in play opens a new
+    /// span. Not saved: after a restart the two-minute gap decides, as before.
+    /// </summary>
+    private bool _spanClosed;
+
     public TelemetryWalletStore(string? directory = null)
     {
         _path = Path.Combine(directory ?? Quantumwake.Core.AppPaths.Root, "telemetry-wallet.json");
@@ -93,15 +99,24 @@ public sealed class TelemetryWalletStore
     }
 
     /// <summary>Takes one reading; returns true when it was a change and was kept.</summary>
-    public bool Note(DateTimeOffset at, long balance)
+    /// <param name="play">
+    /// False while the game says it is in the main menu, loading or in Arena
+    /// Commander (1.4.6, <see cref="Quantumwake.Core.Telemetry.GamePhase.CountsAsPlay"/>):
+    /// the balance is still kept, but the moment is no streamed hour, and the
+    /// span it interrupts is closed so the next one starts afresh rather than
+    /// bridging the gap.
+    /// </param>
+    public bool Note(DateTimeOffset at, long balance, bool play = true)
     {
         lock (_gate)
         {
             _seenAt = at;
-            if (_spans.Count > 0 && at >= _spans[^1].To && at - _spans[^1].To <= SpanGap)
+            if (!play) _spanClosed = true;
+            else if (!_spanClosed && _spans.Count > 0 && at >= _spans[^1].To && at - _spans[^1].To <= SpanGap)
                 _spans[^1] = _spans[^1] with { To = at };
             else
             {
+                _spanClosed = false;
                 _spans.Add(new StreamedSpan(at, at));
                 if (_spans.Count > SpansKept) _spans.RemoveRange(0, _spans.Count - SpansKept);
             }
@@ -115,6 +130,16 @@ public sealed class TelemetryWalletStore
             Save(at);
             return true;
         }
+    }
+
+    /// <summary>
+    /// The game said it is out of play with no balance to note: the main menu
+    /// may send none. Ends the open span all the same, so a quick trip to the
+    /// menu and back is not bridged by the two-minute gap.
+    /// </summary>
+    public void OutOfPlay()
+    {
+        lock (_gate) _spanClosed = true;
     }
 
     private void Save(DateTimeOffset at)

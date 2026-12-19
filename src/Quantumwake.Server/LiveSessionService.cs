@@ -59,6 +59,13 @@ public sealed record NowState
 
     /// <summary>Place, law, crime stat and tracked contract as 5.0's telemetry states them (1.4.4); null without.</summary>
     public GameSays? GameSays { get; init; }
+
+    /// <summary>
+    /// Main menu, loading or in game, the pause menu and the game mode, as 5.0
+    /// states them (1.4.6); null without a fresh frame or from a stream with no
+    /// game block, when the page goes by the log as before.
+    /// </summary>
+    public Quantumwake.Core.Telemetry.GamePhase? Game { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -860,6 +867,7 @@ public sealed partial class LiveSessionService : BackgroundService
             Seat = SeatNow.From(frame),
             Situation = StreamDeckSituation.Of(frame),
             GameSays = GameSays.From(frame, _telemetry?.Contract()),
+            Game = Quantumwake.Core.Telemetry.GamePhase.Of(frame),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,

@@ -1379,8 +1379,10 @@ function renderNowFocus(state, briefing = pilotBriefing) {
  */
 function overlayStripLines(state, briefing, live, event, cash) {
   const closed = gameClosed(state);
+  const phase = gamePhaseWords(state);
   const where = !state ? tx('Waiting for the game')
     : closed ? tx('Game closed')
+      : phase?.out ? phase.where
       : state.travelling ? `${tx('In quantum')} → ${state.travellingTo || tx('Destination not identified')}`
         : state.location || (state.inGame ? tx('Location unknown') : tx('In menus'));
   const ship = !closed && state?.inGame && state.ship ? state.ship : '';
@@ -1486,7 +1488,12 @@ function renderFlightTelemetry(state) {
     : state.ship ? tx('The ship last retrieved, from the game log') : '';
   // Following a log is not the same as the game running: the log outlives it.
   const closed = gameClosed(state);
-  link.textContent = closed ? tx('Game closed') : state.connected ? tx('Live') : tx('Standing by');
+  const phase = gamePhaseWords(state);
+  if (phase?.out) {
+    system.textContent = phase.where;
+    location.textContent = phase.doing;
+  }
+  link.textContent = closed ? tx('Game closed') : phase?.link ? phase.link : state.connected ? tx('Live') : tx('Standing by');
   ribbon.dataset.link = state.connected && !closed ? 'live' : 'idle';
   ribbon.dataset.travel = state.travelling ? 'quantum' : 'local';
   applyFlightAtmosphere(state);
@@ -1569,8 +1576,10 @@ function renderNow(state) {
   renderNowSeat(state.seat);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
+  const phase = gamePhaseWords(state);
   $('#now-mode').textContent = closed ? tx('game closed')
-    : state.inGame ? (state.gameRules || tx('in game')) : tx('frontend / menus');
+    : phase?.doing ? phase.doing
+      : state.inGame ? (state.gameRules || tx('in game')) : tx('frontend / menus');
   $('#now-clock').textContent = nowClock(state);
   renderNowClosed(state);
   markEmptyStatusFields(state);
@@ -1956,7 +1965,7 @@ function renderBalanceEarning(state) {
   $('#now-earning-trading').hidden = !lines.trading;
   $('#now-earning-trading-value').textContent = lines.trading || '';
   $('#now-earning-note').textContent =
-    tx('From the game’s telemetry: contracts, bounties, fees and repairs are all in it, and only the hours it was streaming count. Cargo bought and not yet sold counts as spent until it sells.');
+    tx('From the game’s telemetry: contracts, bounties, fees and repairs are all in it, and only the hours it was streaming count, less the main menu, loading screens and Arena Commander where the game says so. Cargo bought and not yet sold counts as spent until it sells.');
 }
 
 /**
@@ -2598,6 +2607,29 @@ setInterval(() => { $('#now-clock').textContent = nowClock(nowState); renderNowC
  * with no Game.log to follow, says nothing, and nothing is not closed.
  */
 function gameClosed(state) { return state?.gameRunning === false; }
+
+/**
+ * What the game itself says it is doing (5.0's game block, 1.4.6): main
+ * menu, loading, or a mode that is not the universe, and the pause menu.
+ * Null when it said nothing - 4.10, the stand-in, the game closed - and
+ * then every caller goes by the log as it always did. The stream keeps
+ * coming through menus and loading screens on 5.0, so without this the
+ * page would sit on the last place and ship as if frozen.
+ */
+function gamePhaseWords(state) {
+  const g = gameClosed(state) ? null : state?.game;
+  if (!g) return null;
+  const mode = g.mode && /^EA_/.test(g.mode)
+    ? g.mode.slice(3).replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim()
+    : null;
+  if (g.state === 'FRONT_END' || g.mode === 'SC_Frontend')
+    return { where: tx('Main menu'), doing: tx('in the main menu'), chip: tx('MAIN MENU'), link: tx('In the menu'), out: true, menu: false };
+  if (g.state === 'LOADING')
+    return { where: tx('Loading'), doing: tx('loading'), chip: tx('LOADING'), link: tx('Loading'), out: true, menu: false };
+  if (mode)
+    return { where: null, doing: tx('Arena: {mode}', { mode }), chip: tx('ARENA · {mode}', { mode: mode.toUpperCase() }), link: null, out: false, menu: !!g.menuOpen, arena: mode };
+  return g.menuOpen ? { where: null, doing: null, chip: null, link: null, out: false, menu: true } : null;
+}
 
 /** The session's length: still counting while it is flown, stopped at its last line once the game closes. */
 function nowClock(state) {
@@ -24330,7 +24362,7 @@ async function postTelemetry(path, change, box, method = 'POST') {
 const LOGBOOK_TOPICS = {
   stream: 'Telemetry', ship: 'Ship', seat: 'Seat', mode: 'Activity', place: 'Place', law: 'Law',
   quantum: 'Quantum', contract: 'Contract', crime: 'Crime stat', lights: 'Warning lights',
-  countermeasures: 'Countermeasures', event: 'Event',
+  countermeasures: 'Countermeasures', event: 'Event', game: 'Game',
 };
 
 /** One entry as the list shows it: when, what and the value said plainly. */
@@ -24340,6 +24372,7 @@ function logbookLine(entry) {
   if (entry.topic === 'stream') value = value === 'on' ? tx('started') : tx('stopped');
   else if (value == null) value = tx('no longer sent');
   else if (entry.topic === 'lights' && value === 'none') value = tx('all clear');
+  else if (entry.topic === 'game') value = value.replace('SC_Default', tx('universe')).replace('SC_Frontend', tx('main menu'));
   return { when: new Date(entry.at), topic, value, kind: entry.topic };
 }
 
@@ -42418,13 +42451,14 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   const told = says?.place?.length ? says.place.slice(-3) : null;
   const where = told || [s.locationSystem, s.locationBody, s.location].filter((p, i, all) => p && all.indexOf(p) === i);
   const level = String(s.confidence || '').toLowerCase();
-  const doing = closed ? null : NOW_SITUATION_WORDS[s.situation] || null;
+  const phase = gamePhaseWords(s);
+  const doing = closed ? null : phase?.out ? null : NOW_SITUATION_WORDS[s.situation] || null;
   const model = {
-    where: where.length ? where : [closed ? tx('Game closed') : s.inGame ? tx('Unknown') : tx('In menus')],
+    where: phase?.out ? [phase.where] : where.length ? where : [closed ? tx('Game closed') : s.inGame ? tx('Unknown') : tx('In menus')],
     confidence: told ? tx('from the game') : s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
     confidenceLevel: told ? 'game' : s.location ? level : '',
     ship: s.ship || null,
-    seat: doing ? tx(doing) : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
+    seat: phase?.out ? phase.doing : doing ? tx(doing) : phase?.arena ? phase.doing : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
     states: [],
     quantum: null,
     facts: [],
@@ -42448,6 +42482,9 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     if (seat.coupled === false) model.states.push({ text: tx('DECOUPLED'), tone: 'on' });
     if (seat.gear) model.states.push({ text: String(seat.gear).toUpperCase() === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
   }
+  // The game's own state (5.0, 1.4.6): a loading screen or the menu is said, not frozen through.
+  if (phase?.chip) model.states.push({ text: phase.chip, tone: phase.out ? 'warn' : 'on' });
+  if (phase?.menu) model.states.push({ text: tx('MENU OPEN'), tone: null });
   // Where the law stands, from the game (5.0): only what it said.
   if (says?.armistice) model.states.push({ text: tx('ARMISTICE'), tone: 'on' });
   if (says?.crimeStat > 0) model.states.push({ text: tx('CRIME STAT {n}', { n: says.crimeStat }), tone: 'warn' });

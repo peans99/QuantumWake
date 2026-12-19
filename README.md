@@ -450,8 +450,20 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.5
+### 1.4.6
 
+- **Menus and loading screens are said, not frozen through.** On Star
+  Citizen 5.0, when the game reports it is in the main menu or on a loading
+  screen, the Now page, the top bar and the overlay say *Main menu* or
+  *Loading* instead of showing your last place as if nothing had moved. The
+  pause menu shows as MENU OPEN, and Arena Commander or Star Marine as ARENA
+  with the mode's name.
+- **The earning rate leaves out time that is not play.** Hours spent in the
+  main menu, on loading screens or in Arena Commander no longer count
+  towards your aUEC per hour, where the game reports them. The pause menu
+  still counts, since the universe carries on while it is open. The
+  telemetry logbook now keeps a line each time the game moves between these.
+  Nothing changes on a game that does not report its state.
 - **The Now page follows what you are doing.** With game telemetry on,
   the cards for what you are doing come first:
   - flying: the instruments and your route;
