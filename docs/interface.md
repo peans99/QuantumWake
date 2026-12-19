@@ -169,6 +169,15 @@ build sends no telemetry, telemetry is off in Settings, or the stream has
 not started.
 
 The Current status card is hidden on the dashboard because the console
-says the same things. It stays in the overlay, which keeps its own layout
-until the overlay gets the console's tiles.
+says the same things.
+
+In the overlay (1.3.75) the console is a card like the others, named
+`console` in the layout. Layouts saved before it existed get it switched on
+through the same Known list that brought every other new card in. Every
+preset but Full leads with it in place of the location, ship and session
+cards. The widget is about 330 px wide, so the console stacks there: the
+ship panel as a header, tiles at a 96 px minimum width, and the lights under
+them. Tick labels and side notes are dropped at that size; a tile's colour
+still marks a low reading. When both the console and the old status parts
+are ticked, the status card stands down so the two never repeat each other.
 

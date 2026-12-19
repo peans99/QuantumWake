@@ -49,7 +49,8 @@ public class OverlayPresetTests
         var saved = page.BodyOf("/api/overlay/layout");
         Assert.Contains("\"loadout\"", saved);
         Assert.Contains("\"stash\"", saved);
-        Assert.Contains("\"respawn\"", saved);
+        // Where you wake up is a line of the console since 1.3.75, not a card of its own.
+        Assert.Contains("\"console\"", saved);
     }
 
     [Fact]

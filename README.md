@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.74
+### 1.3.75
 
 - **A cleaner Now page that works as a second screen.** The top of Now is
   now a console. On the left is where you are, the ship you are in, its
@@ -467,9 +467,16 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 - **The cards below fill the width of the screen.** They used to leave an
   empty column beside them. The flight record chart moves to the bottom of
   the page. The location, ship and session that the Current status card
-  showed are now in the console, so that card only appears in the overlay.
+  showed are now in the console, so that card is no longer shown.
 - **It fits a tablet.** On a narrow screen the tiles reflow under the ship
   panel, so a tablet or a small window next to the game works too.
+- **The overlay gets the same look.** The in-game widget now opens on the
+  console too: the ship and the jump on top, then the readings two or three
+  to a row, then the warning lights. Its cards and tabs match it. Your saved
+  overlay layout gets the console switched on. Every layout you pick from
+  the overlay's menu now starts with the console instead of the separate
+  location, ship and session cards. If you would rather not have the
+  console, untick *Console* in Settings → Overlay.
 
 ### 1.3.73
 

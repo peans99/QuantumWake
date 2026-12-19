@@ -12845,6 +12845,7 @@ const OVERLAY_LABELS = {
   feed: 'Live feed', stats: 'This session', job: 'Job in hand', trade: 'Trade from here',
   checklist: 'Checklist', refinery: 'Refinery', event: 'Event', target: 'Target', fracture: 'Fracture',
   instruments: 'Instruments (game telemetry)',
+  console: 'Console (readings and warning lights)',
   telemetry: 'Telemetry',
   // Named as the Now page titles them, so the tick and the card read alike.
   briefing: 'What to do next', trip: 'Flight plan', respawn: 'Respawn', status: 'Current status',
@@ -20104,13 +20105,14 @@ const OVERLAY_STATUS_PARTS = ['location', 'ship', 'session', 'handle', 'respawn'
 const OVERLAY_PRESETS = {
   // The event card hides itself when no event is being played, so the layouts
   // whose work pays into one carry it without costing anyone a row.
-  flight: { tabs: ['now', 'map', 'logbook'], cards: ['location', 'briefing', 'ship', 'session', 'feed', 'event'], density: 'compact' },
+  // The console (1.3.75) leads each one: it carries the place, ship and session the status card did.
+  flight: { tabs: ['now', 'map', 'logbook'], cards: ['console', 'briefing', 'feed', 'event'], density: 'compact' },
   // The fracture card hides itself until live reading has seen a charge window.
-  mining: { tabs: ['now', 'map', 'commodities', 'market'], cards: ['fracture', 'location', 'briefing', 'ship', 'session', 'feed', 'trade', 'event'], density: 'compact' },
+  mining: { tabs: ['now', 'map', 'commodities', 'market'], cards: ['fracture', 'console', 'briefing', 'feed', 'trade', 'event'], density: 'compact' },
   // The target card hides itself until live reading has seen a lock.
-  combat: { tabs: ['now', 'jobs', 'map', 'loadout', 'stash'], cards: ['target', 'location', 'briefing', 'ship', 'session', 'handle', 'feed', 'stats', 'respawn', 'event'], density: 'compact' },
-  trading: { tabs: ['now', 'jobs', 'commodities', 'market'], cards: ['location', 'briefing', 'ship', 'trip', 'trade', 'event'], density: 'compact' },
-  minimal: { tabs: ['now', 'map'], cards: ['location', 'ship', 'session'], density: 'tiny' },
+  combat: { tabs: ['now', 'jobs', 'map', 'loadout', 'stash'], cards: ['target', 'console', 'briefing', 'feed', 'event'], density: 'compact' },
+  trading: { tabs: ['now', 'jobs', 'commodities', 'market'], cards: ['console', 'briefing', 'trip', 'trade', 'event'], density: 'compact' },
+  minimal: { tabs: ['now', 'map'], cards: ['console'], density: 'tiny' },
   full: null,
 };
 
@@ -41670,7 +41672,8 @@ let instrumentsPop = targetPopIdle();
 function instrumentsWanted() {
   if (typeof QwMfd === 'undefined' || typeof QwMfdDraw === 'undefined' || !telemetryOffered()) return false;
   if (!$('#now-instruments-card') || nowState?.seat?.where !== 'ship') return false;
-  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).includes('instruments')) return false;
+  // The console's tiles read the same frame (1.3.75), so either card is reason to ask.
+  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => c === 'instruments' || c === 'console')) return false;
   // The overlay asks off the Now view too: a landing brings it back there.
   return (isOverlay || shownView === 'now') && document.visibilityState !== 'hidden';
 }

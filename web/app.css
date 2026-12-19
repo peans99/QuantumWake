@@ -9580,7 +9580,7 @@ body:not(.overlay) #view-now.active { display: flex; flex-direction: column; }
 body:not(.overlay) #view-now > * { min-width: 0; }
 /* The flight record is history, not a reading: it moves below the cards. */
 body:not(.overlay) #view-now .wake-record { order: 10; margin-top: var(--gap); }
-body.overlay .now-console, body.overlay .console-status { display: none; }
+body.overlay .now-console.layout-off, body.overlay .console-status.layout-off { display: none; }
 /* The console carries location, ship, session and pilot; the status card
    that held them would only say them twice. Its settings stay for the overlay. */
 body:not(.overlay) #view-now #now-status-card { display: none; }
@@ -9708,3 +9708,66 @@ body:not(.overlay) #view-now .now-focus { border-radius: 4px; clip-path: none; }
   .console-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .console-figure b { font-size: 28px; }
 }
+
+/* ---------- the overlay in the console's look (1.3.75) ----------
+   The widget is about 330 px wide, so the console stacks there: the ship
+   panel as a header, the tiles two or three to a row with the figure and its
+   bar but no tick labels, and the lights under them. The cards take the
+   same square panel and caps label, a shade more opaque than the dashboard's
+   because a game is moving behind them. */
+body.overlay #view-now.active { display: flex; flex-direction: column; }
+body.overlay #view-now .wake-record { display: none; }
+/* The console carries what the status card did; a layout saved before it
+   existed has both ticked, and the card would only repeat it. */
+body.overlay #view-now:has(> #now-console:not(.layout-off)) #now-status-card { display: none; }
+body.overlay .now-console { order: -2; grid-template-columns: 1fr; gap: 5px; margin: 0 0 6px; }
+body.overlay .console-ship { padding: 7px 9px; gap: 3px; background: rgba(5, 11, 15, .9); }
+body.overlay .console-where { font-size: 10px; margin-top: 2px; }
+body.overlay .console-confidence { font-size: 8.5px; }
+body.overlay .console-ship-name { font-size: 15px; margin-top: 2px; }
+body.overlay .console-chip { font-size: 8.5px; padding: 2px 5px; }
+body.overlay .console-quantum { font-size: 11px; padding: 4px 6px; }
+body.overlay .console-facts { padding-top: 3px; gap: 2px; }
+body.overlay .console-fact { font-size: 10.5px; }
+body.overlay .console-fact dt { font-size: 8.5px; }
+body.overlay .console-head, body.overlay .console-tile-head { font-size: 8.5px; letter-spacing: .16em; }
+body.overlay .console-head em, body.overlay .console-tile-head em { font-size: 8px; }
+body.overlay .console-tiles { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 5px; }
+body.overlay .console-tile { min-height: 0; padding: 6px 8px 5px; background: rgba(5, 11, 15, .9); }
+body.overlay .console-figure { padding-top: 4px; gap: 3px; }
+body.overlay .console-figure b { font-size: 21px; }
+body.overlay .console-figure small { font-size: 10px; }
+body.overlay .console-scale { height: 8px; margin-top: 4px; }
+body.overlay .console-scale .ticks { display: none; }
+body.overlay .console-scale .mark { height: 8px; }
+body.overlay .console-note { font-size: 10px; padding: 5px 7px; }
+body.overlay #view-now > .console-status {
+  position: static; order: -1; margin: 0 0 6px; padding: 4px 6px; gap: 4px 8px; font-size: 8.5px;
+}
+body.overlay .console-lamp { font-size: 7.5px; padding: 2px 4px; }
+body.overlay.density-tiny .console-tile .console-figure b { font-size: 17px; }
+body.overlay.density-tiny .console-tile-head span::before,
+body.overlay.density-tiny .console-head::before { display: none; }
+
+/* The cards: square panels, a tracked caps label, no amber bracket. */
+body.overlay:not(.expanded):not(.high-contrast) .card {
+  border: 1px solid #1b2d35; border-radius: 4px; clip-path: none; background: rgba(5, 11, 15, .9);
+}
+body.overlay .card > .card-label {
+  font: 700 8.5px "Bahnschrift", var(--display); letter-spacing: .18em; text-transform: uppercase; color: #9ab5bf;
+}
+/* The view tabs as the console's: tracked caps, a cyan bar under the one open. */
+body.overlay .tabs button[data-view] { font-family: "Bahnschrift", var(--display); letter-spacing: .14em; }
+body.overlay .tabs button[data-view].active { color: #59cee0; }
+body.overlay .tabs button[data-view].active::after { background: #59cee0; box-shadow: none; }
+
+/* The glance strip in the same panel. */
+body.overlay.glance .overlay-strip {
+  border: 1px solid #1b2d35; border-left: 2px solid #59cee0; border-radius: 0 4px 4px 0;
+  background: rgba(5, 11, 15, .9); font-family: "Bahnschrift", var(--display);
+}
+
+/* A tile is ~95 px wide in the widget: the label gets the room, and the
+   side note goes - a low reading still says so in its colour. */
+body.overlay .console-tile-head { letter-spacing: .1em; }
+body.overlay .console-tile-head em { display: none; }

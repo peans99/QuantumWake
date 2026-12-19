@@ -33,6 +33,22 @@ public class OverlayLayoutTests : IDisposable
     }
 
     [Fact]
+    public void The_console_arrives_switched_on_in_a_layout_saved_before_it()
+    {
+        // Saved by 1.3.74, which offered everything but the console (1.3.75).
+        WriteLayout("""
+            {"Tabs":["now"],"Cards":["location","ship","feed"],"Density":"compact",
+             "Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],
+             "TelemetryOffered":true}
+            """);
+
+        var cards = new OverlayLayoutStore(_directory).Current.Cards;
+
+        Assert.Contains("console", cards);
+        Assert.DoesNotContain("briefing", cards);
+    }
+
+    [Fact]
     public void A_card_switched_off_stays_off()
     {
         var store = new OverlayLayoutStore(_directory);
@@ -122,7 +138,8 @@ public class OverlayLayoutTests : IDisposable
         WriteLayout("""{"Tabs":["now"],"Cards":["location","ship"],"Density":"compact","Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],"HighContrast":false,"PopTarget":true}""");
 
         var store = new OverlayLayoutStore(_directory);
-        Assert.Equal(["location", "ship", "instruments"], store.Current.Cards);
+        // The console (1.3.75) is new to this layout too, so it arrives with it.
+        Assert.Equal(["console", "location", "ship", "instruments"], store.Current.Cards);
 
         // Switched off where the tick can be seen, it stays off.
         var saved = store.Save(new OverlayLayout(["now"], ["location", "ship"], "compact"));

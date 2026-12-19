@@ -162,6 +162,15 @@ public sealed class NowConsoleTests
     }
 
     [Fact]
+    public void Every_overlay_layout_but_full_leads_with_the_console_instead_of_the_status_parts()
+    {
+        var page = new Page();
+        Assert.Equal("flight,mining,combat,trading,minimal",
+            page.Text("Object.entries(OVERLAY_PRESETS).filter(([, p]) => p && p.cards.includes('console')).map(([n]) => n).join()"));
+        Assert.Equal("", page.Text("Object.entries(OVERLAY_PRESETS).filter(([, p]) => p && p.cards.some((c) => OVERLAY_STATUS_PARTS.includes(c))).map(([n]) => n).join()"));
+    }
+
+    [Fact]
     public void The_page_carries_the_console_above_the_cards_and_the_strip_below()
     {
         var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "index.html"));
