@@ -112,22 +112,14 @@ window.QwMfd = (() => {
       icon: 'M2.5 5.8 9 3.4v14.8L2.5 20.6zM9 3.4l6 2.4v14.8l-6-2.4M15 5.8l6.5-2.4v14.8L15 20.6' },
     { id: 'mission-done', label: 'Mission · open checklist', caption: 'DONE', short: 'DONE',
       icon: 'M4 12.5l5.5 5.5L20 6' },
-    { id: 'mission-contract', label: 'Mission · open active contract', caption: 'CNTRCT', short: 'CNTR',
-      icon: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6' },
-    { id: 'mission-list', label: 'Mission · open shopping list', caption: 'LIST', short: 'LIST',
-      icon: 'M9 6.5h11M9 12h11M9 17.5h11M4 6l1.2 1.2L7.5 4.5' },
-    { id: 'act', label: 'Page · Act', caption: 'ACT', short: 'ACT',
+    { id: 'act', label: 'Page · Plan', caption: 'PLAN', short: 'PLAN',
       icon: 'M4 5h16v14H4zM8 12l3 3 5-6' },
     { id: 'cargo', label: 'Page · Cargo', caption: 'CARGO', short: 'CRGO',
       icon: 'M3 8l9-4 9 4v8l-9 4-9-4zM3 8l9 4 9-4M12 12v8' },
-    { id: 'contract', label: 'Page · Contract', caption: 'CNTRCT', short: 'CNTR',
-      icon: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6' },
     { id: 'event', label: 'Page · Event progress', caption: 'EVENT', short: 'EVNT',
       icon: 'M12 3v18M5 7h14M5 12h14M5 17h14M8 5v4M16 10v4M10 15v4' },
     { id: 'target', label: 'Page · Target', caption: 'TARGET', short: 'TGT',
       icon: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 6.5a5.5 5.5 0 1 0 .1 0M12 11.2v1.6' },
-    { id: 'charge', label: 'Page · Fracture charge', caption: 'CHARGE', short: 'CHRG',
-      icon: 'M5 19a10 10 0 0 1 14-14M7.5 19a7.5 7.5 0 0 1 10-10M14 4h6v3h-6zM3 21h4' },
     { id: 'fly', label: 'Page · Flight systems', caption: 'FLIGHT', short: 'FLT',
       icon: 'M12 2.5c1 0 1.6 1.4 1.6 3v4.2l7.4 4.4v2l-7.4-2.2v4l2.4 1.8v1.8L12 20.4l-4 1.1v-1.8l2.4-1.8v-4L3 16.1v-2l7.4-4.4V5.5c0-1.6.6-3 1.6-3z' },
     { id: 'power', label: 'Page · Power', caption: 'POWER', short: 'PWR',
@@ -150,8 +142,6 @@ window.QwMfd = (() => {
       icon: 'M9 11a3.2 3.2 0 1 0 .1 0M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 5.4a3.2 3.2 0 0 1 0 6.2M17.5 15.4c2 .8 3 2.4 3 4.6' },
     { id: 'money', label: 'Page · Money', caption: 'MONEY', short: 'MNY',
       icon: 'M12 2.5v19M8 7h6.5a2.75 2.75 0 0 1 0 5.5h-5a2.75 2.75 0 0 0 0 5.5H16' },
-    { id: 'list', label: 'Page · List', caption: 'LIST', short: 'LIST',
-      icon: 'M9 6.5h11M9 12h11M9 17.5h11M4 6l1.2 1.2L7.5 4.5M4 17.5l1.2 1.2 2.3-2.7' },
     { id: 'ship', label: 'Page · Ship', caption: 'SHIP', short: 'SHIP',
       icon: 'M12 2.2c3 3 4.6 7 4.6 11l-4.6 4.2-4.6-4.2c0-4 1.6-8 4.6-11zM12 9.4a1.7 1.7 0 1 0 .1 0M7.6 15.2 5 19.6l4.2-1.2M16.4 15.2l2.6 4.4-4.2-1.2' },
     { id: 'here', label: 'Page · Here', caption: 'HERE', short: 'HERE',
@@ -172,8 +162,6 @@ window.QwMfd = (() => {
       icon: 'M12 21.2s6.8-6.4 6.8-11.2a6.8 6.8 0 1 0-13.6 0c0 4.8 6.8 11.2 6.8 11.2zM12 7.6a2.4 2.4 0 1 0 .1 0' },
     { id: 'map-here', label: 'Radar · lock current body', caption: 'HERE', short: 'HERE',
       icon: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 7.5a4.5 4.5 0 1 0 .1 0' },
-    { id: 'server', label: 'Page · Server', caption: 'SERVER', short: 'SRVR',
-      icon: 'M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.01M7 16.5h.01M12 10v4' },
     { id: 'log', label: 'Page · Log', caption: 'LOG', short: 'LOG',
       icon: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6M9 8h2' },
     { id: 'prev', label: 'Previous page', caption: 'PREV', short: 'PRV', icon: 'M15 4L7 12l8 8' },
@@ -209,15 +197,18 @@ window.QwMfd = (() => {
      cost a press on the way to everything and sorted nothing. Each category
      fits the five top buttons by itself: four screens at most, and the row has
      five. The tree still nests to any depth if a branch ever earns it. */
+  /* Live leads (1.3.62): it is the menu used in the seat, and the other four
+     are read between flights, so it takes the first button rather than the
+     fifth. The four were trimmed the same day, by pages that showed the same
+     thing twice or one thing on its own (Nicolas, 2026-12-18: "optimize menu
+     structure specially anything pre live"): Contract folded into Mission,
+     which already led with the same contract; Shopping into Checklist, now
+     Plan, since both are plans made on the dashboard and both sat empty until
+     one was; Fracture charge into Mining; Server into Session. Their ids stay
+     in pageIds and lead to the page they joined (pageAlias). The Flight menu
+     is Travel, so FLIGHT names one thing: Live's flight page. Its id stays
+     'flight' for buttons saved to it. */
   const groups = [
-    { id: 'flight', title: 'Flight', short: 'FLT', icon: 'nav', hint: 'Where you are, and what you fly',
-      children: ['nav', 'map', 'services', 'ship', 'here'] },
-    { id: 'operations', title: 'Operations', short: 'OPS', icon: 'task', hint: 'Plan, checklist, jobs',
-      children: ['task', 'act', 'contract', 'event', 'list'] },
-    { id: 'resources', title: 'Resources', short: 'RSRC', icon: 'cargo', hint: 'Cargo, money, mining',
-      children: ['cargo', 'ledger', 'mine', 'charge', 'money'] },
-    { id: 'pilot', title: 'Pilot', short: 'PLT', icon: 'status', hint: 'Session, server, activity, crew and log',
-      children: ['status', 'server', 'feed', 'crew', 'log'] },
     /* What is happening right now, each page needing a live source: the
        target panel is read off the screen, and landing comes from the game's
        telemetry (1.2.77). Called Combat until Landing joined it; the id stays,
@@ -225,9 +216,18 @@ window.QwMfd = (() => {
     /* WEAPONS (1.3.14) is the sixth, so it is on the menu's side column and
        on POWER's, which it grew out of; the top row holds five. */
     { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing, power, shields, weapons, callouts and your body, as they happen',
-      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'] }
+      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'] },
+    // The map, since Live's crosshair beside it would make two of a kind.
+    { id: 'flight', title: 'Travel', short: 'TRVL', icon: 'map', hint: 'Where you are, where to go, and what you fly',
+      children: ['nav', 'map', 'services', 'ship', 'here'] },
+    { id: 'operations', title: 'Operations', short: 'OPS', icon: 'task', hint: 'Mission, plan, event',
+      children: ['task', 'act', 'event'] },
+    { id: 'resources', title: 'Resources', short: 'RSRC', icon: 'cargo', hint: 'Cargo, money, mining',
+      children: ['cargo', 'ledger', 'mine', 'money'] },
+    { id: 'pilot', title: 'Pilot', short: 'PLT', icon: 'status', hint: 'Session and server, activity, crew and log',
+      children: ['status', 'feed', 'crew', 'log'] },
   ];
-  const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
+  const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Plan',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
     server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons', loadout: 'Loadout', missiles: 'Missiles' };
@@ -409,11 +409,17 @@ window.QwMfd = (() => {
      an alias for POWER. */
   /* body: BODY had a page of its own in 1.2.122-1.2.123; since 1.2.124 it is
      what FLIGHT shows out of the seat, so a frame left on it opens FLIGHT. */
-  const pageAlias = { land: 'fly', systems: 'power', body: 'fly' };
+  /* The four folded in 1.3.62 (see groups): a button, a deck key or a frame
+     left on one opens the page it joined. */
+  const pageAlias = { land: 'fly', systems: 'power', body: 'fly', contract: 'task', list: 'act', charge: 'mine', server: 'status' };
+  const retired = id => !!pageAlias[id];
+  const commandAlias = { contract: 'task', list: 'act', charge: 'mine', server: 'status', 'mission-contract': 'task', 'mission-list': 'act' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
-      ? ['mission-map', 'mission-done', 'mission-contract', 'mission-list', 'home']
+      // Contract is this page and Shopping is Plan since 1.3.62, so the row
+      // keeps the two that go somewhere else.
+      ? ['mission-map', 'mission-done', 'event', 'home']
       : menuItems(screen);
   /* A page with its own side actions uses them; anywhere else the side
      column carries the menu's sixth to tenth entries (1.2.81), so a category
@@ -447,13 +453,13 @@ window.QwMfd = (() => {
   function restoreScreen(preferences, fallback = 'home') {
     if (pageAlias[preferences?.screen]) return pageAlias[preferences.screen];
     if (validScreen(preferences?.screen)) return preferences.screen;
-    if (Number.isInteger(preferences?.page) && pageIds[preferences.page]) return pageIds[preferences.page];
+    if (Number.isInteger(preferences?.page) && pageIds[preferences.page]) return pageAlias[pageIds[preferences.page]] || pageIds[preferences.page];
     return validScreen(fallback) ? fallback : 'home';
   }
-  const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'calls'];
+  const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'calls', 'status', 'task'];
   /* Pages whose picture is the whole of what the rows list - a bar per
      place, a bar per list - so the overview is the picture alone. */
-  const pictureOnly = ['mine', 'list'];
+  const pictureOnly = ['mine'];
   function readingView(id, rows, details, pictured = false) {
     // The cargo qualifier must travel with both views, never disappear behind More.
     const qualifier = rows.filter(r => r[0] === 'NOT A MANIFEST');
@@ -537,7 +543,9 @@ window.QwMfd = (() => {
     const map = {};
     const has = n => Object.prototype.hasOwnProperty.call(stored, n) || Object.prototype.hasOwnProperty.call(stored, String(n));
     for (let n = 1; n <= BUTTONS; n++) {
-      const id = stored[n] ?? stored[String(n)];
+      // A button saved on a page folded away (1.3.62) keeps working: it is
+      // stored as the page it joined rather than dropped as unknown.
+      const id = commandAlias[stored[n] ?? stored[String(n)]] || (stored[n] ?? stored[String(n)]);
       if (typeof id === 'string' && commands.some(c => c.id === id)) map[n] = id;
       else if (has(n) && (id === null || id === '')) map[n] = null;
       else if (!has(n) && (sideDefaults[n] || rightDefaults[n])) map[n] = sideDefaults[n] || rightDefaults[n];
@@ -638,7 +646,7 @@ window.QwMfd = (() => {
 
   function effect(id) {
     if (typeof id === 'string' && id.startsWith('game:')) return { game: id.slice(5) };
-    const page = pageIds.indexOf(id);
+    const page = pageIds.indexOf(pageAlias[id] || id);
     if (page >= 0) return { page };
     if (menuNodes[id] || id === 'home' || id === 'back') return { menu: id };
     if (/^menu-[1-5]$/.test(id || '')) return { slot: Number(id.slice(-1)) };
@@ -650,7 +658,7 @@ window.QwMfd = (() => {
       'map-prev': { radar: -1 }, 'map-next': { radar: 1 },
       'map-pois': { pois: true }, 'map-here': { radarHere: true },
       'mission-map': { mission: 'map' }, 'mission-done': { mission: 'act' },
-      'mission-contract': { mission: 'contract' }, 'mission-list': { mission: 'list' },
+      'mission-contract': { mission: 'task' }, 'mission-list': { mission: 'act' },
       confirm: { confirm: true } })[id] || null;
   }
   function action(button, stored) {
@@ -813,7 +821,7 @@ window.QwMfd = (() => {
       // A missile can come from a ship nobody locked.
       const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
       if (combat?.target || missile) return 'target';
-      if (live.status?.fracture?.active) return 'charge';
+      if (live.status?.fracture?.active) return 'mine';
     }
     if (targetedWanted(telemetry)) return 'target';
     // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
@@ -1362,6 +1370,32 @@ window.QwMfd = (() => {
     };
   }
 
+  /* The Live menu's line for a telemetry page (1.3.62): the page's own
+     reading in a few words, where five of its eight lines all said "Game
+     telemetry coming in". Built from the same model the page draws, so the
+     line cannot say what the page does not. Null when there is no reading,
+     and the menu says whether the feed is in instead. */
+  function liveLine(id, t, weaponNames = null) {
+    const m = feedPages[id] === 'telemetry' ? instrument(id, t, weaponNames) : null;
+    if (!m || m.message) return null;
+    const counts = list => (list || []).map(c => c.label + ' ' + c.value);
+    const join = parts => parts.filter(Boolean).join(' · ') || null;
+    switch (m.kind) {
+      case 'flight': return join([m.status, m.tiles?.[0] && `${m.tiles[0].value} m/s`, ...(m.modes || []), ...(m.warnings || [])]);
+      case 'body': return join([m.status, ...(m.warnings || [])]);
+      case 'power': return join([m.hull && say('HULL {value}', { value: m.hull.text }),
+        m.off || say('All systems on')]);
+      case 'shields': return m.level ? say('SHIELDS {value}', { value: m.level.text })
+        : m.powered === true ? say('SHIELDS ON') : m.powered === false ? say('SHIELDS OFF') : null;
+      case 'weapons': return join([m.guns.length ? say('{ready}/{n} RDY', { ready: m.ready, n: m.guns.length }) : null,
+        m.powered ? null : say('WPN OFF'), ...counts(m.counts)]);
+      case 'loadout': return m.show === 'missiles'
+        // The fit comes off the ship model, which only the page loads.
+        ? say('As fitted · not a live count')
+        : join([m.guns.length ? say('{ready}/{n} RDY', { ready: m.ready, n: m.guns.length }) : null, say('on the ship')]);
+      default: return null;
+    }
+  }
   function pageInstrument(screen, { state, briefing, live, map, now, trail, extra } = {}) {
     const s = state || {};
     if (screen === 'target') {
@@ -1428,16 +1462,18 @@ window.QwMfd = (() => {
         sold: cargo?.soldScu ?? null,
       };
     }
-    if (screen === 'charge') {
+    if (screen === 'charge' || screen === 'mine') {
       const fracture = live?.enabled ? live?.status?.fracture : null;
-      if (!fracture?.active) return null;
-      return {
+      // Mining shows the charge while a rock is being cracked (1.3.62), and
+      // its ranked places the rest of the time.
+      if (fracture?.active) return {
         kind: 'charge',
         zone: fracture.state === 'in' ? 'in' : fracture.state === 'above' ? 'above' : 'below',
         fill: Math.max(0, Math.min(1, Number(fracture.fill) || 0)),
         belowBy: Number.isFinite(fracture.belowBy) ? fracture.belowBy : null,
         cracked: Number(fracture.cracked) || 0,
       };
+      if (screen === 'charge') return null;
     }
     if (screen === 'task') {
       /* The job in hand as two pictures: how far through the contract the
@@ -1448,6 +1484,8 @@ window.QwMfd = (() => {
       const next = all.findIndex(stop => !stop.done);
       return {
         kind: 'mission',
+        // Contract's "also open" (1.3.62), now this page's.
+        open: (s.contracts || []).length,
         objectives: mission.contract?.steps > 0 ? { done: mission.contract.stepsDone || 0, count: mission.contract.steps } : null,
         stops: all.slice(0, 8).map((stop, i) => ({ place: stop.place || say('Stop'), done: !!stop.done, next: i === next })),
         more: Math.max(0, all.length - 8),
@@ -1574,7 +1612,7 @@ window.QwMfd = (() => {
         wake: wake ? wake.place : null,
       };
     }
-    if (screen === 'list') {
+    if (screen === 'list' || screen === 'act') {
       const jobs = extra?.jobs;
       const open = Array.isArray(jobs) ? jobs.filter(job => !job.done) : [];
       if (!open.length) return null;
@@ -1761,7 +1799,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
+  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -1875,6 +1913,8 @@ window.QwMfd = (() => {
      told which line the cursor is on, so the selection rule lives here with
      the rest of the page logic rather than in the renderer. */
   function rows(page, state, briefing, briefingUnavailable = false, view = {}) {
+    // A page folded into this one (1.3.62) lends its rows by name.
+    const of = id => rows(pageIds.indexOf(id), state, briefing, briefingUnavailable, view);
     const s = state || {};
     const stop = briefing?.stops?.[0];
     const planMissing = briefingUnavailable
@@ -1911,6 +1951,10 @@ window.QwMfd = (() => {
         const mission = missionCard(s, briefing, view);
         if (!mission.contract && !mission.stop)
           return [['NO OUTSTANDING STOP', say('Track a flight plan or accept a contract to show work here.')]];
+        // What Contract said that this page did not: the journal's steps,
+        // the issuer, when it was taken and how many more are open.
+        const contract = (s.contracts || []).length
+          ? of('contract').filter(r => r[0] !== 'CONTRACT' && !(r[0] === 'OBJECTIVES' && mission.progress)) : [];
         const status = [mission.progress,
           mission.reward !== null ? `${Math.round(mission.reward).toLocaleString()} aUEC` : null]
           .filter(Boolean).join(' · ');
@@ -1922,14 +1966,19 @@ window.QwMfd = (() => {
           ...(mission.activeFor ? [['ACTIVE FOR', mission.activeFor]] : []),
           ...(mission.stop ? [['NEXT ACTION', mission.next ? describe(mission.next)
             : mission.stop.note || say('Travel to this stop')]] : []),
-          ...(mission.tripTitle ? [['PLAN', mission.tripTitle]] : [])
+          ...(mission.tripTitle ? [['PLAN', mission.tripTitle]] : []),
+          ...contract
         ];
       }
       case 'act': {
         if (planMissing) return planMissing;
         const list = tasks(briefing);
-        if (!list.length) return [['NOTHING TO CONFIRM',
-          say('Track a flight plan in the dashboard to tick its work off from here.')]];
+        // Shopping folded in (1.3.62): the lists follow the plan's work, and
+        // stand alone when there is none. The cursor walks the work only.
+        const open = (view.extra?.jobs || []).filter(job => !job.done);
+        const shopping = open.length ? of('list') : [];
+        if (!list.length) return shopping.length ? shopping : [['NOTHING PLANNED',
+          say('Track a flight plan or make a shopping list in the dashboard to see it here.')]];
         const selected = clamp(integer(view.selected, 0), 0, list.length - 1);
         // The confirmation is no longer the last row: it used to scroll out of
         // sight behind the very list it was asking about. It has a fixed strip
@@ -1939,7 +1988,8 @@ window.QwMfd = (() => {
           ...list.map((task, i) => [
             task.kind === 'stop' ? 'CROSS OFF THE STOP' : `TASK ${i + 1} OF ${list.length}`,
             task.label, null,
-            i !== selected ? null : view.armed ? 'armed' : 'cursor'])
+            i !== selected ? null : view.armed ? 'armed' : 'cursor']),
+          ...shopping
         ];
       }
       case 'cargo': {
@@ -2051,6 +2101,8 @@ window.QwMfd = (() => {
           ['THIS SESSION', `${sayn(s.deaths || 0, '{count} death', '{count} deaths')} · `
             + sayn(s.incapacitations || 0, '{count} incapacitation', '{count} incapacitations')],
           ...(wake ? [['WAKE UP AT', wake.place, wake.at], ['HOW SURE', wake.why]] : []),
+          // Server folded in (1.3.62): the shard and its notes, after the session.
+          ...(s.shard ? of('server') : [['SHARD', s.inGame ? say('No placement has been logged yet this session.') : say('Not on a server')]]),
           ...(s.screen ? [['SCREEN READING', s.screen.summary, s.screen.shotAt]]
             : [['NO SCREENSHOT READING', say('Read a screenshot in the dashboard to add a cross-check.')]]),
         ];
@@ -2241,8 +2293,18 @@ window.QwMfd = (() => {
         ];
       }
       case 'mine': {
-        if (planMissing) return planMissing;
+        // Fracture charge folded in (1.3.62): its rows lead while a rock is
+        // cracking or a ping was just read, and stay away otherwise - a
+        // machine with no screen reading has nothing to apologise for here.
+        const fracture = view.extra?.live?.enabled ? view.extra.live.status?.fracture : null;
+        const pinged = fracture?.ping && fracture.pingAt && (view.now ?? Date.now()) - new Date(fracture.pingAt).getTime() < 120000;
+        const charge = fracture?.active || pinged ? of('charge') : [];
+        if (charge.length && fracture?.active) return charge;
+        if (planMissing) return [...charge, ...planMissing];
         const mining = briefing.mining || [];
+        if (!mining.length) return [...charge, ['NOTHING RANKED', say('The deposit tables rank nothing here, or the community dataset is switched off.')]];
+        if (charge.length) return [...charge, ...mining.slice(0, 4).map(place => [String(place.place).toUpperCase(),
+          [say('{amount} a rock', { amount: aUEC(place.perRock) }), place.best].filter(Boolean).join(' · ')])];
         if (!mining.length) return [['NOTHING RANKED', say('The deposit tables rank nothing here, or the community dataset is switched off.')]];
         return [
           ...mining.slice(0, 4).map(place => [
@@ -2457,7 +2519,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { powerPips, PIPS_STALE, loadoutPlan, stationWord, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

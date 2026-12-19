@@ -450,8 +450,22 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.61
+### 1.3.62
 
+- **Tidier MFD menus.** Live now has Home's first button, since it is the
+  menu you use in the seat. The Flight menu is now **Travel**, so FLIGHT only
+  means Live's flight page. Four pages that repeated a neighbour are folded
+  into another:
+  - Contract into **Mission**, which already showed the same contract.
+  - Shopping into Checklist, which is now **Plan**: your flight-plan work,
+    then your shopping lists.
+  - Fracture charge into **Mining**, which shows the charge while a rock is
+    cracking and the best places to mine otherwise.
+  - Server into **Session**.
+
+  MFD buttons and screens you had saved on the old pages open
+  the new ones. The Live menu's lines now give each page's reading (speed,
+  shields, guns ready, countermeasures) instead of "Game telemetry coming in".
 - **LOADOUT and MSL on the MFD.** Two new pages that show your guns and your
   missiles on your ship, the way a fighter's stores pages do. They draw your ship from
   above with a numbered box for each station and a line to where it sits on

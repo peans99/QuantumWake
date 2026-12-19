@@ -123,10 +123,12 @@ public class MfdPagePictureTests
     [InlineData("cargo", "instruments cargo")]
     [InlineData("charge", "instruments charge in")]
     [InlineData("task", "instruments mission")]
-    [InlineData("contract", "instruments contract")]
+    // Contract folded into Mission (1.3.62): a frame left on it opens Mission.
+    [InlineData("contract", "instruments mission")]
     [InlineData("event", "instruments event")]
     [InlineData("money", "instruments money")]
-    [InlineData("mine", "instruments mine")]
+    // The fixture has a rock cracking, which Mining shows since 1.3.62.
+    [InlineData("mine", "instruments charge in")]
     [InlineData("list", "instruments lists")]
     [InlineData("ship", "instruments ship-figures")]
     [InlineData("status", "instruments session")]

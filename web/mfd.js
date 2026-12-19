@@ -56,6 +56,9 @@ const feedPolls = {
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
 const screenPages = ['target', 'calls', 'charge'];
+// Mining shows the fracture charge while a rock cracks (1.3.62), so it asks
+// for the screen feed without wearing its badge: it works without one.
+const screenPolled = [...screenPages, 'mine'];
 const telemetryPages = ['fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 // No badge for a feed the build leaves out (1.2.112): it could only ever read OFF.
@@ -68,7 +71,7 @@ const pagesUnder = id => QwMfd.menuNode(id) ? QwMfd.menuNode(id).children.flatMa
 const menuShows = pages => isMenu() && QwMfd.menuItems(screen).flatMap(pagesUnder).some(id => pages.includes(id));
 const drawsFeed = key => key === 'live'
   // POWER too (1.3.53): its pips are read off the screen.
-  ? showsScreenFeed() || menuShows(screenPages) || screen === 'power'
+  ? showsScreenFeed() || menuShows(screenPolled) || screen === 'power' || screen === 'mine'
   : showsTelemetryFeed() || menuShows(telemetryPages);
 const wantsFeed = key => drawsFeed(key) || followsHere();
 // Set once the feeds start, so a page change can ask straight away rather
@@ -302,6 +305,8 @@ const overflows = element => element.scrollHeight > element.clientHeight + 1;
    the pilot was once the lock it was opened for has gone. */
 let previousScreen = null;
 function navigate(target, auto = false) {
+  // A page folded into another (1.3.62) opens the one it joined.
+  target = QwMfd.pageAlias?.[target] || target;
   if (!QwMfd.validScreen(target)) return;
   const changed = target !== screen;
   if (changed) {
@@ -428,7 +433,8 @@ function drawMenu(plan, visibleExtra) {
     const feed = QwMfd.liveFeed(id, visibleExtra);
     // FLIGHT and POWER are pictures with no rows to quote, so their line says
     // whether the picture has anything to draw.
-    const summary = row?.[1] || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
+    const reading = preview === id && feed === 'on' ? QwMfd.liveLine(id, visibleExtra.telemetry, weaponNames) : null;
+    const summary = row?.[1] || reading || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
     return { id, title: say(QwMfd.title(id)), short, hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''),
       summary, feed, branch: !!node };
   });

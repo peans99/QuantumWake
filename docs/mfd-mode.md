@@ -11,7 +11,7 @@ bottom ones.
 
 <table>
   <tr>
-    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Flight, Operations, Resources, Pilot and Combat (Live since 1.2.77), one per top button</td>
+    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Live, Travel, Operations, Resources and Pilot (since 1.3.62), one per top button</td>
     <td width="33%" valign="top"><a href="images/mfd-nav.png"><img src="images/mfd-nav.png" alt="The MFD Navigation page"></a><br><b>Navigation</b> · the next stop, where you are and the server. The left frame's default</td>
     <td width="33%" valign="top"><a href="images/mfd-task.png"><img src="images/mfd-task.png" alt="The MFD Mission page"></a><br><b>Mission</b> · the tracked plan's next stop and what to do there. The right frame's default</td>
   </tr>
@@ -123,11 +123,10 @@ thrown away.** The panel pulled `focus`, `claim`, `services`, `shopping`,
 Here and Mine cost no new call at all. Only Ledger needed one, and it rides the
 thirty-second timer with the rest.
 
-The cockpit menu is recursive. Home has Flight, Operations, Resources and
-Pilot; each category has submenus before its screens. Flight, for example,
-opens Route or Ship & local, then Route opens Navigation and System map. The
-menu tree is data rather than a screen-specific navigation rule, so a later
-feature can add a submenu without changing button, breadcrumb or Back logic.
+The cockpit menu is a tree. Home has Live, Travel, Operations, Resources and
+Pilot, one per top button, and each opens its pages. The tree is data rather
+than a screen-specific navigation rule, so a later feature can add a page or a
+submenu without changing button, breadcrumb or Back logic.
 Top buttons resolve against the visible level. Empty slots remain blank; live
 data never reorders the menu. Back walks the full parent path, Home goes to root.
 
@@ -163,9 +162,58 @@ Crew on its own - so it cost a press on the way to everything and sorted
 nothing. Each category holds four screens at most and the top row has five
 buttons, so the level it replaced was never needed to fit them.
 
-Navigation also sits on Home, in the fifth slot the four categories left
-empty. It is the page a pilot wants most, and putting it behind a category
-would have spent a press to save nothing.
+### The tree since 1.3.62
+
+| Home button | Menu | Pages |
+| --- | --- | --- |
+| 1 | Live | Target, Callouts, Flight, Power, Shields, Weapons, Loadout, MSL |
+| 2 | Travel | Navigation, System map, Nearest services, Ship, Local intel |
+| 3 | Operations | Mission, Plan, Event progress |
+| 4 | Resources | Cargo & trade, Ledger, Mining, Earnings |
+| 5 | Pilot | Session, Activity, Crew, Log |
+
+Nicolas asked for the menus before Live to be looked at again ("optimize menu
+structure specially anything pre live", 2026-12-18). Seen side by side, four
+pages repeated a neighbour or held one thing on its own, so they were folded
+in:
+
+- **Contract into Mission.** Both led with the same contract (on the bench,
+  "Bulk Covalex Shipment Needs Recovering" on each). Mission now also lists the
+  journal's steps when it has no progress of its own, the issuer, when it was
+  taken and how many more are open.
+- **Shopping into Checklist, now Plan.** Both are plans made on the dashboard,
+  and both sat empty until one was. Plan lists the flight plan's work, then the
+  shopping lists, and pictures the lists. The cursor walks the work only.
+- **Fracture charge into Mining.** Mining shows the charge, picture and rows,
+  while a rock is cracking or a ping was read in the last two minutes, and its
+  ranked places otherwise. A cracking rock now turns the page to Mining.
+  Mining asks for the screen feed but does not wear its badge: it has plenty
+  to show without one.
+- **Server into Session.** The shard, its region, the time on it and your
+  note follow the session's own lines.
+
+The four ids stay in `pageIds`, so a frame saved by number still lands, and
+lead to the page they joined (`pageAlias`). A button saved to one is stored as
+its successor rather than dropped as unknown (`commandAlias`), and so are
+Mission's old CONTRACT and LIST bezel commands. Mission's own top row is now
+MAP, DONE, EVENT and HOME.
+
+Two more changes the same day:
+- **Live leads Home.** It is the menu used in the seat; the other four are read
+  between flights.
+- **Flight became Travel** so that FLIGHT names one thing: Live's flight
+  page. Its id is still `flight` for buttons saved to it, and its icon is the
+  map, because a crosshair beside Live's would make two of a kind.
+
+Live's lines quote each page's own reading where they all used to say "Game
+telemetry coming in": `FLYING · 676 m/s`, `All systems on`, `SHIELDS 82%`,
+`4/4 RDY · DECOY 48 · NOISE 5`. Each is built from the model the page draws,
+so it cannot say what the page does not. MSL's says
+`As fitted · not a live count`: its fit comes off the ship model, which only
+the page loads.
+
+Every menu and page was checked at 560, 480 and 360 px after the change: none
+scrolls except Activity and Crew, which are lists.
 
 The builder still recurses, so a branch that genuinely earns a third level
 can have one by nesting a node in `groups` - nothing else changes. The

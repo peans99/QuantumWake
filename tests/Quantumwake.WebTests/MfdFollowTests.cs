@@ -134,7 +134,8 @@ public class MfdFollowTests
     public void A_charging_rock_wants_charge_and_a_fight_beats_it()
     {
         var e = Engine();
-        Assert.Equal("charge", Want(e, "{ fracture: { active: true } }"));
+        // Mining since 1.3.62, which shows the charge while a rock cracks.
+        Assert.Equal("mine", Want(e, "{ fracture: { active: true } }"));
         Assert.Equal("target", Want(e, "{ fracture: { active: true }, combat: { target: {}, callouts: [] } }"));
         Assert.Null(Want(e, "{ fracture: { active: false } }"));
     }
@@ -284,7 +285,7 @@ public class MfdFollowTests
     public void Live_pages_take_the_strip_and_the_rest_the_card()
     {
         var e = Engine();
-        Assert.True(True(e, "['target', 'calls', 'charge'].every(QwMfd.calloutStrip)"));
+        Assert.True(True(e, "['target', 'calls', 'mine'].every(QwMfd.calloutStrip)"));
         Assert.False(True(e, "['nav', 'task', 'map', 'home', 'ship'].some(QwMfd.calloutStrip)"));
     }
 

@@ -96,10 +96,17 @@ public class FracturePagesTests
     }
 
     [Fact]
-    public void Charge_sits_under_resources_beside_mining()
+    public void Charge_is_what_mining_shows_while_a_rock_cracks()
     {
-        var e = Mfd(Never);
-        Assert.Equal("home/resources/charge", e.Evaluate("QwMfd.trail('charge').join('/')").AsString());
-        Assert.Equal(5, e.Evaluate("QwMfd.menuItems('resources').length").AsNumber());
+        // Folded into Mining in 1.3.62: a button or a frame on CHARGE opens it.
+        var e = Mfd(Charging);
+        Assert.Equal("mine", e.Evaluate("QwMfd.resolveCommand('charge', 'home')").AsString());
+        Assert.Equal("cargo,ledger,mine,money", e.Evaluate("QwMfd.menuItems('resources').join(',')").AsString());
+        Assert.Equal("charge", e.Evaluate("QwMfd.pageInstrument('mine', { live, briefing: { mining: [] } }).kind").AsString());
+        Assert.Contains("2.5 bars under the window",
+            e.Evaluate("JSON.stringify(QwMfd.rows(QwMfd.pageIds.indexOf('mine'),{},{mining:[]},false,{extra:{live}}))").AsString());
+        // Not cracking, Mining is its ranked places and says nothing of the HUD.
+        var idle = Mfd(Never);
+        Assert.DoesNotContain("CHARGE", idle.Evaluate("JSON.stringify(QwMfd.rows(QwMfd.pageIds.indexOf('mine'),{},{mining:[]},false,{extra:{live}}))").AsString());
     }
 }
