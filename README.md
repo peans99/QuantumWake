@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.79
+### 1.3.80
 
 - **The Actions page fits a phone.** A phone pairs the same way a tablet
   does, and on its screen the folders are one row you swipe sideways, the

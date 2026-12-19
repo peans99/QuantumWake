@@ -221,8 +221,10 @@ One `TelemetryStreamResponse` per tick, each part optional:
 | `force_feedback` | Stick resistance and damping per axis, gunfire and stick shaker |
 | `turret` | Light amplification |
 
-No position, no location, no target, no cargo, no contract. It does not replace
-the log for where the pilot is or what they are doing. Next to the log and the
+On 4.10: no position, no location, no target, no cargo, no contract. 5.0 adds
+a location and one tracked contract (see *What 5.0 adds*), still no position,
+target or cargo; what that means for the log and screen readers is weighed in
+[telemetry-review.md](telemetry-review.md). Next to the log and the
 screen readers it would give exact values: the aUEC balance a wallet reading
 now takes OCR for, the ship the pilot sits in, fuel, and hull and missile
 warnings for callouts.
@@ -627,7 +629,7 @@ before.
 | `vehicle.state.master_mode.mode`, `.spooled` | NAVIGATION / SCM / STEALTH, bool | FLIGHT: NAV, SCM or STEALTH beside FLYING |
 | `vehicle.state.quantum_travel.*` | state (OFF IDLE ALIGNING TRAVELING COOLDOWN), spool and calibration ratios, destination id and name, ETA s, remaining distance (double, m) | FLIGHT: a QT line while aligning, travelling or cooling down |
 | `actor.state.crime_stat` | uint32 | FLIGHT and BODY: CS n in amber |
-| `actor.state.operator_mode`, `.location`, `.tracked_contract`, `.player_name` | enum, message, message, string | decoded, not shown yet |
+| `actor.state.operator_mode`, `.location`, `.tracked_contract`, `.player_name` | enum, message, message, string | Stream Deck keys (Location, Mission, Pilot) and Follow Me since 1.3.55-71; not yet on Now, see [telemetry-review.md](telemetry-review.md) |
 
 What is not known, because no 5.0 frame has been seen (the PTU stream was off
 when last tried):
