@@ -1230,6 +1230,13 @@ like the Warthog, so registering for joysticks alone would have found neither.
 Their HID product strings read `F16 MFD 1` and `F16 MFD 2`, the same names the
 OEM registry entry gave.
 
+**Keycaps taken back off (1.3.63).** 1.3.59 framed every legend as a rounded
+keycap. Beside a Cougar's own buttons that drew a button next to each real one,
+and Nicolas found that the rounded squares clashed. The legends are words by the
+bezel again. A box appears only when it means something: on (square, green),
+moving (square, amber), cued (square, cyan). The page you are on gets a lit
+bar facing the screen, and the annunciator lamps inside are square.
+
 ### The Act, Cargo and Contract pages, and the button map
 
 Verified on 2026-09-09, against two servers: one on a copy of this install's

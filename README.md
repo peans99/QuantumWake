@@ -450,8 +450,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.62
+### 1.3.63
 
+- **MFD legends are plain words again.** The rounded button shapes drawn
+  around every legend in 1.3.59 are gone. On a Cougar they put a drawn button
+  beside each real one. Legends are printed by the bezel as a real MFD prints
+  them. A switch that is on is boxed square and lit green, the page you are on
+  has a lit bar on its legend, and the warning lights inside the screen are
+  square.
 - **Tidier MFD menus.** Live now has Home's first button, since it is the
   menu you use in the seat. The Flight menu is now **Travel**, so FLIGHT only
   means Live's flight page. Four pages that repeated a neighbour are folded
