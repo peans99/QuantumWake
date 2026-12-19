@@ -166,7 +166,7 @@ buttons, so the level it replaced was never needed to fit them.
 
 | Home button | Menu | Pages |
 | --- | --- | --- |
-| 1 | Live | Target, Callouts, Flight, Power, Shields, Weapons, Loadout, MSL |
+| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target, Callouts |
 | 2 | Travel | Navigation, System map, Nearest services, Ship, Local intel |
 | 3 | Operations | Mission, Plan, Event progress |
 | 4 | Resources | Cargo & trade, Ledger, Mining, Earnings |
@@ -211,6 +211,16 @@ telemetry coming in": `FLYING · 676 m/s`, `All systems on`, `SHIELDS 82%`,
 so it cannot say what the page does not. MSL's says
 `As fitted · not a live count`: its fit comes off the ship model, which only
 the page loads.
+
+**Live in groups (1.3.64).** Eight pages on one row was "a mess of button"
+(Nicolas, 2026-12-18). Live now has two submenus and two pages: Ship systems
+(Flight, Power, Shields), Stores (Weapons, Loadout, MSL), then Target and
+Callouts. Those two stay one press from Live because a fight needs them, and
+Follow turns to Target on its own. The ship and stores pages are three
+presses from Home, the only pages that are. Each page's top row is its own
+submenu's. A submenu's line on Live quotes the page it opens on. On foot,
+SHIP reads BODY as FLIGHT does, so the on-foot cue never lights the name of a
+ship you are not in.
 
 Every menu and page was checked at 560, 480 and 360 px after the change: none
 scrolls except Activity and Crew, which are lists.

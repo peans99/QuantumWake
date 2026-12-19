@@ -215,8 +215,17 @@ window.QwMfd = (() => {
        so a button saved to this menu still opens it. */
     /* WEAPONS (1.3.14) is the sixth, so it is on the menu's side column and
        on POWER's, which it grew out of; the top row holds five. */
-    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing, power, shields, weapons, callouts and your body, as they happen',
-      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'] },
+    /* Live in two submenus and two pages (1.3.64). Eight pages on one row
+       was "a mess of button" (Nicolas, 2026-12-18), so the ship's own
+       systems and its stores each get a menu, and the two read in a fight -
+       the target and the callouts - stay one press from Live. */
+    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Ship systems, stores, target and callouts, as they happen',
+      children: [
+        { id: 'vessel', title: 'Ship systems', short: 'SHIP', icon: 'power', hint: 'Flight, power and shields',
+          children: ['fly', 'power', 'shields'] },
+        { id: 'stores', title: 'Stores', caption: 'STORES', short: 'STRS', icon: 'weapons', hint: 'Guns, where they sit, and the missiles',
+          children: ['weapons', 'loadout', 'missiles'] },
+        'target', 'calls'] },
     // The map, since Live's crosshair beside it would make two of a kind.
     { id: 'flight', title: 'Travel', short: 'TRVL', icon: 'map', hint: 'Where you are, where to go, and what you fly',
       children: ['nav', 'map', 'services', 'ship', 'here'] },
@@ -244,7 +253,7 @@ window.QwMfd = (() => {
   }
   indexMenu(groups);
   for (const node of Object.values(menuNodes)) commands.push({ id: node.id, label: 'Menu · ' + node.title,
-    caption: node.short, short: node.short, icon: commands.find(c => c.id === node.icon).icon });
+    caption: node.caption || node.short, short: node.short, icon: commands.find(c => c.id === node.icon).icon });
   /* Named for what the pilot sees rather than for what the code does: these are
      the five top buttons, and what each one means is whatever the screen is
      offering in that position. "Context menu · option 3" described the

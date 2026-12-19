@@ -62,7 +62,7 @@ const screenPolled = [...screenPages, 'mine'];
 const telemetryPages = ['fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 // No badge for a feed the build leaves out (1.2.112): it could only ever read OFF.
-const showsTelemetryFeed = () => extra.telemetry?.available !== false && (screen === 'combat' || telemetryPages.includes(screen));
+const showsTelemetryFeed = () => extra.telemetry?.available !== false && (['combat', 'vessel', 'stores'].includes(screen) || telemetryPages.includes(screen));
 /* A menu's legends preview the pages under them, so a menu holding a live page
    needs that feed as much as the page does. Resources carries Fracture charge:
    polled only on Live, its legend expired to "stale" there while screen
@@ -249,7 +249,9 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
     // on every draw - twenty buttons times three queries, several times a press.
     const { button, glyph, path: shape, text } = face[number];
     const command = QwMfd.resolveCommand(bindings[number], screen);
-    const asBody = onFoot && command === 'fly';
+    // SHIP too (1.3.64): Live's submenu that opens on FLIGHT, so the cue on
+    // foot still reads BODY rather than the name of a ship nobody is in.
+    const asBody = onFoot && (command === 'fly' || command === 'vessel');
     const inactive = (command === 'confirm' && screen !== 'act') || (command === 'details' && !hasDetails)
       || (onFoot && screen === 'fly' && typeof command === 'string' && command.startsWith('game:'));
     // The cycling button carries the level it is on, or pressing it would be
@@ -433,8 +435,9 @@ function drawMenu(plan, visibleExtra) {
     const feed = QwMfd.liveFeed(id, visibleExtra);
     // FLIGHT and POWER are pictures with no rows to quote, so their line says
     // whether the picture has anything to draw.
-    const reading = preview === id && feed === 'on' ? QwMfd.liveLine(id, visibleExtra.telemetry, weaponNames) : null;
-    const summary = row?.[1] || reading || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
+    // A submenu of Live (1.3.64) quotes the reading of the page it opens on.
+    const reading = feed === 'on' && preview ? QwMfd.liveLine(preview, visibleExtra.telemetry, weaponNames) : null;
+    const summary = row?.[1] || reading || (feed && (preview === id || node) ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
     return { id, title: say(QwMfd.title(id)), short, hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''),
       summary, feed, branch: !!node };
   });

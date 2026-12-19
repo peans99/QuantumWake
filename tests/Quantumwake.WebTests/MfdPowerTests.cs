@@ -79,18 +79,19 @@ public class MfdPowerTests
     }
 
     [Fact]
-    public void The_top_row_is_the_Live_menu_on_every_Live_page()
+    public void The_top_row_is_the_ship_systems_menu_on_each_of_its_pages()
     {
         // 1.2.106: the switches went to the sides, so the top row moves
-        // between the Live pages the way it moves between any menu's pages.
+        // between the pages the way it moves between any menu's pages. Since
+        // 1.3.64 the row is Ship systems', Live's submenu, not all of Live.
         var panel = On("fly");
-        Assert.Equal("TARGET,CALLS,FLIGHT,POWER,SHIELDS", panel.Text("[1,2,3,4,5].map(n => face[n].text.textContent).join(',')"));
+        Assert.Equal("FLIGHT,POWER,SHIELDS,,", panel.Text("[1,2,3,4,5].map(n => face[n].text.textContent).join(',')"));
 
-        panel.Press(4);
+        panel.Press(2);
         Assert.Equal("power", panel.Text("screen"));
-        panel.Press(5);
-        Assert.Equal("shields", panel.Text("screen"));
         panel.Press(3);
+        Assert.Equal("shields", panel.Text("screen"));
+        panel.Press(1);
         Assert.Equal("fly", panel.Text("screen"));
     }
 
@@ -136,7 +137,7 @@ public class MfdPowerTests
     {
         var e = Core();
 
-        Assert.Equal("target", e.Evaluate("QwMfd.resolveCommand('menu-1', 'fly')").AsString());
+        Assert.Equal("fly", e.Evaluate("QwMfd.resolveCommand('menu-1', 'fly')").AsString());
         Assert.Equal("game:" + Gear, e.Evaluate("QwMfd.resolveCommand('right-1', 'fly')").AsString());
         Assert.Equal("game:" + Engines, e.Evaluate("QwMfd.resolveCommand('right-1', 'power')").AsString());
         Assert.Equal("game:" + Decoy, e.Evaluate("QwMfd.resolveCommand('side-1', 'power')").AsString());
@@ -236,7 +237,7 @@ public class MfdPowerTests
         Assert.Contains("12", power);
         Assert.Contains("ENG OFF", power);
 
-        panel.Press(3);
+        panel.Press(1);
         var fly = panel.Text("byId('instrument').textContent");
         Assert.Contains("SPEED", fly);
         Assert.Contains("NO GROUND", fly);

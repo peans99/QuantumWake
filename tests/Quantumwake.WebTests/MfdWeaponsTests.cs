@@ -91,9 +91,9 @@ public class MfdWeaponsTests
     public void It_is_on_the_Live_menu_and_on_Power_and_its_buttons_are_weapon_switches()
     {
         var e = Core();
-        Assert.Contains("weapons", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
-        // The sixth entry of a menu rides its side column; POWER links to it too.
-        Assert.Equal("weapons", e.Evaluate("QwMfd.resolveCommand('side-1', 'combat')").AsString());
+        // Under Live's Stores since 1.3.64, first of the three; POWER links to it too.
+        Assert.Equal("weapons,loadout,missiles", e.Evaluate("QwMfd.menuItems('stores').join(',')").AsString());
+        Assert.Equal("home/combat/stores/weapons", e.Evaluate("QwMfd.trail('weapons').join('/')").AsString());
         Assert.Equal("weapons", e.Evaluate("QwMfd.resolveCommand('side-4', 'power')").AsString());
         Assert.Equal("game:" + WeaponPower, e.Evaluate("QwMfd.resolveCommand('right-1', 'weapons')").AsString());
         Assert.Equal("game:" + GroupNext, e.Evaluate("QwMfd.resolveCommand('right-2', 'weapons')").AsString());

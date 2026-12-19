@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.63
+### 1.3.64
 
+- **Stream Deck door keys work again.** Star Citizen moved its six door
+  actions (open, close, lock, unlock and the two toggles) into another group of
+  its controls. Quantum Wake still looked for them where they used to be, so
+  every Doors key said it could not be matched, and the Stream Deck page never
+  offered it a free key. It now finds an action the game has moved by its
+  name, so the Doors folder lights again and its keys can be given free ones.
+- **Live is sorted into groups.** It held eight pages on one row. Now it opens
+  on **SHIP** (Flight, Power, Shields), **STORES** (Weapons, Loadout, MSL),
+  and **TARGET** and **CALLS**, which stay one press away for a fight. On foot
+  the SHIP legend reads BODY, as FLIGHT does.
 - **MFD legends are plain words again.** The rounded button shapes drawn
   around every legend in 1.3.59 are gone. On a Cougar they put a drawn button
   beside each real one. Legends are printed by the bezel as a real MFD prints

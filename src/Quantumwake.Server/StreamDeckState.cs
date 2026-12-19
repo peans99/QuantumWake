@@ -92,6 +92,14 @@ public static class StreamDeckState
         ["spaceship_general/v_toggle_all_doorlocks"] = DoorsLocked,
         ["spaceship_general/v_lock_all_doors"] = DoorsLocked,
         ["spaceship_general/v_unlock_all_doors"] = DoorsLocked,
+        // Where the game keeps them now (1.3.64): the same six moved to
+        // seat_general, and a key is lit by the action it was matched to.
+        ["seat_general/v_toggle_all_doors"] = DoorsOpen,
+        ["seat_general/v_open_all_doors"] = DoorsOpen,
+        ["seat_general/v_close_all_doors"] = DoorsOpen,
+        ["seat_general/v_toggle_all_doorlocks"] = DoorsLocked,
+        ["seat_general/v_lock_all_doors"] = DoorsLocked,
+        ["seat_general/v_unlock_all_doors"] = DoorsLocked,
     };
 
 

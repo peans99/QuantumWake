@@ -24,18 +24,17 @@ public class MfdMenuLegendTests
     }
 
     [Fact]
-    public void A_menu_with_more_than_five_entries_keeps_its_legends_on_one_row()
+    public void Live_is_two_submenus_and_the_two_pages_a_fight_needs()
     {
-        // Live has eight since LOADOUT and MSL (1.3.60); its second row of
-        // legends is what made the menu scroll on every frame size (1.3.61).
+        // Eight on one row was "a mess of button" (1.3.64): the ship's
+        // systems and its stores are menus, Target and Callouts stay a press away.
         var panel = new Panel();
         panel.Do("navigate('combat');");
 
-        Assert.Equal(8d, Keys(panel, "keys.length"));
-        Assert.Equal(8d, panel.Eval("__dom.node('#menu').children[0].style['--keys']"));
-        Assert.Equal(true, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
-        // Short names, so eight fit across.
-        Assert.Equal("TGT,CALL,FLT,PWR,SHLD,WPN,LOAD,MSL", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
+        Assert.Equal(4d, Keys(panel, "keys.length"));
+        Assert.Equal("SHIP,STORES,TARGET,CALLS", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
+        Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
+        Assert.Equal("01,02,03,04", Keys(panel, "keys.map(k => k.children[0].textContent).join(',')"));
 
         panel.Do("navigate('home');");
         Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
@@ -54,16 +53,20 @@ public class MfdMenuLegendTests
               'weapons.weapons[0].name': 'APAR_BallisticGatling_S4_9000000010', 'weapons.weapons[0].ready_to_fire': true,
               'weapons.weapons[1].name': 'APAR_BallisticGatling_S4_9000000011',
               'weapons.countermeasures[0].type': 'DECOY', 'weapons.countermeasures[0].amount': 48 } } };
-            navigate('combat'); render();
+            navigate('stores'); render();
             """);
         string Line(string id) => (string)panel.Eval($"__dom.node('#menu').children[1].children.find(l => l.dataset.screen === '{id}').textContent")!;
 
         Assert.Contains("1/2 RDY", Line("weapons"));
         Assert.Contains("DECOY 48", Line("weapons"));
-        Assert.Contains("SHIELDS 82%", Line("shields"));
         // MSL's fit is off the ship model, which the menu never loads.
         Assert.Contains("not a live count", Line("missiles"));
         Assert.DoesNotContain("Game telemetry coming in", Line("weapons"));
+        panel.Do("navigate('vessel'); render();");
+        Assert.Contains("SHIELDS 82%", Line("shields"));
+        // Live's own line for a submenu quotes the page it opens on.
+        panel.Do("navigate('combat'); render();");
+        Assert.Contains("1/2 RDY", Line("stores"));
     }
 
     [Fact]
@@ -83,11 +86,11 @@ public class MfdMenuLegendTests
     public void Flight_and_power_lines_say_whether_telemetry_is_coming_in()
     {
         var panel = new Panel();
-        panel.Do("navigate('combat');");
-        Assert.Equal("No game telemetry", panel.Eval("__dom.node('#menu').children[1].children[2].children[1].textContent"));
+        panel.Do("navigate('vessel');");
+        Assert.Equal("No game telemetry", panel.Eval("__dom.node('#menu').children[1].children[0].children[1].textContent"));
 
         panel.Do("extra.telemetry = { enabled: true, link: 'streaming', values: {} }; lastMenu = ''; render();");
-        Assert.Equal("Game telemetry coming in", panel.Eval("__dom.node('#menu').children[1].children[2].children[1].textContent"));
+        Assert.Equal("Game telemetry coming in", panel.Eval("__dom.node('#menu').children[1].children[0].children[1].textContent"));
         Assert.Equal("off", panel.Eval("QwMfd.liveFeed('target', { live: { available: true, enabled: false } })"));
         Assert.Equal("on", panel.Eval("QwMfd.liveFeed('combat', { live: { available: true, enabled: true } })"));
         Assert.Null(panel.Eval("QwMfd.liveFeed('flight', {})"));

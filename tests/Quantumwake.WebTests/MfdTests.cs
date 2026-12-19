@@ -600,9 +600,9 @@ public class MfdTests
         Assert.Equal("back", e.Evaluate("QwMfd.defaults[15]").AsString());
         Assert.Equal("home", e.Evaluate("QwMfd.defaults[13]").AsString());
         Assert.True(e.Evaluate("QwMfd.groups.every(g => QwMfd.parent(g.id) === 'home')").AsBoolean());
-        // Exactly three: home, a category, the screen. Nothing is more than two
-        // presses away, which is the whole point of collapsing the middle tier.
-        Assert.True(e.Evaluate("QwMfd.pageIds.filter(id => !QwMfd.retired(id)).every(id => QwMfd.trail(id).length === 3)").AsBoolean());
+        // Three, home, a category, the screen; four under Live (1.3.64),
+        // whose ship systems and stores are menus of their own.
+        Assert.True(e.Evaluate("QwMfd.pageIds.filter(id => !QwMfd.retired(id)).every(id => QwMfd.trail(id).length === (['fly','power','shields','weapons','loadout','missiles'].includes(id) ? 4 : 3))").AsBoolean());
         // Every entry of a menu has a button: the first five on the top row and,
         // since 1.2.81, the sixth to tenth on the side column.
         Assert.True(e.Evaluate("QwMfd.groups.every(g => QwMfd.menuItems(g.id).length <= 10)").AsBoolean());

@@ -149,7 +149,10 @@ public class StreamDeckStateTests
         var mfd = AppKeys.MfdActions.Select(a => a.Id).ToHashSet();
 
         foreach (var action in StreamDeckState.Actions.Except(["spaceship_movement/v_deploy_landing_system", "spaceship_movement/v_retract_landing_system"]))
-            Assert.True(presets.Contains($"\"{action}\"") || mfd.Contains(action), action);
+            // Or a preset's action where the game keeps it now (1.3.64): the
+            // presets name the doors under spaceship_general, the game seat_general.
+            Assert.True(presets.Contains($"\"{action}\"") || mfd.Contains(action)
+                || presets.Contains($"/{action[(action.IndexOf('/') + 1)..]}\""), action);
     }
 
     [Fact]
@@ -234,5 +237,13 @@ public class StreamDeckStateTests
         var read = StreamDeckState.Read(Frame(new() { ["vehicle.state.doors.open_state"] = "OPENED" }));
         Assert.Equal("on", read["spaceship_general/v_open_all_doors"]);
         Assert.False(read.ContainsKey("spaceship_general/v_lock_all_doors"));
+    }
+
+    /// <summary>The door lamps light under the map the game keeps them in now (1.3.64), as well as the old one.</summary>
+    [Fact] public void Door_lamps_light_under_either_map()
+    {
+        foreach (var map in new[] { "spaceship_general", "seat_general" })
+            foreach (var name in new[] { "v_toggle_all_doors", "v_lock_all_doors" })
+                Assert.True(StreamDeckState.CanLight($"{map}/{name}"), $"{map}/{name}");
     }
 }

@@ -466,6 +466,15 @@ off, and amber while gear or VTOL is moving:
 | Doors, Open Doors, Close Doors (1.2.117; lit means open) | `vehicle.state.doors.open_state` |
 | Door Locks, Lock Doors, Unlock Doors (1.2.117; lit means locked) | `vehicle.state.doors.lock_state` |
 
+**The doors moved map (1.3.64).** On the install read on 2026-12-18 the six door
+actions are in `seat_general`, not `spaceship_general` where the presets name
+them. An exact match found nothing, so all six Doors keys read "could not be
+matched" and the page offered them no free key. A preset now looks for its
+action by name when its map no longer has it, provided exactly one map has that
+name; a name two maps share stays unmatched rather than guessed. Checked
+against a copy of that install's data: all six match, and the page offers
+each a free key. The lamps are keyed under both maps.
+
 The door states are enums with UNSPECIFIED as the zero value, which proto3
 leaves out of a message, so a door section that arrives with no state lights
 nothing rather than reading as closed. The schema has one state for the whole

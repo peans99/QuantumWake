@@ -271,6 +271,7 @@ public class CombatPagesTests
         Assert.Equal("home/combat/target", e.Evaluate("QwMfd.trail('target').join('/')").AsString());
         Assert.Equal("home/combat/calls", e.Evaluate("QwMfd.trail('calls').join('/')").AsString());
         Assert.Equal(5, e.Evaluate("QwMfd.menuItems('home').length").AsNumber());
-        Assert.Equal("target", e.Evaluate("QwMfd.resolveCommand('menu-1','combat')").AsString());
+        // Third on Live since 1.3.64, after the Ship systems and Stores submenus.
+        Assert.Equal("target", e.Evaluate("QwMfd.resolveCommand('menu-3','combat')").AsString());
     }
 }

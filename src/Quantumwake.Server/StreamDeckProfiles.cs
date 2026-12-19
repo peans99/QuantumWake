@@ -134,6 +134,21 @@ public static class StreamDeckProfiles
                 action.Label, key ?? "", activation, problem, HoldFor: holdFor, TapOrHold: tapOrHold);
         }).ToList();
         var presets = JsonSerializer.Deserialize<List<PresetCommand>>(Resource("presets"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        // A preset names the action where the game kept it when the preset was
+        // written. CIG moves actions between maps: the six door actions went
+        // from spaceship_general to seat_general, and every Doors key read
+        // "could not be matched" and was offered no key (Nicolas, 2026-12-18:
+        // "I cant map door anymore on stream deck"). So an action missing from
+        // its map is looked for by name, when exactly one map has that name.
+        string Moved(string id)
+        {
+            var slash = id.IndexOf('/');
+            if (slash <= 0) return id;
+            var name = id[(slash + 1)..];
+            var found = catalogue.Actions.Where(a => a.Name == name).Take(2).ToList();
+            return found.Count == 1 ? $"{found[0].ActionMap}/{found[0].Name}" : id;
+        }
+        presets = presets.Select(p => commands.Any(c => c.Id == p.Action) ? p : p with { Action = Moved(p.Action) }).ToList();
         foreach (var preset in presets)
         {
             var action = commands.FirstOrDefault(c => c.Id == preset.Action);

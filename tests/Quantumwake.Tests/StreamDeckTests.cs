@@ -76,6 +76,27 @@ public class StreamDeckTests
         Assert.NotNull(commands.Single(c => c.Id == "preset/Mining/mining_mode").Problem);
     }
     /// <summary>
+    /// The door actions moved from spaceship_general to seat_general, and
+    /// every Doors key read "could not be matched" and was offered no key
+    /// (1.3.64). A preset finds an action that changed map by its name, when
+    /// only one map has it; a name two maps share is left unmatched rather
+    /// than guessed.
+    /// </summary>
+    [Fact] public void A_preset_finds_its_action_after_the_game_moves_it_to_another_map()
+    {
+        string[] names = ["v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors", "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"];
+        var moved = names.Select(n => new ActionInfo("seat_general", n, n, "", "", "", "", "", "press", "")).ToList();
+        var doors = StreamDeckProfiles.Commands(new ControlCatalogue([], moved), null).Where(c => c.Group == "Doors" && c.Preset).ToList();
+        Assert.Equal(6, doors.Count);
+        Assert.All(doors, d => Assert.StartsWith("seat_general/", d.Action));
+        // Unbound, so the page can offer a free key: the problem is the key, not the match.
+        Assert.All(doors, d => Assert.DoesNotContain("could not be matched", d.Problem));
+
+        var twice = moved.Append(new ActionInfo("vehicle_general", "v_toggle_all_doors", "x", "", "", "", "", "", "press", "")).ToList();
+        var toggle = StreamDeckProfiles.Commands(new ControlCatalogue([], twice), null).Single(c => c.Id == "preset/Doors/toggle");
+        Assert.Contains("could not be matched", toggle.Problem);
+    }
+    /// <summary>
     /// Shields is a folder of its own (1.2.68): the six faces and reset. The
     /// game gives none of them a key, on 4.10.3 or the 5.0 PTU, so on default
     /// bindings every one is greyed with the reason until it is bound, and a
