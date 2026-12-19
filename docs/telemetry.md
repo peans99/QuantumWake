@@ -756,6 +756,15 @@ game.
   with an event, any whose sections or non-float values changed, and one a
   second otherwise. Against the mock's flight, 74 of about 1,150 frames in
   72 s, 30,627 bytes, with every gear and lamp change at its own time.
+- **Read against the review** with `--telemetry-check <file>` (1.3.82,
+  `TelemetryCheck`): location, quantum travel, events, operator mode, the
+  tracked contract, the seat and the balance, each when it changed, merged
+  with the Game.log events of the same minutes (`--log <file>`, or the
+  install's log and backups) into one timeline, `T` for telemetry and `L` for
+  the log. A field the table does not know is listed first: it means the
+  game's schema moved on. Against the mock, whose 4.10-shaped stream sends
+  none of the 5.0 fields: 95 frames, every 5.0 topic `(not sent)`, the seat
+  and two events.
 - **Its own switch** in `telemetry-recording.json`, not in the telemetry
   settings, whose changes remake the connection. One file per recording,
   opened at the first frame, closed when switched off; it stops itself at

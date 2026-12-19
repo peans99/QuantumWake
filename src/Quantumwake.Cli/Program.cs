@@ -197,6 +197,14 @@ if (GetOption(args, "--ocr") is { } ocrTarget)
 if (GetOption(args, "--telemetry-replay") is { } replayFile)
     return TelemetryReplay(replayFile, GetOption(args, "--only"));
 
+// A recording read against docs/telemetry-review.md's checklist (1.3.82):
+// location, quantum travel, events, operator mode, the tracked contract and
+// the seat, each when it changed, merged with the Game.log events of the same
+// minutes so the two can be read side by side. --log names the log; without
+// it the install's Game.log and backups that overlap the recording are read.
+if (GetOption(args, "--telemetry-check") is { } checkFile)
+    return TelemetryCheckReport(checkFile, GetOption(args, "--log"), GetOption(args, "--path"));
+
 if (args.Contains("--telemetry"))
 {
     var seconds = double.TryParse(GetOption(args, "--telemetry"), CultureInfo.InvariantCulture, out var s) ? s : 10;
@@ -1443,6 +1451,64 @@ static int TelemetryReplay(string file, string? only)
         float f => Math.Abs(f) < 1e7 ? f.ToString("0.###", CultureInfo.InvariantCulture) : f.ToString("G4", CultureInfo.InvariantCulture),
         _ => v.ToString()!,
     };
+}
+
+static int TelemetryCheckReport(string file, string? logFile, string? installPath)
+{
+    var entries = Quantumwake.Core.Telemetry.TelemetryRecording.Read(File.ReadAllBytes(file));
+    var lines = Quantumwake.Core.Telemetry.TelemetryCheck.Read(entries);
+    var times = entries.Where(e => e.At is not null).Select(e => e.At!.Value).ToList();
+    Console.WriteLine($"{file}: {entries.Count} frames" + (times.Count > 0 ? $", {times[0].UtcDateTime:yyyy-MM-dd HH:mm:ss} to {times[^1].UtcDateTime:HH:mm:ss} UTC" : ", untimed"));
+
+    // What the review asks about, by topic, so a field that never arrived is said, not just missing.
+    foreach (var topic in new[] { "schema", "location", "quantum", "event", "mode", "contract", "seat", "balance", "crime stat", "handle" })
+    {
+        var said = lines.Where(l => l.Topic == topic).ToList();
+        var sent = said.Count(l => !l.Text.StartsWith("(not sent)", StringComparison.Ordinal));
+        Console.WriteLine($"  {topic,-11} {(topic == "schema" ? said.Count : sent),5} {(topic == "schema" ? "unknown fields" : topic == "event" ? "events" : "changes with a value")}");
+    }
+
+    // The log's side of the same minutes.
+    var log = new List<(DateTimeOffset At, string Text)>();
+    if (times.Count > 0)
+    {
+        var from = times[0].AddMinutes(-1);
+        var to = times[^1].AddMinutes(1);
+        var files = new List<string>();
+        if (logFile is not null) files.Add(logFile);
+        else if ((installPath is not null ? GameInstallLocator.FromPath(installPath) : GameInstallLocator.Preferred()) is { } install)
+        {
+            if (install.HasGameLog) files.Add(install.GameLogPath);
+            if (Directory.Exists(install.LogBackupsPath))
+                files.AddRange(Directory.GetFiles(install.LogBackupsPath, "*.log").Where(f => File.GetLastWriteTimeUtc(f) >= from.UtcDateTime));
+        }
+        string[] kinds = ["quantum.route", "quantum.target", "location.inventory", "session.spawned", "combat.corpse", "vehicle.control",
+            "mission.objective", "mission.ended", "hud.notification", "net.shard", "session.context",
+            "commodity.buy", "commodity.sell", "shop.response", "combat.death", "contract.marker", "vehicle.spawn"];
+        foreach (var path in files)
+            foreach (var ev in LogFileReader.ReadEvents(path, new LogEventParser()))
+                if (ev.Timestamp >= from && ev.Timestamp <= to && kinds.Contains(ev.Kind))
+                    log.Add((ev.Timestamp, $"{ev.Kind,-18} {Brief(ev)}"));
+        Console.WriteLine($"  log         {log.Count,5} events of those kinds from {files.Count} file(s)");
+    }
+    Console.WriteLine();
+
+    var merged = lines.Select(l => (At: l.At ?? DateTimeOffset.MinValue, Order: l.Frame, Text: $"T {l.Topic,-11} {l.Text}"))
+        .Concat(log.Select(l => (l.At, Order: int.MaxValue, Text: $"L {l.Text}")))
+        .OrderBy(l => l.At).ThenBy(l => l.Order);
+    foreach (var (at, _, text) in merged)
+        Console.WriteLine($"{(at == DateTimeOffset.MinValue ? "--:--:--.-" : at.UtcDateTime.ToString("HH:mm:ss.f", CultureInfo.InvariantCulture))}  {text}");
+    return 0;
+
+    // A record's own ToString, without its type name or the timestamp already printed.
+    static string Brief(GameEvent ev)
+    {
+        var text = ev.ToString();
+        var open = text.IndexOf('{');
+        text = open < 0 ? text : text[(open + 1)..].TrimEnd('}', ' ');
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"^Timestamp = [^,]*,\s*", "");
+        return text.Length > 160 ? text[..157] + "..." : text;
+    }
 }
 
 /// <summary>Opens the telemetry stream for a while and reports what came down it.</summary>

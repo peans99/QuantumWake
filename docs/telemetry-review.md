@@ -104,7 +104,8 @@ bends it, the other two do not.
 ## What to check in game
 
 One evening on 5.0 with *Settings → Game telemetry → Record the stream to a
-file* on (1.3.81), then `--telemetry-replay <file> --only <path>`:
+file* on (1.3.81), then `--telemetry-check <file>` (1.3.82) for the timeline
+beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
 
 1. `actor.state.location`: the hierarchy's ids and names at a station, in
    space, on a planet, in quantum; whether `armistice_zone` drops when

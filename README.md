@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.81
+### 1.3.82
 
 - **Record the game's telemetry to a file.** *Settings → Game telemetry →
   Record the stream to a file* keeps what Star Citizen sends while you play:
