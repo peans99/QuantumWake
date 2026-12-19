@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.11
+### 1.4.12
 
+- **Tonight so far and Money tonight on the Now page.** Beside the ship
+  panel, your evening as it happened: waking up, ships, jumps, contracts,
+  purchases and sales with their amounts, deaths. Under it, your balance,
+  what you made an hour while the game streamed and where the money came
+  from. With game telemetry on, every aUEC in and out is counted, contracts
+  and fines included; without it, the trading rate from the logs is shown
+  and called a floor. A Performance card (frame rate, ping, server rate) can
+  be added from *Hidden cards*.
 - **A new Now page.** The top of the page names what you are doing in a
   sentence ("Flying the F7C Hornet Mk II", "On foot in Lorville") beside the
   game's own picture of the ship you are in and its maker's name, with the

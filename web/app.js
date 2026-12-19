@@ -87,8 +87,8 @@ function decorateNavigationGlyphs() {
     const panel = $(`#view-${view}`);
     // Now is a live dashboard rather than a titled document, so its current
     // status label carries the same mark without adding a redundant heading.
-    const title = panel?.querySelector('h2')
-      || (view === 'now' ? panel?.querySelector('.now-status-card .card-label') : null);
+    // Its own cards' headings (1.4.12's brass ones are h2) are not the page's title.
+    const title = view === 'now' ? panel?.querySelector('.now-status-card .card-label') : panel?.querySelector('h2');
     if (!title || title.querySelector('.page-glyph')) continue;
     const mark = el('span', 'page-glyph', glyph);
     mark.setAttribute('aria-hidden', 'true');
@@ -478,7 +478,10 @@ function showView(name) {
 
   // The trading rate moves only when a session ends, so it is read on entry
   // rather than on every tick of the live stream.
-  if (name === 'now') loadEarnings().catch(() => {});
+  if (name === 'now') {
+    loadEarnings().catch(() => {});
+    loadNowRight(true).catch(() => {});
+  }
   if (name === 'mining') {
     loadGameData().catch(() => {});
     loadMiningPlaces().catch(() => {});
@@ -818,7 +821,7 @@ const NOW_CARDS_BEFORE_KNOWN = ['fracture', 'target', 'instruments', 'status', '
    added: the gauge cards and the lights repeat the panel, and the others
    are fine pages of their own that crowded the first screen. */
 const NOW_DEFAULT_HIDDEN = ['instruments', 'status', 'briefing', 'feed', 'server', 'party', 'screen', 'earning', 'job', 'trade', 'downs', 'lamps',
-  'gauges-flight', 'gauges-protection', 'gauges-fuel', 'gauges-body', 'gauges-supplies', 'gauges-air'];
+  'gauges-flight', 'gauges-protection', 'gauges-fuel', 'gauges-body', 'gauges-supplies', 'gauges-air', 'perf'];
 const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn', 'seat'];
 // Which readings existed when the choice was saved, so a reading added since
 // is shown by default and one the pilot turned off stays off (1.2.95). Before
@@ -1464,6 +1467,8 @@ function overlayStripLines(state, briefing, live, event, cash) {
 }
 
 let nowCashRead = null;
+/* The earnings answer as last read, for Money tonight's floor when no balance is kept (1.4.12). */
+let nowEarnings = null;
 let overlayStripHeight = 0;
 
 /** The tracked event as one line, or null when none is being followed. */
@@ -1655,6 +1660,8 @@ function renderNow(state) {
   renderNowScreenCard(state.screen);
   renderNowFocus(state);
   renderNowConsole();
+  renderNowRight(state);
+  loadNowRight().catch(() => {});
 
   raiseToasts(state.recentEvents);
   noticeRefineryChanges(state);
@@ -1936,6 +1943,7 @@ async function loadEarnings() {
   if (!card) return;
 
   const state = await getJson('/api/earnings').catch(() => null);
+  nowEarnings = state;
   if (!state) { card.hidden = true; return; }
 
   // The balance's rate leads once the game has streamed half an hour (1.3.83).
@@ -2026,6 +2034,7 @@ function renderBalanceEarning(state) {
 function renderNowCash(read) {
   nowCashRead = read || null;
   renderOverlayStrip();
+  if (!isOverlay) renderNowRight(nowState);
   const line = $('#now-cash');
   const note = $('#now-cash-note');
   if (!line || !note) return;
@@ -43220,6 +43229,7 @@ function nowHullNode(picture, slot) {
 function renderNowConsole(now = Date.now()) {
   const box = $('#now-console');
   if (!box || !nowState) return;
+  if (!isOverlay) renderNowPerf();
   const model = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt, now);
   const head = nowHeadlineModel(nowState, model);
   // Fifteen frames a second of the same figures are not fifteen redraws.
@@ -43405,6 +43415,280 @@ function renderNowContract(c) {
   const left = $('#now-contract-left-box');
   left.hidden = !c.left;
   $('#now-contract-left').textContent = c.left || '';
+}
+
+/* ---------- tonight so far and money tonight (1.4.12) ----------
+   The right-hand side of the page: what the pilot did this session and what
+   it earned. Brass, the flight record's colour, because both are the pilot's
+   own record rather than a reading. */
+
+let nowTonightBook = null;
+let nowMoneyPicture = null;
+let nowRightLoadedAt = 0;
+
+/* The feed's kinds that carry money, and the sign their amount takes. */
+const TONIGHT_MONEY = { sold: 1, payout: 1, 'contract-done': 1, bought: -1 };
+
+/* The feed's kinds the logbook also writes, so with the logbook they are not said twice. */
+const TONIGHT_LOGBOOK_TELLS = new Set(['ship', 'quantum', 'location', 'login', 'disconnect']);
+
+/* Kinds that are noise on a page about the evening. */
+const TONIGHT_SKIPPED = new Set(['prices-read', 'run-step', 'cargo-ready']);
+
+const TONIGHT_ICONS = {
+  ship: 'ship', seat: 'seat', mode: 'gauge', place: 'pin', law: 'law', quantum: 'bolt', contract: 'contract',
+  crime: 'crime', lights: 'warning', event: 'signal', game: 'screen',
+  sold: 'sell', bought: 'cart', payout: 'coin', 'contract-done': 'contract', death: 'skull', incapacitated: 'warning',
+  respawn: 'bed', medbed: 'bed', login: 'bed', disconnect: 'leave', refinery: 'gauge', location: 'pin', party: 'signal',
+  blueprint: 'book', 'vehicle-destroyed': 'warning',
+};
+
+const TONIGHT_EVENT_ICONS = { ACTOR_SPAWN: 'bed', ACTOR_RESPAWN: 'bed', ACTOR_DEAD: 'skull', ACTOR_DOWNED: 'warning' };
+
+/** The first figure written before "aUEC" in a feed line's detail: what it cost or paid. */
+function tonightAmount(entry) {
+  const sign = TONIGHT_MONEY[entry.kind];
+  if (!sign) return null;
+  const match = /([\d][\d,.\u00a0\u202f ]*)\s*aUEC/.exec(`${entry.detail || ''} ${entry.text || ''}`);
+  if (!match) return null;
+  const value = Number(match[1].replace(/[^\d]/g, ''));
+  return Number.isFinite(value) && value > 0 ? sign * value : null;
+}
+
+/* The game's event names as the evening says them; null is not worth a line
+   (the seat topic already says it, or nothing happened that a pilot did). */
+const TONIGHT_EVENTS = {
+  ACTOR_SPAWN: 'Woke up', ACTOR_RESPAWN: 'Respawned', ACTOR_DEAD: 'Died', ACTOR_DOWNED: 'Downed',
+  ACTOR_ENTER_SEAT: null, ACTOR_LEAVE_SEAT: null,
+  MISSION_STATE_COMPLETED: 'Contract complete', MISSION_STATE_FAILED: 'Contract failed', MISSION_STATE_WITHDRAWN: 'Contract withdrawn',
+  MISSION_OBJECTIVE_STATE_COMPLETED: 'Objective done', MISSION_OBJECTIVE_STATE_FAILED: 'Objective failed',
+  MISSION_OBJECTIVE_STATE_INPROGRESS: null, MISSION_OBJECTIVE_STATE_WITHDRAWN: null,
+};
+
+/* A logbook event the game log's feed also writes, with more said: the feed's line is kept. */
+const TONIGHT_TWINS = { ACTOR_DEAD: 'death', ACTOR_DOWNED: 'incapacitated', ACTOR_RESPAWN: 'respawn', MISSION_STATE_COMPLETED: 'contract-done' };
+
+/** One logbook entry as a sentence, or null for one not worth a line on this page. */
+function tonightLogbookText(entry, shipNames = null) {
+  const v = entry.value;
+  switch (entry.topic) {
+    case 'ship': return v ? tx('Into the {ship}', { ship: shipNames?.[v] || String(v).replace(/_/g, ' ') }) : tx('Left the ship');
+    case 'seat': {
+      // "SEATED · PILOT", "ON_FOOT" or "EVA" (TelemetryTopics.SeatOf).
+      const [where, role] = String(v || '').split(' · ');
+      if (where === 'ON_FOOT') return tx('On foot');
+      if (where === 'EVA') return tx('Out on EVA');
+      return role ? tx('In the {seat} seat', { seat: role.toLowerCase().replace(/_/g, ' ') }) : null;
+    }
+    case 'event': return TONIGHT_EVENTS[v] === undefined ? String(v || '').toLowerCase().replace(/_/g, ' ') : TONIGHT_EVENTS[v] && tx(TONIGHT_EVENTS[v]);
+    case 'place': {
+      if (!v) return null;
+      const parts = String(v).split('>').map((p) => p.trim()).filter(Boolean);
+      return tx('At {place}', { place: parts[parts.length - 1] || v });
+    }
+    case 'law': return v ? tx('Under {law}', { law: String(v).replace(' · armistice', tx(' law, armistice')) }) : null;
+    case 'quantum': {
+      const m = /^TRAVELING to (.+)$/i.exec(String(v || ''));
+      return m ? tx('Quantum to {place}', { place: m[1] }) : null;
+    }
+    case 'contract': return v ? tx('Tracking {contract}', { contract: v }) : tx('Stopped tracking a contract');
+    case 'crime': return v ? tx('Crime stat {level}', { level: v }) : tx('Crime stat cleared');
+    case 'lights': return v && v !== 'none' ? tx('Warning lights: {lights}', { lights: v }) : null;
+    case 'stream': case 'countermeasures': return null;
+    default: {
+      const line = logbookLine(entry);
+      return `${line.topic}: ${line.value}`;
+    }
+  }
+}
+
+/**
+ * What the pilot did this session, oldest first so the list reads as the
+ * evening did and its last line, the latest, sits beside the money.
+ *
+ * With telemetry the logbook gives the ship, places, jumps and contracts,
+ * and the live feed adds the money and the deaths it has no topic for. With
+ * no logbook the feed alone tells it from the game log. A line is only ever
+ * something that was written down; nothing is filled in.
+ */
+function nowTonightModel(state, book, now = Date.now(), keep = 8) {
+  const startedAt = state?.sessionStarted ? Date.parse(state.sessionStarted) : NaN;
+  const since = Number.isFinite(startedAt) ? startedAt : now - 12 * 3600 * 1000;
+  const lines = [];
+  const logbook = logbookShown(book?.entries || []).filter((e) => Date.parse(e.at) >= since);
+  // The logbook keeps the record name; the ship the page knows is said as the headline says it.
+  const words = nowShipWords(state);
+  const shipNames = words?.cls ? { [words.cls]: words.name } : null;
+  for (const entry of logbook) {
+    const text = tonightLogbookText(entry, shipNames);
+    if (text) lines.push({ at: Date.parse(entry.at), icon: TONIGHT_EVENT_ICONS[entry.value] || TONIGHT_ICONS[entry.topic] || 'dot', text, amount: null, from: 'telemetry', twin: entry.topic === 'event' ? TONIGHT_TWINS[entry.value] || null : null });
+  }
+  const withLogbook = lines.length > 0;
+  for (const entry of state?.recentEvents || []) {
+    const at = Date.parse(entry.at);
+    if (!(at >= since) || TONIGHT_SKIPPED.has(entry.kind)) continue;
+    if (withLogbook && TONIGHT_LOGBOOK_TELLS.has(entry.kind)) continue;
+    lines.push({ at, icon: TONIGHT_ICONS[entry.kind] || 'dot', text: entry.text, amount: tonightAmount(entry), from: 'log', kind: entry.kind });
+  }
+  // A death the log describes is not also a bare "Died" from the stream.
+  const said = lines.filter((l) => l.kind);
+  const kept = lines.filter((l) => !l.twin || !said.some((f) => f.kind === l.twin && Math.abs(f.at - l.at) < 60000));
+  lines.length = 0;
+  lines.push(...kept.map(({ twin, kind, ...line }) => line));
+  lines.sort((a, b) => a.at - b.at);
+  // The same thing said twice in a second (a seat and a ship as one move) is said once.
+  const shown = lines.filter((l, i) => !lines.slice(0, i).some((p) => p.text === l.text && Math.abs(p.at - l.at) < 2000));
+  const source = withLogbook ? 'telemetry' : shown.length ? 'log' : null;
+  let note = null;
+  if (!shown.length) note = telemetryOffered() ? tx('Nothing written down yet this session.') : tx('Nothing in the log yet this session.');
+  else if (!withLogbook) note = tx('From the game log. With the game’s telemetry on, every ship, place, jump and contract is written here too.');
+  return { lines: shown.slice(-keep), more: Math.max(0, shown.length - keep), source, note };
+}
+
+/**
+ * Money tonight: the balance, what it earned while the game streamed, and
+ * where it came from, in the Ledger's own words and kinds. The period is the
+ * last 24 hours, and the page says so: the balance's record has no
+ * "tonight", only streamed spans, and a session's span is given beside it
+ * when one is running.
+ */
+function nowMoneyModel(cash, pic, earnings, now = Date.now()) {
+  let balance = null;
+  if (cash) {
+    const moved = Number(cash.movementsSince) || 0;
+    balance = {
+      value: moneyShort(moved ? cash.estimate : cash.balance),
+      about: moved > 0,
+      note: cash.source === 'telemetry'
+        ? cash.live && !moved ? tx('Balance, live from the game') : moved ? tx('Estimated from the game’s last figure and the log since') : tx('Balance from the game, {date}', { date: dateOf(cash.shotAt) })
+        : moved ? tx('Estimated from a screenshot and the log since') : tx('Balance from a screenshot, {date}', { date: dateOf(cash.shotAt) }),
+    };
+  }
+  const streamed = pic && (pic.gained || pic.spent || pic.hours);
+  let rate = null;
+  if (streamed && pic.perHour != null) {
+    const per = Number(pic.perHour) || 0;
+    rate = { value: `${per < 0 ? '−' : per > 0 ? '+' : ''}${money(Math.abs(per))}`, words: tx('an hour while the game streamed'), negative: per < 0 };
+  } else if (!streamed && earnings && !earnings.balance?.leads) {
+    // No balance record: the trading rate the logs can give, called a floor as the Earning card calls it.
+    const r = earnings.basis === 'recent' ? earnings.window : earnings.lifetime;
+    if (r?.perHour > 0) rate = { value: `+${money(r.perHour)}`, words: tx('an hour from trading, a floor'), negative: false };
+  }
+  const session = streamed ? (pic.sessions || []).find((s) => now - Date.parse(s.to) < 15 * 60 * 1000) || null : null;
+  const sources = streamed ? moneyBarRows((pic.cameFrom || []).slice(0, 4), true) : [];
+  return {
+    balance,
+    rate,
+    net: streamed ? { value: signedMoney(pic.net), hours: pic.hours ? hoursOf(pic.hours) : null } : null,
+    session: session ? { value: signedMoney(session.net), hours: hoursOf(session.hours) } : null,
+    sources,
+    note: streamed ? null
+      : telemetryOffered() && telemetryState?.enabled ? tx('Nothing moved while the game streamed in the last 24 hours.')
+        : tx('With the game’s telemetry on, every aUEC in and out is counted here, contracts and fines included; the logs alone see only commodity sales.'),
+  };
+}
+
+/** Both cards' data, fetched on entering Now and at most twice a minute after. */
+async function loadNowRight(force = false) {
+  if (isOverlay) return;
+  const card = $('#now-tonight-card');
+  if (!card) return;
+  if (!force && Date.now() - nowRightLoadedAt < 30000) return;
+  nowRightLoadedAt = Date.now();
+  const [book, pic] = await Promise.all([
+    getJson('/api/telemetry/logbook?days=1').catch(() => null),
+    getJson('/api/ledger/money?days=1').catch(() => null),
+  ]);
+  nowTonightBook = book;
+  nowMoneyPicture = pic;
+  renderNowRight(nowState);
+}
+
+let nowRightDrawn = null;
+
+function renderNowRight(state) {
+  const list = $('#now-tonight-list');
+  if (!list) return;
+  const tonight = nowTonightModel(state, nowTonightBook);
+  const moneyModel = nowMoneyModel(nowCashRead, nowMoneyPicture, nowEarnings);
+  const key = JSON.stringify([tonight, moneyModel]);
+  if (key === nowRightDrawn) return;
+  nowRightDrawn = key;
+
+  list.replaceChildren(...tonight.lines.map((line) => {
+    const row = el('li', `now-tonight-line${line.amount != null ? ' money' : ''}`);
+    const when = new Date(line.at);
+    row.append(
+      el('time', null, when.toLocaleTimeString(QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit', hour12: false })),
+      nowIcon(line.icon, 'now-icon'),
+      el('span', 'text', line.text));
+    if (line.amount != null) row.append(el('b', line.amount < 0 ? 'amount out' : 'amount in', `${line.amount < 0 ? '−' : '+'}${fmtInt(Math.abs(line.amount))}`));
+    return row;
+  }));
+  const note = $('#now-tonight-note');
+  note.hidden = !tonight.note && !tonight.more;
+  note.textContent = [tonight.more ? txn(tonight.more, '{count} earlier line in the logbook.', '{count} earlier lines in the logbook.') : null, tonight.note].filter(Boolean).join(' ');
+  $('#now-tonight-open').hidden = tonight.source !== 'telemetry';
+
+  const balance = $('#now-money-balance');
+  balance.hidden = !moneyModel.balance;
+  if (moneyModel.balance) {
+    $('#now-money-value').textContent = moneyModel.balance.about ? tx('about {money}', { money: moneyModel.balance.value }) : moneyModel.balance.value;
+    $('#now-money-balance-note').textContent = moneyModel.balance.note;
+  }
+  const rate = $('#now-money-rate');
+  rate.hidden = !moneyModel.rate;
+  if (moneyModel.rate) {
+    rate.replaceChildren(el('b', moneyModel.rate.negative ? 'negative' : null, moneyModel.rate.value), el('span', null, ` ${moneyModel.rate.words}`));
+  }
+  const period = $('#now-money-period');
+  period.hidden = !moneyModel.net;
+  if (moneyModel.net) {
+    period.textContent = [
+      moneyModel.net.hours ? tx('{net} in the last 24 hours, {hours} streamed', { net: moneyModel.net.value, hours: moneyModel.net.hours }) : tx('{net} in the last 24 hours', { net: moneyModel.net.value }),
+      moneyModel.session ? tx('this session {net} in {hours}', { net: moneyModel.session.value, hours: moneyModel.session.hours }) : null,
+    ].filter(Boolean).join(' · ');
+  }
+  $('#now-money-sources').replaceChildren(...moneyModel.sources.map((s) => {
+    const row = el('li', 'now-money-source');
+    const head = el('div', 'head');
+    head.append(el('span', null, s.name), el('span', 'share', `${s.share}%`));
+    const bar = el('div', 'bar');
+    const fill = el('i');
+    fill.style.width = `${s.share}%`;
+    bar.append(fill);
+    row.append(head, bar);
+    row.title = `${s.amount} · ${txn(s.moves, '{count} movement', '{count} movements')}`;
+    return row;
+  }));
+  const moneyNote = $('#now-money-note');
+  moneyNote.hidden = !moneyModel.note;
+  moneyNote.textContent = moneyModel.note || '';
+}
+
+$('#now-tonight-open')?.addEventListener('click', () => {
+  showView('telemetry');
+  loadTelemetryLogbook().catch(() => {});
+  $('#telemetry-logbook')?.scrollIntoView?.({ block: 'start' });
+});
+
+let nowPerfDrawn = null;
+
+/** The game's performance on Now (1.4.12), drawn by the Telemetry page's own model. */
+function renderNowPerf() {
+  const list = $('#now-perf-list');
+  const off = $('#now-perf-off');
+  if (!list || !off) return;
+  const v = instrumentsReading?.available && instrumentsReading.values ? instrumentsReading.values : {};
+  const rows = telemetryPerfRows(v);
+  // It is asked every frame; the game refreshes these once a second.
+  const key = JSON.stringify(rows);
+  if (key === nowPerfDrawn) return;
+  nowPerfDrawn = key;
+  list.hidden = !rows?.length;
+  list.replaceChildren(...(rows || []).flatMap(([k, value]) => [el('dt', null, k), el('dd', null, value)]));
+  off.hidden = Boolean(rows?.length);
+  off.textContent = rows?.length ? '' : TELEMETRY_PERF_OFF();
 }
 
 /* ---------- the Actions page (1.3.76) ----------

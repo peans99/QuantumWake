@@ -9801,6 +9801,52 @@ body:not(.overlay) #view-now .now-focus { border-radius: 10px; clip-path: none; 
 .now-downs-figures b { font: 600 34px var(--n-face); color: var(--n-ink); }
 .now-downs-figures em { font-style: normal; color: var(--n-muted); }
 
+
+/* The pilot's own record (1.4.12): brass on a warm dark ground, the flight
+   record's colours, with its serif for the headings. */
+body:not(.overlay) #view-now .card.now-own { background: #100f0b; border-color: #2a2417; }
+.now-own-head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding-right: 64px; color: var(--n-own); }
+#view-now .now-own-head h2 { margin: 0; padding: 0; font: 500 26px/1.1 var(--n-serif); color: #f1dcae; letter-spacing: 0; text-transform: none; }
+#view-now .now-own-head h2::before { display: none; }
+#view-now .now-own-link {
+  margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer; clip-path: none;
+  color: var(--n-own); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-own-link:hover { color: #f1dcae; background: none; text-decoration: underline; }
+.now-own-link[hidden] { display: none; }
+.now-own-note { margin: 10px 0 0; color: #a8987a; font-size: 13px; }
+.now-own-note[hidden] { display: none; }
+.now-tonight-list { list-style: none; margin: 0; padding: 0; }
+.now-tonight-line {
+  display: grid; grid-template-columns: 52px 22px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  min-height: 44px; border-top: 1px solid #241f14; font-size: 14.5px; color: #ece4d2;
+}
+.now-tonight-line:first-child { border-top: 0; }
+.now-tonight-line time { font: 500 13.5px var(--n-face); color: var(--n-own); font-variant-numeric: tabular-nums; }
+.now-tonight-line .now-icon { color: #c9a868; }
+.now-tonight-line .text { min-width: 0; overflow-wrap: anywhere; }
+.now-tonight-line .amount { font: 600 13.5px var(--n-face); font-variant-numeric: tabular-nums; }
+.now-tonight-line .amount.in { color: #7ddc9c; }
+.now-tonight-line .amount.out { color: #ff8a73; }
+.now-money-balance .figure { display: flex; align-items: baseline; gap: 8px; }
+.now-money-balance b { font: 600 44px/1 var(--n-face); color: #f6efe0; font-variant-numeric: tabular-nums; }
+.now-money-balance small { color: #a8987a; font-size: 15px; }
+.now-money-balance p { margin: 6px 0 0; color: #a8987a; font-size: 14px; }
+.now-money-rate { margin: 14px 0 0; color: #ece4d2; font-size: 15.5px; }
+.now-money-rate b { color: #7ddc9c; font-weight: 600; }
+.now-money-rate b.negative { color: #ff8a73; }
+.now-money-period { margin: 4px 0 0; color: #a8987a; font-size: 13px; }
+.now-money-rate[hidden], .now-money-period[hidden], .now-money-balance[hidden] { display: none; }
+.now-money-sources { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.now-money-source .head { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: #ece4d2; }
+.now-money-source .share { color: #a8987a; font-variant-numeric: tabular-nums; }
+.now-money-source .bar { margin-top: 5px; height: 5px; border-radius: 3px; background: #241f14; overflow: hidden; }
+.now-money-source .bar i { display: block; height: 100%; border-radius: 3px; background: var(--n-own); }
+.now-perf-list { margin: 0; }
+.now-perf-list[hidden] { display: none; }
+/* The cash pill stands down on the dashboard while the money card shows the balance. */
+body:not(.overlay) #view-now:has(#now-money-card:not(.user-hidden)) #now-cash-pill { display: none; }
+
 /* A tablet: the panel takes the width, the cards under it in pairs. */
 @media (max-width: 1100px) {
   body:not(.overlay) #view-now .now-grid > .now-panel { grid-column: 1 / -1; grid-row: auto; }

@@ -324,6 +324,39 @@ Checked against the stand-in game (`--telemetry-mock`, held at 56 s with
 four faces and a heading set) and this install's game files, at 1440, 820
 and 390 px wide, flying and on foot, and the overlay before and after.
 
+### Tonight so far and Money tonight (1.4.12)
+
+The right two fifths of a wide Now page, beside the panel, in the flight
+record's brass: they are the pilot's own record, not a reading.
+
+- **Tonight so far** is this session (from the log's session start) told
+  oldest first, so it reads as the evening did and its last line, the
+  latest, sits beside the money. The newest eight are shown and the rest are
+  counted ("24 earlier lines in the logbook"), with a link to the logbook on
+  the Telemetry page. With telemetry, the logbook
+  (`/api/telemetry/logbook?days=1`) gives the ship, seat, places, jumps,
+  contracts, crime stat and the game's events, said as sentences; the live
+  feed adds what the logbook has no topic for: purchases and sales with their
+  amounts, payouts, completed contracts, deaths and downs. Where both say the
+  same thing (a death, a completed contract) the log's line is kept, since it
+  says more. Without a logbook the feed alone tells it, and the card says
+  what telemetry would add. Nothing is ever filled in.
+- **Money tonight** is the balance (the Ledger's reading: live from the game,
+  or a screenshot, or an estimate carried by the log since), the rate while
+  the game streamed and where the money came from in the Ledger's own kinds
+  (`/api/ledger/money?days=1`), *Not in the log* included as it is. The
+  balance record has no "tonight", only streamed spans, so the period is
+  said as it is: the last 24 hours, with this session's span beside it when
+  one is running. With no balance record, the trading rate from the logs is
+  shown and called a floor, as the Earning card calls it. The cash pill in
+  the headline stands down while this card shows.
+- **Performance** (1.4.7's card from the Telemetry page, same model) can be
+  added to Now from the hidden cards; it says how to turn the game's debug
+  info on when nothing is sent.
+
+Both cards load on entering Now and at most twice a minute after; they are
+redrawn only when what they say changes.
+
 ## The Actions page (1.3.76)
 
 *Actions*, beside *Now*, is the Stream Deck's command catalogue as touch
