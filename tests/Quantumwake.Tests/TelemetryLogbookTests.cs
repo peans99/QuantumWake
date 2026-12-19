@@ -102,7 +102,7 @@ public sealed class TelemetryLogbookTests : IDisposable
             ("actor.state.location.hierarchy[1].display_name", "ArcCorp"),
             ("actor.state.location.hierarchy[2].display_name", "Area18"),
             ("actor.state.location.jurisdiction.display_name", "ArcCorp"),
-            ("actor.state.location.armistice_zone", true)));
+            ("actor.state.location.armistice_zone", true)), null);
 
         Assert.Equal("Stanton > ArcCorp > Area18", topics[TelemetryTopics.Place]);
         Assert.Equal("ArcCorp · armistice", topics[TelemetryTopics.Law]);

@@ -859,7 +859,7 @@ public sealed partial class LiveSessionService : BackgroundService
                 _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
             Seat = SeatNow.From(frame),
             Situation = StreamDeckSituation.Of(frame),
-            GameSays = GameSays.From(frame),
+            GameSays = GameSays.From(frame, _telemetry?.Contract()),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,

@@ -44,6 +44,7 @@ public sealed class TelemetryLogbook : IDisposable
     private readonly string _folder;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string?> _last = new(StringComparer.Ordinal);
+    private readonly ContractMemory _contracts = new();
     private DateTimeOffset? _seen;
     private StreamWriter? _writer;
     private DateOnly _writerDay;
@@ -64,11 +65,12 @@ public sealed class TelemetryLogbook : IDisposable
             {
                 Write(new LogbookEntry(seen, Stream, "off"));
                 _last.Clear();
+                _contracts.Forget();
             }
             if (_last.Count == 0) Write(new LogbookEntry(at, Stream, "on"));
             _seen = at;
 
-            foreach (var (topic, value) in TelemetryTopics.Read(frame))
+            foreach (var (topic, value) in TelemetryTopics.Read(frame, _contracts.Take(frame)))
             {
                 // A topic never sent since the stream opened is not news.
                 if (_last.TryGetValue(topic, out var was) ? was == value : value is null)

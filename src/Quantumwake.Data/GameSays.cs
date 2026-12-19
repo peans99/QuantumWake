@@ -2,9 +2,6 @@ using Quantumwake.Core.Telemetry;
 
 namespace Quantumwake.Data;
 
-/// <summary>The contract the pilot tracks, as the game's telemetry names it (5.0).</summary>
-public sealed record TrackedContract(string? Title, string? Giver, string? Objective, long? Done, long? Total, DateTimeOffset? EndsAt);
-
 /// <summary>
 /// What Star Citizen 5.0's telemetry says outright about where the pilot is
 /// and what they are doing (1.4.4), for the Now page to show instead of what
@@ -23,7 +20,8 @@ public sealed record GameSays(
     string? Mode,
     TrackedContract? Contract)
 {
-    public static GameSays? From(TelemetryFrame? frame)
+    /// <param name="contract">From a <see cref="ContractMemory"/> fed every frame: the details come once per revision, not per frame.</param>
+    public static GameSays? From(TelemetryFrame? frame, TrackedContract? contract = null)
     {
         if (frame is null || !frame.Sections.Contains("actor")) return null;
         var place = new List<string>();
@@ -36,17 +34,8 @@ public sealed record GameSays(
         // a stream that does not say: only "inside" can be stated.
         bool? armistice = frame.Bool(at + "armistice_zone") ? true : null;
         var mode = frame.Text("actor.state.operator_mode") is { Length: > 0 } m and not "UNSPECIFIED" ? m : null;
-        var says = new GameSays(place, law, armistice, frame.Long("actor.state.crime_stat"), mode, ContractOf(frame));
+        var says = new GameSays(place, law, armistice, frame.Long("actor.state.crime_stat"), mode, contract);
         return says.Place.Count == 0 && says.Law is null && says.Armistice is null && says.CrimeStat is null && says.Mode is null && says.Contract is null
             ? null : says;
-    }
-
-    private static TrackedContract? ContractOf(TelemetryFrame frame)
-    {
-        const string d = "actor.state.tracked_contract.details.";
-        if (!frame.Has("actor.state.tracked_contract") || frame.Text(d + "title") is not { Length: > 0 } title) return null;
-        DateTimeOffset? ends = frame.Long(d + "ends_at_unix_ms") is { } ms and > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
-        return new TrackedContract(title, frame.Text(d + "giver_name"), frame.Text(d + "current_objective.text"),
-            frame.Long(d + "objectives_completed"), frame.Long(d + "objectives_total"), ends);
     }
 }

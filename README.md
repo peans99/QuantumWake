@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.4
+### 1.4.5
 
 - **The Now page follows what you are doing.** With game telemetry on,
   the cards for what you are doing come first:

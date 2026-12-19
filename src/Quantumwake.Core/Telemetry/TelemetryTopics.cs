@@ -41,7 +41,7 @@ public static class TelemetryTopics
     private static readonly string[] AnnunciatorNames = ["misl", "hit", "prox", "radr", "shld", "pwr", "thr", "wpn", "cool", "qdrv"];
 
     /// <summary>Every topic's current value in the frame.</summary>
-    public static Dictionary<string, string?> Read(TelemetryFrame frame) => new(StringComparer.Ordinal)
+    public static Dictionary<string, string?> Read(TelemetryFrame frame, TrackedContract? contract) => new(StringComparer.Ordinal)
     {
         [Ship] = frame.Text("vehicle.state.class_name"),
         [Seat] = SeatOf(frame),
@@ -49,7 +49,7 @@ public static class TelemetryTopics
         [Place] = PlaceOf(frame),
         [Law] = LawOf(frame),
         [Quantum] = QuantumOf(frame),
-        [Contract] = ContractOf(frame),
+        [Contract] = ContractOf(contract),
         [Crime] = frame.Long("actor.state.crime_stat")?.ToString(CultureInfo.InvariantCulture),
         [Lights] = LightsOf(frame),
         [Countermeasures] = CountermeasuresOf(frame),
@@ -99,20 +99,16 @@ public static class TelemetryTopics
         return to is null ? state : $"{state} to {to}";
     }
 
-    public static string? ContractOf(TelemetryFrame frame)
+    /// <summary>The tracked contract in one line; from <see cref="ContractMemory"/>, since a frame alone rarely carries it.</summary>
+    public static string? ContractOf(TrackedContract? contract)
     {
-        if (!frame.Has("actor.state.tracked_contract")) return null;
-        const string d = "actor.state.tracked_contract.details.";
-        var title = frame.Text(d + "title") ?? "(no title)";
-        var giver = frame.Text(d + "giver_name");
-        var objective = frame.Text(d + "current_objective.text");
-        var done = frame.Long(d + "objectives_completed") ?? 0;
-        var total = frame.Long(d + "objectives_total");
-        var ends = frame.Long(d + "ends_at_unix_ms") is { } ms and > 0
-            ? " · ends " + DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC"
+        if (contract is null) return null;
+        var ends = contract.EndsAt is { } at
+            ? " · ends " + at.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC"
             : "";
-        return $"{title}{(giver is null ? "" : $" ({giver})")}{(total is null ? "" : $" · {done}/{total}")}"
-            + $"{(objective is null ? "" : $" · \"{objective}\"")}{ends}";
+        return $"{contract.Title ?? "(no title)"}{(contract.Giver is null ? "" : $" ({contract.Giver})")}"
+            + $"{(contract.Total is null ? "" : $" · {contract.Done ?? 0}/{contract.Total}")}"
+            + $"{(contract.Objective is null ? "" : $" · \"{contract.Objective}\"")}{ends}";
     }
 
     /// <summary>The lights that are lit - anything but off or nominal - as "misl MAJOR_FLASHING, hit MINOR".</summary>

@@ -834,6 +834,20 @@ shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 | `lights` | the ten annunciators, those not off or nominal | `misl MAJOR_FLASHING` |
 | `countermeasures` | `weapons.countermeasures` amounts | `DECOY 46 · NOISE 5` |
 
+**The contract is remembered, not read per frame (1.4.5).** The game sends
+`ActorContract.details` once per revision, "in the first frame of that
+revision or shortly after"; every other frame carries the revision alone, and
+the SDK says to "keep the last details received" (types.proto, 5.0.4). The
+logbook (1.4.2), `--telemetry-check` (1.3.82) and the console (1.4.4) each read
+the details off every frame, so a contract would have shown for one frame in
+twenty a second and the logbook would have written "(no title)" after it.
+`ContractMemory` now keeps them: one per reader that sees every frame, and a
+new one per connection, since each connection is sent them afresh. A new
+revision whose details have not arrived keeps the last ones. The deck's
+mission key (1.3.55) already did this. Found by reading the proto against our
+readers, before any real 5.0 frame was seen. `details.contract_id`, "stable
+across accepts of the same contract", is kept too, for naming what paid.
+
 and every event (`ACTOR_DEAD`, `ACTOR_DOWNED`, ...). Gauges that move every
 frame are left out. The 5.0 rows are written as soon as the game sends them;
 nothing gates them, so tonight's recording only confirms what will already

@@ -34,6 +34,7 @@ public static class TelemetryCheck
         var lines = new List<TelemetryCheckLine>();
         var last = new Dictionary<string, string?>(StringComparer.Ordinal);
         var unknown = new HashSet<string>(StringComparer.Ordinal);
+        var contracts = new ContractMemory();
 
         for (var i = 0; i < entries.Count; i++)
         {
@@ -48,7 +49,7 @@ public static class TelemetryCheck
             Say(Location, LocationOf(frame));
             Say(Quantum, QuantumOf(frame), QuantumDetail(frame));
             Say(Mode, frame.Text("actor.state.operator_mode"));
-            Say(Contract, ContractOf(frame));
+            Say(Contract, ContractOf(contracts.Take(frame)));
             Say(Seat, SeatOf(frame));
             Say(Balance, frame.Long("actor.state.uec_balance")?.ToString("N0", CultureInfo.InvariantCulture));
             Say("crime stat", frame.Long("actor.state.crime_stat")?.ToString(CultureInfo.InvariantCulture));
@@ -102,22 +103,8 @@ public static class TelemetryCheck
         return parts.Count == 0 ? null : "(" + string.Join(", ", parts) + ")";
     }
 
-    private static string? ContractOf(TelemetryFrame frame)
-    {
-        if (!frame.Has("actor.state.tracked_contract")) return null;
-        const string d = "actor.state.tracked_contract.details.";
-        var title = frame.Text(d + "title") ?? "(no title)";
-        var giver = frame.Text(d + "giver_name");
-        var objective = frame.Text(d + "current_objective.text");
-        var done = frame.Long(d + "objectives_completed") ?? 0;
-        var total = frame.Long(d + "objectives_total");
-        var ends = frame.Long(d + "ends_at_unix_ms") is { } ms and > 0
-            ? " · ends " + DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " UTC"
-            : "";
-        var revision = frame.Long("actor.state.tracked_contract.revision");
-        return $"{title}{(giver is null ? "" : $" ({giver})")}{(total is null ? "" : $" · {done}/{total}")}"
-            + $"{(objective is null ? "" : $" · \"{objective}\"")}{ends}{(revision is null ? "" : $" · rev {revision}")}";
-    }
+    private static string? ContractOf(TrackedContract? contract) =>
+        contract is null ? null : $"{TelemetryTopics.ContractOf(contract)} · rev {contract.Revision}{(contract.Id is null ? "" : $" [{contract.Id}]")}";
 
     private static string? SeatOf(TelemetryFrame frame)
     {

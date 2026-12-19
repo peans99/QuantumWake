@@ -71,6 +71,7 @@ public sealed class TelemetryService : BackgroundService
     private string? _message;
     private DateTimeOffset? _linkSince;
     private TelemetryFrame? _frame;
+    private TrackedContract? _contract;
     private readonly TelemetryDowned _downed = new();
     private readonly TelemetryGuns _guns = new();
     private DateTimeOffset? _frameAt;
@@ -116,6 +117,13 @@ public sealed class TelemetryService : BackgroundService
     public DateTimeOffset? DownedSince()
     {
         lock (_gate) return _downed.Since(_clock.GetUtcNow());
+    }
+
+    /// <summary>The contract the pilot tracks, kept across frames (1.4.5); null without a fresh frame or a contract.</summary>
+    public TrackedContract? Contract()
+    {
+        lock (_gate)
+            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _contract : null;
     }
 
     public TelemetryFrame? Fresh()
@@ -171,10 +179,14 @@ public sealed class TelemetryService : BackgroundService
         try
         {
             var first = true;
+            // Each connection is sent the tracked contract's details afresh.
+            var contracts = new ContractMemory();
             await foreach (var message in client.StreamAsync(() => Set(TelemetryLink.Quiet, null), connection.Token))
             {
                 var frame = TelemetryFrame.Decode(message);
                 Take(frame);
+                var contract = contracts.Take(frame);
+                lock (_gate) _contract = contract;
                 // The message as the game sent it (1.3.81), when the pilot asked for a recording.
                 _recorder?.Offer(message, frame, _clock.GetUtcNow());
                 // What changed, kept for looking back (1.4.2). A logbook fault must never cost the stream.
