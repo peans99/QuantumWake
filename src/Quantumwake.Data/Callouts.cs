@@ -46,6 +46,7 @@ public static class Callouts
         new(TelemetryWatch.HitKind, Combat, "Taking hits (game telemetry)", TelemetryWatch.HitText),
         // Star Citizen 5.0's own hull figure (1.3.44): TelemetryWatch.
         new(TelemetryWatch.HullKind, Combat, "Hull critical (game telemetry, 5.0)", TelemetryWatch.HullText),
+        new(TelemetryWatch.CountermeasureKind, Combat, "Decoys or noise down to 3 (game telemetry)", TelemetryWatch.DecoyText),
         new("objective-health", Missions, "Escort or objective health low", "Escort hull below 50 percent"),
         new("objective", Missions, "New objective", "New objective"),
         new("objective-done", Missions, "Objective complete", "Objective complete"),

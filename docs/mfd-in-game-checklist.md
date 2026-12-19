@@ -59,6 +59,7 @@ streaming). It was off on the PTU when last tried.
 | 18 | Take damage | POWER's **HULL**: a percentage or a big number? At what value does the game's own HUD call it critical? | 1.3.44 |
 | 19 | Take a shot on one known side | SHIELDS' **READ** line: which numbered face drops? (Front = 1?) | 1.3.44 |
 | 20 | Pick up a CrimeStat, if it happens | **CS n** on FLIGHT and BODY | 1.3.44 |
+| 21 | Fire decoys until three are left, then noise | **"Decoys low"** once three or fewer decoys are left, **"Noise low"** the same for noise, each said once. A burst that jumps from 8 to 0 should still be called. | 1.3.67 |
 
 ## Afterwards
 

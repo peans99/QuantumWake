@@ -71,6 +71,9 @@ const phrases = [
   'Too hot for this suit. Maybe lose a layer, pilot.',
   // 1.2.147: the hangar's cargo transfer clock crossing its marks (CargoTransferWatch.Marks).
   'Ten minutes left on cargo autoload', 'Five minutes left on cargo autoload', 'Cargo autoload complete',
+  // 1.3.67: decoys and noise down to three (TelemetryWatch.Stock), and the
+  // 1.3.44 hull call, which was left out here and spoken by Windows until now.
+  'Hull critical', 'Decoys low', 'Noise low',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

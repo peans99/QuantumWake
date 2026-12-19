@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.66
+### 1.3.67
 
+- **"Decoys low" and "Noise low".** With game telemetry on, the voice now
+  tells you when you are down to three decoys or three noise charges, the
+  count where the MFD and the Stream Deck already turn amber. Each is said
+  once and again only after you restock. A ship that carries three or fewer
+  to begin with is never told it is low. They have their own switch in
+  Settings → Callouts.
+- **"Hull critical" in the recorded voice.** It was said in the Windows
+  voice since it was added; it now sounds like every other callout.
 - **Library updates.** The screen reader's image library (SkiaSharp 4.159)
   and the overlay's browser control (WebView2 1.0.4370) are up to date.
   Nothing you use should look or behave differently.

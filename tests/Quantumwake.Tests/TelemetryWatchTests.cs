@@ -131,15 +131,56 @@ public class TelemetryWatchTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
         using var manifest = File.OpenRead(Path.Combine(dir!.FullName, "src", "Quantumwake.Ocr", "Voices", "af_bella", "manifest.json"));
         var pack = VoicePack.Load(manifest);
-        foreach (var kind in new[] { TelemetryWatch.MissileKind, TelemetryWatch.HitKind, TelemetryWatch.FuelKind, TelemetryWatch.OxygenKind, TelemetryWatch.SuitKind, TelemetryWatch.HydrationKind, TelemetryWatch.NutritionKind })
+        foreach (var kind in TelemetryWatch.Kinds)
         {
             var row = Callouts.Find(kind);
             Assert.NotNull(row);
             Assert.True(pack!.Clips(row.Sample) is { Count: 1 }, $"no clip for \"{row.Sample}\"");
         }
         // Every line said in turn, not only the one the row plays.
-        foreach (var line in TelemetryWatch.HydrationLines.Concat(TelemetryWatch.NutritionLines).Concat(TelemetryWatch.OxygenLines).Concat(TelemetryWatch.ColdLines).Concat(TelemetryWatch.HotLines))
+        foreach (var line in new[] { TelemetryWatch.DecoyText, TelemetryWatch.NoiseText }.Concat(TelemetryWatch.HydrationLines).Concat(TelemetryWatch.NutritionLines).Concat(TelemetryWatch.OxygenLines).Concat(TelemetryWatch.ColdLines).Concat(TelemetryWatch.HotLines))
             Assert.True(pack!.Clips(line) is { Count: 1 }, $"no clip for \"{line}\"");
+    }
+
+    private static TelemetryFrame Armed(long? decoys, long? noise, string name = "ANVL_Hornet_F7C_Mk2_1")
+    {
+        var values = new Dictionary<string, object> { ["vehicle.state.name"] = name };
+        var i = 0;
+        if (decoys is { } d) { values[$"weapons.countermeasures[{i}].type"] = "DECOY"; values[$"weapons.countermeasures[{i++}].amount"] = (uint)d; }
+        if (noise is { } n) { values[$"weapons.countermeasures[{i}].type"] = "NOISE"; values[$"weapons.countermeasures[{i}].amount"] = (uint)n; }
+        return TelemetryFrame.Decode(TelemetryEncoder.Encode(values));
+    }
+
+    [Fact]
+    public void Decoys_and_noise_are_called_once_each_at_three_and_again_after_a_resupply()
+    {
+        var watch = new TelemetryWatch();
+        // The Hull B's load at take-off on 2026-11-29: 48 decoys, 5 noise.
+        Assert.Empty(Said(watch, Armed(48, 5), 0));
+        Assert.Empty(Said(watch, Armed(4, 4), 1));
+        Assert.Equal([TelemetryWatch.DecoyText], Said(watch, Armed(3, 4), 2));
+        Assert.Empty(Said(watch, Armed(0, 4), 3));
+        Assert.Equal([TelemetryWatch.NoiseText], Said(watch, Armed(0, 2), 4));
+        Assert.Empty(Said(watch, Armed(0, 0), 5));
+
+        // Restocked, then spent again: a second call each.
+        Assert.Empty(Said(watch, Armed(48, 5), 60));
+        Assert.Equal([TelemetryWatch.DecoyText, TelemetryWatch.NoiseText], Said(watch, Armed(2, 1), 61));
+    }
+
+    [Fact]
+    public void A_ship_that_never_carried_more_than_three_is_not_told_it_is_low()
+    {
+        var watch = new TelemetryWatch();
+        Assert.Empty(Said(watch, Armed(24, 2), 0));
+        Assert.Empty(Said(watch, Armed(24, 1), 1));
+        Assert.Empty(Said(watch, Armed(24, 0), 2));
+
+        // Another ship starts its own count, so it is not low on what the last one carried.
+        Assert.Empty(Said(watch, Armed(3, null, "AEGS_Gladius_2"), 3));
+        Assert.Empty(Said(watch, Armed(null, null, "AEGS_Gladius_2"), 4));
+        Assert.Empty(Said(watch, Armed(12, null, "AEGS_Gladius_2"), 5));
+        Assert.Equal([TelemetryWatch.DecoyText], Said(watch, Armed(3, null, "AEGS_Gladius_2"), 6));
     }
 
     private static TelemetryFrame Body(float thirst, float hunger = 100f) => TelemetryFrame.Decode(TelemetryEncoder.Encode(new Dictionary<string, object>

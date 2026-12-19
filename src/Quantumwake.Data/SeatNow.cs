@@ -172,7 +172,8 @@ public sealed record SeatNow
         return guns == 0 ? (null, null) : (guns, ready);
     }
 
-    private static long? Countermeasure(TelemetryFrame frame, string type)
+    /// <summary>How many of a countermeasure type the frame lists, or null when it lists none of that type.</summary>
+    internal static long? Countermeasure(TelemetryFrame frame, string type)
     {
         for (var i = 0; frame.Has($"weapons.countermeasures[{i}]"); i++)
             if (frame.Text($"weapons.countermeasures[{i}].type") == type)

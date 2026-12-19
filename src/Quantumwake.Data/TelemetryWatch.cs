@@ -42,6 +42,30 @@ public sealed class TelemetryWatch
     public const string FuelText = "Hydrogen low";
     public const string HullKind = "hull";
     public const string HullText = "Hull critical";
+    public const string CountermeasureKind = "countermeasures";
+    public const string DecoyText = "Decoys low";
+    public const string NoiseText = "Noise low";
+
+    /// <summary>
+    /// Every kind this watch says, so the voice-pack test cannot miss one:
+    /// a hand-kept list in the test left "Hull critical" unrecorded from
+    /// 1.3.44 to 1.3.66, said all that time in the Windows voice.
+    /// </summary>
+    public static readonly string[] Kinds =
+        [MissileKind, HitKind, FuelKind, HullKind, CountermeasureKind, OxygenKind, SuitKind, HydrationKind, NutritionKind];
+
+    /// <summary>
+    /// At or below this many, decoys or noise are low (1.3.67): the count at
+    /// which the MFD's rings and the deck's Live keys already turn amber, so
+    /// the voice and the screens agree on what "low" is.
+    /// </summary>
+    /// <remarks>
+    /// The stream sends counts with no capacity beside them. A quarter of the
+    /// most seen would call 48 decoys low at 12, but it would disagree with
+    /// every amber already drawn, and the most seen is only the full load if
+    /// the app was watching when the ship was spawned.
+    /// </remarks>
+    public const long CountermeasuresLow = 3;
     /// <summary>
     /// Too cold or too hot for the worn suit (1.2.96), said in turn like the
     /// food lines, each opening with which way it is out so the warning comes
@@ -126,6 +150,7 @@ public sealed class TelemetryWatch
 
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
+    private readonly Stock _decoys = new("DECOY", DecoyText), _noise = new("NOISE", NoiseText);
     private bool _fuelSaid, _oxygenSaid, _suitSaid, _hullSaid, _hullPoints;
     private int _oxygenNext, _coldNext, _hotNext;
     private readonly Need _hydration = new(HydrationKind, HydrationLines, "actor.vitals.thirst");
@@ -146,6 +171,8 @@ public sealed class TelemetryWatch
             _fuelSaid = false;
             _hullSaid = false;
             _hullPoints = false;
+            _decoys.Reset();
+            _noise.Reset();
         }
 
         if (ship is not null)
@@ -171,6 +198,9 @@ public sealed class TelemetryWatch
                     _hullSaid = false;
                 }
             }
+
+            _decoys.See(frame, at, said);
+            _noise.See(frame, at, said);
 
             if (frame.Float("vehicle.state.flight.instruments.hydrogen_fuel") is { } hydrogen)
             {
@@ -259,6 +289,41 @@ public sealed class TelemetryWatch
             else if (_said && left > FoodRearm)
             {
                 _said = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Decoys or noise left: said once when the count falls to
+    /// <see cref="CountermeasuresLow"/>, and again only after it has been
+    /// above it, which in practice is a resupply.
+    /// </summary>
+    /// <remarks>
+    /// Armed only once this ship has been seen carrying more than the line. A
+    /// ship whose whole load is two noise charges would otherwise be told it
+    /// was low on every spawn, and a call that is always there is one the
+    /// pilot learns to ignore. A type the frame does not list says nothing; an
+    /// entry with its amount left out is proto3's zero, and counts as none.
+    /// </remarks>
+    private sealed class Stock(string type, string text)
+    {
+        private bool _armed, _said;
+
+        public void Reset() => _armed = _said = false;
+
+        public void See(TelemetryFrame frame, DateTimeOffset at, List<CombatCallout> said)
+        {
+            if (SeatNow.Countermeasure(frame, type) is not { } left)
+                return;
+            if (left > CountermeasuresLow)
+            {
+                _armed = true;
+                _said = false;
+            }
+            else if (_armed && !_said)
+            {
+                _said = true;
+                said.Add(new CombatCallout(at, CountermeasureKind, text));
             }
         }
     }

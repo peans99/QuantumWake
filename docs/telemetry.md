@@ -441,6 +441,8 @@ row in Settings → Callouts.
 | `suit` (ship, 1.2.78) | "Too cold for this suit. …" or "Too hot for this suit. …" (three lines each, in turn, since 1.2.96) | the outside reading beyond the worn suit's range | after 20 s back within range |
 | `hydration` (ship, 1.2.95) | one of three lines, in turn | `thirst` below 0.25 of its max | after it goes back above 0.50 |
 | `nutrition` (ship, 1.2.95) | one of three lines, in turn | `hunger` below 0.25 of its max | after it goes back above 0.50 |
+| `hull` (combat, 1.3.44) | "Hull critical" | 5.0's `vehicle.state.health` below 0.25, never for a figure above 1 | after it goes back above 0.40, or in another ship |
+| `countermeasures` (combat, 1.3.67) | "Decoys low", "Noise low" | `weapons.countermeasures` of that type down to 3 or fewer, once this ship has carried more | after it goes back above 3 (a resupply), or in another ship |
 
 - **Any lit level counts.** Which level the game shows for a real lock or a
   real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
@@ -457,6 +459,15 @@ row in Settings → Callouts.
   were added to the af_bella pack by `make-pack.mjs` with an empty names list,
   so only those three were recorded: 0.81, 0.94 and 0.90 s, beside "Missile
   inbound" at 0.94. A test fails if a telemetry callout has no clip.
+- **"Hull critical" went unrecorded for 22 versions.** The clip test listed
+  its kinds by hand and 1.3.44 did not add `hull`, so it was said in the
+  Windows voice. The test now reads `TelemetryWatch.Kinds`. 1.3.67 recorded
+  it with "Decoys low" and "Noise low": 0.79, 0.80 and 0.70 s.
+- **Countermeasures are low at three.** That is where the MFD rings and the
+  deck's Decoys and Noise keys already turn amber. The stream gives a count
+  and no capacity, so a fraction of the load would need the app to have seen
+  the ship spawn. The Hull B took off with 48 decoys and 5 noise on
+  2026-11-29; a ship that never shows more than 3 is never called low.
 
 Checked against the mock: through its missile, "Missile inbound" was said
 exactly once, and with the missile row switched off it was noticed but not
