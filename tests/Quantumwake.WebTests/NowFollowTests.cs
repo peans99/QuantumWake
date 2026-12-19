@@ -45,10 +45,12 @@ public sealed class NowFollowTests
         Assert.Equal("from the game", page.Text("__m.confidence"));
         Assert.Equal("On foot", page.Text("__m.seat"));
         Assert.Equal("ARMISTICE|CRIME STAT 1", page.Text("__m.states.map((c) => c.text).join('|')"));
-        var facts = page.Text("__m.facts.map((f) => f.join(': ')).join(' / ')");
-        Assert.Contains("Law: ArcCorp", facts);
-        Assert.Contains("Tracking: Deliver supplies · Covalex", facts);
-        Assert.Contains("Objective: Pick up the crates (1/3)", facts);
-        Assert.Contains("Ends in: 1 h 25 min", facts);
+        // The law sits on the headline's place line and the contract has its
+        // own strip since 1.4.11; the model still carries both, word for word.
+        Assert.Equal("ArcCorp", page.Text("__m.law"));
+        Assert.Equal("true", page.Text("String(__m.armistice)"));
+        page.Do("globalThis.__c = nowContractModel({ gameSays: { contract: { title: 'Deliver supplies', giver: 'Covalex', objective: 'Pick up the crates', done: 1, total: 3, endsAt: '2026-12-19T21:30:00Z' } } }, Date.parse('2026-12-19T20:05:00Z'));");
+        Assert.Equal("Deliver supplies · Covalex · Pick up the crates · 1/3 · 1 h 25 min",
+            page.Text("[__c.title, __c.giver, __c.objective, __c.done + '/' + __c.total, __c.left].join(' · ')"));
     }
 }

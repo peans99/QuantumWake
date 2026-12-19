@@ -450,8 +450,22 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.10
+### 1.4.11
 
+- **A new Now page.** The top of the page names what you are doing in a
+  sentence ("Flying the F7C Hornet Mk II", "On foot in Lorville") beside the
+  game's own picture of the ship you are in and its maker's name, with the
+  place, the law and the armistice under it. Below it, the ship from above
+  inside its shield ring, one arc per shield face, with speed, altitude and
+  climb beside it, shields and hull on the other side, round gauges for
+  fuel, boost and G, and the warning lights at its foot. On foot the panel
+  becomes you: health, heart rate, oxygen, food, water and the air outside.
+  A tracked contract gets a strip of its own. Readings are round now: a full
+  ring is a percentage, an open dial with its ends written is a speed or a
+  height, so the two cannot be confused. The top menu is as it was. If you
+  had arranged your Now cards, you keep your arrangement; the new cards
+  start in *Hidden cards*. Shield faces and the tracked contract need
+  Star Citizen 5.0 with telemetry on.
 - **Five new callouts, with jokes.** With game telemetry and the voice on,
   Quantum Wake can now tell you when your crime stat goes up (with a line
   for each level, from a wink at one to mock alarm at five) and when it is

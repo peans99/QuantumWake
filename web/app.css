@@ -9577,191 +9577,300 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .deck-command-binding kbd.deck-route-game { color: var(--accent, #6fd3e8); border-color: currentColor; text-transform: uppercase; letter-spacing: 0.04em; }
 .deck-command-binding kbd + kbd { margin-left: 4px; }
 
-/* ---------- the Now console (1.3.74) ----------
-   The look Nicolas picked from the community's Xeneon Edge companions:
-   square-cornered panels on near-black, a caps label in tracked letters,
-   one big figure, a thin scale with a cursor under it. Crisp on purpose -
-   no glow on the figures (1.3.72 took the MFD's off for the same reason).
-   Sized for any screen, a tablet included; nothing here assumes the Edge's
-   2560 x 720 strip, which he does not want. */
+/* ---------- the Now page (1.3.74, redrawn 1.4.11) ----------
+   The makeover Nicolas approved on 2026-12-19. Dark ground as before; the
+   app's cyan means live from the game, brass (the flight record's colour)
+   means the pilot's own record. No web fonts: the headline takes the flight
+   record's serif, labels the console's Bahnschrift, figures the same, the
+   rest the app's own face. Touch targets are 44 px. The top bar, the tabs
+   and the banners above are not this section's business. */
 body:not(.overlay) #view-now.active { display: flex; flex-direction: column; }
 body:not(.overlay) #view-now > * { min-width: 0; }
 /* The flight record is history, not a reading: it moves below the cards. */
 body:not(.overlay) #view-now .wake-record { order: 10; margin-top: var(--gap); }
-body.overlay .now-console.layout-off, body.overlay .console-status.layout-off { display: none; }
-/* The console carries location, ship, session and pilot; the status card
+body.overlay .now-console.layout-off { display: none; }
+/* The headline carries location, ship, session and pilot; the status card
    that held them would only say them twice. Its settings stay for the overlay. */
 body:not(.overlay) #view-now #now-status-card { display: none; }
 
-.now-console {
-  --c-line: #1b2d35; --c-line-hot: #2f4a56; --c-ink: #e3eef0; --c-muted: #9ab5bf; --c-dim: #5f7b86;
-  --c-glow: #59cee0; --c-ok: #4fd48a; --c-warn: #ffab3d; --c-danger: #ff5a4d;
-  --c-face: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  display: grid;
-  grid-template-columns: minmax(280px, 25%) minmax(0, 1fr);
-  gap: 8px;
-  margin: 0 0 var(--gap);
-  font-family: var(--c-face);
+#view-now {
+  --n-line: #16212e; --n-line-hot: #23344a; --n-panel: #0c141e; --n-panel-2: #0a1119; --n-ink: #e8eef5; --n-muted: #9fb2c6; --n-dim: #64788c;
+  --n-live: var(--cyan); --n-own: #d9b36c; --n-ok: #5fd38d; --n-warn: #ffab3d; --n-danger: #ff5a4d;
+  --n-face: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --n-serif: var(--record-title, Cambria, Georgia, serif);
 }
-.console-ship, .console-tile, body:not(.overlay) #view-now .card {
-  border: 1px solid #1b2d35;
-  border-radius: 4px;
-  clip-path: none;
-  background: linear-gradient(180deg, #08141a, #050b0f);
-  box-shadow: none;
-}
-.console-ship { padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.console-head, .console-tile-head {
-  display: flex; align-items: baseline; gap: 8px;
-  font: 700 11px var(--c-face); letter-spacing: .2em; text-transform: uppercase; color: var(--c-muted);
-  white-space: nowrap;
-}
-.console-head::before, .console-tile-head span::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px;
-  border: 1.5px solid var(--c-glow); transform: rotate(45deg);
-}
-.console-tile-head span::before { width: 5px; height: 5px; }
-.console-head em, .console-tile-head em { margin-left: auto; font-style: normal; letter-spacing: .14em; font-size: 10.5px; color: var(--c-dim); overflow: hidden; text-overflow: ellipsis; }
-.console-tile-head span { overflow: hidden; text-overflow: ellipsis; }
-.console-where { font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
-.console-where i { font-style: normal; color: var(--c-dim); margin: 0 6px; }
-.console-where b { color: var(--c-ink); font-weight: 600; }
-.console-confidence { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-dim); }
-.console-confidence.low, .console-confidence.none { color: var(--c-warn); }
-.console-confidence.game { color: var(--c-ok, #5fd38d); }
-.now-follow { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 11.5px; }
-.now-follow[hidden] { display: none; }
-.now-follow em { font-style: normal; margin-left: 6px; }
-.console-ship-name { font-size: 24px; font-weight: 600; color: var(--c-ink); line-height: 1.15; margin-top: 6px; overflow-wrap: anywhere; }
-.console-ship-name a { color: inherit; text-decoration: none; }
-.console-states { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
-.console-chip { font: 700 10.5px var(--c-face); letter-spacing: .14em; padding: 4px 8px; border: 1px solid var(--c-line); border-left: 2px solid var(--c-line-hot); color: var(--c-muted); background: rgba(10, 30, 40, .35); }
-.console-chip.on { border-left-color: var(--c-ok); color: var(--c-ink); }
-.console-chip.warn { border-color: rgba(255, 171, 61, .55); border-left-color: var(--c-warn); color: #ffd9a3; }
-.console-quantum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 9px; border: 1px solid var(--c-glow); border-radius: 3px; background: rgba(89, 206, 224, .07); color: var(--c-ink); font-size: 13px; }
-.console-quantum b { font-size: 10.5px; letter-spacing: .16em; color: var(--c-glow); }
-.console-quantum em { margin-left: auto; font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--c-muted); }
-.console-facts { margin: auto 0 0; padding-top: 8px; display: grid; gap: 5px; }
-.console-fact { display: flex; gap: 12px; align-items: baseline; font-size: 13px; min-width: 0; }
-.console-fact dt { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-dim); font-weight: 700; flex: none; }
-.console-fact dd { margin: 0 0 0 auto; color: var(--c-ink); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A contract's title and objective are sentences (1.4.4): two lines, then cut. */
-.console-fact.long dd { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.now-icon { display: inline-flex; flex: none; color: var(--n-live); }
+.now-icon svg { display: block; }
 
-.console-board { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.console-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
-.console-tile { padding: 11px 13px 10px; display: flex; flex-direction: column; min-height: 122px; min-width: 0; }
-.console-tile[data-source="logs"] .console-tile-head span::before { border-color: var(--c-dim); }
-.console-figure { display: flex; align-items: baseline; gap: 6px; margin-top: auto; padding-top: 10px; min-width: 0; }
-.console-figure b { font: 600 34px/1 var(--c-face); color: var(--c-ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.console-figure small { font-size: 13px; color: var(--c-muted); }
-.console-tile.ok .console-tile-head em { color: var(--c-ok); }
-.console-tile.warn { border-color: rgba(255, 171, 61, .5); }
-.console-tile.warn .console-figure b, .console-tile.warn .console-tile-head em { color: #ffcf8a; }
-.console-tile.danger { border-color: rgba(255, 90, 77, .6); }
-.console-tile.danger .console-figure b, .console-tile.danger .console-tile-head em { color: #ffaaa2; }
-.console-scale { position: relative; height: 22px; margin-top: 8px; }
-.console-scale i { position: absolute; display: block; }
-.console-scale .track { left: 0; right: 0; top: 4px; height: 4px; border-radius: 2px; background: #11232b; }
-.console-scale .fill { left: 0; top: 4px; height: 4px; border-radius: 2px; background: var(--c-glow); }
-.console-tile.ok .console-scale .fill { background: var(--c-ok); }
-.console-tile.warn .console-scale .fill { background: var(--c-warn); }
-.console-tile.danger .console-scale .fill { background: var(--c-danger); }
-.console-scale .mark { top: 0; width: 2px; height: 12px; margin-left: -1px; background: #d9f6fa; transform: skewX(-20deg); }
-.console-scale.centred .track { background: linear-gradient(90deg, #2c6fd8, #3ec27e 50%, #e2473a); opacity: .45; }
-.console-scale .ticks { position: absolute; left: 0; right: 0; top: 13px; display: flex; justify-content: space-between; font: 9.5px var(--mono); color: var(--c-dim); }
+/* The headline: the hull, the sentence, the maker, the place, the pills. */
+.now-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; row-gap: 16px; align-items: center;
+  margin: 6px 0 20px; font-family: var(--display);
+}
+.now-hull {
+  width: 104px; height: 104px; border-radius: 18px; border: 1px solid var(--n-line-hot); background: var(--n-panel);
+  display: flex; align-items: center; justify-content: center; color: var(--n-live); overflow: hidden;
+}
+.now-hull-art { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--n-live); }
+.now-hull-art.outline svg { width: 70%; height: 70%; }
+/* The game's silhouette as a mask, so it takes the live colour as the Fleet page's takes a maker's. */
+/* The files draw every spacecraft from above, nose to the right (the
+   Hornet, Cutlass and Aurora checked); turned a quarter, the nose leads
+   upward, where the front shield face is drawn. */
+.now-hull-art.icon {
+  background: var(--n-live); opacity: .92; transform: rotate(-90deg);
+  -webkit-mask: var(--outline) center / 78% no-repeat; mask: var(--outline) center / 78% no-repeat;
+}
+.now-head-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.now-kicker { font: 600 13px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: var(--n-live); }
+.now-kicker.low, .now-kicker.none { color: var(--n-warn); }
+.now-kicker.medium, .now-kicker.high { color: var(--n-muted); }
+.now-headline { margin: 0; font: 500 clamp(28px, 3.3vw, 44px)/1.08 var(--n-serif); color: #f6f8fb; letter-spacing: -.01em; text-transform: none; overflow-wrap: anywhere; }
+.now-maker { font: 600 13px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: var(--n-muted); }
+.now-maker a { color: inherit; text-decoration: none; }
+.now-maker a:hover { color: var(--n-ink); }
+.now-maker[hidden] { display: none; }
+.now-where { color: var(--n-muted); font-size: 15px; overflow-wrap: anywhere; }
+.now-where i { font-style: normal; margin: 0 6px; color: var(--n-dim); }
+.now-where b { color: var(--n-ink); font-weight: 600; }
+.now-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 12.5px; }
+.now-facts:empty { display: none; }
+.now-facts .console-fact { display: flex; gap: 6px; align-items: baseline; }
+.now-facts dt { color: var(--n-dim); font: 700 10.5px var(--n-face); letter-spacing: .14em; text-transform: uppercase; }
+.now-facts dd { margin: 0; color: var(--n-ink); }
+.console-states { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.console-chip { font: 700 10.5px var(--n-face); letter-spacing: .14em; padding: 4px 8px; border: 1px solid var(--n-line-hot); border-radius: 4px; color: var(--n-muted); background: rgba(10, 30, 40, .35); }
+.console-chip.on { border-color: rgba(53, 200, 240, .45); color: var(--n-ink); }
+.console-chip.warn { border-color: rgba(255, 171, 61, .55); color: #ffd9a3; }
+.console-chip.danger { border-color: rgba(255, 90, 77, .6); color: #ffb0a8; }
+.console-quantum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: fit-content; padding: 6px 12px; border: 1px solid rgba(53, 200, 240, .55); border-radius: 999px; background: rgba(53, 200, 240, .07); color: var(--n-ink); font-size: 13px; }
+.console-quantum b { font: 700 11px var(--n-face); letter-spacing: .16em; color: var(--n-live); }
+.console-quantum em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--n-muted); }
 .console-quantum[hidden], .console-states[hidden], .console-note[hidden] { display: none; }
-.console-note { margin: 0; padding: 8px 12px; border: 1px dashed #2f4a56; border-radius: 4px; color: #9ab5bf; font-size: 12.5px; }
-
-/* The lights along the foot of the screen while it scrolls. */
-.console-status {
-  position: sticky; bottom: 0; z-index: 5; order: 20;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
-  margin-top: var(--gap); padding: 7px 12px;
-  border: 1px solid #1b2d35; border-radius: 4px; background: rgba(4, 8, 12, .94);
-  font: 700 10.5px "Bahnschrift", var(--display); letter-spacing: .16em; text-transform: uppercase; color: #5f7b86;
+.now-pills { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.now-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--n-line-hot);
+  border-radius: 999px; background: var(--n-panel); color: var(--n-muted); font-size: 14px; white-space: nowrap;
 }
-.console-status[hidden] { display: none; }
-/* An older rule positions every child of the view; the strip has to say sticky louder. */
-body:not(.overlay) #view-now > .console-status { position: sticky; }
-.console-nominal::before { content: "●"; margin-right: 7px; }
-.console-nominal.ok { color: #4fd48a; }
-.console-nominal.warn { color: #ffab3d; }
-.console-nominal.danger { color: #ff5a4d; }
-.console-lamps { display: flex; flex-wrap: wrap; gap: 3px; }
-.console-lamp { font-size: 9.5px; padding: 3px 6px; border: 1px solid #1b2d35; border-radius: 2px; color: #5f7b86; }
-.console-lamp.nominal { color: #84ebb0; border-color: rgba(79, 212, 138, .4); background: rgba(79, 212, 138, .08); }
+.now-pill b { color: var(--n-ink); font-weight: 600; }
+.now-pill[hidden] { display: none; }
+.now-follow { cursor: pointer; color: var(--n-ink); }
+.now-follow:has(input:checked) { border-color: var(--n-live); background: #0d1a26; }
+.now-follow input { width: 18px; height: 18px; margin: 0; accent-color: var(--n-live); }
+.now-follow em { font-style: normal; margin-left: 4px; }
+.console-note { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border: 1px dashed var(--n-line-hot); border-radius: 8px; color: var(--n-muted); font-size: 13px; }
+.now-card-visibility { margin: 0 0 12px; font-size: 13px; }
+.now-card-visibility[hidden] { display: none; }
+.now-card-visibility summary { cursor: pointer; min-height: 32px; }
+.now-card-visibility #now-hidden-card-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* The grid: twelve columns on a wide screen, so the panel can take three
+   fifths and the evening and the money the rest, and a gauge card a third. */
+body:not(.overlay) #view-now .now-grid {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  align-items: stretch;
+  gap: 18px;
+}
+body:not(.overlay) #view-now .now-grid > .card { grid-column: span 6; }
+body:not(.overlay) #view-now .now-grid > .card.span2 { grid-column: span 6; }
+body:not(.overlay) #view-now .now-grid > :is(.now-contract, .now-lamps, .now-briefing, .now-instruments) { grid-column: 1 / -1; }
+body:not(.overlay) #view-now .now-grid > .now-gauges { grid-column: span 4; }
+body:not(.overlay) #view-now .now-grid > .now-downs { grid-column: span 4; }
+body:not(.overlay) #view-now .now-grid > .now-panel { grid-column: span 7; grid-row: span 2; }
+body:not(.overlay) #view-now .now-grid > :is(.now-tonight, .now-money) { grid-column: span 5; }
+/* With neither the evening nor the money beside it, the panel takes the width. */
+body:not(.overlay) #view-now .now-grid:not(:has(> :is(.now-tonight, .now-money):not([hidden]):not(.user-hidden))) > .now-panel { grid-column: 1 / -1; grid-row: auto; }
+body:not(.overlay) #view-now .card { padding: 18px 20px; min-height: 0; border: 1px solid var(--n-line); border-radius: 10px; clip-path: none; background: var(--n-panel); box-shadow: none; }
+body:not(.overlay) #view-now .card::before { display: none; }
+body:not(.overlay) #view-now .card > .card-label,
+body:not(.overlay) #view-now .now-card-head {
+  font: 600 13px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: var(--n-muted);
+}
+.now-card-head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+body:not(.overlay) #view-now .card.now-briefing .card-label { color: #f0c587; }
+body:not(.overlay) #view-now .now-focus { border-radius: 10px; clip-path: none; }
+
+/* The tracked contract. */
+.now-contract { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }
+.now-contract[hidden] { display: none; }
+.now-contract-icon { flex: none; width: 52px; height: 52px; border-radius: 12px; background: #122030; color: var(--n-live); display: flex; align-items: center; justify-content: center; }
+.now-contract-text { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.now-contract-kicker { font: 600 13px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: var(--n-muted); }
+.now-contract-title { font-size: 18px; font-weight: 600; color: var(--n-ink); }
+.now-contract-next { color: #c4d0dd; }
+.now-contract-next[hidden], .now-contract-steps[hidden], .now-contract-left[hidden] { display: none; }
+.now-contract-steps { display: flex; align-items: center; gap: 8px; color: var(--n-muted); }
+.now-contract-steps i { width: 44px; height: 6px; border-radius: 3px; background: #223246; }
+.now-contract-steps i.done { background: var(--n-live); }
+.now-contract-steps i.long { width: 160px; background: linear-gradient(90deg, var(--n-live) var(--done, 0%), #223246 var(--done, 0%)); }
+.now-contract-steps span { margin-left: 6px; }
+.now-contract-left { text-align: right; display: flex; flex-direction: column; }
+.now-contract-left b { font: 600 30px/1 var(--n-face); color: var(--n-ink); }
+.now-contract-left span { color: var(--n-muted); font-size: 13px; }
+
+/* Round gauges. A full ring is a share; an open dial with its ends written
+   is a place on a scale; a dashed circle is a count. */
+.now-gauge-row { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 16px; }
+.now-gauge { flex: 1 1 108px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.now-gauge-dial { position: relative; width: 108px; height: 108px; }
+.now-gauge-ring, .now-gauge-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.now-gauge-ring circle { fill: none; stroke-width: 7; }
+.now-gauge-ring .track { stroke: #1b2838; }
+.now-gauge-ring .fill { stroke: var(--n-live); stroke-linecap: round; }
+.now-gauge-ring .plain { stroke: #2b3d50; stroke-width: 2; stroke-dasharray: 3 5; }
+.now-gauge-ring .mark { stroke: #e8f6fa; stroke-width: 3; stroke-linecap: round; }
+.now-gauge.warn .fill { stroke: var(--n-warn); }
+.now-gauge.danger .fill { stroke: var(--n-danger); }
+.now-gauge.warn .plain { stroke: var(--n-warn); }
+.now-gauge-figure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.now-gauge-figure b { font: 600 30px var(--n-face); color: var(--n-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-gauge-figure small { margin-top: 4px; font-size: 13px; color: var(--n-muted); }
+.now-gauge.warn .now-gauge-figure b { color: #ffcf8a; }
+.now-gauge.danger .now-gauge-figure b { color: #ffaaa2; }
+.now-gauge-end { position: absolute; bottom: 2px; font: 10px var(--mono); color: var(--n-dim); }
+.now-gauge-end.lo { left: 6px; }
+.now-gauge-end.hi { right: 0; }
+.now-gauge-label { display: flex; align-items: center; gap: 7px; font: 600 13px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: #c4d0dd; text-align: center; }
+.now-gauge-label .now-icon svg { width: 17px; height: 17px; }
+.now-gauge-note { font: 700 10.5px var(--n-face); font-style: normal; letter-spacing: .14em; color: var(--n-dim); }
+.now-gauge.warn .now-gauge-note { color: var(--n-warn); }
+.now-gauge.danger .now-gauge-note { color: var(--n-danger); }
+.now-gauges[hidden] { display: none; }
+
+/* The panel: the ship, or you. */
+.now-panel-body { display: flex; flex-direction: column; gap: 18px; height: 100%; }
+.now-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 600 12.5px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: #c4d0dd; }
+.now-panel-head .title { min-width: 0; overflow-wrap: anywhere; }
+.now-panel-head .aside { margin-left: auto; color: var(--n-muted); }
+/* Room for the card's own grip, hide and fold buttons in the corner. */
+.now-panel-head, .now-contract { padding-right: 64px; }
+.now-panel-scene { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) minmax(0, 1fr); align-items: center; gap: 22px; }
+.now-panel-centre { position: relative; width: 100%; aspect-ratio: 1; }
+.now-panel-ring, .now-panel-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.now-panel-svg circle { fill: none; stroke-width: 10; }
+.now-panel-svg .disc { fill: #09111a; stroke: #142233; stroke-width: 1; }
+.now-panel-svg .track { stroke: #1b2838; }
+.now-panel-svg .fill { stroke: var(--n-live); stroke-linecap: round; }
+.now-panel-svg .fill.warn { stroke: var(--n-warn); }
+.now-panel-svg .fill.danger { stroke: var(--n-danger); }
+.now-panel-svg .none { stroke: #22324a; stroke-width: 2; stroke-dasharray: 4 7; }
+.now-panel-art { position: absolute; inset: 22%; display: flex; align-items: center; justify-content: center; }
+.now-panel-art .now-hull-art.icon { -webkit-mask-size: contain; mask-size: contain; }
+.now-panel-art .now-hull-art.outline svg { width: 92%; height: 92%; }
+.now-panel-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.now-panel-side.left { align-items: flex-end; text-align: right; }
+.now-panel-side.right { align-items: flex-start; }
+.now-panel-figure .label { font: 600 12.5px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: var(--n-muted); }
+.now-panel-figure .value { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }
+.now-panel-side.left .now-panel-figure .value { justify-content: flex-end; }
+.now-panel-figure b { font: 600 38px/1 var(--n-face); color: var(--n-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-panel-figure small { font-size: 14px; color: var(--n-muted); }
+.now-panel-figure em { display: block; margin-top: 3px; font: 700 10.5px var(--n-face); font-style: normal; letter-spacing: .14em; color: var(--n-dim); }
+.now-panel-figure.warn b, .now-panel-figure.warn em { color: #ffcf8a; }
+.now-panel-figure.danger b, .now-panel-figure.danger em { color: #ffaaa2; }
+.now-panel-faces { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 18px; margin: -6px 0 0; font-size: 14px; color: var(--n-ink); }
+.now-panel-faces > div { display: flex; gap: 6px; }
+.now-panel-faces dt { color: var(--n-muted); }
+.now-panel-faces dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.now-panel-faces .warn dd, .now-panel-faces .warn dt { color: var(--n-warn); }
+.now-panel-faces .danger dd, .now-panel-faces .danger dt { color: var(--n-danger); }
+.now-panel-gauges .now-gauge-dial { width: 92px; height: 92px; }
+.now-panel-gauges .now-gauge-figure b { font-size: 25px; }
+.now-panel-note { margin: 0; color: var(--n-muted); font-size: 13px; text-align: center; }
+.now-panel-foot, .now-lamps {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: auto; padding: 12px 16px;
+  border: 1px solid var(--n-line); border-radius: 10px;
+  font: 600 12px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: #8496a9;
+}
+.now-lamps[hidden] { display: none; }
+.console-nominal.ok { color: #7ddc9c; }
+.console-nominal.warn { color: var(--n-warn); }
+.console-nominal.danger { color: var(--n-danger); }
+.console-lamps { display: flex; flex-wrap: wrap; gap: 4px; }
+.console-lamp { font-size: 10.5px; padding: 3px 6px; border: 1px solid transparent; border-radius: 3px; color: #8496a9; }
+.console-lamp.nominal { color: #84ebb0; }
 .console-lamp.minor { color: #2a1700; background: #f2b54a; border-color: #ffc777; }
 .console-lamp.major { color: #fff; background: #d8382b; border-color: #ff6b5e; }
 .console-lamp.flash { animation: console-flash 1s steps(2, start) infinite; }
 @keyframes console-flash { to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .console-lamp.flash { animation: none; } }
 
-/* The cards below take the same panel look and fill the width: a card two
-   columns wide in a three-column grid left the third empty beside it, which
-   is most of why the page read as crowded and long at once. */
-body:not(.overlay) #view-now .now-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  grid-auto-flow: row dense;
-  align-items: stretch;
-  gap: 8px;
-}
-body:not(.overlay) #view-now .card.span2 { grid-column: auto; }
-body:not(.overlay) #view-now .card.now-briefing,
-body:not(.overlay) #view-now .card.now-instruments { grid-column: 1 / -1; }
-body:not(.overlay) #view-now .card { padding: 12px 14px; min-height: 0; }
-body:not(.overlay) #view-now .card::before { display: none; }
-body:not(.overlay) #view-now .card > .card-label {
-  font: 700 11px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #9ab5bf;
-}
-body:not(.overlay) #view-now .card.now-briefing .card-label { color: #f0c587; }
-body:not(.overlay) #view-now .now-focus { border-radius: 4px; clip-path: none; }
+/* Deaths and downs. */
+.now-downs-figures { display: flex; gap: 28px; margin: 6px 0 8px; }
+.now-downs-figures b { font: 600 34px var(--n-face); color: var(--n-ink); }
+.now-downs-figures em { font-style: normal; color: var(--n-muted); }
 
-@media (max-width: 900px) {
-  .now-console { grid-template-columns: 1fr; }
-  .console-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .console-figure b { font-size: 28px; }
+/* A tablet: the panel takes the width, the cards under it in pairs. */
+@media (max-width: 1100px) {
+  body:not(.overlay) #view-now .now-grid > .now-panel { grid-column: 1 / -1; grid-row: auto; }
+  body:not(.overlay) #view-now .now-grid > :is(.now-tonight, .now-money) { grid-column: span 6; }
+  .now-gauge-dial { width: 92px; height: 92px; }
+  .now-gauge-figure b { font-size: 25px; }
+}
+/* A phone: one column; the panel's figures go under the hull. */
+@media (max-width: 700px) {
+  body:not(.overlay) #view-now .now-grid { gap: 12px; }
+  body:not(.overlay) #view-now .now-grid > .card,
+  body:not(.overlay) #view-now .now-grid > .card.span2,
+  body:not(.overlay) #view-now .now-grid > :is(.now-gauges, .now-downs, .now-tonight, .now-money, .now-panel) { grid-column: 1 / -1; }
+  body:not(.overlay) #view-now .card { padding: 14px; }
+  .now-head { grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; }
+  .now-hull { width: 64px; height: 64px; border-radius: 12px; }
+  .now-kicker { font-size: 11.5px; }
+  .now-where { font-size: 13.5px; }
+  .now-panel-scene { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .now-panel-centre { grid-column: 1 / -1; grid-row: 1; width: min(100%, 260px); justify-self: center; }
+  .now-panel-side.left { align-items: flex-start; text-align: left; }
+  .now-panel-side.left .now-panel-figure .value { justify-content: flex-start; }
+  .now-panel-figure b { font-size: 30px; }
+  .now-gauge { flex-basis: 96px; }
+  .now-contract-left { text-align: left; }
 }
 
-/* ---------- the overlay in the console's look (1.3.75) ----------
-   The widget is about 330 px wide, so the console stacks there: the ship
-   panel as a header, the tiles two or three to a row with the figure and its
-   bar but no tick labels, and the lights under them. The cards take the
-   same square panel and caps label, a shade more opaque than the dashboard's
-   because a game is moving behind them. */
+/* ---------- the overlay (1.3.75, 1.4.11) ----------
+   The widget is about 330 px wide: no room for the panel, so the console's
+   part there is the headline, the contract and the gauge cards, smaller,
+   a shade more opaque because a game is moving behind them. */
 body.overlay #view-now.active { display: flex; flex-direction: column; }
 body.overlay #view-now .wake-record { display: none; }
-/* The console carries what the status card did; a layout saved before it
+body.overlay #view-now .now-panel { display: none; }
+/* The headline carries what the status card did; a layout saved before it
    existed has both ticked, and the card would only repeat it. */
 body.overlay #view-now:has(> #now-console:not(.layout-off)) #now-status-card { display: none; }
-body.overlay .now-console { order: -2; grid-template-columns: 1fr; gap: 5px; margin: 0 0 6px; }
-body.overlay .console-ship { padding: 7px 9px; gap: 3px; background: rgba(5, 11, 15, .9); }
-body.overlay .console-where { font-size: 10px; margin-top: 2px; }
-body.overlay .console-confidence { font-size: 8.5px; }
-body.overlay .console-ship-name { font-size: 15px; margin-top: 2px; }
+body.overlay .now-head { order: -2; grid-template-columns: 44px minmax(0, 1fr); column-gap: 9px; row-gap: 5px; margin: 0 0 6px; padding: 7px 9px; border: 1px solid #1b2d35; border-radius: 6px; background: rgba(5, 11, 15, .9); }
+body.overlay .now-hull { width: 44px; height: 44px; border-radius: 8px; }
+body.overlay .now-kicker { font-size: 8.5px; }
+body.overlay .now-headline { font-size: 17px; }
+body.overlay .now-maker { font-size: 8.5px; }
+body.overlay .now-where { font-size: 10px; }
+body.overlay .now-facts { display: none; }
+body.overlay .now-pills { gap: 4px; }
+body.overlay .now-pill { min-height: 0; padding: 2px 8px; font-size: 10px; }
+body.overlay .now-follow input { width: 13px; height: 13px; }
 body.overlay .console-chip { font-size: 8.5px; padding: 2px 5px; }
-body.overlay .console-quantum { font-size: 11px; padding: 4px 6px; }
-body.overlay .console-facts { padding-top: 3px; gap: 2px; }
-body.overlay .console-fact { font-size: 10.5px; }
-body.overlay .console-fact dt { font-size: 8.5px; }
-body.overlay .console-head, body.overlay .console-tile-head { font-size: 8.5px; letter-spacing: .16em; }
-body.overlay .console-head em, body.overlay .console-tile-head em { font-size: 8px; }
-body.overlay .console-tiles { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 5px; }
-body.overlay .console-tile { min-height: 0; padding: 6px 8px 5px; background: rgba(5, 11, 15, .9); }
-body.overlay .console-figure { padding-top: 4px; gap: 3px; }
-body.overlay .console-figure b { font-size: 21px; }
-body.overlay .console-figure small { font-size: 10px; }
-body.overlay .console-scale { height: 8px; margin-top: 4px; }
-body.overlay .console-scale .ticks { display: none; }
-body.overlay .console-scale .mark { height: 8px; }
+body.overlay .console-quantum { font-size: 11px; padding: 3px 8px; }
 body.overlay .console-note { font-size: 10px; padding: 5px 7px; }
-body.overlay #view-now > .console-status {
-  position: static; order: -1; margin: 0 0 6px; padding: 4px 6px; gap: 4px 8px; font-size: 8.5px;
-}
+body.overlay .now-grid > :is(.now-contract, .now-gauges, .now-lamps) { grid-column: span 2; }
+/* The console's parts lead the widget, as its tiles did: above the instruments. */
+body.overlay .now-grid > :is(.now-contract, .now-gauges, .now-lamps) { order: -1; }
+body.overlay .now-contract { gap: 4px 10px; padding: 6px 8px; }
+body.overlay .now-contract-icon { display: none; }
+body.overlay .now-contract-title { font-size: 12px; }
+body.overlay .now-contract-kicker, body.overlay .now-contract-next, body.overlay .now-contract-left span { font-size: 9.5px; }
+body.overlay .now-contract-left b { font-size: 15px; }
+body.overlay .now-contract-steps i { width: 16px; height: 4px; }
+body.overlay .now-card-head { font: 700 8.5px "Bahnschrift", var(--display); letter-spacing: .16em; margin-bottom: 4px; }
+body.overlay .now-gauge-row { gap: 4px; }
+body.overlay .now-gauge { flex-basis: 60px; gap: 3px; }
+body.overlay .now-gauge-dial { width: 60px; height: 60px; }
+body.overlay .now-gauge-figure b { font-size: 16px; }
+body.overlay .now-gauge-figure small { font-size: 8.5px; margin-top: 1px; }
+body.overlay .now-gauge-end, body.overlay .now-gauge-note { display: none; }
+body.overlay .now-gauge-label { font-size: 8px; letter-spacing: .1em; gap: 3px; }
+body.overlay .now-gauge-label .now-icon svg { width: 11px; height: 11px; }
+body.overlay .now-lamps { padding: 4px 6px; gap: 4px 8px; font-size: 8.5px; }
 body.overlay .console-lamp { font-size: 7.5px; padding: 2px 4px; }
-body.overlay.density-tiny .console-tile .console-figure b { font-size: 17px; }
-body.overlay.density-tiny .console-tile-head span::before,
-body.overlay.density-tiny .console-head::before { display: none; }
 
 /* The cards: square panels, a tracked caps label, no amber bracket. */
 body.overlay:not(.expanded):not(.high-contrast) .card {
@@ -9780,11 +9889,6 @@ body.overlay.glance .overlay-strip {
   border: 1px solid #1b2d35; border-left: 2px solid #59cee0; border-radius: 0 4px 4px 0;
   background: rgba(5, 11, 15, .9); font-family: "Bahnschrift", var(--display);
 }
-
-/* A tile is ~95 px wide in the widget: the label gets the room, and the
-   side note goes - a low reading still says so in its colour. */
-body.overlay .console-tile-head { letter-spacing: .1em; }
-body.overlay .console-tile-head em { display: none; }
 
 /* ---------- the Actions page (1.3.76) ----------
    Touch keys in the console's panels: big enough for a finger on a tablet,
@@ -9808,6 +9912,17 @@ body.overlay .console-tile-head em { display: none; }
 .actions-note.warn { border-color: rgba(255, 171, 61, .55); color: #ffd9a3; }
 .actions-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 8px; align-items: start; }
 .actions-panel { padding: 12px 14px; border: 1px solid #1b2d35; border-radius: 4px; background: linear-gradient(180deg, #08141a, #050b0f); }
+/* The panel heads the Actions page shares with the 1.3.74 console's tiles. */
+.console-tile-head {
+  display: flex; align-items: baseline; gap: 8px;
+  font: 700 11px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #9ab5bf; white-space: nowrap;
+}
+.console-tile-head span { overflow: hidden; text-overflow: ellipsis; }
+.console-tile-head span::before {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 8px; vertical-align: 1px;
+  border: 1.5px solid #59cee0; transform: rotate(45deg);
+}
+.console-tile-head em { margin-left: auto; font-style: normal; letter-spacing: .14em; font-size: 10.5px; color: #5f7b86; overflow: hidden; text-overflow: ellipsis; }
 .actions-panel .console-tile-head { margin-bottom: 10px; }
 .actions-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .actions-key {

@@ -805,6 +805,20 @@ const NOW_COLLAPSED_KEY = 'qw-now-collapsed-cards';
 const NOW_HIDDEN_KEY = 'qw-now-hidden-cards';
 const NOW_ORDER_KEY = 'qw-now-card-order';
 const NOW_STATUS_FIELDS_KEY = 'qw-now-status-fields';
+/* Which cards this browser has been offered (1.4.11), so a card added later
+   arrives as Quantum Wake's own layout has it - shown or waiting to be
+   added - rather than as one the pilot hid or one forced on them. */
+const NOW_KNOWN_KEY = 'qw-now-known-cards';
+/* The cards 1.4.9 offered. A pilot who arranged the page before the list was
+   kept saw every one of these, so only cards outside it are new to them. */
+const NOW_CARDS_BEFORE_KNOWN = ['fracture', 'target', 'instruments', 'status', 'briefing', 'transfer', 'feed', 'server', 'party', 'screen', 'earning', 'refinery', 'event', 'job', 'checklist', 'trip', 'trade'];
+/* Quantum Wake's own layout (1.4.11): the headline, the contract, the panel
+   and the cards that only show when they have something - a lock, a rock,
+   an order, a transfer, a plan, a checklist, an event. The rest wait to be
+   added: the gauge cards and the lights repeat the panel, and the others
+   are fine pages of their own that crowded the first screen. */
+const NOW_DEFAULT_HIDDEN = ['instruments', 'status', 'briefing', 'feed', 'server', 'party', 'screen', 'earning', 'job', 'trade', 'downs', 'lamps',
+  'gauges-flight', 'gauges-protection', 'gauges-fuel', 'gauges-body', 'gauges-supplies', 'gauges-air'];
 const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn', 'seat'];
 // Which readings existed when the choice was saved, so a reading added since
 // is shown by default and one the pilot turned off stays off (1.2.95). Before
@@ -816,6 +830,9 @@ let hiddenNowCards = new Set();
 let nowCardOrder = [];
 let draggedNowCard = null;
 let visibleStatusFields = new Set(NOW_STATUS_FIELDS);
+// Nothing arranged in this browser yet: Quantum Wake's layout, whole.
+let nowArrangedBefore = false;
+try { nowArrangedBefore = localStorage.getItem(NOW_HIDDEN_KEY) !== null || localStorage.getItem(NOW_ORDER_KEY) !== null; } catch { /* a fresh page */ }
 
 try {
   const saved = JSON.parse(localStorage.getItem(NOW_COLLAPSED_KEY) || '[]');
@@ -930,10 +947,20 @@ function resolveNowOrder(natural, saved) {
   natural.forEach((name, index) => {
     if (seen.has(name)) return;
 
-    let at = order.length;
+    let at = -1;
     for (let before = index - 1; before >= 0; before--) {
       const found = order.indexOf(natural[before]);
       if (found !== -1) { at = found + 1; break; }
+    }
+    // Nothing the saved order knows comes before it in the markup: it goes
+    // before the first card that comes after it, so a card added at the top
+    // of the page is not sent to the bottom.
+    if (at === -1) {
+      at = order.length;
+      for (let after = index + 1; after < natural.length; after++) {
+        const found = order.indexOf(natural[after]);
+        if (found !== -1) { at = found; break; }
+      }
     }
     order.splice(at, 0, name);
   });
@@ -1078,7 +1105,7 @@ function renderHiddenNowCards() {
     const name = card.dataset.card;
     if (!hiddenNowCards.has(name)) continue;
 
-    const label = card.querySelector('.card-label')?.textContent.trim() || name;
+    const label = card.dataset.title ? tx(card.dataset.title) : card.querySelector('.card-label')?.textContent.trim() || name;
     const show = el('button', 'ghost tiny', tx('Show {card}', { card: label }));
     show.type = 'button';
     show.addEventListener('click', () => {
@@ -1092,7 +1119,28 @@ function renderHiddenNowCards() {
   tray.hidden = !list.children.length;
 }
 
+/**
+ * Hides the cards Quantum Wake's layout keeps under "Add a card" (1.4.11),
+ * the first time this browser is offered each one. A pilot new to the page
+ * gets the whole layout; one who arranged it before keeps every card they
+ * had as they had it, and only the new cards arrive the layout's way.
+ */
+function offerNewNowCards(names, arrangedBefore = nowArrangedBefore) {
+  let known = null;
+  try { known = JSON.parse(localStorage.getItem(NOW_KNOWN_KEY) || 'null'); } catch { known = null; }
+  const offered = new Set(Array.isArray(known) ? known : arrangedBefore ? NOW_CARDS_BEFORE_KNOWN : []);
+  let changed = false;
+  for (const name of names) {
+    if (offered.has(name) || !NOW_DEFAULT_HIDDEN.includes(name) || hiddenNowCards.has(name)) continue;
+    hiddenNowCards.add(name);
+    changed = true;
+  }
+  if (changed) saveHiddenNowCards();
+  try { localStorage.setItem(NOW_KNOWN_KEY, JSON.stringify([...new Set([...offered, ...names])])); } catch { /* asked again next visit */ }
+}
+
 function initNowCardCollapsers() {
+  if (!isOverlay) offerNewNowCards($$('#view-now .card[data-card]').map((card) => card.dataset.card).filter(Boolean));
   for (const card of $$('#view-now .card[data-card]')) {
     const name = card.dataset.card;
     if (!name || card.querySelector('.now-collapse')) continue;
@@ -20692,8 +20740,11 @@ async function applyOverlayLayout() {
       || (button.dataset.view === 'telemetry' && !telemetryOffered());
 
   for (const card of $$('#view-now [data-card]')) {
-    const wanted = expanded || layout.cards.includes(card.dataset.card)
-      || (card.dataset.card === 'status' && OVERLAY_STATUS_PARTS.some((part) => layout.cards.includes(part)));
+    // The headline's companions - contract, gauges, lights (1.4.11) - go
+    // where the console goes: the layouts name the console, not its parts.
+    const name = card.dataset.overlay || card.dataset.card;
+    const wanted = expanded || layout.cards.includes(name)
+      || (name === 'status' && OVERLAY_STATUS_PARTS.some((part) => layout.cards.includes(part)));
     card.classList.toggle('layout-off', !wanted);
   }
 
@@ -42399,17 +42450,24 @@ function renderNowInstruments(now = Date.now()) {
  * was once the ship is down. The dashboard only reorders: a second screen
  * someone is reading is not taken anywhere.
  */
-/* ---------- the Now console (1.3.74) ----------
+/* ---------- the Now console (1.3.74, redrawn 1.4.11) ----------
    The top of the Now page as an instrument panel a second screen can hold
-   at a glance: where you are and what you are in on the left, the readings
-   as tiles beside it, the ship's warning lights along the foot. The look is
-   the one Nicolas asked for from the community's Xeneon Edge companions -
-   labelled tiles, a big figure, a scale under it - drawn for any screen,
-   a tablet included, not for the Edge's strip.
+   at a glance. 1.3.74 drew it as a ship panel and a row of tiles; 1.4.11
+   is the makeover Nicolas approved on 2026-12-19: a headline with a picture
+   of the ship you are in, what you are doing in one sentence and its maker,
+   the tracked contract as a strip, then one big panel that is the ship -
+   or you, on foot - with the readings around it, and the evening and the
+   money beside it. "Left gets taken by ship, or body stats when we are on
+   the ground, that become a guy on foot" and "can its icon be a 2D of the
+   current ship" are his words. The readings also come as round gauge cards
+   grouped by type, for a layout without the panel and for the overlay.
 
-   Every tile is either the game's telemetry or a log figure, and says
+   Every reading is either the game's telemetry or a log figure, and says
    which; nothing is estimated for the ship (docs/mfd-mode.md), so a reading
-   the stream did not send is no tile at all rather than a zero. */
+   the stream did not send is no gauge at all rather than a zero. The model
+   below still speaks in tiles - one per reading - because the page tests
+   and the overlay's strip read them; the panel and the gauges are drawn
+   from it. */
 const CONSOLE_CONFIDENCE = { none: 'no fix', low: 'low confidence', medium: 'medium confidence', high: 'high confidence' };
 
 /** The MFD's own models of the current frame, or null while nothing live streams. */
@@ -42448,6 +42506,18 @@ function consoleShareTile(id, label, ratio, tone, source = 'telemetry') {
   return { id, label, value: String(Math.round(r * 100)), unit: '%', ratio: r, ticks: ['0', '50', '100'], tone, source };
 }
 
+/* The shield's faces in the order types.proto (SDK 5.0.4) gives them:
+   "Front, Back, Left, Right. Count depends on the ship's shield layout:
+   1 (bubble), 2 (front/back) or 4 (quadrant)." No top or bottom face is
+   sent, so none is drawn. Each face sits on the ring where it faces, in
+   degrees clockwise from the right; the span is how much of the ring it
+   takes. Not yet seen in a real 5.0 frame. */
+const SHIELD_LAYOUTS = {
+  1: [{ name: 'Shield', at: -90, span: 360 }],
+  2: [{ name: 'Front', at: -90, span: 168 }, { name: 'Back', at: 90, span: 168 }],
+  4: [{ name: 'Front', at: -90, span: 78 }, { name: 'Back', at: 90, span: 78 }, { name: 'Left', at: 180, span: 78 }, { name: 'Right', at: 0, span: 78 }],
+};
+
 /**
  * What the console shows, from the live state and the last telemetry frame.
  * Pure, so the page tests drive it without a DOM: the renderer only draws it.
@@ -42474,12 +42544,20 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     confidenceLevel: phase?.out || told ? 'game' : s.location ? level : '',
     ship: s.ship || null,
     seat: phase?.out ? phase.doing : doing ? tx(doing) : phase?.arena ? phase.doing : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
+    law: says?.law || null,
+    armistice: Boolean(says?.armistice),
+    live: Boolean(live),
     states: [],
     quantum: null,
     facts: [],
     tiles: [],
+    faces: [],
+    heading: null,
+    gear: null,
     lamps: [],
     nominal: null,
+    air: null,
+    contract: nowContractModel(s, now),
     note: null,
     closed,
   };
@@ -42489,13 +42567,15 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   if (fly) {
     model.states.push({ text: fly.status, tone: 'on' });
     for (const m of fly.modes || []) model.states.push({ text: m, tone: 'on' });
-    if (fly.gauge?.gear) model.states.push({ text: fly.gauge.gear === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
+    if (fly.gauge?.gear) model.gear = fly.gauge.gear === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP');
+    if (model.gear) model.states.push({ text: model.gear, tone: null });
     for (const w of fly.warnings || []) model.states.push({ text: w, tone: 'warn' });
     if (fly.quantum) model.quantum = fly.quantum;
   } else if (inShip) {
     if (seat.landed != null) model.states.push({ text: seat.landed ? tx('LANDED') : tx('FLYING'), tone: 'on' });
     if (seat.coupled === false) model.states.push({ text: tx('DECOUPLED'), tone: 'on' });
-    if (seat.gear) model.states.push({ text: String(seat.gear).toUpperCase() === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
+    if (seat.gear) model.gear = String(seat.gear).toUpperCase() === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP');
+    if (model.gear) model.states.push({ text: model.gear, tone: null });
   }
   // Fields the MFD has no use for, said only when sent (1.4.8).
   const raw = live ? (reading?.values || {}) : {};
@@ -42504,6 +42584,10 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     if (shape) model.states.push({ text: tx(shape), tone: 'on' });
     if (raw['vehicle.state.flight.instruments.boost.engaged'] === true) model.states.push({ text: tx('BOOST'), tone: 'on' });
     if (raw['vehicle.state.flight.instruments.boost.critical'] === true) model.states.push({ text: tx('BOOST CRITICAL'), tone: 'warn' });
+    // Only near a planet: in space the stream stops sending it (docs/telemetry.md),
+    // and an absent heading is not north.
+    const heading = raw['vehicle.state.flight.instruments.heading'];
+    if (heading !== undefined && Number.isFinite(Number(heading))) model.heading = `${Math.round(((Number(heading) % 360) + 360) % 360)}°`;
   }
   const dose = INTOXICATION_WORDS[Number(raw['actor.vitals.intoxication_level']) || 0];
   if (dose) model.states.push({ text: tx(dose.text), tone: dose.tone });
@@ -42537,6 +42621,12 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
       tiles.push({ id: 'vertical', label: tx('Vertical'), value: `${climb > 0 ? '+' : climb < 0 ? '−' : ''}${Math.abs(climb).toFixed(1)}`, unit: 'm/s',
         ratio: .5 + Math.max(-1, Math.min(1, climb / 50)) / 2, ticks: ['−50', '0', '+50'], centred: true, tone: null, source: 'telemetry' });
     }
+    // The G meter is an optional block: only when it was sent, on a 0-10 g dial.
+    if (raw['vehicle.state.flight.instruments.g_meter.current'] !== undefined || raw['vehicle.state.flight.instruments.g_meter.max'] !== undefined) {
+      const g = Math.abs(Number(fly.gauge.g) || 0);
+      tiles.push({ id: 'g', label: tx('G-force'), value: g.toFixed(1), unit: 'g', ratio: Math.min(1, g / 10), ticks: ['0', '5', '10'],
+        tone: g >= 7 ? 'warn' : null, note: fly.gauge.gMax ? tx('peak {g}', { g: Number(fly.gauge.gMax).toFixed(1) }) : null, source: 'telemetry' });
+    }
   } else if (inShip && seat.speed != null) {
     tiles.push({ id: 'speed', label: tx('Speed'), value: fmtInt(Math.round(seat.speed)), unit: 'm/s', ratio: null, tone: null, source: 'telemetry' });
   }
@@ -42547,12 +42637,23 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     tiles.push({ id: 'shields', label: tx('Shields'), value: live.shields.powered ? tx('On') : tx('Off'), unit: '', ratio: null,
       tone: live.shields.powered ? 'ok' : 'warn', note: tx('NO LEVEL SENT'), source: 'telemetry' });
   }
+  // Each face as the stream sent it, named by the proto's order when the count is one it describes.
+  const faces = (live?.shields?.faces || []).filter((f) => f?.ratio != null);
+  const layout = SHIELD_LAYOUTS[faces.length];
+  model.faces = faces.map((f, i) => ({
+    name: layout ? tx(layout[i].name) : tx('Face {n}', { n: i + 1 }),
+    value: String(Math.round(f.ratio * 100)),
+    ratio: Math.max(0, Math.min(1, f.ratio)),
+    tone: consoleTone(f.ratio),
+    at: layout ? layout[i].at : -90 + (360 / faces.length) * i,
+    span: layout ? layout[i].span : Math.max(10, 360 / faces.length - 12),
+  }));
   const power = live?.power;
   if (power?.hull && power.hull.ratio != null)
     tiles.push(consoleShareTile('hull', tx('Hull'), power.hull.ratio, power.hull.level === 'plain' ? null : power.hull.level));
   for (const bar of power?.bars || []) {
     const id = bar.label === QwMfd.say('HYDROGEN') ? 'hydrogen' : bar.label === QwMfd.say('QUANTUM') ? 'quantum' : 'boost';
-    const label = id === 'hydrogen' ? tx('Hydrogen') : id === 'quantum' ? tx('QT fuel') : tx('Boost');
+    const label = id === 'hydrogen' ? tx('Hydrogen') : id === 'quantum' ? tx('Quantum fuel') : tx('Boost');
     // Boost reserves under the game's own critical line (1.4.8): it will not re-engage until they refill.
     const critical = id === 'boost' && raw['vehicle.state.flight.instruments.boost.critical'] === true;
     tiles.push({ ...consoleShareTile(id, label, bar.ratio, critical ? 'danger' : bar.warn ? 'warn' : null), note: critical ? tx('CRITICAL') : bar.warn ? tx('LOW') : null });
@@ -42562,16 +42663,28 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     if (seat.boost != null) tiles.push(consoleShareTile('boost', tx('Boost'), seat.boost, null));
   }
   if (power?.counts?.length) {
-    // One tile for both kinds, named in its label: a note beside a long label is cut off on a tablet.
+    // One tile for both kinds, named in its label; the gauges draw each part as its own count.
     const low = power.counts.some((c) => c.warn);
     tiles.push({ id: 'countermeasures', label: power.counts.map((c) => c.label).join(' · '), value: power.counts.map((c) => c.value).join(' · '), unit: '',
-      ratio: null, tone: low ? 'warn' : null, note: low ? tx('LOW') : null, source: 'telemetry' });
+      ratio: null, tone: low ? 'warn' : null, note: low ? tx('LOW') : null, source: 'telemetry',
+      parts: power.counts.map((c) => ({ label: c.label, value: String(c.value), tone: c.warn ? 'warn' : null })) });
   }
   if (seat && !inShip) {
     const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
     for (const [id, label] of [['health', tx('Health')], ['oxygen', tx('Oxygen')], ['nutrition', tx('Food')], ['hydration', tx('Water')]])
       if (seat[id] != null) tiles.push(consoleShareTile(id, label, seat[id], tone[id] || null));
     if (seat.heartRate) tiles.push({ id: 'heart', label: tx('Heart rate'), value: fmtInt(seat.heartRate), unit: 'bpm', ratio: null, tone: null, source: 'telemetry' });
+  }
+  // The air the game reports around the pilot (1.2.78), on foot: a figure, not a share.
+  const env = closed || inShip ? null : s.environment;
+  if (env && env.outside != null) {
+    tiles.push({ id: 'outside', label: tx('Outside'), value: Number(env.outside).toLocaleString('en-US', { maximumFractionDigits: 0 }), unit: '°C', ratio: null,
+      tone: env.verdict === 'cold' || env.verdict === 'hot' ? 'warn' : null, source: 'telemetry' });
+    model.air = {
+      text: env.verdict === 'cold' ? tx('Too cold for your suit') : env.verdict === 'hot' ? tx('Too hot for your suit') : env.verdict === 'ok' ? tx('Suit fine for outside') : tx('Outside'),
+      tone: env.verdict === 'cold' || env.verdict === 'hot' || env.breathable === false ? 'warn' : env.verdict === 'ok' ? 'ok' : null,
+      detail: consoleEnvironment(env),
+    };
   }
 
   tiles.push({ id: 'session', label: closed ? tx('Last session') : tx('Session'), value: nowClock(s), unit: '', ratio: null, tone: null, source: 'logs' });
@@ -42587,22 +42700,15 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   tiles.push({ id: 'downs', label: tx('Deaths · downs'), value: `${s.deaths ?? 0} · ${s.incapacitations ?? 0}`, unit: tx('inferred'), ratio: null,
     tone: null, source: 'logs' });
 
-  // The left panel's lines, each only when known.
+  // The headline's small print, each only when known. Law, the place and the
+  // contract have homes of their own since 1.4.11: the line under the
+  // headline and the contract strip.
   const fact = (label, value) => { if (value) model.facts.push([label, value]); };
   fact(tx('Pilot'), s.handle);
   fact(tx('Server'), s.shardSeenName || s.shardShort || s.shard);
   fact(tx('Wake up at'), nowRespawnPlace);
-  fact(tx('Law'), says?.law);
-  const contract = says?.contract;
-  if (contract) {
-    fact(tx('Tracking'), contract.giver ? `${contract.title} · ${contract.giver}` : contract.title);
-    const steps = contract.total ? ` (${contract.done ?? 0}/${contract.total})` : '';
-    fact(tx('Objective'), contract.objective ? contract.objective + steps : steps.trim());
-    fact(tx('Ends in'), consoleEndsIn(contract.endsAt, now));
-  }
-  fact(tx('Outside'), consoleEnvironment(s.environment));
 
-  // The ten lights along the foot, as the MFD's POWER page draws them.
+  // The ten lights, as the MFD's POWER page draws them.
   if (power?.lamps?.length) {
     model.lamps = power.lamps;
     const lit = power.lamps.filter((l) => l.state === 'major' || l.state === 'minor');
@@ -42614,9 +42720,9 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
       : { text: tx('All systems nominal'), tone: 'ok' };
   }
 
-  // What the tiles cannot show, said rather than left as a gap.
+  // What the gauges cannot show, said rather than left as a gap.
   if (!closed && s.inGame && !live && !seat) {
-    model.note = !telemetryOffered() ? tx('This build of the game sends no telemetry, so the tiles are what the logs record.')
+    model.note = !telemetryOffered() ? tx('This build of the game sends no telemetry, so the page shows what the logs record.')
       : telemetryState?.enabled === false ? tx('Turn on game telemetry in Settings for speed, shields, fuel and the warning lights.')
         : tx('Waiting for the game’s telemetry: speed, shields and fuel appear as it streams.');
   }
@@ -42633,48 +42739,531 @@ function consoleEndsIn(endsAt, now = Date.now()) {
   return h ? tx('{h} h {m} min', { h, m: String(m).padStart(2, '0') }) : tx('{m} min', { m });
 }
 
-/** The air outside in one line, or null: the full sentence stays in the status card. */
+/** The air outside in one line, or null. */
 function consoleEnvironment(env) {
   if (!env || env.outside == null) return null;
   const parts = [`${Number(env.outside).toLocaleString('en-US', { maximumFractionDigits: 1 })} °C`];
   if (env.breathable === false) parts.push(tx('not breathable'));
+  else if (env.breathable === true) parts.push(tx('air breathable'));
   if (env.verdict === 'cold') parts.push(tx('too cold for your suit'));
   if (env.verdict === 'hot') parts.push(tx('too hot for your suit'));
   return parts.join(' · ');
 }
 
+/**
+ * The tracked contract as the strip draws it (1.4.11), or null when none is
+ * tracked. 5.0 only, from the game's own word; the stream sends the details
+ * once per revision and ContractMemory (1.4.5) keeps them between frames.
+ */
+function nowContractModel(state, now = Date.now()) {
+  if (gameClosed(state)) return null;
+  const c = state?.gameSays?.contract;
+  if (!c?.title) return null;
+  const total = Math.max(0, Number(c.total) || 0);
+  const done = Math.max(0, Number(c.done) || 0);
+  return {
+    giver: c.giver || null,
+    title: c.title,
+    objective: c.objective || null,
+    done: total ? Math.min(total, done) : done,
+    total,
+    left: consoleEndsIn(c.endsAt, now),
+  };
+}
+
+/* ---------- icons (1.4.11) ----------
+   Drawn for this page on a 24-unit grid, one stroke weight, so a gauge, a
+   logbook line and a card heading all carry one. "It's missing icons,
+   remember the Corsair screen example" was the request; nothing here is
+   copied from Corsair, Spooner or CIG - the deck's own set (QWDeckArt) is
+   used where a name is not one of these. */
+const NOW_ICONS = {
+  flight: 'M3 11l18-7-7 18-2.5-7.5z',
+  speed: 'M4 17a8 8 0 1 1 16 0M12 17l4.5-6',
+  altitude: 'M12 20V5M6 11l6-6 6 6M5 20h14',
+  vertical: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
+  shield: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',
+  hull: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 3v18M4 7.5l16 9M20 7.5l-16 9',
+  flare: 'M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2',
+  fuel: 'M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M5 10h9M14 8l3 2.5V17a1.5 1.5 0 0 0 3 0V9l-3-3',
+  drop: 'M12 3c3 4 6 7 6 10.5a6 6 0 0 1-12 0C6 10 9 7 12 3z',
+  bolt: 'M13 2L5 14h6l-1 8 8-12h-6z',
+  boost: 'M4 12h9M13 7l5 5-5 5M4 8h5M4 16h5',
+  g: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 12l5-3',
+  body: 'M12 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM7 20v-6a5 5 0 0 1 10 0v6M10 20v-4M14 20v-4',
+  heart: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
+  pulse: 'M3 12h4l2-6 4 12 2-6h6',
+  supplies: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+  food: 'M7 3v18M5 3v5a2 2 0 0 0 4 0V3M17 21V3c-2.5 2-2.5 7 0 9',
+  water: 'M6 4h12l-1.5 16h-9zM7 10h10',
+  oxygen: 'M4 9h10a3 3 0 1 0-3-3M4 15h13a3 3 0 1 1-3 3M4 12h7',
+  thermo: 'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z',
+  air: 'M4 9h10a3 3 0 1 0-3-3M4 15h13a3 3 0 1 1-3 3M4 12h7',
+  contract: 'M9 4h6v3H9zM9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15M8.5 13l2.2 2.2 4.8-4.8',
+  clipboard: 'M9 4h6v3H9zM9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15',
+  warning: 'M12 4l9 16H3zM12 10v4M12 17v.5',
+  skull: 'M12 3a7 7 0 0 0-7 7c0 2.5 1.3 4.2 3 5.2V19h8v-3.8c1.7-1 3-2.7 3-5.2a7 7 0 0 0-7-7zM9.5 11h.01M14.5 11h.01M10 19v2M14 19v2',
+  clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
+  coin: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM14.5 9.5h-3.2a1.4 1.4 0 0 0 0 2.8h1.4a1.4 1.4 0 0 1 0 2.8H9.5M12 7.5v9',
+  book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
+  bed: 'M3 18V7M3 13h18v5M21 13a4 4 0 0 0-4-4h-6v4M7 11.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+  ship: 'M12 3l3 7 6 4v2l-6-1.5V19l2 1.5V22l-5-1-5 1v-1.5L9 19v-4.5L3 16v-2l6-4z',
+  leave: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
+  cart: 'M3 4h2.5l2 11h10l2-8H7M9.5 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM16.5 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+  sell: 'M12 19V6M6 12l6-6 6 6M5 20h14',
+  pin: 'M12 21s-6-5.5-6-10.5a6 6 0 1 1 12 0C18 15.5 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  law: 'M12 4v16M6 20h12M5 8h14M5 8l-2.5 5a2.5 2.5 0 0 0 5 0zM19 8l-2.5 5a2.5 2.5 0 0 0 5 0z',
+  crime: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM12 8v5M12 16v.5',
+  signal: 'M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v.5',
+  screen: 'M4 5h16v11H4zM9 20h6M12 16v4',
+  seat: 'M7 4v9h9l1 7M7 13l-1 7M16 13V9',
+  gauge: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 12l4-4M12 7v1M7 12h1M16 12h1',
+  dot: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+};
+
+/** An icon as markup: one of ours, else the deck's own of that name, else a dot. */
+function nowIconSvg(name, size = 18) {
+  const path = NOW_ICONS[name];
+  const inner = path ? `<path d="${path}"></path>`
+    : (typeof QWDeckArt !== 'undefined' && QWDeckArt.icons?.[name]) || `<path d="${NOW_ICONS.dot}"></path>`;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+function nowIcon(name, className = 'now-icon', size = 18) {
+  const span = el('span', className);
+  span.setAttribute?.('aria-hidden', 'true');
+  span.innerHTML = nowIconSvg(name, size);
+  return span;
+}
+
+/* ---------- the headline (1.4.11) ---------- */
+
+/* What the pilot is doing, as the headline says it. The situation is the
+   same reading Follow the game and the deck's Follow Me keys use. */
+const NOW_DOING = {
+  flight: 'Flying the {ship}', combat: 'In combat in the {ship}', mining: 'Mining with the {ship}',
+  salvage: 'Salvaging with the {ship}', scan: 'Scanning from the {ship}', ground: 'Driving the {ship}',
+};
+
+/**
+ * The ship the headline names: the game files' name without the maker's word
+ * in front ("Hornet F7C Mk II"; the maker has its own line), the maker, and
+ * the record the picture is asked for by.
+ *
+ * The maker is the game files' display name for the hull (NowShip on the
+ * server); 5.0's stream's own word when the files have none; and last the
+ * app's own table of maker codes, the one the status card's badge used, only
+ * when the ship text starts with a code it knows.
+ */
+function nowShipWords(state) {
+  const facts = state?.shipFacts || null;
+  const raw = state?.ship || null;
+  if (!facts && !raw) return null;
+  const full = facts?.name || raw;
+  const guessed = makerOf(full);
+  let maker = facts?.maker || null;
+  let makerFrom = facts?.makerFrom || null;
+  if (!maker && guessed.code) { maker = guessed.name; makerFrom = 'app'; }
+  // The maker's words come off the front: the files write "Anvil Hornet F7C
+  // Mk II", the log "ANVL Hornet F7C Mk2"; either way the maker has its line.
+  let name = guessed.code ? guessed.model : full;
+  if (maker && name.toLowerCase().startsWith(`${maker.toLowerCase()} `)) name = name.slice(maker.length + 1);
+  return {
+    name: name || full,
+    full,
+    maker,
+    makerFrom,
+    cls: facts?.class || null,
+    picture: Boolean(facts?.picture),
+    ground: /ground|gravlev|wheel/i.test(facts?.kind || ''),
+  };
+}
+
+/**
+ * What the headline says (1.4.11): a source label, one sentence, the maker,
+ * the place and the law, and which picture to draw. Pure, like the console
+ * model it reads; the source label says "from the game" only when the
+ * game's telemetry gave the place, and the logs' confidence otherwise.
+ */
+function nowHeadlineModel(state, model) {
+  const s = state || {};
+  const closed = gameClosed(s);
+  const ship = nowShipWords(s);
+  const seat = closed ? null : s.seat || null;
+  const phase = gamePhaseWords(s);
+  const told = model.confidenceLevel === 'game' && !phase?.out;
+  const situation = closed || phase?.out ? null : s.situation || null;
+  const onFoot = !closed && !phase?.out && (situation === 'foot' || Boolean(seat && seat.where !== 'ship'));
+  const inShip = !closed && !phase?.out && !onFoot && (seat?.where === 'ship' || Boolean(situation));
+  const place = model.where[model.where.length - 1] || null;
+  const knownPlace = !closed && !phase?.out && (told || s.location) ? place : null;
+
+  let kicker = tx('Now');
+  if (closed) kicker = tx('Now · game closed');
+  else if (phase?.out || told) kicker = tx('Now · from the game');
+  else if (s.location) kicker = tx('Now · from the logs · {confidence}', { confidence: model.confidence });
+  else if (s.inGame) kicker = tx('Now · from the logs');
+
+  let headline;
+  if (closed) headline = tx('Game closed');
+  else if (phase?.out) headline = phase.where;
+  else if (onFoot) headline = knownPlace ? tx('On foot in {place}', { place: knownPlace }) : tx('On foot');
+  else if (inShip && ship && NOW_DOING[situation]) headline = tx(NOW_DOING[situation], { ship: ship.name });
+  else if (inShip && ship) headline = tx('In the {ship}', { ship: ship.name });
+  else if (s.inGame) headline = knownPlace ? tx('At {place}', { place: knownPlace }) : tx('In the game');
+  else headline = tx('In the menus');
+
+  // The ship's line: its maker when the headline names it; otherwise which
+  // ship this is, because the headline does not say - the log's last
+  // retrieved, or the one left behind on foot.
+  let shipLine = null;
+  if (ship) {
+    const parts = inShip ? [ship.maker] : [ship.name, ship.maker, closed ? tx('last ship') : tx('last ship retrieved')];
+    shipLine = parts.filter(Boolean).join(' · ') || null;
+  }
+
+  const lawWord = model.law ? (/\blaw\b|jurisdiction/i.test(model.law) ? model.law : tx('{law} law', { law: model.law })) : null;
+  const picture = onFoot ? { kind: 'figure' }
+    // A ground vehicle's icon in the files is a side view a few dozen pixels
+    // wide (the Cyclone's is 44 x 19): the drawn rover stands in for it.
+    : ship?.cls && ship.picture && !ship.ground ? { kind: 'icon', cls: ship.cls, ground: false }
+      : { kind: 'outline', ground: Boolean(ship?.ground) };
+
+  return {
+    kicker,
+    headline,
+    shipLine,
+    makerFrom: ship?.makerFrom || null,
+    shipRef: ship?.full || null,
+    ship,
+    onFoot,
+    inShip,
+    where: model.where,
+    law: lawWord,
+    armistice: model.armistice,
+    picture,
+    pictureLabel: onFoot ? tx('On foot') : ship ? ship.name : tx('No ship'),
+  };
+}
+
+/* ---------- the gauges (1.4.11) ----------
+   Three shapes that cannot be mistaken for one another, because a speed is
+   not a share and must not read as one: a full ring filled from the top is
+   a share, with % inside; an open dial with its two ends labelled is a
+   position on a scale (speed, altitude, climb, G), with the unit inside; a
+   plain circle with no fill is a count or a reading with no scale. */
+const NOW_GAUGE_GROUPS = [
+  { id: 'flight', title: 'Flight', icon: 'flight', tiles: ['speed', 'altitude', 'vertical', 'g'] },
+  { id: 'protection', title: 'Protection', icon: 'shield', tiles: ['shields', 'hull', 'countermeasures'] },
+  { id: 'fuel', title: 'Fuel', icon: 'fuel', tiles: ['hydrogen', 'quantum', 'boost'] },
+  { id: 'body', title: 'Body', icon: 'body', tiles: ['health', 'heart'] },
+  { id: 'supplies', title: 'Supplies', icon: 'supplies', tiles: ['nutrition', 'hydration'] },
+  { id: 'air', title: 'Air and outside', icon: 'air', tiles: ['oxygen', 'outside'] },
+];
+const NOW_GAUGE_ICONS = {
+  speed: 'speed', altitude: 'altitude', vertical: 'vertical', g: 'g', shields: 'shield', hull: 'hull', countermeasures: 'flare',
+  hydrogen: 'drop', quantum: 'bolt', boost: 'boost', health: 'heart', heart: 'pulse', nutrition: 'food', hydration: 'water',
+  oxygen: 'oxygen', outside: 'thermo',
+};
+
+/** The shape a reading is drawn in: share, scale, centred or plain. */
+function nowGaugeKind(tile) {
+  if (tile.ratio == null) return 'plain';
+  if (tile.centred) return 'centred';
+  return tile.unit === '%' ? 'share' : 'scale';
+}
+
+/** A tile as a gauge, or each of its parts as one (decoys and noise are two counts, not one figure). */
+function nowGauges(tile) {
+  if (!tile) return [];
+  if (tile.parts?.length) {
+    return tile.parts.map((part) => ({
+      id: `${tile.id}-${String(part.label).toLowerCase()}`, label: part.label, value: part.value, unit: '', ratio: null,
+      tone: part.tone, note: part.tone === 'warn' ? tx('LOW') : null, kind: 'plain', icon: 'flare', source: tile.source,
+    }));
+  }
+  return [{ ...tile, kind: nowGaugeKind(tile), icon: NOW_GAUGE_ICONS[tile.id] || 'dot' }];
+}
+
+/**
+ * The gauge cards, from the console model's tiles: each group with the
+ * readings it has. A group with none is still listed, empty, so the renderer
+ * hides its card rather than guessing it away.
+ */
+function nowGaugeGroups(model) {
+  const byId = new Map(model.tiles.map((t) => [t.id, t]));
+  return NOW_GAUGE_GROUPS.map((group) => ({
+    id: group.id,
+    title: tx(group.title),
+    icon: group.icon,
+    gauges: group.tiles.flatMap((id) => nowGauges(byId.get(id))),
+  }));
+}
+
+/* The ring's geometry: a 104-unit box, radius 44. The dial is 270 degrees
+   open at the bottom, so it is never a full ring. */
+const GAUGE_R = 44;
+const GAUGE_C = 2 * Math.PI * GAUGE_R;
+
+/** The ring as markup, from numbers only: nothing a pilot typed goes in here. */
+function nowGaugeRing(g) {
+  const ratio = Math.max(0, Math.min(1, Number(g.ratio) || 0));
+  const c = GAUGE_C.toFixed(1);
+  const circle = (cls, extra = '') => `<circle class="${cls}" cx="52" cy="52" r="${GAUGE_R}"${extra}></circle>`;
+  const svg = (inner) => `<svg viewBox="0 0 104 104" aria-hidden="true" focusable="false">${inner}</svg>`;
+  if (g.kind === 'share') {
+    return svg(circle('track') + (ratio > 0 ? circle('fill', ` stroke-dasharray="${(ratio * GAUGE_C).toFixed(1)} ${c}" transform="rotate(-90 52 52)"`) : ''));
+  }
+  if (g.kind === 'scale' || g.kind === 'centred') {
+    const arc = 0.75 * GAUGE_C;
+    const track = circle('track', ` stroke-dasharray="${arc.toFixed(1)} ${c}" transform="rotate(135 52 52)"`);
+    // The cursor: a tick across the arc at the reading's place on the scale.
+    const angle = (135 + 270 * ratio) * Math.PI / 180;
+    const p = (r) => `${(52 + r * Math.cos(angle)).toFixed(1)}`;
+    const q = (r) => `${(52 + r * Math.sin(angle)).toFixed(1)}`;
+    const mark = `<line class="mark" x1="${p(35)}" y1="${q(35)}" x2="${p(53)}" y2="${q(53)}"></line>`;
+    let fill = '';
+    if (g.kind === 'centred') {
+      // From the top, the middle of the scale, out to the reading either way.
+      const from = Math.min(ratio, .5);
+      const span = Math.abs(ratio - .5) * arc;
+      if (span > .5) fill = circle('fill', ` stroke-dasharray="${span.toFixed(1)} ${c}" transform="rotate(${(135 + 270 * from).toFixed(1)} 52 52)"`);
+    } else if (ratio > 0) {
+      fill = circle('fill', ` stroke-dasharray="${(ratio * arc).toFixed(1)} ${c}" transform="rotate(135 52 52)"`);
+    }
+    return svg(track + fill + mark);
+  }
+  return svg(circle('plain'));
+}
+
+function nowGaugeNode(g) {
+  const box = el('div', `now-gauge ${g.kind}${g.tone ? ` ${g.tone}` : ''}`);
+  box.dataset.gauge = g.id;
+  box.dataset.kind = g.kind;
+  box.dataset.source = g.source || '';
+  const dial = el('div', 'now-gauge-dial');
+  const ring = el('div', 'now-gauge-ring');
+  ring.innerHTML = nowGaugeRing(g);
+  const figure = el('div', 'now-gauge-figure');
+  figure.append(el('b', null, g.value));
+  if (g.unit) figure.append(el('small', null, g.unit));
+  dial.append(ring, figure);
+  // The scale's ends, said in figures: what makes an open dial a scale and not a share.
+  if ((g.kind === 'scale' || g.kind === 'centred') && g.ticks?.length) {
+    dial.append(el('span', 'now-gauge-end lo', g.ticks[0]), el('span', 'now-gauge-end hi', g.ticks[g.ticks.length - 1]));
+  }
+  const label = el('div', 'now-gauge-label');
+  label.append(nowIcon(g.icon, 'now-icon'), el('span', null, g.label));
+  box.append(dial, label);
+  if (g.note) box.append(el('em', 'now-gauge-note', g.note));
+  box.setAttribute?.('role', 'img');
+  box.setAttribute?.('aria-label', [g.label, `${g.value}${g.unit ? ` ${g.unit}` : ''}`, g.note].filter(Boolean).join(', '));
+  return box;
+}
+
+/** A card heading: an icon and the words, as every card on the page now has. */
+function nowCardHead(icon, title, extra = null) {
+  const head = el('div', 'card-label now-card-head');
+  head.append(nowIcon(icon, 'now-icon'), el('span', null, title));
+  if (extra) head.append(extra);
+  return head;
+}
+
+function renderNowGaugeCard(group) {
+  const card = $(`#now-gauges-${group.id}`);
+  const body = $(`#now-gauges-${group.id}-body`);
+  if (!card || !body) return;
+  card.hidden = !group.gauges.length;
+  if (!group.gauges.length) { body.replaceChildren(); return; }
+  const row = el('div', `now-gauge-row n${group.gauges.length}`);
+  row.append(...group.gauges.map(nowGaugeNode));
+  body.replaceChildren(nowCardHead(group.icon, group.title), row);
+}
+
+/* ---------- the panel: the ship, or you (1.4.11) ----------
+   The centrepiece of the default layout. In a ship: the hull from above
+   inside its shield arcs, one per face the stream reports, the flight
+   figures to its left, shields, faces and hull to its right, the fuels and
+   G as round gauges under it and the warning lights at its foot. On foot
+   the same panel is you: a figure inside one ring for health, the body's
+   figures either side, food and water under it and the suit line at the
+   foot. Only what was sent: no face the stream did not list, no attitude
+   (it sends no pitch or roll), no figure for a reading that is not there. */
+
+/** What the panel draws, from the console model and the headline. Pure. */
+function nowPanelModel(model, head) {
+  const byId = new Map(model.tiles.map((t) => [t.id, t]));
+  const figure = (id, label = null) => {
+    const t = byId.get(id);
+    return t ? { id, label: label || t.label, value: t.value, unit: t.unit, tone: t.tone, note: t.note || null } : null;
+  };
+  if (head.onFoot) {
+    const health = byId.get('health');
+    return {
+      mode: 'foot',
+      title: tx('You · on foot'),
+      aside: head.ship ? tx('Last ship: {ship}', { ship: head.ship.name }) : null,
+      ring: health ? { ratio: health.ratio, tone: health.tone } : null,
+      left: [figure('health'), figure('heart')].filter(Boolean),
+      right: [figure('oxygen'), figure('outside')].filter(Boolean),
+      gauges: ['nutrition', 'hydration'].flatMap((id) => nowGauges(byId.get(id))),
+      foot: model.air ? { text: model.air.text, tone: model.air.tone, detail: model.air.detail, lamps: [] } : null,
+      picture: head.picture,
+      note: model.note,
+    };
+  }
+  const ship = head.ship;
+  const shields = byId.get('shields');
+  const counts = byId.get('countermeasures');
+  return {
+    mode: 'ship',
+    title: ship ? [ship.maker, ship.name].filter(Boolean).join(' · ') : tx('No ship'),
+    aside: [model.heading ? tx('Heading {deg}', { deg: model.heading }) : null, model.gear].filter(Boolean).join(' · ') || null,
+    shields: shields ? { value: shields.value, unit: shields.unit, ratio: shields.ratio, tone: shields.tone, note: shields.note || null } : null,
+    faces: model.faces,
+    left: [figure('speed'), figure('altitude'), figure('vertical', tx('Climb'))].filter(Boolean),
+    right: [figure('hull')].filter(Boolean),
+    counts: counts?.parts || [],
+    gauges: ['hydrogen', 'quantum', 'boost', 'g'].flatMap((id) => nowGauges(byId.get(id))),
+    foot: model.nominal || model.lamps.length ? { text: model.nominal?.text || '', tone: model.nominal?.tone || null, detail: null, lamps: model.lamps } : null,
+    picture: head.picture,
+    note: model.closed ? tx('The game is closed: this is the last ship, not a reading.') : model.note,
+  };
+}
+
+/* The ring the hull sits in: a 300-unit box. A face's arc is centred where
+   it faces and filled from its middle outwards, so a weak face is a short
+   arc on the side that is weak. */
+const PANEL_R = 138;
+const PANEL_C = 2 * Math.PI * PANEL_R;
+
+function nowPanelRingSvg(panel) {
+  const c = PANEL_C.toFixed(1);
+  const arc = (cls, at, span, ratio = 1) => {
+    const len = (span / 360) * PANEL_C * ratio;
+    if (len < .5) return '';
+    const start = at - (span * ratio) / 2;
+    return `<circle class="${cls}" cx="150" cy="150" r="${PANEL_R}" stroke-dasharray="${len.toFixed(1)} ${c}" transform="rotate(${start.toFixed(1)} 150 150)"></circle>`;
+  };
+  let inner = '<circle class="disc" cx="150" cy="150" r="124"></circle>';
+  if (panel.mode === 'foot') {
+    inner += `<circle class="track" cx="150" cy="150" r="${PANEL_R}"></circle>`;
+    if (panel.ring) inner += arc(`fill ${panel.ring.tone || ''}`, -90, 360, panel.ring.ratio);
+  } else if (panel.faces.length) {
+    for (const f of panel.faces) inner += arc('track', f.at, f.span) + arc(`fill ${f.tone || ''}`, f.at, f.span, f.ratio);
+  } else if (panel.shields?.ratio != null) {
+    // A level with no faces: one ring, as for a bubble.
+    inner += `<circle class="track" cx="150" cy="150" r="${PANEL_R}"></circle>` + arc(`fill ${panel.shields.tone || ''}`, -90, 360, panel.shields.ratio);
+  } else {
+    inner += `<circle class="none" cx="150" cy="150" r="${PANEL_R}"></circle>`;
+  }
+  return `<svg class="now-panel-svg" viewBox="0 0 300 300" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+function nowPanelFigure(f) {
+  const box = el('div', `now-panel-figure${f.tone ? ` ${f.tone}` : ''}`);
+  box.dataset.figure = f.id;
+  box.append(el('div', 'label', f.label));
+  const value = el('div', 'value');
+  value.append(el('b', null, f.value));
+  if (f.unit) value.append(el('small', null, f.unit));
+  box.append(value);
+  if (f.note) box.append(el('em', null, f.note));
+  return box;
+}
+
+/* ---------- drawing it ---------- */
+
 let nowConsoleDrawn = null;
+
+/** The drawn outline where the game files have no picture: a ship, a ground vehicle, or you. */
+const NOW_OUTLINES = {
+  ship: 'M32 5l5 13v11l19 12v7l-19-5v9l7 5v5l-12-3-12 3v-5l7-5v-9l-19 5v-7l19-12V18z',
+  ground: 'M10 14h44v36H10zM10 22H5v8h5M10 38H5v8h5M54 22h5v8h-5M54 38h5v8h-5M18 20h28v10H18z',
+  figure: 'M32 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM19 57V41c0-7.5 5.5-13 13-13s13 5.5 13 13v16M26 57V45M38 57V45',
+};
+
+function nowOutlineSvg(shape) {
+  return `<svg viewBox="0 0 64 64" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${NOW_OUTLINES[shape]}"></path></svg>`;
+}
+
+/* One picture node per place it is shown, kept while the hull stays the
+   same: rebuilt fifteen times a second, an <img> or a mask would ask the
+   server for the picture every frame. */
+const nowHullNodes = new Map();
+
+function nowHullNode(picture, slot) {
+  const key = JSON.stringify(picture);
+  const kept = nowHullNodes.get(slot);
+  if (kept?.key === key) return kept.node;
+  const node = el('div', `now-hull-art ${picture.kind}`);
+  const outline = picture.kind === 'figure' ? 'figure' : picture.ground ? 'ground' : 'ship';
+  const drawOutline = () => { node.className = 'now-hull-art outline'; node.innerHTML = nowOutlineSvg(outline); };
+  if (picture.kind !== 'icon') {
+    drawOutline();
+  } else {
+    // The game's own silhouette of the hull, tinted, as the Fleet page draws it.
+    const url = `/api/fleet/icons/${encodeURIComponent(picture.cls)}`;
+    node.style.setProperty('--outline', `url("${url}")`);
+    // A mask cannot say whether the picture came; an Image can, and the
+    // outline stands in when it did not.
+    if (typeof Image === 'function') {
+      const probe = new Image();
+      probe.addEventListener('error', drawOutline);
+      probe.src = url;
+    }
+  }
+  nowHullNodes.set(slot, { key, node });
+  return node;
+}
 
 function renderNowConsole(now = Date.now()) {
   const box = $('#now-console');
   if (!box || !nowState) return;
   const model = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt, now);
+  const head = nowHeadlineModel(nowState, model);
   // Fifteen frames a second of the same figures are not fifteen redraws.
-  const key = JSON.stringify(model);
+  const key = JSON.stringify([model, head]);
   if (key === nowConsoleDrawn) return;
   nowConsoleDrawn = key;
 
-  const crumb = $('#console-where');
-  crumb.replaceChildren();
+  const hull = $('#now-hull');
+  hull.replaceChildren(nowHullNode(head.picture, 'head'));
+  hull.setAttribute?.('aria-label', head.pictureLabel);
+  hull.title = head.pictureLabel;
+  const kicker = $('#now-kicker');
+  kicker.textContent = head.kicker;
+  kicker.className = `now-kicker ${model.confidenceLevel}`;
+  $('#now-headline').textContent = head.headline;
+  const maker = $('#now-maker');
+  maker.hidden = !head.shipLine;
+  maker.replaceChildren();
+  if (head.shipLine) {
+    maker.append(head.shipRef ? refLink('ship', head.shipRef, head.shipLine) : document.createTextNode(head.shipLine));
+    maker.title = head.makerFrom === 'files' ? tx('The maker as the game files name this hull')
+      : head.makerFrom === 'game' ? tx('The maker as the game’s telemetry names it') : '';
+  }
+
+  const where = $('#now-where');
+  where.replaceChildren();
   model.where.forEach((part, i) => {
-    if (i) crumb.append(el('i', null, '›'));
-    crumb.append(i === model.where.length - 1 ? el('b', null, part) : document.createTextNode(part));
+    if (i) where.append(el('i', null, '›'));
+    where.append(i === model.where.length - 1 ? el('b', null, part) : document.createTextNode(part));
   });
-  const confidence = $('#console-confidence');
-  confidence.textContent = model.confidence;
-  confidence.className = `console-confidence ${model.confidenceLevel}`;
-  const ship = $('#console-ship-name');
-  ship.replaceChildren(model.ship ? refLink('ship', model.ship, model.ship) : document.createTextNode(tx('No ship')));
-  $('#console-seat').textContent = model.seat;
+  for (const extra of [head.law, head.armistice ? tx('Armistice') : null]) {
+    if (extra) where.append(el('i', 'sep', '·'), el('span', null, extra));
+  }
 
   const states = $('#console-states');
-  states.replaceChildren(...model.states.map((c) => el('li', c.tone ? `console-chip ${c.tone}` : 'console-chip', c.text)));
-  states.hidden = !model.states.length;
+  // ARMISTICE is in the place line now, and the gear in the panel's header.
+  const chips = model.states.filter((c) => c.text !== tx('ARMISTICE'));
+  states.replaceChildren(...chips.map((c) => el('li', c.tone ? `console-chip ${c.tone}` : 'console-chip', c.text)));
+  states.hidden = !chips.length;
 
   const q = $('#console-quantum');
   q.hidden = !model.quantum;
   if (model.quantum) {
-    q.replaceChildren(el('b', null, model.quantum.state));
+    q.replaceChildren(nowIcon('bolt'), el('b', null, model.quantum.state));
     if (model.quantum.destination) q.append(el('span', null, model.quantum.destination));
     const eta = [model.quantum.distance, model.quantum.eta].filter(Boolean).join(' · ');
     if (eta) q.append(el('em', null, eta));
@@ -42682,55 +43271,140 @@ function renderNowConsole(now = Date.now()) {
 
   const facts = $('#console-facts');
   facts.replaceChildren(...model.facts.map(([label, value]) => {
-    const row = el('div', String(value).length > 28 ? 'console-fact long' : 'console-fact');
+    const row = el('div', 'console-fact');
     row.append(el('dt', null, label), el('dd', null, value));
     return row;
   }));
 
-  const tiles = $('#console-tiles');
-  tiles.replaceChildren(...model.tiles.map(consoleTileNode));
+  const session = model.tiles.find((t) => t.id === 'session');
+  $('#now-session-word').textContent = session?.label || tx('Session');
+  $('#now-session-clock').textContent = session?.value || '—';
+  const cash = model.tiles.find((t) => t.id === 'cash');
+  const cashPill = $('#now-cash-pill');
+  if (cashPill) {
+    cashPill.hidden = !cash;
+    $('#now-cash-pill-value').textContent = cash ? `${cash.value} aUEC${cash.note === tx('ESTIMATE') ? ` (${tx('estimate')})` : ''}` : '';
+  }
 
   const note = $('#console-note');
   note.hidden = !model.note;
   note.textContent = model.note || '';
 
+  renderNowContract(model.contract);
+  for (const group of nowGaugeGroups(model)) renderNowGaugeCard(group);
+  renderNowPanel(nowPanelModel(model, head));
+
+  // The lights as their own card, for a layout without the panel.
   const strip = $('#console-status');
-  strip.hidden = !model.nominal && !model.lamps.length;
+  const air = !model.nominal && !model.lamps.length ? model.air : null;
+  strip.hidden = !model.nominal && !model.lamps.length && !air;
   const nominal = $('#console-nominal');
-  nominal.textContent = model.nominal?.text || '';
-  nominal.className = `console-nominal ${model.nominal?.tone || ''}`;
-  $('#console-lamps').replaceChildren(...model.lamps.map((l) =>
-    el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}`, l.label)));
+  nominal.textContent = model.nominal?.text || air?.text || '';
+  nominal.className = `console-nominal ${model.nominal?.tone || air?.tone || ''}`;
+  $('#console-lamps').replaceChildren(...(air ? [el('span', 'console-air', air.detail || '')]
+    : model.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}`, l.label))));
+
+  $('#now-downs-deaths').textContent = String(nowState.deaths ?? 0);
+  $('#now-downs-downs').textContent = String(nowState.incapacitations ?? 0);
+  $('#now-downs-deaths-word').textContent = (nowState.deaths ?? 0) === 1 ? tx('death') : tx('deaths');
+  $('#now-downs-downs-word').textContent = (nowState.incapacitations ?? 0) === 1 ? tx('down') : tx('downs');
 }
 
-function consoleTileNode(t) {
-  const tile = el('section', `console-tile${t.tone ? ` ${t.tone}` : ''}`);
-  tile.dataset.tile = t.id;
-  tile.dataset.source = t.source;
-  const head = el('header', 'console-tile-head');
-  head.append(el('span', null, t.label));
-  if (t.note) head.append(el('em', null, t.note));
-  const figure = el('div', 'console-figure');
-  figure.append(el('b', null, t.value));
-  if (t.unit) figure.append(el('small', null, t.unit));
-  tile.append(head, figure);
-  if (t.ratio != null) {
-    const scale = el('div', `console-scale${t.centred ? ' centred' : ''}`);
-    const fill = el('i', 'fill');
-    fill.style.width = `${Math.round(t.ratio * 100)}%`;
-    const mark = el('i', 'mark');
-    mark.style.left = `${Math.round(t.ratio * 100)}%`;
-    scale.append(el('i', 'track'));
-    if (!t.centred) scale.append(fill);
-    scale.append(mark);
-    if (t.ticks) {
-      const ticks = el('div', 'ticks');
-      for (const tick of t.ticks) ticks.append(el('span', null, tick));
-      scale.append(ticks);
-    }
-    tile.append(scale);
+function renderNowPanel(panel) {
+  const body = $('#now-panel-body');
+  if (!body) return;
+  const card = $('#now-panel');
+  card.dataset.mode = panel.mode;
+
+  const head = el('header', 'now-panel-head');
+  head.append(nowIcon(panel.mode === 'foot' ? 'body' : 'ship', 'now-icon'), el('span', 'title', panel.title));
+  if (panel.aside) head.append(el('span', 'aside', panel.aside));
+
+  const scene = el('div', 'now-panel-scene');
+  const left = el('div', 'now-panel-side left');
+  left.append(...panel.left.map(nowPanelFigure));
+  const centre = el('div', 'now-panel-centre');
+  const ring = el('div', 'now-panel-ring');
+  ring.innerHTML = nowPanelRingSvg(panel);
+  const art = el('div', 'now-panel-art');
+  art.append(nowHullNode(panel.picture, 'panel'));
+  centre.append(ring, art);
+  const right = el('div', 'now-panel-side right');
+  if (panel.mode === 'ship' && panel.shields) {
+    right.append(nowPanelFigure({ id: 'shields', label: tx('Shields'), value: panel.shields.value, unit: panel.shields.unit, tone: panel.shields.tone, note: panel.shields.note }));
   }
-  return tile;
+  if (panel.mode === 'ship' && panel.faces.length > 1) {
+    const faces = el('dl', 'now-panel-faces');
+    for (const f of panel.faces) {
+      const row = el('div', f.tone && f.tone !== 'ok' ? f.tone : null);
+      row.append(el('dt', null, f.name), el('dd', null, f.value));
+      faces.append(row);
+    }
+    right.append(faces);
+  }
+  right.append(...panel.right.map(nowPanelFigure));
+  if (panel.mode === 'ship' && panel.counts.length) {
+    const counts = el('dl', 'now-panel-faces counts');
+    for (const c of panel.counts) {
+      const row = el('div', c.tone || null);
+      row.append(el('dt', null, c.label), el('dd', null, c.value));
+      counts.append(row);
+    }
+    right.append(counts);
+  }
+  scene.append(left, centre, right);
+
+  const parts = [head, scene];
+  if (panel.gauges.length) {
+    const row = el('div', `now-gauge-row now-panel-gauges n${panel.gauges.length}`);
+    row.append(...panel.gauges.map(nowGaugeNode));
+    parts.push(row);
+  }
+  if (panel.note) parts.push(el('p', 'now-panel-note', panel.note));
+  if (panel.foot) {
+    const foot = el('footer', 'now-panel-foot');
+    foot.append(el('span', `console-nominal ${panel.foot.tone || ''}`, panel.foot.text));
+    if (panel.foot.detail) foot.append(el('span', 'console-air', panel.foot.detail));
+    if (panel.foot.lamps.length) {
+      const lamps = el('span', 'console-lamps');
+      lamps.append(...panel.foot.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}`, l.label)));
+      foot.append(lamps);
+    }
+    parts.push(foot);
+  }
+  body.replaceChildren(...parts);
+}
+
+function renderNowContract(c) {
+  const card = $('#now-contract-card');
+  if (!card) return;
+  card.hidden = !c;
+  if (!c) return;
+  const icon = $('#now-contract-icon');
+  if (!icon.innerHTML) icon.innerHTML = nowIconSvg('contract', 26);
+  $('#now-contract-kicker').textContent = c.giver ? tx('Tracking · {giver}', { giver: c.giver }) : tx('Tracking');
+  $('#now-contract-title').textContent = c.title;
+  const next = $('#now-contract-next');
+  next.hidden = !c.objective;
+  next.textContent = c.objective ? tx('Next: {objective}', { objective: c.objective }) : '';
+  const steps = $('#now-contract-steps');
+  steps.hidden = !c.total;
+  steps.replaceChildren();
+  if (c.total) {
+    // One bar a step while they fit; past eight, one bar filled in proportion.
+    if (c.total <= 8) {
+      for (let i = 0; i < c.total; i++) steps.append(el('i', i < c.done ? 'done' : null));
+    } else {
+      const bar = el('i', 'long');
+      bar.style.setProperty('--done', `${Math.round((100 * c.done) / c.total)}%`);
+      steps.append(bar);
+    }
+    steps.append(el('span', null, tx('{done} of {total}', { done: c.done, total: c.total })));
+    steps.setAttribute?.('aria-label', tx('{done} of {total} objectives done', { done: c.done, total: c.total }));
+  }
+  const left = $('#now-contract-left-box');
+  left.hidden = !c.left;
+  $('#now-contract-left').textContent = c.left || '';
 }
 
 /* ---------- the Actions page (1.3.76) ----------

@@ -72,7 +72,8 @@ public class PilotBriefingTests
         Assert.Contains("Show briefing", page.NodeText("#now-hidden-card-list"));
         Assert.Contains("briefing", page.Text("localStorage.getItem('qw-now-hidden-cards')"));
 
-        page.Do("__dom.node('#now-hidden-card-list').byClass('ghost')[0].fire('click');");
+        // Quantum Wake's layout (1.4.11) keeps other cards in the tray too: restore this one's.
+        page.Do("__dom.node('#now-hidden-card-list').byClass('ghost').find((b) => b.textContent.includes('briefing')).fire('click');");
 
         Assert.False(page.Truth("__dom.node('#now-briefing-card').classList.contains('user-hidden')"));
     }

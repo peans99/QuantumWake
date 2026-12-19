@@ -39,6 +39,13 @@ public sealed record NowState
     public string? ShipRole { get; init; }
 
     /// <summary>
+    /// The ship's record, display name, maker and picture from the game files
+    /// (1.4.11), for the Now headline; null when the ship text resolves to no
+    /// vehicle the files know and the stream names no maker.
+    /// </summary>
+    public NowShip? ShipFacts { get; init; }
+
+    /// <summary>
     /// The air the game reports around the pilot and whether the worn suit
     /// copes (1.2.78); null without fresh telemetry.
     /// </summary>
@@ -861,6 +868,8 @@ public sealed partial class LiveSessionService : BackgroundService
             Ship = game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
             ShipFromGame = game is not null,
             ShipRole = game?.Role,
+            ShipFacts = NowShip.Of(game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip, frame,
+                _library.GameCommodities.Vehicle, cls => _library.GameCommodities.Item(cls)?.Manufacturer),
             Environment = frame is null ? null : SuitCheck.Now(frame, SuitCheck.Worn(summary.Loadout,
                 _library.GameCommodities.Armoury.Armour,
                 _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),

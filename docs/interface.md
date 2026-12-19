@@ -254,6 +254,76 @@ against the stand-in game: the toggle read "now on foot" at 8 s and "now
 flying" once seated. The 5.0 lines were drawn from a sample state in a
 throwaway page.
 
+## The Now page redrawn (1.4.11)
+
+Nicolas's brief for the makeover, December 2026: keep the top bar and the
+tabs, put icons on everything ("remember the Corsair screen example"), make
+the readings round and group them by type, show a picture of the ship being
+flown with its maker, and give one side to the ship (or to you on foot) and
+the other to the evening and the money. The console's model is unchanged;
+everything below is drawn from it, so the figures, their sources and their
+warning colours are the ones the tiles had.
+
+- **The headline** is the ship you are in as a picture, one sentence for the
+  moment ("Flying the F7C Hornet Mk II", "On foot in Lorville", "Main menu"),
+  the maker under it, and the place with its law and armistice. The source
+  label says *from the game* only when the game's telemetry named the place;
+  otherwise the logs' confidence, as before. Pills under it: session clock,
+  cash, Follow the game.
+- **The picture** is the game files' own silhouette for the hull, the one the
+  Fleet page already uses (`/api/fleet/icons/{class}`), drawn in the live
+  colour. The files draw every spacecraft from above, nose to the right
+  (checked on the Hornet F7C Mk2, Cutlass Black and Aurora MR), so it is
+  turned a quarter to lead upward, where the front shield face is drawn. A
+  ground vehicle's icon is a side view a few dozen pixels wide (the
+  Cyclone's is 44 x 19), so ground vehicles get a drawn rover instead; a hull
+  the files do not know gets a drawn ship, and on foot a figure.
+- **The maker** is the game files' maker for the hull (`NowShip` on the
+  server, `shipFacts` in `/api/now`): on this install the Hornet resolves to
+  *Anvil Aerospace*. 5.0's stream also carries `vehicle.state.manufacturer`;
+  it is used only when the files have none, and has **not been seen in a
+  real frame**. With neither, the app's own maker codes, as the old status
+  card's badge did.
+- **The tracked contract** is a strip of its own, only while the game says
+  one is tracked: giver, title, next objective, steps done, time left.
+  Unverified in a real 5.0 stream, like the rest of `GameSays`.
+- **The panel** takes three fifths of a wide screen. Flying, it is the ship
+  from above inside its shield ring: one arc per face, centred where the face
+  points and filled from its middle, so a weak face is a short arc on the
+  weak side. The faces are named in the order the SDK's types.proto gives
+  (front, back, left, right for four; one ring for one or none). Speed,
+  altitude and climb sit to its left; overall shields, the faces, hull and
+  the countermeasure counts to its right; hydrogen, quantum fuel, boost and
+  G under it; the warning lights at its foot. The heading is said only when
+  the frame carries it: the game stops sending it in space, and an absent
+  heading is not north. On foot the panel becomes you: a figure in a health
+  ring, health and heart rate, oxygen and the outside temperature, food and
+  water, and the suit against the air at the foot.
+- **Round gauges** have three shapes that cannot be mistaken for each other:
+  a full ring with % inside is a share; an open dial with its two ends
+  written and the unit inside is a place on a scale (speed, altitude, climb,
+  G); a plain dashed circle is a count. A reading the game did not send has
+  no gauge.
+- **Gauge cards** (Flight, Protection, Fuel, Body, Supplies, Air and
+  outside), the lights, and deaths and downs are cards of their own, hidden
+  in Quantum Wake's layout because the panel carries the same readings. They
+  are there for a page without the panel and for the overlay.
+- **Quantum Wake's layout.** A browser new to the page gets the headline,
+  contract, panel and the cards that hide themselves until there is
+  something to say (target, fracture, refinery, cargo transfer, trip,
+  checklist, event). The instruments, status, briefing, live feed, server,
+  party, screen, earnings, job and trade cards start in the hidden tray. A
+  browser that arranged the page before keeps every card as it had it; only
+  the new cards arrive hidden (`qw-now-known-cards`).
+- **The overlay** has no room for the panel, so its console part is the
+  headline, the contract, the gauge cards and the lights, ahead of the
+  instruments as the tiles were. The cards follow the `console` entry of
+  the overlay layout; no layout needed changing.
+
+Checked against the stand-in game (`--telemetry-mock`, held at 56 s with
+four faces and a heading set) and this install's game files, at 1440, 820
+and 390 px wide, flying and on foot, and the overlay before and after.
+
 ## The Actions page (1.3.76)
 
 *Actions*, beside *Now*, is the Stream Deck's command catalogue as touch

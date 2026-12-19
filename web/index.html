@@ -307,24 +307,31 @@
 
   <!-- NOW -->
   <section id="view-now" class="view active">
-    <!-- The console (1.3.74): where you are and what you are in, the
-         readings as tiles, the warning lights along the foot - the top of
-         the page a second screen or a tablet holds at a glance. Drawn by
-         renderNowConsole from the live state and the telemetry frame. -->
-    <section class="now-console" id="now-console" data-card="console" aria-label="Console">
-      <article class="console-ship" id="console-ship">
-        <header class="console-head"><span>Ship</span><em id="console-seat"></em></header>
-        <div class="console-where" id="console-where">—</div>
-        <div class="console-confidence" id="console-confidence"></div>
-        <div class="console-ship-name" id="console-ship-name">—</div>
+    <!-- The headline (1.4.11): the ship you are in as a picture, what you
+         are doing in one sentence, its maker, and where you are with the
+         law - then the pills. The console's readings moved into the gauge
+         cards below. Drawn by renderNowConsole from the live state and the
+         telemetry frame; data-card stays "console" so the overlay's layouts,
+         which name the console, keep finding it. -->
+    <section class="now-console now-head" id="now-console" data-card="console" aria-label="Now">
+      <div class="now-hull" id="now-hull" role="img" aria-label="No ship"></div>
+      <div class="now-head-text">
+        <div class="now-kicker" id="now-kicker">Now</div>
+        <h1 class="now-headline" id="now-headline">&mdash;</h1>
+        <div class="now-maker" id="now-maker" hidden></div>
+        <div class="now-where" id="now-where"></div>
         <ul class="console-states" id="console-states" hidden></ul>
         <div class="console-quantum" id="console-quantum" hidden></div>
-        <dl class="console-facts" id="console-facts"></dl>
-      </article>
-      <div class="console-board">
-        <div class="console-tiles" id="console-tiles"></div>
-        <p class="console-note" id="console-note" hidden></p>
+        <dl class="now-facts" id="console-facts"></dl>
       </div>
+      <div class="now-pills" id="now-pills">
+        <span class="now-pill now-session-pill" id="now-session-pill"><span id="now-session-word">Session</span> <b id="now-session-clock">&mdash;</b></span>
+        <span class="now-pill now-cash-pill" id="now-cash-pill" hidden><span>Cash</span> <b id="now-cash-pill-value"></b></span>
+        <!-- Now follows the game (1.4.4): the cards for what the pilot is doing
+             lead the grid, as telemetry tells it. -->
+        <label class="now-pill now-follow" id="now-follow-row" hidden><input type="checkbox" id="now-follow"> <span>Follow the game <em class="muted" id="now-follow-state"></em></span></label>
+      </div>
+      <p class="console-note" id="console-note" hidden></p>
     </section>
     <section class="wake-record" aria-labelledby="wake-record-title">
       <div class="wake-record-intro">
@@ -356,15 +363,58 @@
       </div>
       <button class="ghost tiny" id="now-focus-open" hidden></button>
     </section>
-    <!-- Now follows the game (1.4.4): the cards for what the pilot is doing
-         lead the grid, as telemetry tells it. Only the order; nothing the
-         pilot hid comes back, and their own order returns with the toggle. -->
-    <label class="now-follow" id="now-follow-row" hidden><input type="checkbox" id="now-follow"> <span>Follow the game <em class="muted" id="now-follow-state"></em></span></label>
-    <div class="now-card-visibility" id="now-card-visibility" hidden>
-      <span class="muted">Hidden cards</span>
+    <details class="now-card-visibility" id="now-card-visibility" hidden>
+      <summary class="muted">Hidden cards</summary>
       <div id="now-hidden-card-list"></div>
-    </div>
+    </details>
     <div class="now-grid">
+
+      <!-- The tracked contract (1.4.11), as the game states it: giver, title,
+           the next objective, steps done and the time left. Only while one is
+           tracked; 5.0 only, not yet seen in a real frame. -->
+      <article class="card now-contract" id="now-contract-card" data-card="contract" data-title="Tracked contract" data-overlay="console" hidden>
+        <span class="now-contract-icon" id="now-contract-icon" aria-hidden="true"></span>
+        <div class="now-contract-text">
+          <div class="now-contract-kicker" id="now-contract-kicker">Tracking</div>
+          <div class="now-contract-title" id="now-contract-title"></div>
+          <div class="now-contract-next" id="now-contract-next"></div>
+        </div>
+        <div class="now-contract-steps" id="now-contract-steps" role="img"></div>
+        <div class="now-contract-left" id="now-contract-left-box"><b id="now-contract-left"></b><span>left on the contract</span></div>
+      </article>
+
+      <!-- The panel (1.4.11): the ship you are in from above inside its
+           shield arcs, its readings around it and its lights at the foot;
+           on foot, you. The centrepiece of the default layout. Not in the
+           overlay, which is too narrow for it: the gauge cards stand in. -->
+      <article class="card now-panel" id="now-panel" data-card="panel" data-title="Ship or you" data-mode="ship">
+        <div class="now-panel-body" id="now-panel-body"></div>
+      </article>
+
+      <!-- The readings as round gauges, grouped by type (1.4.11). A reading
+           the stream did not send is no gauge at all; a group with none
+           hides. The ship's three groups and the body's three take turns. -->
+      <article class="card now-gauges" id="now-gauges-flight" data-card="gauges-flight" data-title="Flight gauges" data-overlay="console" hidden><div class="now-gauges-body" id="now-gauges-flight-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-protection" data-card="gauges-protection" data-title="Protection gauges" data-overlay="console" hidden><div class="now-gauges-body" id="now-gauges-protection-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-fuel" data-card="gauges-fuel" data-title="Fuel gauges" data-overlay="console" hidden><div class="now-gauges-body" id="now-gauges-fuel-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-body" data-card="gauges-body" data-title="Body gauges" data-overlay="console" hidden><div class="now-gauges-body" id="now-gauges-body-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-supplies" data-card="gauges-supplies" data-title="Supplies gauges" data-overlay="console" hidden><div class="now-gauges-body" id="now-gauges-supplies-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-air" data-card="gauges-air" data-title="Air and outside gauges" data-overlay="console" hidden><div class="now-gauges-body" id="now-gauges-air-body"></div></article>
+
+      <!-- The ship's ten warning lights and a word for them, from telemetry;
+           on foot, the air outside and the suit against it. -->
+      <article class="card now-lamps console-status" id="console-status" data-card="lamps" data-title="Warning lights" data-overlay="console" hidden>
+        <span class="console-nominal" id="console-nominal"></span>
+        <span class="console-lamps" id="console-lamps"></span>
+      </article>
+
+      <!-- Deaths and downs this session, inferred from the log as the status
+           card always said. Was a console tile. -->
+      <article class="card now-downs" id="now-downs-card" data-card="downs" data-title="Deaths and downs">
+        <div class="card-label">Deaths and downs</div>
+        <div class="now-downs-figures"><span><b id="now-downs-deaths">0</b> <em id="now-downs-deaths-word">deaths</em></span><span><b id="now-downs-downs">0</b> <em id="now-downs-downs-word">downs</em></span></div>
+        <div class="note">Inferred from the log, this session only: a death is a corpse's items recovered, a down an incapacitation.</div>
+      </article>
 
       <!-- The ship targeted in the cockpit, as live reading last saw its
            panel: a name or the hulls its cross-section fits, whether it is
@@ -667,11 +717,6 @@
       </article>
 
     </div>
-    <!-- The ship's ten warning lights and a word for them, from telemetry. -->
-    <footer class="console-status" id="console-status" data-card="console" hidden>
-      <span class="console-nominal" id="console-nominal"></span>
-      <span class="console-lamps" id="console-lamps"></span>
-    </footer>
   </section>
 
   <!-- ACTIONS (1.3.76): the Stream Deck's folders as touch keys, for a
