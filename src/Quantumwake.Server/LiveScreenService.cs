@@ -64,7 +64,8 @@ public sealed record LiveScreenState(
     int StrayPictures = 0,
     string? StrayFolder = null,
     bool Telemetry = false,
-    LivePower? Power = null);
+    LivePower? Power = null,
+    bool Playful = true);
 
 /// <summary>
 /// The game's power screen as the MFD's POWER page shows it (1.3.53): the
@@ -133,7 +134,8 @@ public sealed record LiveAnswer(bool Enabled, bool? Targets = null);
 /// <param name="Combat">The combat callouts' own switch; left as it was when not sent.</param>
 /// <param name="Mining">The mining callouts' own switch; left as it was when not sent.</param>
 /// <param name="Missions">The mission callouts' own switch; left as it was when not sent.</param>
-public sealed record LiveVoice(bool Enabled, bool? Combat = null, bool? Mining = null, bool? Missions = null);
+/// <param name="Playful">Settings → Callouts → Playful lines (1.4.9); left as it was when not sent.</param>
+public sealed record LiveVoice(bool Enabled, bool? Combat = null, bool? Mining = null, bool? Missions = null, bool? Playful = null);
 
 /// <summary>One callout switched on or off, posted to <c>/api/live/callout</c>.</summary>
 public sealed record LiveCallout(string Kind, bool On);
@@ -271,7 +273,8 @@ public sealed class LiveScreenService(
             // Game telemetry has callouts of its own (1.2.74), so the voice is
             // worth turning on with screen reading off.
             Telemetry: telemetry is not null && telemetry.Link != TelemetryLink.Off,
-            Power: PowerNow());
+            Power: PowerNow(),
+            Playful: answer.Playful);
     }
 
     /// <summary>The ship flown now as telemetry names it: class name and name, or nulls.</summary>

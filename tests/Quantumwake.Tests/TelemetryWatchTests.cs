@@ -138,7 +138,9 @@ public class TelemetryWatchTests
             Assert.True(pack!.Clips(row.Sample) is { Count: 1 }, $"no clip for \"{row.Sample}\"");
         }
         // Every line said in turn, not only the one the row plays.
-        foreach (var line in new[] { TelemetryWatch.DecoyText, TelemetryWatch.NoiseText }.Concat(TelemetryWatch.HydrationLines).Concat(TelemetryWatch.NutritionLines).Concat(TelemetryWatch.OxygenLines).Concat(TelemetryWatch.ColdLines).Concat(TelemetryWatch.HotLines))
+        foreach (var line in new[] { TelemetryWatch.DecoyText, TelemetryWatch.NoiseText }.Concat(TelemetryWatch.HydrationLines).Concat(TelemetryWatch.NutritionLines).Concat(TelemetryWatch.OxygenLines).Concat(TelemetryWatch.ColdLines).Concat(TelemetryWatch.HotLines)
+                     // 1.4.9: every line in the table, plain and playful.
+                     .Concat(CalloutLines.All()))
             Assert.True(pack!.Clips(line) is { Count: 1 }, $"no clip for \"{line}\"");
     }
 

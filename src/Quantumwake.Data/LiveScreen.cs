@@ -69,6 +69,16 @@ public sealed record GameCapture(bool Taken, string? Why = null, int Width = 0, 
 /// a callout added in a later version is heard rather than silently missing
 /// from an answer saved before it existed.
 /// </param>
+/// <param name="Heard">
+/// The callouts that start off (<see cref="CalloutKind.OffAtFirst"/>, 1.4.9)
+/// and have been switched on: the opposite list to <see cref="Muted"/>, so
+/// such a callout stays quiet in an answer saved before it existed.
+/// </param>
+/// <param name="Playful">
+/// Whether the 1.4.9 callouts say a playful line or the plain one
+/// (<see cref="CalloutLines"/>). On unless switched off, as Nicolas asked for
+/// them funny; the danger calls are plain either way.
+/// </param>
 /// <param name="PingPlace">
 /// The place pings are read against: null to take it from where the log puts
 /// the pilot, <see cref="Anywhere"/> for every rock, or a place's name from
@@ -100,7 +110,7 @@ public sealed record LiveScreenSettings(
     bool Asked = false, bool Enabled = false, DateTimeOffset? AnsweredAt = null, bool Voice = false,
     bool VoiceCombat = true, bool VoiceMining = true, bool VoiceMissions = true, IReadOnlyList<string>? Muted = null,
     string? PingPlace = null, IReadOnlyList<string>? Wanted = null, bool WantedOnly = false, bool KeepFights = false,
-    bool? Targets = null, bool CatchStrayBars = false)
+    bool? Targets = null, bool CatchStrayBars = false, IReadOnlyList<string>? Heard = null, bool Playful = true)
 {
     /// <summary>The <see cref="PingPlace"/> that reads a ping against every rock.</summary>
     public const string Anywhere = "*";
@@ -124,8 +134,10 @@ public sealed record LiveScreenSettings(
     /// <summary>Whether a callout of this kind is said now: the voice, its group's switch, and its own.</summary>
     public bool Speaks(string kind) => Voice && GroupOn(Callouts.GroupOf(kind)) && !IsMuted(kind);
 
-    /// <summary>Whether this one kind has been switched off on its own.</summary>
-    public bool IsMuted(string kind) => Muted?.Contains(kind) == true;
+    /// <summary>Whether this one kind is off: switched off on its own, or one that starts off and was never switched on.</summary>
+    public bool IsMuted(string kind) => Callouts.Find(kind)?.OffAtFirst == true
+        ? Heard?.Contains(kind) != true
+        : Muted?.Contains(kind) == true;
 
     /// <summary>Whether a group's switch on the Log page is on.</summary>
     public bool GroupOn(string group) => group switch
@@ -217,7 +229,7 @@ public sealed class LiveScreenStore
     /// Turns the spoken callouts on or off, and either kind of them when it is
     /// named; the reading answer, and a kind left unnamed, stay as they were.
     /// </summary>
-    public LiveScreenSettings SetVoice(bool on, bool? combat = null, bool? mining = null, bool? missions = null)
+    public LiveScreenSettings SetVoice(bool on, bool? combat = null, bool? mining = null, bool? missions = null, bool? playful = null)
     {
         lock (_gate)
         {
@@ -227,6 +239,7 @@ public sealed class LiveScreenStore
                 VoiceCombat = combat ?? _current.VoiceCombat,
                 VoiceMining = mining ?? _current.VoiceMining,
                 VoiceMissions = missions ?? _current.VoiceMissions,
+                Playful = playful ?? _current.Playful,
             };
             Save();
             return _current;
@@ -284,12 +297,21 @@ public sealed class LiveScreenStore
     /// </summary>
     public LiveScreenSettings? SetCallout(string kind, bool on)
     {
-        if (Callouts.Find(kind) is null) return null;
+        if (Callouts.Find(kind) is not { } row) return null;
         lock (_gate)
         {
-            var muted = (_current.Muted ?? []).Where(k => k != kind).ToList();
-            if (!on) muted.Add(kind);
-            _current = _current with { Muted = muted.Count == 0 ? null : muted };
+            if (row.OffAtFirst)
+            {
+                var heard = (_current.Heard ?? []).Where(k => k != kind).ToList();
+                if (on) heard.Add(kind);
+                _current = _current with { Heard = heard.Count == 0 ? null : heard };
+            }
+            else
+            {
+                var muted = (_current.Muted ?? []).Where(k => k != kind).ToList();
+                if (!on) muted.Add(kind);
+                _current = _current with { Muted = muted.Count == 0 ? null : muted };
+            }
             Save();
             return _current;
         }

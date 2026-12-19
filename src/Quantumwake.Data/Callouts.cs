@@ -5,7 +5,12 @@ namespace Quantumwake.Data;
 /// <param name="Group">combat, missions or mining: which of the Log page's three switches it sits under.</param>
 /// <param name="Name">What the row is called.</param>
 /// <param name="Sample">A sentence of the kind, said by the row's "Hear it".</param>
-public sealed record CalloutKind(string Kind, string Group, string Name, string Sample);
+/// <param name="OffAtFirst">
+/// Starts switched off (1.4.9): heard only once the pilot ticks it. Every kind
+/// before 1.4.9 starts on, as a callout added later always was; these are
+/// chattier, and new to the pilot, so they wait to be asked for.
+/// </param>
+public sealed record CalloutKind(string Kind, string Group, string Name, string Sample, bool OffAtFirst = false);
 
 /// <summary>
 /// Every callout the app can say, so each one can be switched off on its own.
@@ -33,6 +38,11 @@ public static class Callouts
         new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.ColdLines[0]),
         new(TelemetryWatch.HydrationKind, Ship, "Hydration low (game telemetry)", TelemetryWatch.HydrationLines[0]),
         new(TelemetryWatch.NutritionKind, Ship, "Nutrition low (game telemetry)", TelemetryWatch.NutritionLines[0]),
+        // 1.4.9, from the game's telemetry: off until ticked, and playful unless Playful lines is off (CalloutLines).
+        new(TelemetryWatch.CrimeKind, Ship, "Crime stat up or cleared (game telemetry, 5.0)", CalloutLines.CrimeUp[1].Playful[0], OffAtFirst: true),
+        new(TelemetryWatch.ArmisticeKind, Ship, "Entering an armistice zone (game telemetry, 5.0)", CalloutLines.Armistice.Playful[0], OffAtFirst: true),
+        new(TelemetryWatch.ArrivalKind, Ship, "Quantum arrival (game telemetry, 5.0)", CalloutLines.QuantumArrival.Playful[0], OffAtFirst: true),
+        new(TelemetryWatch.QuantumFuelKind, Ship, "Quantum fuel low (game telemetry)", CalloutLines.QuantumFuelLow.Playful[0], OffAtFirst: true),
         // From the hangar's transfer clock the screens read (1.2.147): CargoTransferWatch.
         new(CargoTransferWatch.Kind, Ship, "Cargo autoload: 10 and 5 minutes left, complete", CargoTransferWatch.TenText),
         new("identified", Combat, "Target identified", "Target identified: Vanduul Blade"),
@@ -53,6 +63,7 @@ public static class Callouts
         new("objective-failed", Missions, "Objective failed", "Objective failed"),
         new("contract-done", Missions, "Contract complete", "Contract complete"),
         new("contract-failed", Missions, "Contract failed", "Contract failed"),
+        new(TelemetryWatch.ContractEndingKind, Missions, "Tracked contract ends in under ten minutes (game telemetry, 5.0)", CalloutLines.ContractEnding.Playful[0], OffAtFirst: true),
         new("window", Mining, "In / out of the charge window", "In the window"),
         new("overcharge", Mining, "Overcharge", "Overcharge, back off"),
         new("cracked", Mining, "Rock cracked", "Rock cracked"),

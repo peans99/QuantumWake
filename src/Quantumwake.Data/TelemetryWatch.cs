@@ -46,13 +46,21 @@ public sealed class TelemetryWatch
     public const string DecoyText = "Decoys low";
     public const string NoiseText = "Noise low";
 
+    // 1.4.9: off until ticked, worded in CalloutLines.
+    public const string CrimeKind = "crime";
+    public const string ArmisticeKind = "armistice";
+    public const string ArrivalKind = "quantum-arrival";
+    public const string QuantumFuelKind = "quantum-fuel";
+    public const string ContractEndingKind = "contract-ending";
+
     /// <summary>
     /// Every kind this watch says, so the voice-pack test cannot miss one:
     /// a hand-kept list in the test left "Hull critical" unrecorded from
     /// 1.3.44 to 1.3.66, said all that time in the Windows voice.
     /// </summary>
     public static readonly string[] Kinds =
-        [MissileKind, HitKind, FuelKind, HullKind, CountermeasureKind, OxygenKind, SuitKind, HydrationKind, NutritionKind];
+        [MissileKind, HitKind, FuelKind, HullKind, CountermeasureKind, OxygenKind, SuitKind, HydrationKind, NutritionKind,
+         CrimeKind, ArmisticeKind, ArrivalKind, QuantumFuelKind, ContractEndingKind];
 
     /// <summary>
     /// At or below this many, decoys or noise are low (1.3.67): the count at
@@ -144,6 +152,22 @@ public sealed class TelemetryWatch
     /// </summary>
     public const double FoodLow = 0.25, FoodRearm = 0.50;
 
+    /// <summary>Below this fraction, quantum fuel is low (1.4.9): the MFD's amber line for the QUANTUM bar. It re-arms above <see cref="QuantumFuelRearm"/>.</summary>
+    public const double QuantumFuelLow = 0.20, QuantumFuelRearm = 0.30;
+
+    /// <summary>How long before a tracked contract times out it is called (1.4.9).</summary>
+    public static readonly TimeSpan ContractWarning = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long the pilot must have been outside an armistice zone before entering one is said again (1.4.9).</summary>
+    public static readonly TimeSpan ArmisticeRearm = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// A jump that left TRAVELING with this little ETA last seen arrived
+    /// (1.4.9). One that dropped out with more was cut short - the SDK says the
+    /// ETA "clears early if the travel ends early" - and is not an arrival.
+    /// </summary>
+    public const float ArrivalEtaSeconds = 15f;
+
     /// <summary>How long a warning light must stay dark before it may be said again.</summary>
     public static readonly TimeSpan MissileRearm = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan HitRearm = TimeSpan.FromSeconds(15);
@@ -158,7 +182,24 @@ public sealed class TelemetryWatch
     private DateTimeOffset? _suitOkSince;
     private string? _ship;
 
-    public IReadOnlyList<CombatCallout> See(TelemetryFrame? frame, DateTimeOffset at)
+    // 1.4.9
+    private readonly LinePicker _crimePick = new(), _clearPick = new(), _armisticePick = new(),
+        _arrivalPick = new(), _quantumFuelPick = new(), _contractPick = new();
+    private (long Level, string? Law)? _crime;
+    private bool _inArmistice;
+    private DateTimeOffset? _outsideSince;
+    private bool _quantumFuelSaid, _travelling;
+    private float? _lastEta;
+    private (string? Contract, DateTimeOffset Ends)? _contractSaid;
+
+    /// <summary>
+    /// The 1.4.9 callouts' playful lines, or their plain ones: Settings →
+    /// Callouts → Playful lines, set by the service before each look.
+    /// </summary>
+    public bool Playful { get; set; } = true;
+
+    /// <param name="contract">The tracked contract as <see cref="ContractMemory"/> keeps it across frames; this watch samples frames and would miss its details.</param>
+    public IReadOnlyList<CombatCallout> See(TelemetryFrame? frame, DateTimeOffset at, TrackedContract? contract = null)
     {
         if (frame is null)
             return [];
@@ -173,6 +214,9 @@ public sealed class TelemetryWatch
             _hullPoints = false;
             _decoys.Reset();
             _noise.Reset();
+            _quantumFuelSaid = false;
+            _travelling = false;
+            _lastEta = null;
         }
 
         if (ship is not null)
@@ -214,7 +258,28 @@ public sealed class TelemetryWatch
                     _fuelSaid = false;
                 }
             }
+
+            // Quantum fuel (1.4.9), as hydrogen: only from a value that came.
+            // 4.10.3 never sent it (docs/telemetry.md), so there this is silent.
+            if (frame.Float("vehicle.state.flight.instruments.quantum_fuel") is { } quantum)
+            {
+                if (!_quantumFuelSaid && quantum < QuantumFuelLow)
+                {
+                    _quantumFuelSaid = true;
+                    said.Add(new CombatCallout(at, QuantumFuelKind, _quantumFuelPick.Pick(CalloutLines.QuantumFuelLow, Playful)));
+                }
+                else if (_quantumFuelSaid && quantum > QuantumFuelRearm)
+                {
+                    _quantumFuelSaid = false;
+                }
+            }
+
+            Arrival(frame, at, said);
         }
+
+        Crime(frame, at, said);
+        Armistice(frame, at, said);
+        ContractEnding(frame, at, contract, said);
 
         if (frame.Float("actor.vitals.oxygen.max") is > 0f and var max)
         {
@@ -234,6 +299,89 @@ public sealed class TelemetryWatch
         _hydration.See(frame, at, said);
         _nutrition.See(frame, at, said);
         return said;
+    }
+
+    /// <summary>
+    /// Crime stat up, or back to none (1.4.9). types.proto: the rating "in
+    /// the jurisdiction the player is in", so crossing into another
+    /// jurisdiction changes the figure with nothing done; that is taken in
+    /// silently, as is the first figure seen. Zero is never sent, so a frame
+    /// with the pilot in it and no figure is zero - a frame without the pilot
+    /// says nothing.
+    /// </summary>
+    private void Crime(TelemetryFrame frame, DateTimeOffset at, List<CombatCallout> said)
+    {
+        if (!frame.Sections.Contains("actor.state")) return;
+        var level = frame.Long("actor.state.crime_stat") ?? 0;
+        var law = frame.Text("actor.state.location.jurisdiction.id") ?? frame.Text("actor.state.location.jurisdiction.display_name");
+        if (_crime is { } was && was.Law == law)
+        {
+            if (level > was.Level)
+                said.Add(new CombatCallout(at, CrimeKind, _crimePick.Pick(CalloutLines.CrimeUp[(int)Math.Clamp(level, 1, 5)], Playful)));
+            else if (level == 0 && was.Level > 0)
+                said.Add(new CombatCallout(at, CrimeKind, _clearPick.Pick(CalloutLines.CrimeCleared, Playful)));
+        }
+        _crime = (level, law);
+    }
+
+    /// <summary>
+    /// Into an armistice zone (1.4.9), once the pilot has been outside one for
+    /// <see cref="ArmisticeRearm"/>: spawning in a station is not entering it,
+    /// and a zone's edge flown along is one call. Protobuf never sends the
+    /// false, so outside is a frame with the pilot in it and no flag.
+    /// </summary>
+    private void Armistice(TelemetryFrame frame, DateTimeOffset at, List<CombatCallout> said)
+    {
+        if (!frame.Sections.Contains("actor.state")) return;
+        if (frame.Bool("actor.state.location.armistice_zone"))
+        {
+            if (!_inArmistice && _outsideSince is { } since && at - since >= ArmisticeRearm)
+                said.Add(new CombatCallout(at, ArmisticeKind, _armisticePick.Pick(CalloutLines.Armistice, Playful)));
+            _inArmistice = true;
+            _outsideSince = null;
+            return;
+        }
+        _inArmistice = false;
+        _outsideSince ??= at;
+    }
+
+    /// <summary>
+    /// A quantum jump that arrived (1.4.9): TRAVELING given up with the ETA
+    /// last seen at <see cref="ArrivalEtaSeconds"/> or under. Said on the
+    /// state after, which the SDK calls COOLDOWN or IDLE.
+    /// </summary>
+    private void Arrival(TelemetryFrame frame, DateTimeOffset at, List<CombatCallout> said)
+    {
+        var state = frame.Text("vehicle.state.quantum_travel.state");
+        if (state == "TRAVELING")
+        {
+            _travelling = true;
+            if (frame.Float("vehicle.state.quantum_travel.eta_seconds") is { } eta) _lastEta = eta;
+            return;
+        }
+        // The drive's block missing is no news: it may be a frame without the vehicle's state.
+        if (state is null || !_travelling) return;
+        if (_lastEta is <= ArrivalEtaSeconds)
+            said.Add(new CombatCallout(at, ArrivalKind, _arrivalPick.Pick(CalloutLines.QuantumArrival, Playful)));
+        _travelling = false;
+        _lastEta = null;
+    }
+
+    /// <summary>
+    /// The tracked contract inside <see cref="ContractWarning"/> of timing
+    /// out (1.4.9), once per contract and deadline. Measured against the
+    /// frame's game clock, which the deadline is set on, when the frame has
+    /// one; this PC's clock otherwise.
+    /// </summary>
+    private void ContractEnding(TelemetryFrame frame, DateTimeOffset at, TrackedContract? contract, List<CombatCallout> said)
+    {
+        if (contract?.EndsAt is not { } ends) return;
+        var now = frame.Long("header.game_time_unix_ms") is { } ms and > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : at;
+        var left = ends - now;
+        var key = (contract.Id ?? contract.Title, ends);
+        if (left <= TimeSpan.Zero || left > ContractWarning || _contractSaid == key) return;
+        _contractSaid = key;
+        said.Add(new CombatCallout(at, ContractEndingKind, _contractPick.Pick(CalloutLines.ContractEnding, Playful)));
     }
 
     /// <summary>

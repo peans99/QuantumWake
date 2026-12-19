@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.8
+### 1.4.9
 
+- **Five new callouts, with jokes.** With game telemetry and the voice on,
+  Quantum Wake can now tell you when your crime stat goes up (with a line
+  for each level, from a wink at one to mock alarm at five) and when it is
+  cleared, when you enter an armistice zone, when a quantum jump arrives,
+  when quantum fuel runs low, and when the contract you are tracking has
+  under ten minutes left. They start switched off: tick the ones you want
+  in Settings → Callouts. A new *Playful lines* switch there says the plain
+  fact instead of the joke. Warnings of real danger, like hull critical or
+  a missile, are always plain. Crime stat, armistice, arrival and the
+  contract need Star Citizen 5.0.
 - **Boost, transformation and intoxication on the Now page.** With game
   telemetry on, the ship panel shows BOOST while you boost and BOOST
   CRITICAL when the reserve is too low to boost again, which also turns the

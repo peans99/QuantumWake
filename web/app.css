@@ -9000,6 +9000,8 @@ tr.landed { outline-offset: -2px; }
 .callout-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-left: 28px; }
 .callout-row .toggle { flex: 1 1 auto; min-width: 0; }
 .callout-group-off .callout-row { opacity: .55; }
+/* Playful lines (1.4.9): one switch over the whole list, above the groups. */
+.callout-playful { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); }
 
 /* Settings → Voice commands (1.2.0): each command with the key it presses,
    or the reason it cannot; on a phone the three parts stack. */

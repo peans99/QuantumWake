@@ -43879,7 +43879,7 @@ function renderCalloutSettings() {
           : tx('Switch a sound off and it is still listed on the page, just not said.');
 
   const callouts = state?.callouts || [];
-  const drawn = JSON.stringify([state?.canSpeak, state?.voiceCombat, state?.voiceMissions, state?.voiceMining,
+  const drawn = JSON.stringify([state?.canSpeak, state?.voiceCombat, state?.voiceMissions, state?.voiceMining, state?.playful,
     callouts.map((c) => [c.kind, c.on, c.voice])]);
   if (drawn === calloutSettingsDrawn) return;
   calloutSettingsDrawn = drawn;
@@ -43904,6 +43904,14 @@ function renderCalloutSettings() {
   };
 
   list.replaceChildren();
+  // Playful lines (1.4.9): the newer telemetry callouts with a joke after the
+  // fact, or the fact alone. An older server sends nothing and reads as on.
+  if (callouts.length) {
+    const playful = el('div', 'callout-playful');
+    playful.append(toggle(box('calloutPlayful', 'on', state?.playful !== false),
+      tx('Playful lines'), tx('crime stat, armistice, quantum arrival, quantum fuel and contract deadline say a joke after the fact; warnings of danger are always plain')));
+    list.append(playful);
+  }
   for (const [group, label] of CALLOUT_GROUPS) {
     const rows = callouts.filter((c) => c.group === group);
     if (!rows.length) continue;
@@ -44012,6 +44020,7 @@ $('#settings-callouts')?.addEventListener('change', (event) => {
   const group = target?.dataset?.calloutGroup;
   if (kind) postCallout(event, kind, target.checked);
   else if (group) postLiveVoice(event, { enabled: Boolean(liveState?.voice), [group]: target.checked });
+  else if (target?.dataset?.calloutPlayful) postLiveVoice(event, { enabled: Boolean(liveState?.voice), playful: target.checked });
 });
 
 $('#settings-callouts')?.addEventListener('click', (event) => {

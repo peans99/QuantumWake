@@ -478,6 +478,11 @@ row in Settings → Callouts.
 | `nutrition` (ship, 1.2.95) | one of three lines, in turn | `hunger` below 0.25 of its max | after it goes back above 0.50 |
 | `hull` (combat, 1.3.44) | "Hull critical" | 5.0's `vehicle.state.health` below 0.25, never for a figure above 1 | after it goes back above 0.40, or in another ship |
 | `countermeasures` (combat, 1.3.67) | "Decoys low", "Noise low" | `weapons.countermeasures` of that type down to 3 or fewer, once this ship has carried more | after it goes back above 3 (a resupply), or in another ship |
+| `crime` (ship, 1.4.9, starts off) | the new level's line, or "Crime stat cleared." | 5.0's `actor.state.crime_stat` rising, or back to 0, within one jurisdiction | on every change; a new jurisdiction is taken in silently |
+| `armistice` (ship, 1.4.9, starts off) | "Entering armistice zone." | `actor.state.location.armistice_zone` true after a frame with the pilot and no flag | after 10 s outside |
+| `quantum-arrival` (ship, 1.4.9, starts off) | "Quantum arrival." | `quantum_travel.state` leaving TRAVELING with the ETA last seen at 15 s or under | on the next jump |
+| `quantum-fuel` (ship, 1.4.9, starts off) | "Quantum fuel low." | `quantum_fuel` below 0.20, the MFD's amber line | after it goes back above 0.30, or in another ship |
+| `contract-ending` (missions, 1.4.9, starts off) | "Contract ends in under ten minutes." | the tracked contract's `ends_at_unix_ms` 10 minutes or less away, by the frame's game clock | once per contract and deadline |
 
 - **Any lit level counts.** Which level the game shows for a real lock or a
   real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
@@ -516,6 +521,76 @@ controls.", "Oxygen low. Did you forget your helmet again?". Every oxygen
 line opens with "Oxygen low." so the warning is in the first two words. The
 nine clips were recorded with `make-pack.mjs`, 2.2 to 3.7 s each, and a test
 fails if any line has no clip.
+
+### Callouts with a sense of humour (1.4.9)
+
+Five callouts from the 2026-12-19 review, and Nicolas on the same day:
+"make some of those callout funny, specially like crime stats". They are in
+the table above as `crime`, `armistice`, `quantum-arrival`, `quantum-fuel`
+and `contract-ending`.
+
+- **They start off.** Every callout before them is on until switched off
+  (`LiveScreenSettings.Muted`). These carry `OffAtFirst` and are heard only
+  once ticked, kept in a list of their own, `Heard`, so a settings file saved
+  before they existed reads them as off. Hydrogen low was already a callout
+  (1.2.74) and stays as it was, on and plain.
+- **Playful lines**, a switch at the top of Settings → Callouts, on unless
+  turned off. On, each call picks one of three lines at random, never the
+  one it said last time. Off, it says the plain fact. The danger calls (hull,
+  missile, hits, countermeasures, oxygen) are not touched and stay plain.
+- **The fact comes first.** Every playful line opens with the plain one, so
+  "Crime stat two" lands before the joke does; a test holds every line to
+  that.
+- **Crime stat by level.** A wink at one, mock alarm at four and five. A
+  level above five is said as five. types.proto calls the rating the one "in
+  the jurisdiction the player is in", so crossing into another jurisdiction
+  changes the figure with nothing done; that change, and the first figure
+  seen, are taken in silently. Going down is not said until it reaches zero.
+- **Armistice** is said only after ten seconds outside a zone, so spawning in
+  a station is not "entering" one and a zone's edge is one call. Outside is a
+  frame with the pilot in it and no flag, since protobuf never sends a false.
+- **Quantum arrival** is TRAVELING given up with the ETA last seen at 15 s or
+  less. The SDK says the ETA "clears early if the travel ends early", so a
+  jump dropped with minutes to go is not called an arrival.
+- **The contract** is the one `ContractMemory` keeps (1.4.5), and its end is
+  measured against the frame header's game clock, which the deadline is set
+  on, falling back to this PC's clock when the header has none.
+
+The lines, all in `CalloutLines` (src/Quantumwake.Data/CalloutLines.cs):
+
+| Callout | Plain | Playful |
+|---|---|---|
+| Crime stat up to 1 | Crime stat one. | Crime stat one. Somebody noticed. Act natural.<br>Crime stat one. Just a little paperwork, nothing to worry about.<br>Crime stat one. A small smudge on a spotless record. |
+| Crime stat up to 2 | Crime stat two. | Crime stat two. That is no longer a misunderstanding.<br>Crime stat two. Security has learned how to spell your name.<br>Crime stat two. Maybe stop doing whatever that was. |
+| Crime stat up to 3 | Crime stat three. | Crime stat three. Your face is on a poster now. Not a flattering one.<br>Crime stat three. You are officially somebody's paycheck.<br>Crime stat three. Landing at a city is now a bold choice. |
+| Crime stat up to 4 | Crime stat four. | Crime stat four. This is the part where the sirens start.<br>Crime stat four. Bounty hunters are clearing their calendars for you.<br>Crime stat four. Your mother would be very disappointed. |
+| Crime stat up to 5 | Crime stat five. | Crime stat five. Alarm, alarm. Certified menace on board.<br>Crime stat five. Every gun in the system would like a word.<br>Crime stat five. Congratulations, you are the main event. |
+| Crime stat cleared | Crime stat cleared. | Crime stat cleared. Nobody needs to know about any of that.<br>Crime stat cleared. Welcome back to polite society.<br>Crime stat cleared. Your record is spotless. Officially. |
+| Armistice | Entering armistice zone. | Entering armistice zone. Weapons are now strictly decorative.<br>Entering armistice zone. Play nice, everyone is watching.<br>Entering armistice zone. Holster the attitude, pilot. |
+| Quantum arrival | Quantum arrival. | Quantum arrival. Please keep your limbs inside the ship.<br>Quantum arrival. Hope you enjoyed the light show.<br>Quantum arrival. Wake up, pilot, we are here. |
+| Quantum fuel low | Quantum fuel low. | Quantum fuel low. Long jumps are now a matter of faith.<br>Quantum fuel low. Refuel before it becomes a very long walk.<br>Quantum fuel low. The next jump may be a short one. |
+| Contract ending | Contract ends in under ten minutes. | Contract ends in under ten minutes. The client is tapping their watch.<br>Contract ends in under ten minutes. Less sightseeing, more delivering.<br>Contract ends in under ten minutes. Clock is ticking, pilot. |
+
+**To change a line**, edit it in `CalloutLines`, add the new text to the
+phrase list in `tools/voice-pack/make-pack.mjs` and run the recorder as for
+1.3.67's clips (an empty names list records only what is missing). Until it
+is recorded the line is said in the Windows voice, and
+`Every_telemetry_callout_has_a_row_and_a_recorded_clip` fails, which is the
+reminder. The 40 clips here were recorded on 2026-12-19 in the af_bella
+voice, 0.9 to 4.5 s each, 704 KB together.
+
+Checked against the stand-in game, with values held on its control port and
+the server's own log of each callout raised: crime stat 0 to 2 to 5 said the
+two and five lines; clearing the hold, which dropped the jurisdiction for a
+moment, said nothing, as a jurisdiction change should; 3 to 0 in one
+jurisdiction said "Crime stat cleared. …"; with Playful lines off, 0 to 1
+said "Crime stat one."; the armistice flag after a stretch outside said
+"Entering armistice zone. …". **Unverified against the real game**, since no
+5.0 frame has been seen: whether `crime_stat` follows the HUD figure frame by
+frame, whether the jurisdiction id is steady within a zone, whether the
+armistice flag flickers at a zone's edge, how long COOLDOWN lasts and whether
+the ETA reaches 15 s before TRAVELING ends, and whether `quantum_fuel` is
+sent on 5.0 at all (4.10.3 never sent it).
 
 What the gauges do, from the 130 minutes recorded on 2026-11-29 (one
 reading per minute of recording, first and last frame of each piece):

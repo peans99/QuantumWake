@@ -4145,7 +4145,7 @@ public static partial class ServerHost
         // callouts are spoken, and it is never turned on by anything else.
         app.MapPost("/api/live/voice", (LiveVoice body, LiveScreenStore live, LiveScreenService service) =>
         {
-            live.SetVoice(body.Enabled, body.Combat, body.Mining, body.Missions);
+            live.SetVoice(body.Enabled, body.Combat, body.Mining, body.Missions, body.Playful);
             return Results.Ok(service.Describe(live));
         });
 
