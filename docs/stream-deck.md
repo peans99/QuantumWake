@@ -360,6 +360,63 @@ SDK and the key sender stubbed:
 The real list, and what the game answers with Game Telemetry Actions off,
 are still to be seen in a 5.0 session.
 
+### Keys the game no longer needs (1.4.3)
+
+Pressing through the game made the keyboard a fallback, but the deck page went
+on handing out chords as if it were not, and nothing took back the ones handed
+out before. One install held 44 bindings on the app's chord pool on 19 Dec,
+every first-round chord, among them gear, scan, quantum, the power and shield
+faces and the tractor beam. A command the game runs needs none of them, and a
+command it cannot run is short of them. So the keyboard is now for what the
+game cannot do:
+
+- **The list is read without a press.** `GameListWatch` looks every five
+  seconds; while the stream is live and the kept list is missing or from
+  another build, it asks once a minute at most. Before, only a press read it.
+  That install had never pressed anything with the stream up, so it held no
+  list at all, and every command looked as if it needed a key. Checked against
+  the stand-in game: the list landed about ten seconds after the stream came up.
+- **The page holds the offer back** while telemetry is on and the list is
+  unknown. "Star Citizen may run some of these itself" goes before the free-key
+  offer. The offer stays, for a game with actions off.
+- **Pressed by the game**, a card at the top of the page, counts the deck's
+  commands the game runs and the ones still on a key. It offers to take off
+  the app's own chords on actions the game runs, and keeps each one taken off
+  (`controls/game-runs-keys.json`) to give back. Writes go the way every
+  binding change does: into the profile with a backup while the game is
+  closed, as `layout_quantumwake-game-runs_exported.xml` while it runs. Giving
+  back uses `Alongside`, so a key the pilot set since stays.
+
+Which keys qualify (`GameRunsKeys.Find`):
+
+- **on the app's pool only** (RCtrl or RAlt with the numpad, F-keys and the
+  navigation block, RShift with F-keys). The game's defaults never use those
+  chords, so a key there was handed out by the app or, rarely, typed by the
+  pilot. The card lists each one before the confirming click;
+- **tapped actions only.** One that waits for a held key keeps its key: a
+  deck key with no fixed hold mirrors the finger on the keyboard, which is
+  self destruct's safety catch. Against the real catalogue, Engage Quantum
+  Drive (Hold) kept RAlt + F5 when the list said it was not holdable;
+- **on the game's list for this build**, in its own action map.
+
+Nothing is offered until the game has run an action for the app on the
+installed build (`TelemetryActionService.Proof`). The list alone does not show
+that Game Telemetry Actions is on. The game's Options can switch it on without
+touching user.cfg, so the user.cfg line cannot show it either. Until then the
+card names the next step: telemetry on, the actions line, start the game,
+press any key once.
+
+Checked against the stand-in game and the real install's profile and
+catalogue, read only:
+- no list → read unasked;
+- "has not run a press… user.cfg does not let it";
+- one trigger answered OK → ready;
+- with three of the 44 actions added to a scratch copy of the list, Landing
+  System (Deploy) on RCtrl + Numpad 0 and Activate Scanning on
+  RCtrl + Numpad . were offered, and quantum was not.
+
+Which of the 44 the real game runs waits for a session with actions on.
+
 ## Live keys (1.3.55)
 
 A live key shows a reading from the game's telemetry instead of a command:

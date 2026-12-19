@@ -171,6 +171,28 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
         _ => "refused",
     };
 
+    /// <summary>
+    /// Reads the list while the game streams, when it is missing or from
+    /// another build (1.4.3). Until then it was read only when a press found it
+    /// so, and an install whose pilot never pressed anything with the stream up
+    /// kept no list at all: the deck page offered keys for every command, the
+    /// game's own included. Asking for the list is not a game action, so the
+    /// rule against anything on a timer does not reach it.
+    /// </summary>
+    /// <summary>
+    /// Telemetry is on but the game's list is missing or from another build
+    /// (1.4.3): which commands need a key cannot be told yet, so pages say so
+    /// before handing out chords the game may not need.
+    /// </summary>
+    public bool ListUnknown => actions.Enabled && actions.Known() is var k && (k.Actions.Count == 0 || !k.Current);
+
+    public void ReadListWhileStreaming()
+    {
+        if (!actions.Enabled || telemetry?.Fresh() is null) return;
+        var known = actions.Known();
+        if (known.Actions.Count == 0 || !known.Current) RefreshSoon();
+    }
+
     private void RefreshSoon()
     {
         var now = _clock.GetUtcNow();
@@ -190,5 +212,18 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
                 logger.LogDebug(e, "Reading the game's action list again failed");
             }
         });
+    }
+}
+
+/// <summary>Looks every few seconds whether the game's list wants reading (1.4.3); see <see cref="GameRoute.ReadListWhileStreaming"/>.</summary>
+public sealed class GameListWatch(GameRoute route, TimeProvider? clock = null) : BackgroundService
+{
+    public static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Every, clock ?? TimeProvider.System);
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            route.ReadListWhileStreaming();
     }
 }

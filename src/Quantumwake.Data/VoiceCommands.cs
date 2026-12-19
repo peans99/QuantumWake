@@ -477,17 +477,29 @@ public static class VoiceBinding
     /// </remarks>
     public static IReadOnlyList<(string Chord, IReadOnlyList<ControlBinding> Bindings)> Clashes(ControlProfile? profile)
     {
-        var spare = new HashSet<string>(new[] { "rctrl", "ralt" }.SelectMany(m => SpareTails.Concat(SpareMore).Select(t => Chord([m, t])))
-            .Concat(SpareTails[10..].Select(t => Chord(["rshift", t]))), StringComparer.OrdinalIgnoreCase);
         return (profile?.Bindings ?? [])
-            .Where(b => DeviceOf(b.Input) == "kb" && b.Input.Kind != InputKind.None)
-            .Select(b => (Chord: Chord(b.Input.Modifiers.Select(m => m.Name).Append(b.Input.Name).Where(k => k.Length > 0)), Binding: b))
-            .Where(x => spare.Contains(x.Chord))
+            .Where(OnSpareChord)
+            .Select(b => (Chord: ChordOf(b.Input), Binding: b))
             .GroupBy(x => x.Chord, StringComparer.OrdinalIgnoreCase)
             .Select(g => (g.Key, (IReadOnlyList<ControlBinding>)g.Select(x => x.Binding).DistinctBy(b => (b.ActionMap, b.Action)).ToList()))
             .Where(g => g.Item2.Count > 1)
             .ToList();
     }
+
+    private static readonly HashSet<string> SpareSet = new(new[] { "rctrl", "ralt" }.SelectMany(m => SpareTails.Concat(SpareMore).Select(t => Chord([m, t])))
+        .Concat(SpareTails[10..].Select(t => Chord(["rshift", t]))), StringComparer.OrdinalIgnoreCase);
+
+    private static string ChordOf(ControlInput input) =>
+        Chord(input.Modifiers.Select(m => m.Name).Append(input.Name).Where(k => k.Length > 0));
+
+    /// <summary>
+    /// A keyboard binding on one of the chords the app hands out (1.2.143,
+    /// 1.4.3). The game's own defaults never use them - <see cref="FreeChords"/>
+    /// skips any chord a default has - so one found in a profile was given by
+    /// the app or, rarely, typed by the pilot; the pages that act on it ask.
+    /// </summary>
+    public static bool OnSpareChord(ControlBinding binding) =>
+        DeviceOf(binding.Input) == "kb" && binding.Input.Kind != InputKind.None && SpareSet.Contains(ChordOf(binding.Input));
 
     /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>
     private static bool IsMouseButton(ControlInput input) =>

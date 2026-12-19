@@ -450,7 +450,29 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.2
+### 1.4.3
+
+- **Stream Deck buttons the game presses for you.** Star Citizen 5.0 can
+  run many actions for the app directly, with no keybinding and the game
+  in the background. The app now uses that wherever the game allows, and
+  keeps keyboard keys for what it cannot: combat, holds such as self
+  destruct, and anything the game does not offer.
+  - **Reading the game's list.** The app asks the game which actions it
+    runs as soon as telemetry starts. It no longer waits for you to press
+    something first.
+  - **Pressed by the game.** A new card at the top of *Settings → Stream
+    Deck* says how many of your deck's commands the game runs itself. If
+    something is still missing first, it says what: the line for
+    `user.cfg`, which it can add for you, or one press in game to show it
+    works.
+  - **Freeing keys.** Keys Quantum Wake gave in the past to commands the
+    game now runs can be taken off in one click. That frees those keys for
+    commands that still need one. Your keybindings are backed up first,
+    and a *Give the keys back* button puts them back if you switch game
+    actions off later.
+  - **Fewer new keys.** Before the game has said what it runs, the page
+    tells you that some commands may not need a key, rather than handing
+    them one.
 
 - **A telemetry logbook.** With *Game telemetry* on, the app now keeps a
   line for every change the game reports: the ship you are in, your seat,

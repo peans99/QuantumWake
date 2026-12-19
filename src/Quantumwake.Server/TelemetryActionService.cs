@@ -14,6 +14,14 @@ public sealed record TriggerableList(string? Build, DateTimeOffset? ReadAt, IRea
 
 /// <param name="Sent">Whether the request reached the game. False means it was stopped here, and <see cref="Message"/> says why.</param>
 /// <param name="Bounced">Stopped here as a second press of the same action too soon after the first, which was sent (1.3.54).</param>
+/// <summary>
+/// The game has run an action for us on this build (1.4.3): the one proof that
+/// Game Telemetry Actions is on, whichever way the pilot switched it on - the
+/// game's Options set it without touching user.cfg - so a key is never taken
+/// off on the strength of a list alone.
+/// </summary>
+public sealed record GameProof(DateTimeOffset At, int Count);
+
 public sealed record TriggerOutcome(bool Sent, TriggerStatus? Status, string Message, bool Bounced = false)
 {
     public bool Ok => Status == TriggerStatus.Ok;
@@ -54,7 +62,9 @@ public sealed class TelemetryActionService
     private readonly Dictionary<string, DateTimeOffset> _last = new(StringComparer.Ordinal);
     private Saved? _saved;
 
-    private sealed record Saved(string? Build, DateTimeOffset ReadAt, List<TriggerableAction> Actions);
+    /// <param name="ProvenBuild">The build on which the game last ran an action for us; see <see cref="GameProof"/>. Files from before 1.4.3 load without it.</param>
+    private sealed record Saved(string? Build, DateTimeOffset ReadAt, List<TriggerableAction> Actions,
+        string? ProvenBuild = null, DateTimeOffset? ProvenAt = null, int Proven = 0);
 
     public TelemetryActionService(TelemetryStore store, ILogger<TelemetryActionService> logger, GameInstall? install = null,
         TimeProvider? clock = null, string? directory = null)
@@ -95,6 +105,14 @@ public sealed class TelemetryActionService
                 : new TriggerableList(null, null, [], false);
     }
 
+    /// <summary>When the game last ran an action for us on the build installed now, or null when it has not.</summary>
+    public GameProof? Proof()
+    {
+        lock (_gate)
+            return _saved is { ProvenAt: { } at, Proven: > 0 } s && s.ProvenBuild == Build
+                ? new GameProof(at, s.Proven) : null;
+    }
+
     /// <summary>Whether game telemetry is on in Settings: the game is asked nothing while it is off.</summary>
     public bool Enabled => _store.Current.Enabled;
 
@@ -115,11 +133,15 @@ public sealed class TelemetryActionService
         {
             using var client = Client(settings);
             var actions = await client.ListActionsAsync(cancel);
-            var saved = new Saved(Build, _clock.GetUtcNow(), actions.OrderBy(a => a.Category, StringComparer.Ordinal)
-                .ThenBy(a => a.Name, StringComparer.Ordinal).ToList());
+            var build = Build;
+            var sorted = actions.OrderBy(a => a.Category, StringComparer.Ordinal).ThenBy(a => a.Name, StringComparer.Ordinal).ToList();
             lock (_gate)
             {
-                _saved = saved;
+                // A proof outlives a fresh read of the same build's list; a new
+                // build has to prove itself again.
+                _saved = _saved is { Proven: > 0 } before && before.ProvenBuild == build
+                    ? before with { Build = build, ReadAt = _clock.GetUtcNow(), Actions = sorted }
+                    : new Saved(build, _clock.GetUtcNow(), sorted);
                 Save();
             }
             return Known();
@@ -151,7 +173,9 @@ public sealed class TelemetryActionService
         {
             using var client = Client(settings);
             var result = await client.TriggerAsync(action, holdMs, cancel);
-            if (!result.Ok)
+            if (result.Ok)
+                Proved();
+            else
                 _logger.LogInformation("Game action {Action}: {Status} {Message}", action, result.Status, result.Message);
             return new TriggerOutcome(true, result.Status, Explain(result));
         }
@@ -180,6 +204,19 @@ public sealed class TelemetryActionService
             _ => "The game answered without a status.",
         };
         return result.Message.Length > 0 && result.Status != TriggerStatus.Ok ? $"{words} ({result.Message})" : words;
+    }
+
+    private void Proved()
+    {
+        var build = Build;
+        lock (_gate)
+        {
+            // Kept beside a list only: without one nothing routes through the
+            // game, so there is nothing for the proof to vouch for.
+            if (_saved is not { } s) return;
+            _saved = s with { ProvenBuild = build, ProvenAt = _clock.GetUtcNow(), Proven = s.ProvenBuild == build ? s.Proven + 1 : 1 };
+            Save();
+        }
     }
 
     private TelemetryClient Client(TelemetrySettings settings)

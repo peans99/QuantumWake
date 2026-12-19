@@ -44668,6 +44668,96 @@ function renderDeckFollow() {
   }));
   $('#deck-follow-reset').disabled = !Array.isArray(deckSituations[deckFollowSituation]);
 }
+/* Pressed by the game (1.4.3). Since 1.3.54 every button asks Star Citizen
+   to run its action and presses the key only when the game cannot, so a
+   command the game runs needs no key at all. The card says how many of the
+   deck's commands that is, what is still missing before the game takes any,
+   and offers to take off the keys the app once gave those commands: a
+   second way to do one thing, holding chords the commands the game cannot
+   run are short of. Taken off only on a confirming click, and kept so they
+   can be given back if game actions are switched off again. */
+let deckGame = null, deckGameArmed = '';
+function deckGameCounts(commands) {
+  const game = commands.filter(c => c.game).length;
+  return { game, key: commands.length - game, total: commands.length };
+}
+function deckGameLines(state, counts) {
+  if (!state) return [];
+  const lines = [];
+  if (!state.ready) {
+    lines.push(state.why || tx('Star Citizen is not running buttons for the app yet.'));
+    return lines;
+  }
+  if (counts.total) lines.push(counts.game
+    ? txn(counts.total, 'Star Citizen runs {game} of the {total} command on your deck itself: no key, and the game need not be in front. {key} still press a key.',
+      'Star Citizen runs {game} of the {total} commands on your deck itself: no key, and the game need not be in front. {key} still press a key.', counts)
+    : tx('Star Citizen runs none of the commands on your deck itself; they press their keys.'));
+  const keys = state.keys || [], back = state.back || [];
+  if (keys.length) lines.push(txn(keys.length,
+    '{count} key the app gave is a second way to do what the game now runs. Taking it off frees the chord for a command the game cannot run.',
+    '{count} keys the app gave are a second way to do what the game now runs. Taking them off frees the chords for commands the game cannot run.', { count: keys.length }));
+  if (back.length) lines.push(txn(back.length,
+    '{count} key was taken off and can be given back, for when game actions are off.',
+    '{count} keys were taken off and can be given back, for when game actions are off.', { count: back.length }));
+  if (state.pending) lines.push(tx('Waiting for Star Citizen to load the change: in the game console (~) type {command}.', { command: state.pending.command }));
+  return lines;
+}
+async function loadDeckGame() {
+  try { deckGame = await getJson('/api/controls/game-runs'); } catch { deckGame = null; }
+  renderDeckGame();
+}
+function renderDeckGame() {
+  const box = $('#deck-game');
+  if (!box) return;
+  box.hidden = !deckGame;
+  if (!deckGame) return;
+  const counts = deckGameCounts(deckSelected());
+  $('#deck-game-state').textContent = deckGameLines(deckGame, counts).join(' ');
+  $('#deck-game-line-row').hidden = deckGame.ready || deckGame.actionsLine !== false;
+  $('#deck-game-line').textContent = deckGame.line || '';
+  const waiting = Boolean(deckGame.pending);
+  const keys = waiting ? [] : deckGame.keys || [], back = waiting ? [] : deckGame.back || [];
+  $('#deck-game-list').replaceChildren(
+    ...keys.map(k => el('li', '', tx('{label} · {key}', { label: k.label, key: k.key }))),
+    ...back.map(k => el('li', 'muted', tx('{label} · {key}, taken off', { label: k.label, key: k.key }))));
+  const go = $('#deck-game-go'), give = $('#deck-game-back');
+  go.hidden = !keys.length;
+  give.hidden = !back.length;
+  go.textContent = deckGameArmed === 'game' ? tx('Confirm: change my keybindings')
+    : txn(keys.length, 'Take this key off', 'Take these {count} keys off', { count: keys.length });
+  give.textContent = deckGameArmed === 'keys' ? tx('Confirm: change my keybindings')
+    : txn(back.length, 'Give the key back', 'Give the {count} keys back', { count: back.length });
+}
+async function deckGamePost(to) {
+  if (deckGameArmed !== to) {
+    deckGameArmed = to;
+    $('#deck-game-note').textContent = tx('Your keybinding profile is backed up first.');
+    renderDeckGame();
+    return;
+  }
+  deckGameArmed = '';
+  $('#deck-game-go').disabled = $('#deck-game-back').disabled = true;
+  try {
+    const response = await fetch('/api/controls/game-runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to }) });
+    const result = await response.json().catch(() => ({}));
+    $('#deck-game-note').textContent = !response.ok ? result.message || tx('The keybindings could not be changed.')
+      : result.how === 'live' ? tx('Done. Star Citizen reads it when it next starts. Your keybindings as they were are kept under Controls, Backups.')
+      : result.command ? tx('Saved as an import file: in the game console (~) type {command}.', { command: result.command })
+      : tx('Nothing needed changing.');
+    await loadStreamDeck();
+  } catch {
+    $('#deck-game-note').textContent = tx('The app did not answer.');
+  } finally {
+    $('#deck-game-go').disabled = $('#deck-game-back').disabled = false;
+  }
+}
+$('#deck-game-go')?.addEventListener('click', () => deckGamePost('game'));
+$('#deck-game-back')?.addEventListener('click', () => deckGamePost('keys'));
+$('#deck-game-add')?.addEventListener('click', async () => {
+  const response = await fetch('/api/telemetry/user-cfg/actions', { method: 'POST' }).catch(() => null);
+  $('#deck-game-note').textContent = response?.ok ? tx('Added. Star Citizen reads it when it next starts.') : tx('user.cfg could not be changed.');
+  await loadDeckGame();
+});
 /* Keys for commands the game has no key for (1.2.117). The deck presses a
    key, so an action with none is a dead button; MFD setup already offers
    free chords for its pages, and this asks the same endpoint for the deck's.
@@ -44713,6 +44803,9 @@ async function loadDeckKeys(force = false) {
   if (shared.length) lines.push(txn(shared.length, '{count} key does two things in Star Citizen, so one press fires both.',
     '{count} keys do two things in Star Citizen, so one press fires both.', { count: shared.length }));
   if (waiting.length) lines.push(tx('Keys already given are waiting for Star Citizen to load them, with the console command below.'));
+  // Before the game has said which actions it runs, some of these may need
+  // no key at all (1.4.3); the offer stays for a game with actions off.
+  if (unkeyed.length && deckKeysPlan.askGameFirst) lines.push(tx('Star Citizen may run some of these itself. Start it with telemetry on first: the app asks it which, and those stop needing a key.'));
   showDeckReload(waiting.length ? waiting[0].command : null);
   $('#deck-keys-state').textContent = lines.join(' ');
   $('#deck-keys-list').replaceChildren(
@@ -44972,6 +45065,7 @@ async function loadStreamDeck() {
       : data.profileFound ? tx('Using current bindings, with game defaults for actions you have not changed.')
       : tx('No saved keybinding profile was found. Showing game defaults.');
     renderStreamDeck();
+    loadDeckGame();
   } catch (error) { deckCommands = []; renderStreamDeck(); status.textContent = error.message; }
 }
 function deckArt(command, folder = false) {
@@ -44989,6 +45083,7 @@ function deckIcon(appearance) {
 }
 function renderStreamDeck() {
   rememberDeckChoice();
+  renderDeckGame();
   renderDeckLamps();
   renderDeckFollow();
   const categories = $('#deck-categories'); categories.textContent = '';

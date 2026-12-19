@@ -246,6 +246,7 @@ public static partial class ServerHost
         // the trigger, on short calls of their own. docs/plan-streamdeck.md.
         builder.Services.AddSingleton<TelemetryActionService>();
         builder.Services.AddSingleton<GameRoute>();
+        builder.Services.AddHostedService<GameListWatch>();
         builder.Services.AddSingleton<StreamDeckLive>();
         builder.Services.AddHostedService<TelemetryCalloutService>();
         builder.Services.AddSingleton<TelemetryWalletStore>();
@@ -259,6 +260,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton(new ControlsStore(Path.Combine(channelFolder, "controls", "backups")));
         // The Cougar bindings handed to the app, so they can be given back.
         builder.Services.AddSingleton(new CougarHandoverStore(Path.Combine(channelFolder, "controls", "cougars-handed-over.json")));
+        builder.Services.AddSingleton(new GameRunsKeysStore(Path.Combine(channelFolder, "controls", "game-runs-keys.json")));
         // What Follow the action did (1.2.141): one pilot's frames, whichever channel.
         builder.Services.AddSingleton(new MfdFollowLog(Core.AppPaths.In("mfd-follow.jsonl")));
         // The sticks as Windows sees them, from the host; the bare server has none.
@@ -916,6 +918,7 @@ public static partial class ServerHost
         TelemetryEndpoints.Map(app, install);
         TelemetryActionEndpoints.Map(app, install);
         GameActions.Map(app, install);
+        GameRunsKeys.Map(app, install);
         TabletEndpoints.Map(app, lan, port);
         AppKeys.Map(app);
         McpEndpoints.Map(app);

@@ -798,6 +798,24 @@ The stand-in game (below) offers eight actions taken from our own presets,
 not the game's list. It answers UNKNOWN_ACTION and HOLD_NOT_ALLOWED as the
 docs describe.
 
+### The list is not in the game files (1.4.3)
+
+The game's list of actions can be had only by asking the running game, so
+the app reads it as soon as the stream is up (docs/stream-deck.md). Looked
+for on 19 Dec, against LIVE 5.0.205.33738:
+
+- **No data record.** `SGameTelemetryConfig` and the message "Allowlisted
+  action '$$' not found in map '$$'" are in the exe. Game2.dcb has no
+  telemetry struct but `SLocalPlayerTelemetryParams`, and Data.p4k's only
+  telemetry files are four small analytics levels under `Libs\Telemetry`.
+- **No table in the exe.** 723 action names sit together there, but they
+  include `v_attack_all` and `v_target_lock_selected`, which the allowlist
+  excludes. It is every action the game knows, not the ones it runs for an
+  application.
+- **The exe shows two more settings:** `server.game.telemetry.trigger.debounce.ms`
+  ("Minimum interval (ms) between repeats of the same triggered action"), and
+  a console command `gt_trigger <action_id> [hold_ms]`.
+
 ## The logbook (1.4.2)
 
 Until 1.4.2 the app kept one thing from the stream, the balance; the rest was

@@ -194,6 +194,9 @@ public static class GameActions
                 changes = changes.Select(c => new { actionMap = c.ActionMap, action = c.Action, input = c.Input }).ToArray(),
                 waiting,
                 clashes,
+                // The game may run some of these itself once it has said
+                // which (1.4.3): the page asks the pilot to start it first.
+                askGameFirst = route.ListUnknown,
                 name = source == "deck" ? "quantumwake-deck" : "quantumwake-mfd",
             });
         });
