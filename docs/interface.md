@@ -168,6 +168,35 @@ When nothing streams, the console says why in a line under the tiles: the
 build sends no telemetry, telemetry is off in Settings, or the stream has
 not started.
 
+**Three more fields as chips (1.4.8)**, from the SDK review of fields no
+reader used. Each shows only when the game sends it, so on 4.10 and the
+stand-in game none of them appears:
+
+- **Boost** (`vehicle.state.flight.instruments.boost`): BOOST while
+  `engaged`, BOOST CRITICAL while `critical`, which types.proto defines as
+  "reserves below critical threshold — boost will auto-disengage and cannot
+  reactivate until replenished". Critical also turns the Boost tile red and
+  notes CRITICAL. The 2026-11-29 evening sent `engaged`, `output` and
+  `critical` in two of its 130 pieces, so the fields do arrive on 4.10, and
+  since a bool travels only as true, `critical` was true at some moment in
+  those pieces, while `reserves` never read below 0.336 that evening. The
+  frames were not found on this machine (searched the temp and work
+  folders), so whether critical can be true with
+  a third of the reserve left is open: if the chip lights in ordinary
+  boosting, the 4.10 reading is the first thing to recheck.
+- **Transformation** (`vehicle.state.flight.state.transformation`, 5.0's
+  "ship mode changes", the gear's four states): TRANSFORMING while deploying
+  or retracting, TRANSFORMED once deployed. RETRACTED is taken to be the
+  shape a ship flies in and is not said; the proto does not say which end is
+  ordinary, so that is our reading, and no frame with the field has been
+  seen.
+- **Intoxication** (`actor.vitals.intoxication_level`): 1 MILDLY
+  INTOXICATED, 2 INTOXICATED in amber, 3 OVERDOSED in red, in the ship or on
+  foot. Sober is 0 and never sent. Not seen in a real frame.
+
+The Telemetry page lists the same: Boost's line adds "engaged" and
+"critical", a Transformation line, and the You card a tag.
+
 The Current status card is hidden on the dashboard because the console
 says the same things.
 

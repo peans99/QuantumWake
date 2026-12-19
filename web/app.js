@@ -42428,6 +42428,20 @@ function consoleReadings(reading, readAt, now = Date.now()) {
 const consoleTone = (ratio, warn = .5, danger = .25) =>
   ratio == null ? null : ratio < danger ? 'danger' : ratio < warn ? 'warn' : 'ok';
 
+/*
+ * A ship's transformation (5.0, 1.4.8), the same four states as the gear.
+ * Which end is a ship's ordinary shape is not in the proto, so only a
+ * change under way or DEPLOYED is said: RETRACTED is taken to be the shape
+ * the ship flies in. Not seen in a real frame yet.
+ */
+const TRANSFORM_WORDS = { DEPLOYING: 'TRANSFORMING', RETRACTING: 'TRANSFORMING', DEPLOYED: 'TRANSFORMED' };
+/* types.proto: 0 sober, 1 mildly intoxicated, 2 intoxicated, 3 overdosed. Sober is a zero, never sent. */
+const INTOXICATION_WORDS = {
+  1: { text: 'MILDLY INTOXICATED', tone: null },
+  2: { text: 'INTOXICATED', tone: 'warn' },
+  3: { text: 'OVERDOSED', tone: 'danger' },
+};
+
 /** A share 0..1 as a tile: the figure, its scale and a tone where the MFD gives one. */
 function consoleShareTile(id, label, ratio, tone, source = 'telemetry') {
   const r = Math.max(0, Math.min(1, Number(ratio) || 0));
@@ -42455,8 +42469,9 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   const doing = closed ? null : phase?.out ? null : NOW_SITUATION_WORDS[s.situation] || null;
   const model = {
     where: phase?.out ? [phase.where] : where.length ? where : [closed ? tx('Game closed') : s.inGame ? tx('Unknown') : tx('In menus')],
-    confidence: told ? tx('from the game') : s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
-    confidenceLevel: told ? 'game' : s.location ? level : '',
+    // In the menu or loading the place line is the game's word, not the log's fix: no confidence beneath it (1.4.8).
+    confidence: phase?.out ? tx('from the game') : told ? tx('from the game') : s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
+    confidenceLevel: phase?.out || told ? 'game' : s.location ? level : '',
     ship: s.ship || null,
     seat: phase?.out ? phase.doing : doing ? tx(doing) : phase?.arena ? phase.doing : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
     states: [],
@@ -42482,6 +42497,16 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     if (seat.coupled === false) model.states.push({ text: tx('DECOUPLED'), tone: 'on' });
     if (seat.gear) model.states.push({ text: String(seat.gear).toUpperCase() === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
   }
+  // Fields the MFD has no use for, said only when sent (1.4.8).
+  const raw = live ? (reading?.values || {}) : {};
+  if (fly) {
+    const shape = TRANSFORM_WORDS[raw['vehicle.state.flight.state.transformation']];
+    if (shape) model.states.push({ text: tx(shape), tone: 'on' });
+    if (raw['vehicle.state.flight.instruments.boost.engaged'] === true) model.states.push({ text: tx('BOOST'), tone: 'on' });
+    if (raw['vehicle.state.flight.instruments.boost.critical'] === true) model.states.push({ text: tx('BOOST CRITICAL'), tone: 'warn' });
+  }
+  const dose = INTOXICATION_WORDS[Number(raw['actor.vitals.intoxication_level']) || 0];
+  if (dose) model.states.push({ text: tx(dose.text), tone: dose.tone });
   // The game's own state (5.0, 1.4.6): a loading screen or the menu is said, not frozen through.
   if (phase?.chip) model.states.push({ text: phase.chip, tone: phase.out ? 'warn' : 'on' });
   if (phase?.menu) model.states.push({ text: tx('MENU OPEN'), tone: null });
@@ -42528,7 +42553,9 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   for (const bar of power?.bars || []) {
     const id = bar.label === QwMfd.say('HYDROGEN') ? 'hydrogen' : bar.label === QwMfd.say('QUANTUM') ? 'quantum' : 'boost';
     const label = id === 'hydrogen' ? tx('Hydrogen') : id === 'quantum' ? tx('QT fuel') : tx('Boost');
-    tiles.push({ ...consoleShareTile(id, label, bar.ratio, bar.warn ? 'warn' : null), note: bar.warn ? tx('LOW') : null });
+    // Boost reserves under the game's own critical line (1.4.8): it will not re-engage until they refill.
+    const critical = id === 'boost' && raw['vehicle.state.flight.instruments.boost.critical'] === true;
+    tiles.push({ ...consoleShareTile(id, label, bar.ratio, critical ? 'danger' : bar.warn ? 'warn' : null), note: critical ? tx('CRITICAL') : bar.warn ? tx('LOW') : null });
   }
   if (!power && inShip) {
     if (seat.hydrogen != null) tiles.push(consoleShareTile('hydrogen', tx('Hydrogen'), seat.hydrogen, seat.hydrogen < .2 ? 'warn' : null));
@@ -43403,7 +43430,15 @@ function telemetryPaneRows(v) {
     if (doors.length) ship.push([tx('Doors'), doors.join(', ')]);
     if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) ship.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
     if (v['vehicle.state.flight.instruments.quantum_fuel'] != null) ship.push([tx('Quantum fuel'), pct(v['vehicle.state.flight.instruments.quantum_fuel'])]);
-    if (v['vehicle.state.flight.instruments.boost.reserves'] != null) ship.push([tx('Boost'), pct(v['vehicle.state.flight.instruments.boost.reserves'])]);
+    if (v['vehicle.state.flight.instruments.boost.reserves'] != null) {
+      // Engaged and critical (1.4.8) ride on the reserve's line, only when sent: a false never is.
+      const boost = [pct(v['vehicle.state.flight.instruments.boost.reserves'])];
+      if (v['vehicle.state.flight.instruments.boost.engaged'] === true) boost.push(tx('engaged'));
+      if (v['vehicle.state.flight.instruments.boost.critical'] === true) boost.push(tx('critical: will not re-engage until it refills'));
+      ship.push([tx('Boost'), boost.join(', ')]);
+    }
+    const shape = v['vehicle.state.flight.state.transformation'];
+    if (shape) ship.push([tx('Transformation'), String(shape).toLowerCase()]);
     const guns = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.name$/.test(k)).length;
     if (guns) {
       const ready = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.ready_to_fire$/.test(k) && v[k] === true).length;
@@ -43460,6 +43495,9 @@ function telemetryPaneYou(v) {
     const role = String(v['actor.state.crew_role']).toLowerCase().replace(/_/g, ' ');
     tags.push(role.charAt(0).toUpperCase() + role.slice(1));
   }
+  // 5.0's intoxication (1.4.8), when not sober: sober is a zero and never sent.
+  const dose = INTOXICATION_WORDS[Number(v['actor.vitals.intoxication_level']) || 0];
+  if (dose) tags.push(tx(dose.text.charAt(0) + dose.text.slice(1).toLowerCase()));
   const balance = has('actor.state.uec_balance') ? Number(v['actor.state.uec_balance']).toLocaleString('en-US') : null;
 
   // Amber under the strip's watch level, red under half of it (SeatNow.cs), so

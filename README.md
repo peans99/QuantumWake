@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.7
+### 1.4.8
 
+- **Boost, transformation and intoxication on the Now page.** With game
+  telemetry on, the ship panel shows BOOST while you boost and BOOST
+  CRITICAL when the reserve is too low to boost again, which also turns the
+  Boost reading red. A ship changing shape shows TRANSFORMING, then
+  TRANSFORMED. On Star Citizen 5.0 the game also reports when you are
+  intoxicated, shown from mildly intoxicated through to overdosed. Each
+  appears only when the game reports it. The Telemetry page lists the same.
+  In the main menu or loading, the console no longer shows the log's
+  location confidence under the game's own word.
 - **A Performance card on the Telemetry page.** With Star Citizen 5.0's
   *Game Telemetry Debug Info* turned on, Flight → Telemetry shows the
   game's own frame rate and frame times, GPU time, video memory, ping and

@@ -34,6 +34,8 @@ public sealed class GamePhasePageTests
         Assert.Equal("Main menu", Model(page, "{ state: 'FRONT_END' }", "__m.where.join('|')"));
         Assert.Equal("in the main menu", page.Text("__m.seat"));
         Assert.Equal("MAIN MENU", page.Text("__m.states.map((c) => c.text).join('|')"));
+        // The log's confidence belongs to the log's place, not to the menu.
+        Assert.Equal("from the game", page.Text("__m.confidence"));
 
         Assert.Equal("Loading", Model(page, "{ state: 'LOADING', mode: 'SC_Default' }", "__m.where.join('|')"));
         Assert.Equal("loading", page.Text("__m.seat"));
