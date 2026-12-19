@@ -4,7 +4,8 @@ using Quantumwake.Core.Telemetry;
 namespace Quantumwake.Server;
 
 /// <summary>One lamp of the annunciator key: its legend and "ok", "minor", "major", "off" or null when not sent.</summary>
-public sealed record LiveLamp(string Name, string? State);
+/// <param name="Flash">True while the game flashes it (MINOR_FLASHING, MAJOR_FLASHING): the key blinks it too (1.3.58). Null otherwise.</param>
+public sealed record LiveLamp(string Name, string? State, bool? Flash = null);
 
 /// <summary>One bar of the ship status key; a colour of its own for the power screen's columns.</summary>
 public sealed record LiveBar(string Name, double? Ratio, string? Level, string? Color = null);
@@ -287,7 +288,11 @@ public sealed class StreamDeckLive
             r =>
             {
                 if (!r.Frame.Sections.Contains("vehicle.state.annunciators")) return null;
-                var lamps = LampOrder.Select(n => new LiveLamp(n.ToUpperInvariant(), Lamp(r.Frame.Text($"vehicle.state.annunciators.{n}")))).ToList();
+                var lamps = LampOrder.Select(n =>
+                {
+                    var state = r.Frame.Text($"vehicle.state.annunciators.{n}");
+                    return new LiveLamp(n.ToUpperInvariant(), Lamp(state), state?.EndsWith("_FLASHING", StringComparison.Ordinal) == true ? true : null);
+                }).ToList();
                 return new LiveFace("WARNINGS", Lamps: lamps,
                     Level: lamps.Any(l => l.State == "major") ? "critical" : lamps.Any(l => l.State == "minor") ? "low" : null);
             }),

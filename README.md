@@ -450,7 +450,23 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.57
+### 1.3.58
+
+- **Stream Deck keys that move and answer back.** Every key has a new look:
+  lit from above in its own colour, a pressed key sinks and its border lights
+  up, and folder keys carry a small mark so you can tell a folder from a
+  command. A press now says what it did, for about a second, in a band at
+  the foot of the key: green **GAME** when Star Citizen ran it, amber with
+  the game's reason when it said no (**NOT HERE**, **BLOCKED**, **TOO
+  SOON**, **GAME NOT IN FRONT**), red when nothing could be pressed. That
+  replaces the Stream Deck's yellow triangle, which looked the same for
+  every reason. Keys blink where the game blinks: gear and VTOL lamps while
+  they travel, warning lights the game flashes, and a live reading that has
+  gone critical. A key you have to hold, like self destruct, fills a bar
+  until it has been held long enough. Keys that are not changing are not
+  redrawn, so a quiet deck costs nothing. Install the new plugin (1.2.8.0)
+  from the Stream Deck page for the keys; folder keys take the new look when
+  you install the profile again.
 
 - **Power pips on the Stream Deck.** Your Weapons, Engines and Shields
   Increase, Decrease and Max keys now show how many pips the system has,

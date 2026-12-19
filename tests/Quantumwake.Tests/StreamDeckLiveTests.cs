@@ -81,6 +81,8 @@ public class StreamDeckLiveTests
         Assert.Equal(["ok", null, null, "major"], face.Lamps!.Take(4).Select(l => l.State));
         Assert.Equal("off", face.Lamps![7].State);
         Assert.Equal("critical", face.Level);
+        // Flashing in the game blinks on the key (1.3.58); a steady lamp says nothing.
+        Assert.Equal([null, null, null, true], face.Lamps!.Take(4).Select(l => l.Flash));
     }
 
     [Fact]

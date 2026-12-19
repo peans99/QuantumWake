@@ -28,11 +28,11 @@ function resolve(settings) {
   return { cmd, key, hold, label, color, icon: settings.icon || appearance.icon, tap: settings.tap === undefined ? !!cmd.tap : !!settings.tap };
 }
 
-function face(settings, pressed = false, warn = false, lit = undefined, value = undefined) {
+function face(settings, pressed = false, warn = false, lit = undefined, value = undefined, more = {}) {
   const r = resolve(settings);
   return svgDataUrl(renderKey({
     label: r.label, color: r.color, icon: r.icon,
-    keyText: settings.hideKey ? "" : prettyKey(r.key), pressed, warn, lit, value,
+    keyText: settings.hideKey ? "" : prettyKey(r.key), pressed, warn, lit, value, ...more,
   }));
 }
 
@@ -48,13 +48,58 @@ function liveImage(entry, settings, pressed = false) {
   return svgDataUrl(renderLive({
     face: entry?.face, status: entry?.status || "offline", dead: !!entry?.dead, style: settings.style || "number",
     label: (settings.label || "").trim() || undefined, title: LIVE_TITLES.get(settings.live) || settings.live, history: entry?.history, pressed,
+    flash: entry?.flash, blink: beat,
   }));
 }
 
 /** The picture for a key on screen, of either kind. */
 function image(entry, settings, pressed = false) {
   if (entry?.kind === "live") return liveImage(entry, settings, pressed);
-  return face(settings, pressed, false, entry?.lit, entry?.value);
+  return face(settings, pressed, false, entry?.lit, entry?.value, { flash: entry?.flash, progress: entry?.progress, blink: beat });
+}
+
+/*
+ * Movement (1.3.58). The Stream Deck shows each image as a still, so a key
+ * moves only by being drawn again. One clock, ticking only while a key on
+ * screen needs it, flips a beat that blinks what the game itself blinks:
+ * gear or VTOL travelling, a warning light the game flashes, a reading gone
+ * critical, the pilot downed. Every other key is drawn once per change, as
+ * before - a deck of steady keys costs nothing.
+ */
+const BLINK_MS = 500;
+let beat = true;
+let blinking = null;
+const blinks = (entry) => entry.kind === "live"
+  ? entry.status === "live" && (entry.face?.level === "critical" || entry.dead || !!entry.face?.lamps?.some((l) => l.flash))
+  : entry.lit === "moving";
+function startBlinking(heldKeys) {
+  if (blinking || ![...visible.values()].some(blinks)) return;
+  blinking = setInterval(() => {
+    const due = [...visible].filter(([, entry]) => blinks(entry));
+    if (!due.length) { clearInterval(blinking); blinking = null; beat = true; return; }
+    beat = !beat;
+    for (const [context, entry] of due)
+      if (!heldKeys.has(context)) entry.action.setImage(image(entry, entry.settings)).catch(() => {});
+  }, BLINK_MS);
+}
+
+/*
+ * What a press did, on the key for a moment (1.3.58): a band in place of
+ * the key hint - green when the game ran it, amber with the game's reason
+ * when it said no, red when nothing could be pressed. It replaces the
+ * Stream Deck's yellow triangle, which said only that something was wrong.
+ */
+const FLASH_MS = 1200;
+function flash(entry, kind, text, held) {
+  if (!entry) return;
+  const mark = { kind, text };
+  entry.flash = mark;
+  if (!held) entry.action.setImage(image(entry, entry.settings)).catch(() => {});
+  setTimeout(() => {
+    if (entry.flash !== mark) return;
+    entry.flash = undefined;
+    if (visible.get(entry.action.id) === entry) entry.action.setImage(image(entry, entry.settings)).catch(() => {});
+  }, FLASH_MS);
 }
 
 /*
@@ -134,6 +179,7 @@ async function pollOnce(heldKeys) {
       await redraw(entry, lit, value, heldKeys.has(context));
     }
   }
+  startBlinking(heldKeys);
   return !failed;
 }
 
@@ -200,6 +246,21 @@ function askGame(settings, r) {
   });
 }
 
+const HOLD_SHOWN_MS = 250; // shorter holds are over before a bar could be seen
+const FILL_MS = 80;
+function startFilling(state, entry, ev) {
+  entry.progress = 0;
+  state.fill = setInterval(() => {
+    entry.progress = Math.min(1, (Date.now() - state.downAt) / state.hold);
+    ev.action.setImage(image(entry, entry.settings, true)).catch(() => {});
+    if (entry.progress >= 1) { clearInterval(state.fill); state.fill = null; }
+  }, FILL_MS);
+}
+function stopFilling(state, entry) {
+  if (state?.fill) { clearInterval(state.fill); state.fill = null; }
+  if (entry) entry.progress = undefined;
+}
+
 class ScCommand extends SingletonAction {
   manifestId = "com.nlebel.starcitizen.command";
   kind = "command";
@@ -243,6 +304,7 @@ class ScCommand extends SingletonAction {
   async onKeyDown(ev) {
     const settings = ev.payload.settings;
     const r = resolve(settings);
+    const entry = visible.get(ev.action.id);
     if (this.held.has(ev.action.id)) return;
     // Held from the start, so a key let go while the app is still answering
     // waits for this press rather than finding nothing to release.
@@ -253,14 +315,16 @@ class ScCommand extends SingletonAction {
       const game = await askGame(settings, r);
       if (game) {
         state.game = true;
-        ev.action.setImage(this.draw(ev, true));
-        if (game.ok) log.debug(`Game ran ${settings.action}`);
-        else {
+        if (game.ok) {
+          log.debug(`Game ran ${settings.action}`);
+          flash(entry, "game", "game", true);
+        } else {
           // The game was asked and said no (not here, a menu open, too soon):
           // the key would only do whatever else it does where the pilot is.
           log.info(`${settings.action}: the game said no: ${game.why}`);
-          await ev.action.showAlert();
+          flash(entry, "refused", game.word || "refused", true);
         }
+        ev.action.setImage(this.draw(ev, true));
         return;
       }
       // A key the game runs and that has no key of its own (1.3.54) presses
@@ -269,7 +333,7 @@ class ScCommand extends SingletonAction {
       if (wantsGame(settings) && !(settings.keyOverride || "").trim()) {
         log.info(`${settings.action}: no key, and the game did not run it`);
         this.held.delete(ev.action.id);
-        await ev.action.showAlert();
+        flash(entry, "error", "no key", false);
         return;
       }
       if (globals.onlyWhenFocused) {
@@ -277,7 +341,7 @@ class ScCommand extends SingletonAction {
         if (!fg || !/^starcitizen/i.test(fg)) {
           log.info(`Skipped ${r.cmd.id}: foreground is ${fg}`);
           this.held.delete(ev.action.id);
-          await ev.action.showAlert();
+          flash(entry, "refused", "game not in front", false);
           return;
         }
       }
@@ -291,18 +355,23 @@ class ScCommand extends SingletonAction {
         await state.tapDone;
       } else {
         await press(inputs);
+        // A long-press bind fills a bar along the foot until it has been held
+        // long enough, so the pilot knows when to let go.
+        if (r.hold >= HOLD_SHOWN_MS && entry) startFilling(state, entry, ev);
       }
       log.debug(`Down ${settings.action || r.cmd.id} (${r.key})`);
     } catch (err) {
       log.error(`${r.cmd.id}: ${err.message}`);
       this.held.delete(ev.action.id);
-      await ev.action.showAlert();
+      stopFilling(state, entry);
+      flash(entry, "error", "failed", false);
     } finally {
       started();
     }
   }
 
   async onKeyUp(ev) {
+    const entry = visible.get(ev.action.id);
     const state = this.held.get(ev.action.id);
     if (!state) return;
     await state.started;
@@ -320,8 +389,10 @@ class ScCommand extends SingletonAction {
     }
     const elapsed = Date.now() - state.downAt;
     // Keep the key down for at least `hold` ms (long-press binds), and at least 60 ms so taps register.
+    // The bar fills on through that wait: the bind is still being held.
     const wait = Math.max(state.hold, 60) - elapsed;
     if (wait > 0) await sleep(wait);
+    stopFilling(state, entry);
     try {
       await release(state.inputs);
     } catch (err) {
@@ -337,6 +408,7 @@ class ScCommand extends SingletonAction {
     // Never leave a key stuck down if the page changes mid-press.
     const state = this.held.get(ev.action.id);
     if (state) {
+      stopFilling(state, null);
       this.held.delete(ev.action.id);
       await state.started;
       if (state.inputs) await release(state.inputs).catch(() => {});

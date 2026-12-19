@@ -30,7 +30,8 @@ public enum GameRun
     UseKey,
 }
 
-public sealed record GameRunResult(GameRun Run, string Message)
+/// <param name="Word">For a refusal, the reason in a word or two the key can show for a moment (1.3.58): "not here", "blocked", "too soon".</param>
+public sealed record GameRunResult(GameRun Run, string Message, string? Word = null)
 {
     public bool Ran => Run == GameRun.Ran;
     public bool UseKey => Run == GameRun.UseKey;
@@ -138,7 +139,7 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
             return GameRunResult.Key("the game did not answer in time");
         }
         if (outcome.Bounced)
-            return new GameRunResult(GameRun.Refused, outcome.Message);
+            return new GameRunResult(GameRun.Refused, outcome.Message, "too soon");
         if (!outcome.Sent)
             return GameRunResult.Key(outcome.Message);
         switch (outcome.Status)
@@ -146,7 +147,7 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
             case TriggerStatus.Ok:
                 return new GameRunResult(GameRun.Ran, outcome.Message);
             case TriggerStatus.MapInactive or TriggerStatus.Filtered or TriggerStatus.RateLimited:
-                return new GameRunResult(GameRun.Refused, outcome.Message);
+                return new GameRunResult(GameRun.Refused, outcome.Message, Word(outcome.Status.Value));
             case TriggerStatus.UnknownAction:
                 // Gone since the list was read: read it again, and press the key.
                 RefreshSoon();
@@ -160,6 +161,15 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
                 return GameRunResult.Key(outcome.Message);
         }
     }
+
+    /// <summary>A refusal in the fewest words a key can hold, for the band a press leaves on it.</summary>
+    internal static string Word(TriggerStatus status) => status switch
+    {
+        TriggerStatus.MapInactive => "not here",
+        TriggerStatus.Filtered => "blocked",
+        TriggerStatus.RateLimited => "too soon",
+        _ => "refused",
+    };
 
     private void RefreshSoon()
     {

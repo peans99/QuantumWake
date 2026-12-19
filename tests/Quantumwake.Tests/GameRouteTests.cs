@@ -220,13 +220,13 @@ public class GameRouteRunTests : IDisposable
     }
 
     [Theory]
-    [InlineData(TriggerStatus.MapInactive, GameRun.Refused)]
-    [InlineData(TriggerStatus.Filtered, GameRun.Refused)]
-    [InlineData(TriggerStatus.RateLimited, GameRun.Refused)]
-    [InlineData(TriggerStatus.UnknownAction, GameRun.UseKey)]
-    [InlineData(TriggerStatus.Failed, GameRun.UseKey)]
-    [InlineData(TriggerStatus.HoldNotAllowed, GameRun.UseKey)]
-    public async Task A_refusal_the_key_would_not_get_round_stops_and_any_other_falls_back(TriggerStatus answer, GameRun expected)
+    [InlineData(TriggerStatus.MapInactive, GameRun.Refused, "not here")]
+    [InlineData(TriggerStatus.Filtered, GameRun.Refused, "blocked")]
+    [InlineData(TriggerStatus.RateLimited, GameRun.Refused, "too soon")]
+    [InlineData(TriggerStatus.UnknownAction, GameRun.UseKey, null)]
+    [InlineData(TriggerStatus.Failed, GameRun.UseKey, null)]
+    [InlineData(TriggerStatus.HoldNotAllowed, GameRun.UseKey, null)]
+    public async Task A_refusal_the_key_would_not_get_round_stops_and_any_other_falls_back(TriggerStatus answer, GameRun expected, string? word)
     {
         var (app, endpoint) = await Game(answer, []);
         await using var _ = app;
@@ -237,6 +237,8 @@ public class GameRouteRunTests : IDisposable
 
         Assert.Equal(expected, run.Run);
         Assert.False(string.IsNullOrEmpty(run.Message));
+        // The word the key shows for a moment (1.3.58); a press that goes by key has none.
+        Assert.Equal(word, run.Word);
     }
 
     [Fact]
@@ -252,5 +254,6 @@ public class GameRouteRunTests : IDisposable
         var again = await setup.Route.RunAsync("spaceship_movement", "v_toggle_landing_system");
 
         Assert.Equal(GameRun.Refused, again.Run);
+        Assert.Equal("too soon", again.Word);
     }
 }

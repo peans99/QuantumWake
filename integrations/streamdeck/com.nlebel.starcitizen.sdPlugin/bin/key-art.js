@@ -141,19 +141,62 @@
     return lines.map((line, index) => `<text x="72" y="${(y + index * step).toFixed(1)}" font-size="${size}">${esc(line)}</text>`).join('');
   }
   const glyph = (icon, color, x, y, size) => `<g transform="translate(${x} ${y}) scale(${size / 24})" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[icon] || icons.command}</g>`;
-  const frame = (color, pressed, warn) => `<rect width="144" height="144" rx="12" fill="${pressed ? '#182938' : '#0a1018'}"/><rect x="2" y="2" width="140" height="140" rx="10" fill="none" stroke="${warn ? '#ffa08b' : color}" stroke-opacity="${pressed || warn ? 1 : .5}" stroke-width="${pressed || warn ? 3 : 1.5}"/><path d="M17 3h110" stroke="${color}" stroke-width="3"/>`;
+  /* The look (1.3.58). A key is lit from above in its own colour - a soft
+     wash behind the icon over a dark ground - with a bright strip along the
+     top and a hairline border; a pressed key darkens, takes a full-strength
+     border and sinks 2 px, so a press is felt on the glass. Gradients only:
+     the Stream Deck's SVG renderer (Qt SVG Tiny) draws no filters or blur. */
+  const hex = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  const mix = (color, toward, t) => '#' + hex(color).map((c, i) => Math.round(c + (hex(toward)[i] - c) * t).toString(16).padStart(2, '0')).join('');
+  const frame = (color, pressed, warn, edge) => {
+    const id = color.slice(1) + (pressed ? 'p' : '');
+    const top = mix(color, '#0a1018', pressed ? .9 : .82), border = edge || (warn ? '#ffa08b' : color);
+    return `<defs><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".55" stop-color="#0a1018"/><stop offset="1" stop-color="#06090e"/></linearGradient>`
+      + `<radialGradient id="h${id}" cx=".5" cy=".24" r=".5"><stop offset="0" stop-color="${color}" stop-opacity="${pressed ? .12 : .2}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>`
+      + `<rect width="144" height="144" rx="12" fill="url(#g${id})"/><rect width="144" height="144" rx="12" fill="url(#h${id})"/>`
+      + `<rect x="2" y="2" width="140" height="140" rx="10" fill="none" stroke="${border}" stroke-opacity="${pressed || warn || edge ? 1 : .42}" stroke-width="${pressed || warn || edge ? 3 : 1.5}"/>`
+      + `<path d="M22 3.5h100" stroke="${color}" stroke-opacity=".28" stroke-width="7" stroke-linecap="round"/><path d="M22 3.5h100" stroke="${pressed ? '#ffffff' : color}" stroke-width="3" stroke-linecap="round"/>`;
+  };
+  // A pressed key's face sinks a little, as a real key would.
+  const sink = (pressed, body) => pressed ? `<g transform="translate(0 2)">${body}</g>` : body;
   // A lamp in the top-right corner for a key the game's telemetry can speak
   // for (1.2.73): green when what it switches is on, dim when off, amber while
-  // gear or VTOL is moving. No lamp at all when nothing is known.
+  // gear or VTOL is moving - blinking since 1.3.58, as the game's own lamp
+  // does while it travels. No lamp at all when nothing is known.
   const LAMP = { on: '#5ef08a', off: '#3a4a5c', moving: '#ffbf3c' };
-  const lamp = lit => !LAMP[lit] ? ''
-    : (lit === 'on' ? `<circle cx="124" cy="20" r="12" fill="${LAMP.on}" fill-opacity=".22"/>` : '')
-      + `<circle cx="124" cy="20" r="7" fill="${LAMP[lit]}" stroke="#0a1018" stroke-width="2"/>`;
+  const lamp = (lit, blink) => {
+    if (!LAMP[lit]) return '';
+    const dim = lit === 'moving' && blink === false;
+    return (lit === 'on' || (lit === 'moving' && !dim) ? `<circle cx="124" cy="20" r="12" fill="${LAMP[lit]}" fill-opacity=".22"/>` : '')
+      + `<circle cx="124" cy="20" r="7" fill="${dim ? '#5a4a22' : LAMP[lit]}" stroke="#0a1018" stroke-width="2"/>`;
+  };
   // A live figure in the top-left corner (1.2.82): decoys left, boost
-  // reserve. Amber when it is low. Nothing when the game has not said.
-  const figure = value => !value?.text ? ''
-    // Smaller past two characters, so "64%" clears the icon at x 56.
-    : `<text x="12" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="${String(value.text).length <= 2 ? 21 : String(value.text).length === 3 ? 15 : 12}" font-weight="700" fill="${value.warn ? '#ffbf3c' : '#e8f4ff'}">${esc(value.text)}</text>`;
+  // reserve, pips off the screen. On a dark pill since 1.3.58, so it reads
+  // over the icon's wash. Amber when it is low. Nothing when the game has not said.
+  const figure = value => {
+    if (!value?.text) return '';
+    const text = String(value.text), size = text.length <= 2 ? 19 : text.length === 3 ? 15 : 12;
+    const w = Math.max(24, width(text, size) + 12), color = value.warn ? '#ffbf3c' : '#e8f4ff';
+    return `<rect x="8" y="12" width="${w.toFixed(1)}" height="${size + 8}" rx="${(size + 8) / 2}" fill="#06090e" fill-opacity=".85" stroke="${color}" stroke-opacity=".35"/>`
+      + `<text x="${(8 + w / 2).toFixed(1)}" y="${(12 + size + 2).toFixed(1)}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="700" fill="${color}">${esc(text)}</text>`;
+  };
+  /* What a press did (1.3.58), for a moment after it: a band across the
+     foot of the key in place of the key hint. Green when the game ran it,
+     amber when the game said no (with its reason in a word: NOT HERE,
+     BLOCKED, TOO SOON), red when nothing could be pressed. Before this a
+     refusal was the Stream Deck's own yellow triangle, the same for every
+     reason, and a press the game ran looked like any other. */
+  const FLASH = { game: '#2f9e5a', refused: '#d9901c', error: '#d8453a' };
+  const band = flash => {
+    if (!flash || !FLASH[flash.kind]) return '';
+    const text = String(flash.text || '').toUpperCase(), mark = flash.kind === 'game' ? '✓ ' : flash.kind === 'error' ? '✕ ' : '';
+    return `<rect x="7" y="111" width="130" height="26" rx="7" fill="${FLASH[flash.kind]}"/>`
+      + `<text x="72" y="129" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${fit(mark + text, 118, 15, 9)}" font-weight="800" fill="#ffffff">${esc(mark + text)}</text>`;
+  };
+  // How far through its hold a press is: a bar filling along the foot, for
+  // a key that has to be held (self destruct's half second, a pip held to max).
+  const holding = (progress, color) => progress == null ? ''
+    : `<rect x="10" y="137" width="124" height="4" rx="2" fill="#1c2733"/><rect x="10" y="137" width="${(124 * Math.max(0, Math.min(1, progress))).toFixed(1)}" height="4" rx="2" fill="${progress >= 1 ? '#5ef08a' : color}"/>`;
   const svg = (body, title) => `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144" style="letter-spacing:0"><title>${esc(title)}</title>${body}</svg>`;
   function renderKey(options) {
     const color = colorOf(options.color), key = options.keyText || '', label = String(options.label || '');
@@ -161,14 +204,19 @@
     let hints = key ? wrap(key, keySize, 124) : [];
     if (hints.length > 2) { keySize = 12; hints = wrap(key, keySize, 124); }
     const center = hints.length > 1 ? 78 : 81, iconSize = hints.length > 1 ? 28 : 32;
-    return svg(frame(color, options.pressed, options.warn) + lamp(options.lit) + figure(options.value)
+    const flash = options.flash && FLASH[options.flash.kind] ? options.flash : null;
+    return svg(frame(color, options.pressed, options.warn, flash ? FLASH[flash.kind] : null) + sink(options.pressed, lamp(options.lit, options.blink) + figure(options.value)
       + glyph(options.warn ? 'warning' : options.icon, options.warn ? '#ffa08b' : color, 72 - iconSize / 2, 12, iconSize)
       + `<g fill="#f5f8fc" font-weight="650" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif">${textBlock(label, center, 122, 36, hints.length > 1 ? 24 : 28)}</g>`
-      + (key ? `<path d="M16 115h112" stroke="#90a8c0" stroke-opacity=".24"/><g fill="#c9d6e5" text-anchor="middle" font-size="${keySize}" font-weight="600" font-family="Segoe UI, Arial, sans-serif">${hints.map((line, index) => `<text x="72" y="${hints.length > 1 ? 126 + index * 13 : 133}">${esc(line)}</text>`).join('')}</g>` : ''), label + (key ? ' · ' + key : '') + (LAMP[options.lit] ? ' · ' + options.lit : '') + (options.value?.text ? ' · ' + options.value.text : ''));
+      + (key && !flash ? `<path d="M16 115h112" stroke="#90a8c0" stroke-opacity=".24"/><g fill="#c9d6e5" text-anchor="middle" font-size="${keySize}" font-weight="600" font-family="Segoe UI, Arial, sans-serif">${hints.map((line, index) => `<text x="72" y="${hints.length > 1 ? 126 + index * 13 : 133}">${esc(line)}</text>`).join('')}</g>` : '')
+      + band(flash) + holding(options.progress, color)), label + (key ? ' · ' + key : '') + (LAMP[options.lit] ? ' · ' + options.lit : '') + (options.value?.text ? ' · ' + options.value.text : '') + (flash ? ' · ' + flash.text : ''));
   }
   function renderFolder(options) {
     const color = colorOf(options.color);
-    return svg(frame(color, false, false) + glyph(options.icon || 'command', color, 49, 13, 46)
+    // Two stacked tabs in the corner: this key opens a page, it presses nothing.
+    const opens = options.icon === 'back' || options.icon === 'next' ? ''
+      : `<g fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-opacity=".7"><path d="M114 14h16v12h-16z"/><path d="M118 10h16v12" stroke-opacity=".4"/></g>`;
+    return svg(frame(color, false, false) + opens + glyph(options.icon || 'command', color, 49, 13, 46)
       + `<g fill="#f5f8fc" font-weight="650" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif">${textBlock(options.label, 107, 122, 26)}</g>`, options.label || '');
   }
   /* Live keys (1.3.55): a reading from the game's telemetry, worked out by
@@ -187,15 +235,17 @@
     const a = Math.max(0, Math.min(1, ratio)) * 2 * Math.PI, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
     return ratio >= .999 ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>` : `<path d="M${cx} ${cy - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}"/>`;
   };
-  function liveBody(face, style, accent, history, base, status_ = 'live') {
+  function liveBody(face, style, accent, history, base, status_ = 'live', blink) {
     const text = face.text ?? '—', sub = face.sub || '';
     const main = (size, y) => line(text, y, fit(text, 124, size), face.level ? accent : '#f5f8fc');
     const second = y => sub ? line(sub, y, fit(sub, 124, 16, 11), '#a9bccf', 600) : '';
     if (face.lamps) {
       return face.lamps.map((lamp, i) => {
         const x = 7 + (i % 5) * 26.4, y = 42 + Math.floor(i / 5) * 42;
-        return `<rect x="${x}" y="${y}" width="24" height="34" rx="4" fill="${LAMP_FILL[lamp.state] || '#0f1720'}" stroke="#3a4a5c" stroke-width="${lamp.state ? 0 : 1}"/>`
-          + `<text x="${x + 12}" y="${y + 21}" text-anchor="middle" ${font} font-size="${lamp.name.length > 3 ? 7.5 : 10}" letter-spacing="-0.2" font-weight="700" fill="${lamp.state && lamp.state !== 'off' ? '#0a1018' : '#6d8296'}">${esc(lamp.name)}</text>`;
+        // A lamp the game flashes blinks here too (1.3.58): out on the off beat, its colour kept as an outline.
+        const dark = lamp.flash && blink === false, fill = LAMP_FILL[lamp.state];
+        return `<rect x="${x}" y="${y}" width="24" height="34" rx="4" fill="${dark ? '#1c2733' : fill || '#0f1720'}" stroke="${dark ? fill : '#3a4a5c'}" stroke-width="${dark ? 1.5 : lamp.state ? 0 : 1}"/>`
+          + `<text x="${x + 12}" y="${y + 21}" text-anchor="middle" ${font} font-size="${lamp.name.length > 3 ? 7.5 : 10}" letter-spacing="-0.2" font-weight="700" fill="${lamp.state && lamp.state !== 'off' && !dark ? '#0a1018' : '#6d8296'}">${esc(lamp.name)}</text>`;
       }).join('');
     }
     if (face.bars && style === 'columns') {
@@ -254,11 +304,15 @@
     let body;
     if (status === 'offline') body = line('OFFLINE', face?.sub ? 80 : 86, 24, '#6d8296') + (face?.sub ? line(face.sub, 108, fit(face.sub, 124, 14, 10), '#a9bccf', 600) : '');
     else if (!face) body = line('—', 92, 40, '#6d8296');
-    else body = `<g opacity="${status === 'stale' ? .45 : 1}">${liveBody(face, options.style, accent, options.history, status === 'live' ? base : accent, status)}</g>`
+    else body = `<g opacity="${status === 'stale' ? .45 : 1}">${liveBody(face, options.style, accent, options.history, status === 'live' ? base : accent, status, options.blink)}</g>`
       + (status === 'stale' ? `<rect x="44" y="118" width="56" height="18" rx="4" fill="#3a4a5c"/>` + line('STALE', 132, 12, '#e8f4ff') : '');
-    return svg(frame(accent, options.pressed, false)
-      + (options.dead && status === 'live' ? '<rect x="2" y="2" width="140" height="140" rx="10" fill="#ff3b30" fill-opacity=".22"/>' : '')
-      + line(title, 26, fit(title, 120, 15, 10), '#a9bccf', 700) + body,
+    // Critical pulses (1.3.58): the border beats in red with the blink, so a
+    // reading that needs the pilot now is seen out of the corner of an eye.
+    const flash = options.flash && FLASH[options.flash.kind] ? options.flash : null;
+    const pulse = status === 'live' && face?.level === 'critical' && options.blink !== false ? LEVEL.critical : null;
+    return svg(frame(accent, options.pressed, false, flash ? FLASH[flash.kind] : pulse)
+      + (options.dead && status === 'live' ? `<rect x="2" y="2" width="140" height="140" rx="10" fill="#ff3b30" fill-opacity="${options.blink === false ? .12 : .24}"/>` : '')
+      + sink(options.pressed, line(title, 26, fit(title, 120, 15, 10), '#a9bccf', 700) + body + band(flash)),
       title + ' · ' + (status === 'live' ? (face?.text ?? '—') : status) + (face?.sub ? ' · ' + face.sub : ''));
   }
   globalThis.QWDeckArt = Object.freeze({ icons, classify, prettyKey, renderKey, renderFolder, renderLive,

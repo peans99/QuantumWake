@@ -55,7 +55,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.7.0";
+    public const string PluginVersion = "1.2.8.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -421,8 +421,8 @@ public static class StreamDeckProfiles
                 return Results.Ok(new { route = "key", why = "this key waits for your finger, and the game's route cannot" });
             var game = await route.RunAsync(map, name, hold.Value);
             return Results.Ok(game.UseKey
-                ? new { route = "key", why = game.Message, ok = false }
-                : new { route = "game", why = game.Message, ok = game.Ran });
+                ? new { route = "key", why = game.Message, ok = false, word = game.Word }
+                : new { route = "game", why = game.Message, ok = game.Ran, word = game.Word });
         });
 
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));

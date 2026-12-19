@@ -568,6 +568,54 @@ all-lowercase debug ids such as `combathealtarget` are hyphenated, and 126
 labels too long for three lines still end in "…", with the full label shown
 when the key is selected in the preview.
 
+### Look, movement and answers (1.3.58)
+
+Every key is lit from above in its own colour: a gradient from a tint of it
+down to the dark ground, a soft wash behind the icon, a bright strip along the
+top and a hairline border. Pressed, it darkens, the border goes to full weight
+and the face sinks 2 px. Folder keys carry two stacked tabs in the corner, so
+a folder and a command no longer look alike. All of it is gradients and plain
+shapes: the Stream Deck draws keys with a small SVG renderer that has no
+filters, blur or SMIL, and a WebTest fails if any of those appear.
+
+**Movement is the plugin drawing a key again**, because the device shows each
+image as a still. One clock flips a beat every 500 ms, and it runs only while
+a key on screen needs it:
+
+| Blinks | Why |
+|---|---|
+| Gear or VTOL lamp while *moving* | the game's own lamp travels |
+| A warning light the game sends as `*_FLASHING` | the game flashes it |
+| A live reading at *critical* | the border beats red |
+| The pilot downed | the red wash beats |
+
+Everything else is drawn once per change, as before. Against a fake app over
+3 s, a steady key was drawn 2 times (its first image and the first answer) and
+a blinking one 7. A stale reading never blinks: it is the last one seen, not
+an alarm.
+
+**A press says what it did** for 1.2 s, in a band in place of the key hint:
+
+| Band | When |
+|---|---|
+| ✓ GAME, green | the game ran the action (1.3.54) |
+| NOT HERE / BLOCKED / TOO SOON, amber | the game answered `MAP_INACTIVE` / `FILTERED` / `RATE_LIMITED`, or a second press bounced |
+| GAME NOT IN FRONT, amber | *Only when focused* is on and Star Citizen is not in front |
+| ✕ NO KEY / ✕ FAILED, red | a key with no binding the game would not run, or the press failed |
+
+These replace the Stream Deck's yellow triangle, which looked the same for
+every reason. A press that goes by key shows no band: the key itself sinking
+is the answer, and nothing more is known about it. The word comes from the app
+(`word` in the answer to `/api/streamdeck/press`), so a plugin cannot drift
+from what the game said.
+
+**A hold fills a bar** along the foot for a long-press bind of 250 ms or more,
+green when it has been held long enough. The plugin holds the bind for its full
+time even when the finger lifts early, so the bar keeps filling through that.
+
+The keys need plugin 1.2.8.0. Folder, Back and More pictures are in the
+profile, so they change when the profile is installed again.
+
 ## Not yet measured
 
 - **The hardware.** Profiles have been built, unpacked and checked against the
