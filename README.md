@@ -450,8 +450,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.68
+### 1.3.69
 
+- **Stream Deck folder names fit their keys.** Names such as Tractor Beam,
+  Ship Systems, Live Combat and Live Fuel & Hull ran off both sides of the
+  key. They now wrap onto two or three lines at a size that fits, and game
+  names with no proper title (character_customizer) are spelled as words.
+  Download and install the profile again from the Stream Deck page to get
+  the new names.
 - **The MFD's Live menu is Ship systems, Stores and Target.** The Callouts
   page is gone: Target, Mining and every ship page already show each line
   along their bottom edge as it is said. A button you had set to Callouts

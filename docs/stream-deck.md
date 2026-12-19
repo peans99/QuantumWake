@@ -575,6 +575,26 @@ own title under the emblem; the first folder picture had "Ship & Utilities"
 drawn into it, and every folder showed two names on top of each other (fixed in
 1.2.10).
 
+**Folder names fit the key (1.3.69).** Stream Deck clips a title at the key's
+edges rather than wrapping it, and the names used to break every 12
+characters, which says nothing about width. Of the 67 folders on this install,
+17 ran off both sides. Two examples, in bold at 14 on a 72 px key: "Tractor
+Beam" measured 87 px and `RemoteRigidEntityController` 190 px.
+`FolderLabel` now measures each line in Arial Bold and takes the largest size
+that fits 60 px: one line at 14, two at 12, three at 10, then 9.
+- The profile names Arial (`FontFamily`), so the device draws in the face that
+  was measured.
+- Game ids with no name are spaced into words: `IFCS_controls` becomes "IFCS
+  Controls".
+- "Countermeasures" breaks at "Counter-".
+- A name still too long for three lines ends in "…" instead of being cut off
+  without notice.
+
+All 67 now fit. Check: headless Chrome rendered every key the plugin draws (all
+1,273 commands, each Live reading in every style, and every folder). None ran
+past the frame, in Segoe UI or with Arial Bold standing in. So far, the clipping
+was only ever in the titles the Stream Deck app draws itself.
+
 **Labels never break inside a word.** The device's SVG renderer has no canvas
 to measure text with, so widths come from a table of Segoe UI advances measured
 in Chrome. A label shrinks before it wraps; a word too wide for the key breaks

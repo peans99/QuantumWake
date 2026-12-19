@@ -149,6 +149,40 @@ public class StreamDeckTests
         foreach(var folder in folders) Assert.Contains(zip.Entries,e => e.FullName.EndsWith("/Profiles/"+folder+"/manifest.json"));
     }
 
+    /// <summary>
+    /// Folder names are drawn by the Stream Deck app, which clips a line at
+    /// the key's edges instead of wrapping it (1.3.69). These were the 17
+    /// of 67 folders on this install whose names ran off the key.
+    /// </summary>
+    [Theory]
+    [InlineData("Movement", "Movement", 12)]
+    [InlineData("Tractor Beam", "Tractor\nBeam", 12)]
+    [InlineData("Ship Systems", "Ship\nSystems", 12)]
+    [InlineData("Live Combat", "Live\nCombat", 12)]
+    [InlineData("Live Fuel & Hull", "Live Fuel\n& Hull", 12)]
+    [InlineData("Vehicles - Shields and Countermeasures", "Shields and\nCounter-\nmeasures", 10)]
+    [InlineData("spaceship_auto_weapons", "Spaceship\nAuto\nWeapons", 10)]
+    [InlineData("RemoteRigidEntityController", "Remote\nRigid Entity\nController", 10)]
+    [InlineData("IFCS_controls", "IFCS\nControls", 12)]
+    [InlineData("Flight", "Flight", 14)]
+    public void A_folder_name_takes_the_largest_size_whose_lines_fit_the_key(string name, string shown, int size)
+    {
+        var label = StreamDeckProfiles.FolderLabel(name);
+        Assert.Equal((shown, size), (label.Text, label.Size));
+        Assert.All(label.Text.Split('\n'), line => Assert.True(StreamDeckProfiles.TitleWidth(line, label.Size) <= 60, $"{line} at {label.Size}"));
+    }
+
+    [Fact] public void Folder_keys_name_the_face_their_titles_were_measured_in()
+    {
+        var commands = new[] { new DeckCommand("tractor/a", "Tractor Beam", "Tractor Beam Toggle", "n", "", null) };
+        using var zip = new ZipArchive(new MemoryStream(StreamDeckProfiles.Build("15", commands, null)));
+        var titled = zip.Entries.Where(e => e.FullName.Contains("/Profiles/") && e.FullName.EndsWith("/manifest.json"))
+            .SelectMany(e => { using var doc = JsonDocument.Parse(e.Open()); return doc.RootElement.GetProperty("Controllers")[0].GetProperty("Actions").EnumerateObject().Select(a => a.Value.GetProperty("States")[0].Clone()).ToList(); })
+            .Where(state => state.TryGetProperty("Title", out _)).ToList();
+        Assert.NotEmpty(titled);
+        Assert.All(titled, state => Assert.Equal(StreamDeckProfiles.FolderFont, state.GetProperty("FontFamily").GetString()));
+    }
+
     [Fact] public void Folder_back_and_more_keys_each_have_their_own_picture_inside_their_page()
     {
         var commands = Enumerable.Range(0, 40).Select(n => new DeckCommand("ship/" + n, "Ship", "Action " + n, "n", "", null)).ToList();

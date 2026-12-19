@@ -78,14 +78,103 @@ public static class StreamDeckProfiles
         return action is null ? baseLook : new DeckAppearance(action.Icon, action.Color ?? baseLook.Color);
     }
 
-    public static string FolderTitle(string text)
+    public static string FolderTitle(string text) => FolderLabel(text).Text;
+
+    /// <summary>A folder key's title and the size it is drawn at.</summary>
+    public sealed record FolderName(string Text, int Size);
+
+    /// <summary>
+    /// A folder's name as the Stream Deck app draws it under the emblem (1.3.69).
+    /// </summary>
+    /// <remarks>
+    /// The app draws a title itself and clips it at the key's edges rather than
+    /// wrapping it, so the lines have to fit before they get there. They used
+    /// to break at 12 characters, which is no measure of width: in bold at
+    /// 14, "Tractor Beam" is 87 px and "Live Combat" 80 on a 72 px key, and 17
+    /// of the 67 folders ran off both sides. Now each line is measured in Arial
+    /// Bold, which the profile names (<see cref="FolderFont"/>) so the device
+    /// draws in the face that was measured instead of a default nobody chose,
+    /// and the name takes the largest size that fits: one line at 14, two at
+    /// 12, three at 10, then 9.
+    /// </remarks>
+    public static FolderName FolderLabel(string text)
     {
-        var words = text.Replace("Vehicles - ", "").Replace("Flight - ", "").Split(' ');
-        var lines = new List<string>(); var line = "";
-        foreach (var word in words) { if (line.Length > 0 && line.Length + word.Length + 1 > 12) { lines.Add(line); line = word; } else line += (line.Length > 0 ? " " : "") + word; }
-        if (line.Length > 0) lines.Add(line);
-        return string.Join('\n', lines.Take(3));
+        // Countermeasures is 80 px even at 9; its own seam is the place to break it.
+        var words = Readable(text.Replace("Vehicles - ", "").Replace("Flight - ", "").Replace("Countermeasures", "Counter-measures"))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (size, most) in new[] { (14, 1), (12, 2), (10, 3), (9, 3) })
+        {
+            var lines = WrapTitle(words, size, false);
+            if (lines.Count <= most && lines.All(l => TitleWidth(l, size) <= TitleRoom))
+                return new(string.Join('\n', lines), size);
+        }
+        // Too long even at 9 on three lines: break inside words, said with a
+        // hyphen, and end on an ellipsis rather than off the key.
+        var cut = WrapTitle(words, 9, true);
+        if (cut.Count > 3)
+        {
+            cut = cut.Take(3).ToList();
+            var last = cut[2].TrimEnd('-');
+            while (last.Length > 1 && TitleWidth(last + "…", 9) > TitleRoom) last = last[..^1];
+            cut[2] = last + "…";
+        }
+        return new(string.Join('\n', cut), 9);
     }
+
+    /// <summary>The face folder titles are drawn in, named in the profile so it is the one measured.</summary>
+    public const string FolderFont = "Arial";
+
+    // Of the key's 72: the app keeps a margin either side, and a title flush
+    // to the edge reads as clipped even when it is not.
+    private const double TitleRoom = 60;
+
+    // Arial Bold advances per em for ' ' to '~', measured in Chrome (1.3.69).
+    private static readonly double[] TitleAdvances = [0.278,0.333,0.474,0.556,0.556,0.889,0.722,0.238,0.333,0.333,0.389,0.584,0.278,0.333,0.278,0.278,0.556,0.556,0.556,0.556,0.556,0.556,0.556,0.556,0.556,0.556,0.333,0.333,0.584,0.584,0.584,0.611,0.975,0.722,0.722,0.722,0.722,0.667,0.611,0.778,0.722,0.278,0.556,0.722,0.611,0.833,0.722,0.778,0.667,0.778,0.722,0.667,0.611,0.722,0.667,0.944,0.667,0.667,0.611,0.333,0.278,0.333,0.584,0.556,0.333,0.556,0.611,0.556,0.611,0.556,0.333,0.611,0.611,0.278,0.278,0.556,0.278,0.889,0.611,0.611,0.611,0.611,0.389,0.556,0.333,0.611,0.556,0.778,0.556,0.556,0.5,0.389,0.28,0.389,0.584];
+
+    internal static double TitleWidth(string line, int size) =>
+        line.Sum(ch => size * (ch is >= ' ' and <= '~' ? TitleAdvances[ch - ' '] : 1.0));
+
+    private static List<string> WrapTitle(string[] words, int size, bool hyphenate)
+    {
+        var lines = new List<string>(); var line = "";
+        // A word with a hyphen inside (Counter-measures, Zero-G) may wrap after
+        // it, and its pieces join without a space when they share a line.
+        var parts = words.SelectMany(w => w.Length > 1 && w.Trim('-').Contains('-')
+            ? System.Text.RegularExpressions.Regex.Split(w, "(?<=-)(?=.)").Select((p, i) => (p, glued: i > 0))
+            : [(w, false)]);
+        foreach (var (whole, glued) in parts)
+        {
+            var word = whole;
+            while (hyphenate && TitleWidth(word, size) > TitleRoom && word.Length > 3)
+            {
+                var take = 2;
+                while (take < word.Length - 2 && TitleWidth(word[..(take + 1)] + "-", size) <= TitleRoom) take++;
+                if (line.Length > 0) { lines.Add(line); line = ""; }
+                lines.Add(word[..take] + "-"); word = word[take..];
+            }
+            var joined = line.Length > 0 ? line + (glued ? "" : " ") + word : word;
+            if (line.Length > 0 && TitleWidth(joined, size) > TitleRoom) { lines.Add(line); line = word; }
+            else line = joined;
+        }
+        if (line.Length > 0) lines.Add(line);
+        return lines;
+    }
+
+    /// <summary>
+    /// Game ids the files never gave a name (character_customizer,
+    /// RemoteRigidEntityController) as words, so they can wrap at all: as one
+    /// word, the 190 px of RemoteRigidEntityController had nowhere to break.
+    /// </summary>
+    internal static string Readable(string name)
+    {
+        if (name.Contains(' ') || !(name.Contains('_') || System.Text.RegularExpressions.Regex.IsMatch(name, "[a-z][A-Z]")))
+            return name;
+        var spaced = System.Text.RegularExpressions.Regex.Replace(name.Replace('_', ' '), "(?<=[a-z])(?=[A-Z])", " ");
+        return string.Join(' ', spaced.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w =>
+            Acronyms.Contains(w) ? w.ToUpperInvariant() : char.ToUpperInvariant(w[0]) + w[1..]));
+    }
+
+    private static readonly HashSet<string> Acronyms = new(["ui", "ifcs", "hud", "eva", "voip", "mfd"], StringComparer.OrdinalIgnoreCase);
 
     // Keep this list aligned with the scan-code sender in integrations/streamdeck/bin/keys.js.
     private static readonly HashSet<string> Keys = new(("escape minus equals backspace tab lbracket rbracket enter lctrl semicolon apostrophe grave lshift backslash comma period slash rshift np_multiply lalt space capslock numlock scrolllock np_subtract np_add np_period np_enter rctrl np_divide ralt home up pgup left right end down pgdn insert delete mouse1 mouse2 mouse3 mwheel_up mwheel_down " + string.Join(' ', "abcdefghijklmnopqrstuvwxyz0123456789".ToCharArray()) + " " + string.Join(' ', Enumerable.Range(1, 24).Select(n => $"f{n}")) + " " + string.Join(' ', Enumerable.Range(0, 10).Select(n => $"np_{n}"))).Split(' '), StringComparer.OrdinalIgnoreCase);
@@ -608,12 +697,12 @@ public static class StreamDeckProfiles
             // fills the top half, so the title sits below it.
             object Folder(string child, string title, bool back = false, bool more = false)
             {
-                var shown = FolderTitle(title);
+                var (shown, size) = FolderLabel(title);
                 var appearance = GroupAppearance(title);
                 return new { ActionID = Id(), LinkedTitle = true, Name = title,
                     Settings = back ? (object)new { } : new { ProfileUUID = child }, State = 0,
                     States = new[] { new { Image = back ? "Images/back.png" : more ? "Images/next.png" : $"Images/{appearance.Icon}.png", ShowTitle = true, Title = shown,
-                        TitleColor = "#ffffff", FontSize = shown.Count(ch => ch == '\n') >= 2 ? 10 : shown.Contains('\n') ? 12 : 14, FontStyle = "Bold", TitleAlignment = "bottom" } },
+                        TitleColor = "#ffffff", FontFamily = FolderFont, FontSize = size, FontStyle = "Bold", TitleAlignment = "bottom" } },
                     UUID = back ? "com.elgato.streamdeck.profile.backtoparent" : "com.elgato.streamdeck.profile.openchild" };
             }
             void Page(string id, string title, List<object> items, bool back)
