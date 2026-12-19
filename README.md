@@ -450,7 +450,25 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.3
+### 1.4.4
+
+- **The Now page follows what you are doing.** With game telemetry on,
+  the cards for what you are doing come first:
+  - flying: the instruments and your route;
+  - in a fight: the target and weapons;
+  - mining: the fracture and refinery cards;
+  - on foot: contracts, party, checklist and trade.
+
+  Your own card order comes back when you untick *Follow the game*. The
+  instruments card opens on WEAPONS in combat and FLIGHT in the seat until
+  you pick a page.
+- **Where you are, as the game says it.** When Star Citizen 5.0 reports
+  your location, the console and the top bar use it instead of the app's
+  inference from the logs. They also show:
+  - the local law;
+  - an ARMISTICE badge and your crime stat;
+  - the contract you are tracking, with its current objective and the
+    time left.
 
 - **Stream Deck buttons the game presses for you.** Star Citizen 5.0 can
   run many actions for the app directly, with no keybinding and the game

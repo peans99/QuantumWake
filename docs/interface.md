@@ -181,6 +181,42 @@ them. Tick labels and side notes are dropped at that size; a tile's colour
 still marks a low reading. When both the console and the old status parts
 are ticked, the status card stands down so the two never repeat each other.
 
+### Following the game (1.4.4)
+
+The Now page used to be the same page whatever the pilot was doing. The
+console swapped the ship's tiles for the body's on foot, but the rest of the
+grid kept the pilot's own order. The live state now carries the situation
+telemetry gives: flying, in combat, mining, salvaging, scanning, driving or on
+foot. It is the same reading (`StreamDeckSituation.Of`) the deck's Follow Me
+keys and the Actions tab already used.
+
+- **The cards for the situation lead the grid.** A mining run puts Fracture,
+  Refinery, Instruments and Trade first; on foot, the briefing, jobs, party,
+  checklist, cargo transfer, trade and screen cards. Only the order changes.
+  A card the pilot hid stays hidden, and a card with nothing to show still
+  hides itself. The pilot's own order is kept underneath and comes back when
+  the situation goes or *Follow the game* is unticked. The toggle appears once
+  the game has named a situation, and with the game closed nothing follows.
+- **Instruments open on the page for the moment:** WEAPONS in a fight, FLIGHT
+  in the seat of a ship or vehicle. A page the pilot picks holds until the
+  situation changes.
+- **The game's own word, where 5.0 says it** (`GameSays`):
+  - the location hierarchy replaces the logs' inferred place, on the console
+    and in the top bar, marked "from the game" instead of with a confidence;
+  - an ARMISTICE chip, and CRIME STAT n above zero;
+  - the jurisdiction as *Law*;
+  - the tracked contract's title and giver, objective with its n/m, and time
+    left.
+
+  Protobuf never sends a `false`, so leaving a zone is indistinguishable from
+  not being told. Only "inside" is ever stated.
+
+None of the 5.0 fields has been seen in a real stream yet; they show as soon
+as the game sends them, and the logs' reading stays until then. Checked
+against the stand-in game: the toggle read "now on foot" at 8 s and "now
+flying" once seated. The 5.0 lines were drawn from a sample state in a
+throwaway page.
+
 ## The Actions page (1.3.76)
 
 *Actions*, beside *Now*, is the Stream Deck's command catalogue as touch

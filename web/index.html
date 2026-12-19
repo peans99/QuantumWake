@@ -356,6 +356,10 @@
       </div>
       <button class="ghost tiny" id="now-focus-open" hidden></button>
     </section>
+    <!-- Now follows the game (1.4.4): the cards for what the pilot is doing
+         lead the grid, as telemetry tells it. Only the order; nothing the
+         pilot hid comes back, and their own order returns with the toggle. -->
+    <label class="now-follow" id="now-follow-row" hidden><input type="checkbox" id="now-follow"> <span>Follow the game <em class="muted" id="now-follow-state"></em></span></label>
     <div class="now-card-visibility" id="now-card-visibility" hidden>
       <span class="muted">Hidden cards</span>
       <div id="now-hidden-card-list"></div>

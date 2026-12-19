@@ -9626,6 +9626,10 @@ body:not(.overlay) #view-now #now-status-card { display: none; }
 .console-where b { color: var(--c-ink); font-weight: 600; }
 .console-confidence { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-dim); }
 .console-confidence.low, .console-confidence.none { color: var(--c-warn); }
+.console-confidence.game { color: var(--c-ok, #5fd38d); }
+.now-follow { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 11.5px; }
+.now-follow[hidden] { display: none; }
+.now-follow em { font-style: normal; margin-left: 6px; }
 .console-ship-name { font-size: 24px; font-weight: 600; color: var(--c-ink); line-height: 1.15; margin-top: 6px; overflow-wrap: anywhere; }
 .console-ship-name a { color: inherit; text-decoration: none; }
 .console-states { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
@@ -9639,6 +9643,8 @@ body:not(.overlay) #view-now #now-status-card { display: none; }
 .console-fact { display: flex; gap: 12px; align-items: baseline; font-size: 13px; min-width: 0; }
 .console-fact dt { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-dim); font-weight: 700; flex: none; }
 .console-fact dd { margin: 0 0 0 auto; color: var(--c-ink); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A contract's title and objective are sentences (1.4.4): two lines, then cut. */
+.console-fact.long dd { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 .console-board { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .console-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }

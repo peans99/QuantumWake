@@ -49,6 +49,16 @@ public sealed record NowState
     /// fuel, warning lights, guns, health, nutrition. Null without a frame.
     /// </summary>
     public SeatNow? Seat { get; init; }
+
+    /// <summary>
+    /// What the pilot is doing, from fresh telemetry (1.4.4): flight, combat,
+    /// mining, salvage, scan, ground or foot - the same reading the deck's
+    /// Follow Me keys and the Actions tab follow. Null without a frame.
+    /// </summary>
+    public string? Situation { get; init; }
+
+    /// <summary>Place, law, crime stat and tracked contract as 5.0's telemetry states them (1.4.4); null without.</summary>
+    public GameSays? GameSays { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -848,6 +858,8 @@ public sealed partial class LiveSessionService : BackgroundService
                 _library.GameCommodities.Armoury.Armour,
                 _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
             Seat = SeatNow.From(frame),
+            Situation = StreamDeckSituation.Of(frame),
+            GameSays = GameSays.From(frame),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,

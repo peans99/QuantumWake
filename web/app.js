@@ -1004,11 +1004,69 @@ function applyNowCardOrder() {
 
   nowCardOrder = resolveNowOrder(natural, nowCardOrder);
 
-  for (const name of nowCardOrder) {
+  for (const name of nowFollowedOrder(nowCardOrder, nowSituation)) {
     const card = byName.get(name);
     if (card) grid.append(card);
   }
 }
+
+/* Now follows the game (1.4.4). Telemetry says what the pilot is doing -
+   flying, fighting, mining, salvage, scanning, driving or on foot, the same
+   reading the deck's Follow Me keys use - and the cards for it lead the
+   grid. Only the order changes: a card the pilot hid stays hidden, cards
+   with nothing to show still hide themselves, and the pilot's own order is
+   kept underneath, back the moment the situation goes or the toggle is off.
+   Without telemetry there is no situation and nothing moves. */
+const NOW_FOLLOW_KEY = 'qw-now-follow';
+const NOW_SITUATION_LEADS = {
+  flight: ['instruments', 'trip', 'briefing', 'job'],
+  combat: ['target', 'instruments', 'briefing'],
+  mining: ['fracture', 'refinery', 'instruments', 'trade'],
+  salvage: ['instruments', 'trade', 'briefing'],
+  scan: ['instruments', 'target', 'briefing'],
+  ground: ['instruments', 'trip', 'briefing'],
+  foot: ['briefing', 'job', 'party', 'checklist', 'transfer', 'trade', 'screen'],
+};
+const NOW_SITUATION_WORDS = { flight: 'Flying', combat: 'In combat', mining: 'Mining', salvage: 'Salvaging', scan: 'Scanning', ground: 'Driving', foot: 'On foot' };
+let nowFollow = (() => { try { return localStorage.getItem(NOW_FOLLOW_KEY) !== 'off'; } catch { return true; } })();
+let nowSituation = null;
+// The situation in which the pilot last picked an instruments page; a pick
+// holds until the situation changes, then following takes over again.
+let instrumentsPickedIn = null;
+
+/** The order to draw: the situation's cards first, in their own order, then the rest as the pilot left them. */
+function nowFollowedOrder(order, situation, follow = nowFollow) {
+  const leads = (follow && NOW_SITUATION_LEADS[situation]) || [];
+  const first = leads.filter((name) => order.includes(name));
+  return [...first, ...order.filter((name) => !first.includes(name))];
+}
+
+function followNowSituation(situation) {
+  const next = situation || null;
+  renderNowFollow(next);
+  if (next === nowSituation) return;
+  nowSituation = next;
+  instrumentsPickedIn = null;
+  applyNowCardOrder();
+}
+
+function renderNowFollow(situation = nowSituation) {
+  const row = $('#now-follow-row');
+  if (!row) return;
+  // Offered once the game has said what the pilot is doing at least once.
+  row.hidden = !situation && row.hidden;
+  $('#now-follow').checked = nowFollow;
+  $('#now-follow-state').textContent = situation ? tx('now {what}', { what: tx(NOW_SITUATION_WORDS[situation] || situation).toLowerCase() }) : '';
+}
+
+$('#now-follow')?.addEventListener('change', (event) => {
+  nowFollow = event.target.checked;
+  try { localStorage.setItem(NOW_FOLLOW_KEY, nowFollow ? 'on' : 'off'); } catch { /* lasts this visit */ }
+  instrumentsPickedIn = null;
+  applyNowCardOrder();
+  renderNowFollow();
+  if (typeof renderNowInstruments === 'function') renderNowInstruments();
+});
 
 function renderHiddenNowCards() {
   const tray = $('#now-card-visibility');
@@ -1414,10 +1472,12 @@ function renderFlightTelemetry(state) {
   // carry invisible telemetry fields.
   if (!ribbon || !system || !location || !ship || !link) return;
 
-  system.textContent = state.locationSystem || (state.inGame ? tx('Unknown system') : tx('In menus'));
+  // The game's own place (5.0, 1.4.4) when it says one: outermost is the system, innermost where you are.
+  const told = !gameClosed(state) && state.gameSays?.place?.length ? state.gameSays.place : null;
+  system.textContent = told?.[0] || state.locationSystem || (state.inGame ? tx('Unknown system') : tx('In menus'));
   location.textContent = state.travelling
     ? (state.travellingTo || tx('In quantum'))
-    : (state.location || tx('No current fix'));
+    : (told && told.length > 1 ? told[told.length - 1] : state.location || tx('No current fix'));
   ship.textContent = state.ship || '—';
   // Said where it came from (1.2.76): the seat the game reports, or the log's
   // last ship retrieved, which is not always the one being flown.
@@ -1469,6 +1529,8 @@ let liveFeedPrimed = false;
 
 function renderNow(state) {
   nowState = state;
+  // A closed game streams nothing; a situation left over is not one.
+  followNowSituation(gameClosed(state) ? null : state.situation);
   kioskNowChanged(state.prices);
   renderNowTransfers(state);
   reconNowChanged(state);
@@ -42237,12 +42299,24 @@ function instrumentsModel(reading, readAt, page, now = Date.now()) {
   return model && !model.message && model.kind !== 'body' ? model : null;
 }
 
+/**
+ * The page the card shows (1.4.4): while following, WEAPONS in a fight and
+ * FLIGHT in the seat of a ship or a vehicle, unless the pilot picked a page
+ * since the situation began. Other situations keep the pilot's page.
+ */
+function instrumentsPageFor(chosen, situation, pickedIn, follow = nowFollow) {
+  if (!follow || !situation || pickedIn === situation) return chosen;
+  if (situation === 'combat') return 'weapons';
+  if (situation === 'flight' || situation === 'ground') return 'fly';
+  return chosen;
+}
+
 function renderNowInstruments(now = Date.now()) {
   const card = $('#now-instruments-card');
   if (!card) return;
   // On an approach FLIGHT is the page, whatever was chosen, as on the MFD.
   const landing = Boolean(instrumentsReading && typeof QwMfd !== 'undefined' && QwMfd.landingWanted(instrumentsReading));
-  const page = landing ? 'fly' : instrumentsChosen;
+  const page = landing ? 'fly' : instrumentsPageFor(instrumentsChosen, nowSituation, instrumentsPickedIn);
   if (page === 'weapons' && instrumentsReading) askInstrumentWeaponNames(QwMfd.weaponNamesWanted(instrumentsReading)).catch(() => {});
   const model = instrumentsModel(instrumentsReading, instrumentsReadAt, page, now);
   card.hidden = !model;
@@ -42338,14 +42412,19 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   const seat = closed ? null : s.seat || null;
   const inShip = seat?.where === 'ship';
 
-  const where = [s.locationSystem, s.locationBody, s.location].filter((p, i, all) => p && all.indexOf(p) === i);
+  // The game's own word for the place (5.0, 1.4.4) beats the logs' inference:
+  // no confidence to state, so the line says where it came from instead.
+  const says = closed ? null : s.gameSays || null;
+  const told = says?.place?.length ? says.place.slice(-3) : null;
+  const where = told || [s.locationSystem, s.locationBody, s.location].filter((p, i, all) => p && all.indexOf(p) === i);
   const level = String(s.confidence || '').toLowerCase();
+  const doing = closed ? null : NOW_SITUATION_WORDS[s.situation] || null;
   const model = {
     where: where.length ? where : [closed ? tx('Game closed') : s.inGame ? tx('Unknown') : tx('In menus')],
-    confidence: s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
-    confidenceLevel: s.location ? level : '',
+    confidence: told ? tx('from the game') : s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
+    confidenceLevel: told ? 'game' : s.location ? level : '',
     ship: s.ship || null,
-    seat: seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
+    seat: doing ? tx(doing) : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
     states: [],
     quantum: null,
     facts: [],
@@ -42369,6 +42448,9 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     if (seat.coupled === false) model.states.push({ text: tx('DECOUPLED'), tone: 'on' });
     if (seat.gear) model.states.push({ text: String(seat.gear).toUpperCase() === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
   }
+  // Where the law stands, from the game (5.0): only what it said.
+  if (says?.armistice) model.states.push({ text: tx('ARMISTICE'), tone: 'on' });
+  if (says?.crimeStat > 0) model.states.push({ text: tx('CRIME STAT {n}', { n: says.crimeStat }), tone: 'warn' });
   // The log's word for a jump when the stream has none of its own.
   if (!model.quantum && s.travelling && !closed && s.travellingTo) model.quantum = { state: tx('QUANTUM'), destination: s.travellingTo, eta: null, distance: null, fromLog: true };
 
@@ -42446,6 +42528,14 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   fact(tx('Pilot'), s.handle);
   fact(tx('Server'), s.shardSeenName || s.shardShort || s.shard);
   fact(tx('Wake up at'), nowRespawnPlace);
+  fact(tx('Law'), says?.law);
+  const contract = says?.contract;
+  if (contract) {
+    fact(tx('Tracking'), contract.giver ? `${contract.title} · ${contract.giver}` : contract.title);
+    const steps = contract.total ? ` (${contract.done ?? 0}/${contract.total})` : '';
+    fact(tx('Objective'), contract.objective ? contract.objective + steps : steps.trim());
+    fact(tx('Ends in'), consoleEndsIn(contract.endsAt, now));
+  }
   fact(tx('Outside'), consoleEnvironment(s.environment));
 
   // The ten lights along the foot, as the MFD's POWER page draws them.
@@ -42467,6 +42557,16 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
         : tx('Waiting for the game’s telemetry: speed, shields and fuel appear as it streams.');
   }
   return model;
+}
+
+/** A contract's time left as "1 h 05 min" or "12 min", "ended" once past; null without an end. */
+function consoleEndsIn(endsAt, now = Date.now()) {
+  const at = endsAt ? Date.parse(endsAt) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const minutes = Math.floor((at - now) / 60000);
+  if (minutes < 0) return tx('ended');
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h ? tx('{h} h {m} min', { h, m: String(m).padStart(2, '0') }) : tx('{m} min', { m });
 }
 
 /** The air outside in one line, or null: the full sentence stays in the status card. */
@@ -42518,7 +42618,7 @@ function renderNowConsole(now = Date.now()) {
 
   const facts = $('#console-facts');
   facts.replaceChildren(...model.facts.map(([label, value]) => {
-    const row = el('div', 'console-fact');
+    const row = el('div', String(value).length > 28 ? 'console-fact long' : 'console-fact');
     row.append(el('dt', null, label), el('dd', null, value));
     return row;
   }));
@@ -43458,6 +43558,7 @@ function popInstrumentsCard(landing, now) {
 for (const name of INSTRUMENT_PAGES) {
   $(`#now-instruments-${name}`)?.addEventListener('click', () => {
     instrumentsChosen = name;
+    instrumentsPickedIn = nowSituation;
     try { localStorage.setItem(INSTRUMENTS_PAGE_KEY, name); } catch { /* the choice lasts this visit */ }
     renderNowInstruments();
   });
