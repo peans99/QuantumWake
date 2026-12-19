@@ -2015,7 +2015,7 @@ export async function mountTarget(host, cls) {
  * texture it draws nothing at all beside the game. Framed on every part's
  * box, as the Target page is, so a long nose or wide wings fill the panel.
  */
-export async function mountLoadout(host, cls) {
+export async function mountLoadout(host, cls, { flat = true } = {}) {
   host.innerHTML = '<div class="v3d-stage"><canvas></canvas></div>';
   const view = new ModelView(host, { quality: false, maxFps: 24 });
   view.renderer.setPixelRatio(1);
@@ -2039,7 +2039,9 @@ export async function mountLoadout(host, cls) {
   // A planform, the way an F/A-18's stores page draws the jet: one flat
   // shade, the outline glowing round it from the page's CSS. Paint and
   // lighting would only be noise under the station boxes.
-  view.scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x12313d });
+  // The Now page's ship panel (1.4.14) asks for the hull as it is painted:
+  // there the ship is the picture, with nothing drawn over it.
+  if (flat) view.scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x12313d });
   view.resize();
   view.frameTop = () => frameTop(view);
   view.frameTop();

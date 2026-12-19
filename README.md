@@ -450,8 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.13
+### 1.4.14
 
+- **The ship panel moves with the ship.** Streaks run past the hull faster
+  the quicker you fly, the engines glow and flare on boost, chevrons show
+  you climbing or sinking, and a compass turns under the nose near a planet.
+  In *Edit layout* you can pick *Still* instead, or *3D model from the game
+  files* to see your own ship drawn from the game's model. Nothing moves
+  when you are stopped, when the tab is hidden, or if Windows is set to
+  show fewer animations.
 - **Build your own Now page and save it.** *Edit layout* lets you drag
   cards by their handle (or move them with the arrows, which works on a
   tablet too), hide what you do not need and add any card from the list.

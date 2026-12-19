@@ -42602,6 +42602,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     faces: [],
     heading: null,
     gear: null,
+    motion: null,
     lamps: [],
     nominal: null,
     air: null,
@@ -42653,6 +42654,16 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   if (fly) {
     const speed = Number(fly.gauge.speed) || 0;
     const top = QwMfd.speedScale(speed);
+    const bearing = raw['vehicle.state.flight.instruments.heading'];
+    // What the panel's motion is drawn from (1.4.14): where the speed sits on
+    // the speed gauge's own scale, the climb, boost, and the heading when sent.
+    model.motion = {
+      speed: Math.abs(speed),
+      ratio: Math.min(1, Math.abs(speed) / top),
+      climb: null,
+      boost: raw['vehicle.state.flight.instruments.boost.engaged'] === true,
+      heading: bearing !== undefined && Number.isFinite(Number(bearing)) ? ((Number(bearing) % 360) + 360) % 360 : null,
+    };
     tiles.push({ id: 'speed', label: tx('Speed'), value: fmtInt(Math.round(speed)), unit: 'm/s', ratio: Math.min(1, Math.abs(speed) / top),
       ticks: ['0', fmtInt(top / 2), fmtInt(top)], tone: null, note: (fly.modes || [])[0] || null, source: 'telemetry' });
     const radar = fly.gauge.radar;
@@ -42666,6 +42677,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     }
     if (radar !== null) {
       const climb = Number(fly.gauge.climb) || 0;
+      model.motion.climb = climb;
       tiles.push({ id: 'vertical', label: tx('Vertical'), value: `${climb > 0 ? '+' : climb < 0 ? '−' : ''}${Math.abs(climb).toFixed(1)}`, unit: 'm/s',
         ratio: .5 + Math.max(-1, Math.min(1, climb / 50)) / 2, ticks: ['−50', '0', '+50'], centred: true, tone: null, source: 'telemetry' });
     }
@@ -43174,6 +43186,7 @@ function nowPanelModel(model, head) {
     counts: counts?.parts || [],
     gauges: ['hydrogen', 'quantum', 'boost', 'g'].flatMap((id) => nowGauges(byId.get(id))),
     foot: model.nominal || model.lamps.length ? { text: model.nominal?.text || '', tone: model.nominal?.tone || null, detail: null, lamps: model.lamps } : null,
+    motion: model.closed ? null : model.motion,
     picture: head.picture,
     note: model.closed ? tx('The game is closed: this is the last ship, not a reading.') : model.note,
   };
@@ -43206,6 +43219,99 @@ function nowPanelRingSvg(panel) {
     inner += `<circle class="none" cx="150" cy="150" r="${PANEL_R}"></circle>`;
   }
   return `<svg class="now-panel-svg" viewBox="0 0 300 300" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+/* ---------- the panel in motion (1.4.14) ----------
+   Decoration that only ever says what a reading already says. The streaks
+   run past the hull at a pace set by where the speed sits on the speed
+   gauge's own scale, the engines glow by the same measure and flare on
+   boost, chevrons drift the way the ship is climbing, and a compass ring
+   turns under the nose when the game sends a heading. No pitch or roll: the
+   stream sends neither. All of it is CSS on one node that is kept between
+   redraws, so a redraw changes a few attributes rather than restarting the
+   animation, and nothing animates while the ship is still, the tab is
+   hidden, the look is "Still", or the system asks for less motion. */
+
+const NOW_PANEL_LOOKS = [['', 'Moving'], ['still', 'Still'], ['3d', '3D model from the game files']];
+
+/** Bands rather than a continuous pace: a pace that changed every frame would make the streaks stutter. */
+function nowMotionModel(motion, look = '') {
+  if (!motion) return null;
+  const heading = motion.heading ?? null;
+  if (look === 'still') return { band: 0, climb: 0, boost: false, heading, still: true };
+  const band = motion.speed < 1 ? 0 : Math.max(1, Math.min(5, Math.ceil(motion.ratio * 5)));
+  const rate = Math.abs(motion.climb ?? 0);
+  const climb = rate < .5 ? 0 : Math.sign(motion.climb) * (rate >= 20 ? 2 : 1);
+  return { band, climb, boost: band > 0 && motion.boost, heading, still: false };
+}
+
+function nowCompassSvg() {
+  let ticks = '';
+  for (let d = 0; d < 360; d += 10) {
+    const major = d % 90 === 0;
+    ticks += `<line x1="150" y1="${major ? 1 : 4}" x2="150" y2="9" transform="rotate(${d} 150 150)"${major ? ' class="major"' : ''}></line>`;
+  }
+  return `<svg class="now-motion-compass" viewBox="0 0 300 300" focusable="false"><g class="rose">${ticks}<text x="150" y="34" text-anchor="middle">N</text></g><path class="lubber" d="M144 0h12l-6 9z"></path></svg>`;
+}
+
+let nowMotionEl = null;
+
+function nowMotionNode(m) {
+  if (!nowMotionEl) {
+    nowMotionEl = el('div', 'now-motion');
+    nowMotionEl.setAttribute('aria-hidden', 'true');
+    nowMotionEl.innerHTML = `<div class="now-motion-streaks">${'<i></i>'.repeat(10)}</div><div class="now-motion-glow"></div><div class="now-motion-climb"><i></i><i></i><i></i></div>${nowCompassSvg()}`;
+  }
+  const d = nowMotionEl.dataset;
+  d.band = String(m.band);
+  d.climb = String(m.climb);
+  d.boost = m.boost ? '1' : '0';
+  d.still = m.still ? '1' : '0';
+  d.heading = m.heading == null ? '' : '1';
+  nowMotionEl.style.setProperty('--heading', `${m.heading == null ? 0 : -Math.round(m.heading)}deg`);
+  return nowMotionEl;
+}
+
+/* The 3D look: the game's own model from straight above, nose up, drawn
+   once and then still (viewer3d.js mountLoadout, painted rather than the
+   MFD's flat planform). Until it is in, and for good when the install has
+   no model the viewer can read or the browser has no WebGL, the flat
+   picture stands in. */
+let nowModel = null;
+
+function nowModelNode(picture) {
+  if (nowModel?.cls === picture.cls) return nowModel.node;
+  dropNowModel();
+  const node = el('div', 'now-hull-model');
+  const flat = nowHullNode(picture, 'model');
+  const host = el('div', 'now-hull-model-host');
+  node.append(flat, host);
+  const mine = nowModel = { cls: picture.cls, node, view: null };
+  if (typeof window.WebGL2RenderingContext !== 'function') {
+    node.classList.add('failed');
+    return node;
+  }
+  loadModelViewer()
+    .then((viewer) => viewer.mountLoadout(host, picture.cls, { flat: false }))
+    .then((view) => {
+      if (nowModel !== mine) { view.dispose(); return; }
+      mine.view = view;
+      node.classList.add('ready');
+    })
+    .catch(() => { if (nowModel === mine) node.classList.add('failed'); });
+  return node;
+}
+
+function dropNowModel() {
+  nowModel?.view?.dispose();
+  nowModel = null;
+}
+
+/** The ship panel's look: the worn layout's, or the editor's while it is open. */
+function nowPanelLook() {
+  if (nowEditing) return $('#now-layout-look')?.value || '';
+  const worn = nowLayouts.find((l) => l.name === nowLayoutWorn);
+  return worn?.variants?.panel || '';
 }
 
 function nowPanelFigure(f) {
@@ -43272,7 +43378,7 @@ function renderNowConsole(now = Date.now()) {
   const model = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt, now);
   const head = nowHeadlineModel(nowState, model);
   // Fifteen frames a second of the same figures are not fifteen redraws.
-  const key = JSON.stringify([model, head]);
+  const key = JSON.stringify([model, head, nowPanelLook()]);
   if (key === nowConsoleDrawn) return;
   nowConsoleDrawn = key;
 
@@ -43369,16 +43475,25 @@ function renderNowPanel(panel) {
   head.append(nowIcon(panel.mode === 'foot' ? 'body' : 'ship', 'now-icon'), el('span', 'title', panel.title));
   if (panel.aside) head.append(el('span', 'aside', panel.aside));
 
-  const scene = el('div', 'now-panel-scene');
-  const left = el('div', 'now-panel-side left');
-  left.append(...panel.left.map(nowPanelFigure));
-  const centre = el('div', 'now-panel-centre');
-  const ring = el('div', 'now-panel-ring');
+  // The scene is kept between redraws, not rebuilt: a node taken out of the
+  // page restarts its animations, and the 3D canvas would be torn down.
+  const { scene, left, centre, ring, art, right } = nowPanelScene || (nowPanelScene = nowPanelSceneNodes());
+  left.replaceChildren(...panel.left.map(nowPanelFigure));
   ring.innerHTML = nowPanelRingSvg(panel);
-  const art = el('div', 'now-panel-art');
-  art.append(nowHullNode(panel.picture, 'panel'));
-  centre.append(ring, art);
-  const right = el('div', 'now-panel-side right');
+  const look = nowPanelLook();
+  card.dataset.look = look;
+  const model3d = look === '3d' && panel.mode === 'ship' && panel.picture?.cls;
+  if (!model3d) dropNowModel();
+  const picture = model3d ? nowModelNode(panel.picture) : nowHullNode(panel.picture, 'panel');
+  if (art.children[0] !== picture) art.replaceChildren(picture);
+  const motion = panel.mode === 'ship' ? nowMotionModel(panel.motion, look) : null;
+  if (motion) {
+    const node = nowMotionNode(motion);
+    if (node.parentElement !== centre) ring.after(node);
+  } else if (nowMotionEl?.parentElement) {
+    nowMotionEl.remove();
+  }
+  right.replaceChildren();
   if (panel.mode === 'ship' && panel.shields) {
     right.append(nowPanelFigure({ id: 'shields', label: tx('Shields'), value: panel.shields.value, unit: panel.shields.unit, tone: panel.shields.tone, note: panel.shields.note }));
   }
@@ -43401,9 +43516,8 @@ function renderNowPanel(panel) {
     }
     right.append(counts);
   }
-  scene.append(left, centre, right);
 
-  const parts = [head, scene];
+  const parts = [];
   if (panel.gauges.length) {
     const row = el('div', `now-gauge-row now-panel-gauges n${panel.gauges.length}`);
     row.append(...panel.gauges.map(nowGaugeNode));
@@ -43421,7 +43535,25 @@ function renderNowPanel(panel) {
     }
     parts.push(foot);
   }
-  body.replaceChildren(...parts);
+  for (const child of [...body.children]) if (child !== scene) child.remove();
+  if (scene.parentElement !== body) body.append(scene);
+  body.prepend(head);
+  let last = scene;
+  for (const part of parts) { last.after(part); last = part; }
+}
+
+let nowPanelScene = null;
+
+function nowPanelSceneNodes() {
+  const scene = el('div', 'now-panel-scene');
+  const left = el('div', 'now-panel-side left');
+  const centre = el('div', 'now-panel-centre');
+  const ring = el('div', 'now-panel-ring');
+  const art = el('div', 'now-panel-art');
+  centre.append(ring, art);
+  const right = el('div', 'now-panel-side right');
+  scene.append(left, centre, right);
+  return { scene, left, centre, ring, art, right };
 }
 
 function renderNowContract(c) {
@@ -43532,7 +43664,7 @@ function nowLayoutFromPage(name, use) {
     cards: [...resolveNowOrder(nowNaturalCards(), nowCardOrder), 'record'],
     hidden: [...hiddenNowCards],
     use: use || '',
-    variants: {},
+    variants: $('#now-layout-look')?.value ? { panel: $('#now-layout-look').value } : {},
   };
 }
 
@@ -43549,6 +43681,8 @@ function wearNowLayout(name, persist = true) {
   applyNowCardOrder();
   renderHiddenNowCards();
   renderNowLayoutPicker();
+  nowConsoleDrawn = null;
+  if (nowState) renderNowConsole();
 }
 
 /** Follow the game's half of layouts: the situation changed, so maybe the layout does. */
@@ -43667,6 +43801,8 @@ function startNowEdit() {
   $('#now-layout-edit').setAttribute('aria-pressed', 'true');
   $('#now-layout-edit').textContent = tx('Editing…');
   $('#now-layout-name').value = name || tx('My layout');
+  const look = $('#now-layout-look');
+  if (look) look.value = layout?.variants?.panel || '';
   $('#now-layout-use').value = layout?.use || '';
   $('#now-layout-delete').hidden = !layout;
   $('#now-layout-note').hidden = true;
@@ -43756,6 +43892,19 @@ function initNowLayouts() {
   $('#now-layout-cancel')?.addEventListener('click', cancelNowEdit);
   $('#now-layout-default')?.addEventListener('click', backToQuantumWakes);
   $('#now-layout-delete')?.addEventListener('click', () => { deleteNowLayout().catch(() => {}); });
+  const look = $('#now-layout-look');
+  if (look) {
+    look.replaceChildren(...NOW_PANEL_LOOKS.map(([value, label]) => {
+      const option = el('option', null, tx(label));
+      option.value = value;
+      return option;
+    }));
+    // Shown as it is chosen, so the choice is made by looking.
+    look.addEventListener('change', () => { nowConsoleDrawn = null; renderNowConsole(); });
+  }
+  // A hidden tab draws nothing anyway; this says so to the CSS as well, so
+  // the streaks stop rather than run on unseen.
+  document.addEventListener?.('visibilitychange', () => document.body.classList.toggle('now-tab-hidden', document.hidden === true));
   const use = $('#now-layout-use');
   if (use) {
     use.replaceChildren(...NOW_LAYOUT_USES.map(([value, label]) => {
@@ -43820,10 +43969,18 @@ const TONIGHT_EVENTS = {
 const TONIGHT_TWINS = { ACTOR_DEAD: 'death', ACTOR_DOWNED: 'incapacitated', ACTOR_RESPAWN: 'respawn', MISSION_STATE_COMPLETED: 'contract-done' };
 
 /** One logbook entry as a sentence, or null for one not worth a line on this page. */
+/* A ship the page never knew by name, said from its record name without the
+   maker's code: "ANVL_Hornet_F7C_Mk2" is "Hornet F7C Mk2". */
+function tonightRecordName(cls) {
+  const parts = String(cls).split('_').filter(Boolean);
+  if (parts.length > 1 && /^[A-Z]{3,5}$/.test(parts[0])) parts.shift();
+  return parts.join(' ');
+}
+
 function tonightLogbookText(entry, shipNames = null) {
   const v = entry.value;
   switch (entry.topic) {
-    case 'ship': return v ? tx('Into the {ship}', { ship: shipNames?.[v] || String(v).replace(/_/g, ' ') }) : tx('Left the ship');
+    case 'ship': return v ? tx('Into the {ship}', { ship: shipNames?.[v] || tonightRecordName(v) }) : tx('Left the ship');
     case 'seat': {
       // "SEATED · PILOT", "ON_FOOT" or "EVA" (TelemetryTopics.SeatOf).
       const [where, role] = String(v || '').split(' · ');

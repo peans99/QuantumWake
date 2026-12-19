@@ -402,6 +402,44 @@ redrawn only when what they say changes.
   whatever the tray said, can now be added; a page arranged before keeps it
   hidden, as it looked.
 
+### The ship panel in motion (1.4.14)
+
+"We could have a ship like moving slow fast kinda animated" (Nicolas,
+December 2026). The panel moves only to say what a reading already says;
+nothing in it is a number of its own.
+
+- **Speed.** Streaks run past the hull, more of them and faster the
+  further the speed sits up the speed gauge's own scale (the same
+  `QwMfd.speedScale` the gauge draws, in fifths). The engines glow behind
+  the tail by the same measure. Stopped, nothing streaks and nothing glows.
+- **Boost**, when the stream says it is engaged: a longer, whiter flame and
+  a ring that pulses round the hull. Not while stopped.
+- **Climb**: chevrons beside the hull drift up or down, three of them at
+  20 m/s or more. Under half a metre a second there are none.
+- **Heading**: a compass ring turns under the nose, with a notch at the top
+  for where the nose points. Only when the game sends a heading, which it
+  does near a planet and not in space; an absent heading draws no compass
+  rather than north. There is no pitch or roll: the stream sends neither.
+- **Shields** stay as 1.4.11 drew them, one arc per face.
+- **Looks**, chosen in the layout editor under *Ship panel* and saved with
+  the layout: *Moving*, *Still* (the same picture with nothing moving; the
+  heading still turns, being a reading), and *3D model from the game files*:
+  the hull from the install, painted, from straight above with the nose up
+  (`viewer3d.js` `mountLoadout`, without the MFD's flat planform shade). It
+  is drawn once and then still: no turntable, no render loop. The flat
+  picture shows while it loads, and stays if the install has no model the
+  viewer reads or the browser has no WebGL.
+- **When nothing moves.** Everything is CSS on one node the panel keeps
+  between redraws, so fifteen redraws a second change a few attributes
+  rather than restarting the animation. It all stops with the look on
+  *Still*, in the overlay, while the tab is hidden, and when the system asks
+  for less motion (`prefers-reduced-motion`).
+
+Checked against the stand-in game at 24 m/s and at 1,180 m/s with boost,
+and the 3D look against this install's Hornet F7C Mk II, rendered in
+headless Chrome with software WebGL. Boost and heading are 5.0 telemetry
+fields; boost has not yet been seen in a real stream.
+
 ## The Actions page (1.3.76)
 
 *Actions*, beside *Now*, is the Stream Deck's command catalogue as touch

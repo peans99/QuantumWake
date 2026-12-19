@@ -144,7 +144,7 @@ public sealed class NowTonightTests
               { at: '2026-12-19T20:25:00Z', topic: 'seat', value: 'SEATED · TURRET' } ] }, Date.parse('2026-12-19T21:00:00Z'));
             """);
 
-        Assert.Equal("Into the DRAK Cutlass Black, co pilot seat|In the turret seat|Left the ship, on foot",
+        Assert.Equal("Into the Cutlass Black, co pilot seat|In the turret seat|Left the ship, on foot",
             page.Text("__t.lines.map((l) => l.text).join('|')"));
     }
 
