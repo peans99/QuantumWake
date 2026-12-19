@@ -248,7 +248,8 @@ public static class TelemetrySchemaCheck
     {
         [TelemetryKind.Bool] = [8], [TelemetryKind.Float] = [2], [TelemetryKind.Int32] = [5],
         [TelemetryKind.Int64] = [3], [TelemetryKind.UInt32] = [13], [TelemetryKind.String] = [9],
-        [TelemetryKind.Enum] = [14], [TelemetryKind.Message] = [11],
+        [TelemetryKind.Enum] = [14], [TelemetryKind.Message] = [11], [TelemetryKind.Double] = [1],
+        [TelemetryKind.UInt64] = [4],
     };
 
     /// <summary>Every way the exe's schema differs from the table. Empty means the decoder reads this build as written.</summary>
@@ -256,11 +257,13 @@ public static class TelemetrySchemaCheck
     {
         var diffs = new List<string>();
 
-        var expected = $"{TelemetrySchema.Service}.{TelemetrySchema.StreamMethod}(TelemetryStreamRequest) returns (stream {TelemetrySchema.Root})";
-        foreach (var m in exe.Methods.Where(m => m != expected))
+        var expected = TelemetrySchema.Calls
+            .Select(c => $"{TelemetrySchema.Service}.{c.Name}({c.Request}) returns ({(c.Streams ? "stream " : "")}{c.Response})")
+            .ToList();
+        foreach (var m in exe.Methods.Where(m => !expected.Contains(m)))
             diffs.Add($"call not in the table: {m}");
-        if (!exe.Methods.Contains(expected))
-            diffs.Add($"call missing from the exe: {expected}");
+        foreach (var m in expected.Where(m => !exe.Methods.Contains(m)))
+            diffs.Add($"call missing from the exe: {m}");
 
         foreach (var (name, fields) in exe.Messages)
         {
@@ -299,8 +302,11 @@ public static class TelemetrySchemaCheck
                 if (vNumber < 0 || vNumber >= ours.Length || ours[vNumber] != bare)
                     diffs.Add($"{name}: exe has {vName} = {vNumber}");
             }
-            if (values.Length != ours.Length)
-                diffs.Add($"{name}: exe has {values.Length} values, table has {ours.Length}");
+            // A number the exe skips is kept in the table as its own digits, so
+            // the index stays the number (ActorOperatorMode has no 10, 1.3.44).
+            var named = ours.Count(o => !o.All(char.IsAsciiDigit));
+            if (values.Length != named)
+                diffs.Add($"{name}: exe has {values.Length} values, table has {named}");
         }
         foreach (var name in TelemetrySchema.Enums.Keys.Where(k => !exe.Enums.ContainsKey(k)))
             diffs.Add($"enum gone from the exe: {name}");

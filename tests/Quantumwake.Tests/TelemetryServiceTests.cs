@@ -132,6 +132,74 @@ public class TelemetryServiceTests : IDisposable
         return (mock, store, service);
     }
 
+    /// <summary>
+    /// A pasted passphrase reaches a game that checks it, and a wrong one is
+    /// said as refused rather than as a stream that never came (1.3.34).
+    /// </summary>
+    [Fact]
+    public async Task A_pasted_passphrase_opens_a_game_that_asks_and_a_wrong_one_is_refused()
+    {
+        var (app, endpoint) = await TelemetryClientTests.Serve(async context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            if (context.Request.Headers.Authorization.FirstOrDefault() != "Bearer q7Xk2mPa")
+            {
+                context.Response.Headers["grpc-status"] = "16";
+                return;
+            }
+            // Accepted and quiet, as the game is in its menu.
+            await context.Response.Body.FlushAsync();
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { });
+        });
+        await using var _ = app;
+
+        var store = new TelemetryStore(_dir);
+        store.Change(s => s with { Endpoint = endpoint, Enabled = true, Passphrase = "wrong" });
+        var service = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => true);
+        await service.StartAsync(CancellationToken.None);
+
+        await Until(() => service.Link == TelemetryLink.Unauthenticated);
+        Assert.Equal("unauthenticated", TelemetryService.Name(service.Link));
+
+        store.Change(s => s with { Passphrase = "q7Xk2mPa" });
+        await Until(() => service.Link == TelemetryLink.Quiet);
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// A game that crashes mid-stream cuts the connection under a read. That
+    /// once escaped the reader, and a background service that throws stops
+    /// the host: the game going down took Quantum Wake with it (1.3.55).
+    /// </summary>
+    [Fact]
+    public async Task A_connection_cut_mid_stream_is_a_dropped_link_not_a_crash()
+    {
+        var connects = 0;
+        var (app, endpoint) = await TelemetryClientTests.Serve(async context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            await TelemetryClientTests.Frame(context.Response, TelemetryFrameTests.Flying());
+            await context.Response.Body.FlushAsync();
+            await Task.Delay(100);
+            if (Interlocked.Increment(ref connects) == 1)
+            {
+                context.Abort();
+                return;
+            }
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { });
+        });
+        await using var _ = app;
+
+        var store = new TelemetryStore(_dir);
+        store.Change(s => s with { Endpoint = endpoint, Enabled = true });
+        var service = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => true);
+        await service.StartAsync(CancellationToken.None);
+
+        await Until(() => Volatile.Read(ref connects) >= 2 && service.Link == TelemetryLink.Streaming);
+        Assert.False(service.ExecuteTask!.IsFaulted);
+        await service.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task Off_means_no_connection_at_all()
     {
@@ -317,6 +385,14 @@ public class TelemetrySettingsTests
     }
 
     [Fact]
+    public void A_pasted_passphrase_is_kept_trimmed_and_a_bad_one_is_not()
+    {
+        Assert.Equal("q7Xk2mPa", TelemetryStore.CleanPassphrase("  q7Xk2mPa \n"));
+        Assert.Null(TelemetryStore.CleanPassphrase("-q7Xk2mPa"));
+        Assert.Null(TelemetryStore.CleanPassphrase("   "));
+    }
+
+    [Fact]
     public void It_starts_off_and_survives_a_restart()
     {
         var dir = Path.Combine(Path.GetTempPath(), "qw-tstore-" + Guid.NewGuid().ToString("N"));
@@ -417,5 +493,37 @@ public class TelemetryUserCfgTests : IDisposable
     {
         Assert.False(TelemetryUserCfg.SwitchOff(_root));
         Assert.False(File.Exists(TelemetryUserCfg.PathIn(_root)));
+    }
+
+    /// <summary>
+    /// Game Telemetry Actions (1.3.52) is a permission of its own: turning
+    /// telemetry on never adds it, its button adds it with whatever telemetry
+    /// line is missing, and switching off takes it out with the rest.
+    /// </summary>
+    [Fact]
+    public void Actions_are_their_own_line_and_leave_with_the_rest()
+    {
+        var path = TelemetryUserCfg.PathIn(_root);
+        File.WriteAllText(path, "g_language = english\r\n");
+
+        Assert.True(TelemetryUserCfg.SwitchOn(_root));
+        Assert.False(TelemetryUserCfg.ActionsOn(File.ReadAllText(path)));
+
+        Assert.True(TelemetryUserCfg.SwitchActionsOn(_root));
+        Assert.Equal("g_language = english\r\n" + Both + TelemetryUserCfg.ActionsLine + "\r\n", File.ReadAllText(path));
+        Assert.True(TelemetryUserCfg.ActionsOn(File.ReadAllText(path)));
+        Assert.False(TelemetryUserCfg.SwitchActionsOn(_root));
+
+        Assert.True(TelemetryUserCfg.SwitchOff(_root));
+        Assert.Equal("g_language = english\r\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void The_actions_button_alone_brings_the_telemetry_lines_it_needs()
+    {
+        Assert.True(TelemetryUserCfg.SwitchActionsOn(_root));
+        var text = File.ReadAllText(TelemetryUserCfg.PathIn(_root));
+        Assert.True(TelemetryUserCfg.IsOn(text));
+        Assert.True(TelemetryUserCfg.ActionsOn(text));
     }
 }

@@ -449,6 +449,10 @@ function showView(name) {
 
   if (!target) return;
 
+  // The Routes prompts live on the body, over every page: one left open
+  // must not follow the pilot to the next.
+  if (name !== 'routes') for (const prompt of $$('.qw-prompt')) prompt.hidden = true;
+
   // The page notice is about this page, so it is redrawn with it rather than
   // on the next poll: Controls should not spend a second saying Ledger is waiting.
   shownView = name;
@@ -1465,6 +1469,7 @@ let liveFeedPrimed = false;
 function renderNow(state) {
   nowState = state;
   kioskNowChanged(state.prices);
+  renderNowTransfers(state);
   reconNowChanged(state);
   tradeRunNowChanged(state);
   $('#link').classList.toggle('live', !!state.connected);
@@ -1638,7 +1643,7 @@ const FEED_KINDS = {
   quantum: 'quantum', incapacitated: 'incapacitated', party: 'party', contract: 'contract',
   payout: 'payout', medbed: 'medbed', refinery: 'refinery', blueprint: 'blueprint',
   'contract-done': 'contract-done', death: 'death', kill: 'kill', 'screen-differs': 'screen-differs',
-  'prices-read': 'prices', 'run-step': 'run',
+  'prices-read': 'prices', 'run-step': 'run', 'cargo-ready': 'cargo',
 };
 
 const feedKind = (kind) => (FEED_KINDS[kind] ? tx(FEED_KINDS[kind]) : kind);
@@ -1668,6 +1673,8 @@ const TOAST_KINDS = {
   // visit and only its detail grows as the list is scrolled. Standing at the
   // kiosk, this is how a pilot knows the prices landed without alt-tabbing.
   'prices-read': tx('Prices captured'),
+  // The hangar's clock ran out: the ship can be taken out (1.2.145).
+  'cargo-ready': tx('Cargo transfer complete'),
 
   // A delivery on the run being flown, with what it made and the next step.
   'run-step': tx('Delivered'),
@@ -5534,6 +5541,21 @@ function renderLootPlaces(panel, data, hasSlots) {
   panel.append(section);
 }
 
+/**
+ * A 5.0 land's encounter setting in words: CombatEasy reads "combat, easy".
+ * The game's own two words are kept rather than turned into "hostile" and
+ * "friendly", which nobody has checked against what the people there do.
+ */
+function landEncounter(preset) {
+  const m = /^([A-Z][a-z]+)(Easy|Medium|Hard)?$/.exec(preset || '');
+  if (!m) return null;
+  const kind = m[1].toLowerCase();
+  return {
+    combat: kind === 'combat',
+    text: m[2] ? tx('{kind} encounters, {level}', { kind, level: m[2].toLowerCase() }) : tx('{kind} encounters', { kind }),
+  };
+}
+
 function lootPlacesTable(rows) {
   const table = el('table', 'loot-where-table loot-places-table');
   const headRow = el('tr');
@@ -5562,7 +5584,15 @@ function lootPlacesTable(rows) {
     tr.append(el('td', 'num', lootPercent(place.chance)));
     tr.append(el('td', 'num muted', String(place.spots)));
     tr.append(el('td', 'muted', place.containerName || ''));
-    tr.append(el('td', 'muted', place.label));
+    const kind = el('td', 'muted', place.label);
+    const meet = landEncounter(place.encounter);
+    if (meet) {
+      kind.append(' · ');
+      const tag = el('span', meet.combat ? 'warn' : null, meet.text);
+      tag.title = tx('What the game files set up meeting people in this land as. Outlaw lands are set to combat, lawful ones to social. Not yet seen in game.');
+      kind.append(tag);
+    }
+    tr.append(kind);
     tr.append(el('td', 'num muted', lootRespawn(place.respawnSeconds)));
     body.append(tr);
   }
@@ -7103,6 +7133,11 @@ function renderBlueprintDetail(body, data) {
   if (data.shopPrice) makes.append(el('span', 'muted', ` · ${tx('or buy one for {price}', { price: money(data.shopPrice) })}`));
   body.append(makes);
 
+  // 5.0's ship fabricators make some categories faster than a standard one.
+  for (const faster of data.faster || []) {
+    body.append(el('p', 'ref-holding blueprint-faster', blueprintFasterLine(faster)));
+  }
+
   const recipe = refSection(tx('Recipe'));
   const list = el('ul', 'ref-materials');
   for (const material of data.materials || []) {
@@ -7204,6 +7239,48 @@ function refPartsTable(parts) {
   return wrap;
 }
 
+/**
+ * A hull's claim wait and fee. The install's own figures lead; the community
+ * dataset's expedite fee is the fallback for a ship the install has no block for.
+ */
+function shipClaimText(claim, community) {
+  if (claim?.standardMinutes > 0) {
+    const minutes = (m) => m >= 10 ? Math.round(m) : Math.round(m * 10) / 10;
+    return [
+      tx('~{minutes}m standard', { minutes: minutes(claim.standardMinutes) }),
+      claim.expeditedMinutes > 0 ? tx('~{minutes}m expedited', { minutes: minutes(claim.expeditedMinutes) }) : null,
+      claim.expediteFee > 0 ? tx('{fee} to expedite', { fee: money(claim.expediteFee) }) : null,
+    ].filter(Boolean).join(' · ');
+  }
+  return community?.expeditedCost > 0 ? tx('{fee} to expedite', { fee: money(community.expeditedCost) }) : null;
+}
+
+/**
+ * The claim factors the files put on this hull, said as factors. They are not
+ * folded into the minutes: no log records how long a claim took, so a
+ * combined figure could not be checked. A hull in two groups is said to be in
+ * two, since the files do not say which one wins.
+ */
+function shipClaimNote(claim) {
+  if (!claim) return null;
+  const times = (f) => `×${f}`;
+  const group = (g) => [
+    g.cooldown !== 1 ? tx('wait {f}', { f: times(g.cooldown) }) : null,
+    g.cost !== 1 ? tx('cost {f}', { f: times(g.cost) }) : null,
+    g.delivery !== 1 ? tx('delivery {f}', { f: times(g.delivery) }) : null,
+  ].filter(Boolean).join(', ');
+  const parts = [];
+  const groups = claim.groups || [];
+  if (groups.length === 1) parts.push(tx('Its claim group: {factors}.', { factors: group(groups[0]) }));
+  else if (groups.length > 1) parts.push(tx('It is listed in {n} claim groups ({groups}); the files do not say which applies.',
+    { n: groups.length, groups: groups.map(group).join('; ') }));
+  if (claim.repeat) parts.push(tx('Repeat claims chain up to {chain}: each step {wait} wait, {cost} cost, {delivery} delivery.', {
+    chain: claim.repeat.chain, wait: times(claim.repeat.cooldown), cost: times(claim.repeat.cost), delivery: times(claim.repeat.delivery) }));
+  if (!parts.length) return null;
+  parts.push(tx('From the game files. No log records a claim, so how these combine with the wait is not checked.'));
+  return parts.join(' ');
+}
+
 function renderShipDetail(body, data) {
   const c = data.community;
   $('#ref-modal-title').textContent = data.name;
@@ -7262,8 +7339,10 @@ function renderShipDetail(body, data) {
     [tx('Shields'), c?.shieldHp > 0 ? c.shieldHp.toLocaleString() : null, community],
     [tx('Hull'), c?.health > 0 ? c.health.toLocaleString() : null, community],
     [tx('Length × beam × height'), size, install],
-    [tx('Claim'), c?.expeditedCost > 0 ? tx('{fee} to expedite', { fee: money(c.expeditedCost) }) : null, community],
+    [tx('Claim'), shipClaimText(data.claim, c), data.claim?.standardMinutes > 0 ? install : community],
   ]));
+  const claimNote = shipClaimNote(data.claim);
+  if (claimNote) body.append(el('p', 'muted caption', claimNote));
 
   if (!data.npc) {
     const buy = refSection(tx('Where to buy it'));
@@ -7430,6 +7509,7 @@ function renderMissionDetail(body, data) {
     [tx('Offered by'), data.contractor ? orgLink(data.contractor) : null],
     [tx('Rep ladder of'), data.organisation && data.organisation !== data.contractor ? orgLink(data.organisation) : null],
     [tx('Type'), [data.type, data.illegal ? tx('illegal') : null].filter(Boolean).join(' · ')],
+    [tx('Posted on'), missionBoard(data.board, true)],
     [tx('Offered in'), linkList(data.areas, placeLink)],
     [tx('At'), linkList(data.locations, placeLink)],
     [tx('CrimeStat'), missionCrime(data.crime)],
@@ -7548,6 +7628,25 @@ function renderMissionDetail(body, data) {
 
 let missionCatalogue = null;
 
+/**
+ * Where 5.0 posts a contract: "Career board · United Resource Workers", or
+ * "Notice board"; null for one on the mobiGlas alone, which is every contract
+ * before 5.0. `long` words it for the mission window.
+ */
+function missionBoard(board, long = false) {
+  if (!board?.kind) return null;
+  if (board.kind === 'Career') {
+    return board.guild
+      ? (long ? tx('a {guild} Career board', { guild: board.guild }) : tx('Career board · {guild}', { guild: board.guild }))
+      : tx('a Career board');
+  }
+  if (board.kind === 'Notice') return long ? tx('a local Notice board') : tx('Notice board');
+  return board.kind;
+}
+
+/** The board filter's value for a contract: its board kind, or "mobiGlas" for none. */
+const missionBoardKey = (m) => m.board?.kind || 'mobiGlas';
+
 async function loadMissionsRef() {
   try {
     missionCatalogue = await getJson('/api/reference/missions');
@@ -7569,6 +7668,21 @@ async function loadMissionsRef() {
   fill('#missions-contractor', sorted(rows.map((m) => m.contractor)), tx('Every contractor'));
   fill('#missions-type', sorted(rows.map((m) => m.type)), tx('Every type'));
   fill('#missions-system', sorted(rows.flatMap((m) => m.systems || [])), tx('Every system'));
+
+  // Boards are 5.0's; before it every contract is on the mobiGlas and the
+  // filter would offer one choice, so it stays hidden.
+  const boardSelect = $('#missions-board');
+  if (boardSelect) {
+    const kinds = [...new Set(rows.map(missionBoardKey))];
+    boardSelect.hidden = kinds.length < 2;
+    const previous = boardSelect.value;
+    boardSelect.textContent = '';
+    boardSelect.append(new Option(tx('Every board'), ''));
+    for (const [value, label] of [['Career', tx('Career boards')], ['Notice', tx('Notice boards')], ['mobiGlas', tx('mobiGlas only')]]) {
+      if (kinds.includes(value)) boardSelect.append(new Option(label, value));
+    }
+    if (kinds.includes(previous)) boardSelect.value = previous;
+  }
   renderMissionsRef();
 }
 
@@ -7595,12 +7709,14 @@ function renderMissionsRef() {
   const contractor = $('#missions-contractor')?.value || '';
   const type = $('#missions-type')?.value || '';
   const system = $('#missions-system')?.value || '';
+  const board = $('#missions-board')?.value || '';
   const mine = $('#missions-flown')?.checked;
 
   const rows = missionCatalogue.missions.filter((m) =>
     (!contractor || m.contractor === contractor)
     && (!type || m.type === type)
     && (!system || (m.systems || []).includes(system))
+    && (!board || missionBoardKey(m) === board)
     && (!mine || m.taken > 0)
     && (!term || [missionTitle(m), m.name.replaceAll('_', ' '), m.contractor, m.type, ...(m.areas || [])]
       .filter(Boolean).join(' ').toLowerCase().includes(term)))
@@ -7621,7 +7737,7 @@ function renderMissionsRef() {
     name.append(el('div', 'armoury-kind', m.name.replaceAll('_', ' ')));
     tr.append(name);
     tr.append(tdOrg(m.contractor));
-    tr.append(el('td', 'muted', [m.type, m.illegal ? tx('illegal') : null].filter(Boolean).join(' · ') || '—'));
+    tr.append(el('td', 'muted', [m.type, m.illegal ? tx('illegal') : null, missionBoard(m.board)].filter(Boolean).join(' · ') || '—'));
     const areas = el('td', 'muted');
     if ((m.areas || []).length) areas.append(...linkList(m.areas, placeLink));
     else areas.textContent = '—';
@@ -7646,7 +7762,7 @@ function renderMissionsRef() {
 }
 
 onInput('#missions-search', renderMissionsRef);
-for (const id of ['#missions-contractor', '#missions-type', '#missions-system', '#missions-flown']) {
+for (const id of ['#missions-contractor', '#missions-type', '#missions-system', '#missions-board', '#missions-flown']) {
   $(id)?.addEventListener('change', renderMissionsRef);
 }
 
@@ -8700,6 +8816,72 @@ function renderRefineryOrders() {
   clearTimeout(renderRefineryOrders.tick);
   if (groups.refining.length)
     renderRefineryOrders.tick = setTimeout(renderRefineryOrders, 60000);
+}
+
+/**
+ * The Now page's cargo transfer card (1.2.145): how long until the hangar has
+ * loaded the ship, from the clock a kiosk's confirmation or the Fleet Manager
+ * showed.
+ *
+ * Counted from the server's seconds and how long ago the snapshot came, so the
+ * overlay on another machine agrees with the MFD. Redrawn every second while a
+ * clock runs; the snapshot every two seconds puts it right again.
+ */
+let nowTransfersAt = 0;
+function renderNowTransfers(state) {
+  const card = $('#now-transfer-card');
+  if (!card) return;
+
+  if (state) nowTransfersAt = Date.now();
+  const transfers = (state || nowState)?.transfers || [];
+  clearTimeout(renderNowTransfers.tick);
+
+  card.hidden = !transfers.length;
+  if (card.hidden) return;
+
+  const since = Date.now() - nowTransfersAt;
+  const leftOf = (t) => Math.max(0, (Number(t.left) || 0) - since / 1000);
+  const running = transfers.filter((t) => leftOf(t) > 0).sort((a, b) => leftOf(a) - leftOf(b));
+
+  $('#now-transfer').textContent = running.length
+    ? tx('Ready in {clock}', { clock: transferClockText(leftOf(running[0])) })
+    : tx('Ready');
+
+  const list = $('#now-transfer-list');
+  list.textContent = '';
+  for (const t of transfers) {
+    const left = leftOf(t);
+    const li = el('li', left > 0 ? null : 'want');
+    li.append(el('span', 'what', t.ship || tx('Ship not named')));
+    const parts = [
+      left > 0 ? tx('ends {time}', { time: shortTimeOf(t.endsAt) }) : tx('done at {time}', { time: shortTimeOf(t.endsAt) }),
+      t.commodity && t.scu ? tx(t.sell ? 'unloading {scu} SCU {commodity}' : 'loading {scu} SCU {commodity}',
+        { scu: Number(t.scu).toLocaleString(), commodity: t.commodity }) : null,
+      t.place || null,
+    ].filter(Boolean);
+    li.append(el('span', 'd', ` · ${parts.join(' · ')}`));
+    list.append(li);
+  }
+
+  // Where the clock came from and how often it was read: one frame is one OCR
+  // read, and a misread digit is a wrong end time.
+  const newest = [...transfers].sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt))[0];
+  const where = newest.source === 'fleet' ? tx('the Fleet Manager') : tx('the kiosk');
+  $('#now-transfer-note').textContent = newest.source === 'estimate'
+    ? tx('Clock from the kiosk’s estimate, started when the log saw the trade at {time}. Open the Fleet Manager to check it.', { time: shortTimeOf(newest.readAt) })
+    : newest.reads > 1
+    ? tx('Clock read off {where} at {time}, {count} frames agreeing. Open the Fleet Manager to read it again.', { where, time: shortTimeOf(newest.readAt), count: newest.reads })
+    : tx('Clock read once, off {where} at {time}. Open the Fleet Manager to check it.', { where, time: shortTimeOf(newest.readAt) });
+
+  if (running.length) renderNowTransfers.tick = setTimeout(() => renderNowTransfers(), 1000);
+}
+
+/** "7:18", or "1:02:03" past the hour. */
+function transferClockText(seconds) {
+  const s = Math.max(0, Math.ceil(Number(seconds) || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
 }
 
 /**
@@ -12473,6 +12655,15 @@ async function loadCraftingRef() {
 const CRAFTING_CAP = 500;
 
 /** "540 s" is nobody's unit; craft times read as minutes and hours. */
+/** "63s in a ship's fabricator (0.7× the time) — Anvil Carrack, Drake Clipper". */
+function blueprintFasterLine(faster) {
+  return tx("{time} in a ship's fabricator ({multiplier}× the time) — {ships}", {
+    time: craftTime(faster.craftSeconds),
+    multiplier: faster.multiplier,
+    ships: (faster.ships || []).join(', '),
+  });
+}
+
 function craftTime(seconds) {
   if (seconds <= 0) return '—';
   // Rounding a ten-second recipe to minutes printed "0m", which reads as a
@@ -12550,7 +12741,15 @@ function renderCraftingRef() {
     tr.append(makes);
     tr.append(el('td', 'muted', prettyType(bp.type)));
     tr.append(el('td', 'num', gradeLetter(bp.grade)));
-    tr.append(el('td', 'num muted', craftTime(bp.craftSeconds)));
+    const time = el('td', 'num muted', craftTime(bp.craftSeconds));
+    // The quickest a ship's fabricator does it, with the ships on hover.
+    const quickest = (bp.faster || [])[0];
+    if (quickest) {
+      const quick = el('div', 'blueprint-faster small', tx('{time} in a ship', { time: craftTime(quickest.craftSeconds) }));
+      quick.title = blueprintFasterLine(quickest);
+      time.append(quick);
+    }
+    tr.append(time);
     tr.append(el('td', 'muted materials', bp.materials.length ? bp.materials.map(serverText).join(', ') : '—'));
 
     // How you get the blueprint; the pool names ride the tooltip.
@@ -14679,10 +14878,13 @@ function renderReputation() {
     list.append(el('p', 'muted', data.canRead === false
       ? tx('This copy cannot read screenshots — the overlay does that. Start Quantum Wake from its tray icon and the Rep app screenshots you take will be read.')
       : tx('No Rep app screenshots yet. In the game, open the mobiGlas Rep app, pick an organisation and press Print Screen — one screenshot starts its line here, and each one after adds a point.')));
-    return;
   }
 
   for (const org of orgs) list.append(reputationCard(org, orgs));
+
+  // The guilds come from the game files, so they are listed before any
+  // screenshot has shown one; empty before Star Citizen 5.0.
+  if (data.guilds?.length) list.append(reputationGuilds(data.guilds));
 
   // Landed from an organisation's name elsewhere: its card, lit and in view,
   // or a line saying no Rep screenshot has shown it yet.
@@ -14700,6 +14902,91 @@ function renderReputation() {
       toast('warn', tx('No Rep app screenshot has shown {org} yet. Open it in the mobiGlas Rep app and take a screenshot to start its card.', { org: said }));
     }
   }
+}
+
+/**
+ * Star Citizen 5.0's guilds: what raises each and who posts on its boards,
+ * out of the installed game, and the rank only where a Rep app screenshot
+ * showed it - a guild nobody photographed says so instead of showing zero.
+ */
+function reputationGuilds(guilds) {
+  const section = el('section', 'rep-guilds');
+  section.append(el('h3', 'rep-guilds-heading', tx('Guilds')));
+  section.append(el('p', 'muted', tx('From your installed game: each guild with a Career board, the organisations that post on it, and what its contracts pay in guild standing. Your rank comes only from a Rep app screenshot of the guild.')));
+  for (const guild of guilds) section.append(reputationGuildCard(guild));
+  return section;
+}
+
+function reputationGuildCard(guild) {
+  // data-guild rather than data-org, so landing on an organisation finds its
+  // screenshot card first.
+  const card = el('article', 'point-card rep-card rep-guild');
+  card.dataset.guild = linkKey(guild.name);
+
+  // The header its Career board shows, with the guild's emblem on it - the
+  // only copy of the Academy of Science's mark the game files hold.
+  if (guild.banner) {
+    const banner = el('img', 'rep-guild-banner');
+    banner.src = guild.banner;
+    banner.alt = tx('{guild} Career board header', { guild: guild.name });
+    banner.loading = 'lazy';
+    banner.addEventListener?.('error', () => banner.remove());
+    card.append(banner);
+  }
+
+  const head = el('div', 'wikelo-head');
+  const title = el('div', 'rep-title');
+  if (guild.logo) {
+    const logo = el('img', 'rep-logo');
+    logo.src = guild.logo;
+    logo.alt = '';
+    logo.loading = 'lazy';
+    logo.addEventListener?.('error', () => logo.remove());
+    title.append(logo);
+  }
+  title.append(el('div', 'point-name-read', guild.name));
+  head.append(title);
+  if (guild.seen) head.append(el('div', 'muted', tx('last seen {when}', { when: ago(guild.seen) })));
+  card.append(head);
+
+  const ladder = guild.ladder || [];
+  const held = guild.rank ? ladder.findIndex((r) => r.name.toLowerCase() === guild.rank.toLowerCase()) : -1;
+
+  if (guild.rank) {
+    const rank = held >= 0 ? ladder[held].name : guild.rank;
+    card.append(el('div', 'rep-guild-standing', guild.estimate != null
+      ? tx('{rank}, about {rep} rep — an estimate from your last Rep app screenshot', { rank, rep: guild.estimate.toLocaleString() })
+      : tx('{rank}, from your last Rep app screenshot', { rank })));
+  } else {
+    card.append(el('div', 'muted rep-unread', tx('Not read yet. Open {guild} in the mobiGlas Rep app and take a screenshot to see your rank.', { guild: guild.name })));
+  }
+
+  if (ladder.length) {
+    card.append(reputationLadder({ ladder, rank: guild.rank, place: { rankIndex: held } }));
+    card.append(el('div', 'muted rep-guild-thresholds',
+      ladder.map((r) => tx('{rank} {rep}', { rank: r.name, rep: r.minReputation.toLocaleString() })).join(' · ')));
+  }
+
+  card.append(el('div', 'rep-guild-pay', guild.contracts > 0
+    ? (guild.payLow === guild.payHigh
+      ? txn(guild.contracts, '{count} contract pays it {low} standing when finished.', '{count} contracts pay it {low} standing each when finished.',
+        { low: guild.payLow })
+      : txn(guild.contracts, '{count} contract pays it {low}–{high} standing when finished.', '{count} contracts pay it {low}–{high} standing each when finished.',
+        { low: guild.payLow, high: guild.payHigh }))
+    : tx('No contract in your installed game pays it standing yet.')));
+
+  if (guild.members?.length) {
+    const members = el('div', 'muted rep-guild-members');
+    members.append(tx('On its boards: '));
+    guild.members.forEach((member, i) => {
+      if (i) members.append(', ');
+      // A link only where a screenshot has given the organisation a card.
+      members.append(member.onPage ? orgLink(member.name) : document.createTextNode(member.name));
+    });
+    card.append(members);
+  }
+
+  return card;
 }
 
 /** What the page cannot do yet and why, or null when it is all there. */
@@ -20922,6 +21209,8 @@ function chooseBestSafeRoute() {
 async function loadRoutes() {
   const select = $('#routes-ship');
   if (!select) return;
+  // A preset or "Find best safe run" can set a filter without the prompt open.
+  renderRouteFilterCount();
 
   setWorkspaceState('#routes-state', 'loading', tx('Checking current price reports…'));
 
@@ -21359,6 +21648,7 @@ function renderKioskStations() {
         ? [...new Set([...current, station.place])]
         : current.filter((p) => p.toLowerCase() !== station.place.toLowerCase());
       kioskSavePicked();
+      reconTickedChanged();
       planKioskRoutes().catch(() => {});
     });
     const text = el('span', 'kiosk-station-text');
@@ -21369,6 +21659,7 @@ function renderKioskStations() {
     label.append(box, text);
     host.append(label);
   }
+  reconTickedChanged();
 }
 
 function renderKioskVisits() {
@@ -21413,6 +21704,7 @@ function renderKioskVisits() {
 
 async function planKioskRoutes() {
   reconCapitalChanged();
+  renderKioskSummary();
   if (!$('#kiosk-run') || !kioskBook) return;
   const stations = kioskBook.stations || [];
   const picked = stations.map((s) => s.place).filter(kioskIsPicked);
@@ -21496,14 +21788,8 @@ function kioskDemandNote(leg) {
   return el('span', 'kiosk-demand unknown', tx('buyer’s demand unknown'));
 }
 
-/* Drawn into the kiosk section by default; the price recon passes its own
- * places and has no table of every load. */
-function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs tbody', state: '#kiosk-state' }) {
-  const runs = $(into.runs);
-  const body = into.body ? $(into.body) : null;
-  runs.textContent = '';
-  if (body) body.textContent = '';
-
+/* What a plan left out and why, said beside every list drawn from it. */
+function kioskPlanNotes(plan) {
   const notes = [];
   if (plan.missing?.length) notes.push(tx('No kiosk read at {places}.', { places: plan.missing.join(', ') }));
   if (plan.misread) notes.push(txn(plan.misread, '{count} price left out as a misread.', '{count} prices left out as misreads.'));
@@ -21512,7 +21798,18 @@ function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs 
     '{count} load left out as not worth flying: the shop or the buyer allows too little, or it pays too little.',
     '{count} loads left out as not worth flying: the shop or the buyer allows too little, or they pay too little.'));
   if (!plan.hold) notes.push(tx('No hold size: loads are sized by capital alone. Pick a ship or type the hold.'));
+  return notes;
+}
 
+/* Drawn into the kiosk section by default; the price recon passes its own
+ * places and has no table of every load. */
+function renderKioskPlan(plan, into = { runs: '#kiosk-runs', body: '#kiosk-legs tbody', state: '#kiosk-state' }) {
+  const runs = $(into.runs);
+  const body = into.body ? $(into.body) : null;
+  runs.textContent = '';
+  if (body) body.textContent = '';
+
+  const notes = kioskPlanNotes(plan);
   if (!plan.runs?.length) {
     setWorkspaceState(into.state, 'empty', [tx('Nothing these stations sell is bought for more at another of them.'), ...notes].join(' '));
     return;
@@ -21703,6 +22000,26 @@ function renderReconSystems() {
   if (!select.value) select.value = 'here';
   const label = $('#recon-from-label');
   if (label) label.textContent = nowState?.location ? tx('Start from {place}', { place: nowState.location }) : tx('Start from where I am');
+  reconTickedChanged();
+}
+
+/* "Only the stations I ticked above" (1.2.146): the suggestion picks its
+   stops among the stations ticked under Your kiosk prices. The system
+   select says nothing then, so it is greyed rather than silently ignored. */
+const RECON_TICKED_KEY = 'qw.recon.ticked';
+function reconTickedPlaces() {
+  return (kioskBook?.stations || []).map((s) => s.place).filter(kioskIsPicked);
+}
+function reconTickedChanged() {
+  const box = $('#recon-ticked');
+  if (!box) return;
+  const count = reconTickedPlaces().length;
+  const label = $('#recon-ticked-label');
+  if (label) label.textContent = count
+    ? txn(count, 'Only the {count} station I ticked under Your prices', 'Only the {count} stations I ticked under Your prices')
+    : tx('Only the stations I ticked under Your prices');
+  const system = $('#recon-system');
+  if (system) system.disabled = box.checked;
 }
 
 async function loadRecon() {
@@ -21719,6 +22036,7 @@ async function loadRecon() {
   reconDoneSeen = reconStatus ? reconStatus.done : null;
   renderRecon();
   if (reconStatus) await planRecon();
+  if (reconStatus && reconLoopsShown) await loopRecon(false);
 }
 
 async function suggestRecon() {
@@ -21726,9 +22044,16 @@ async function suggestRecon() {
   const hold = kioskHold();
   const count = $('#recon-count')?.value || '4';
   const parts = [`capital=${capital}`, `scu=${hold}`, `stops=${count}`, kioskWorth()];
-  const system = reconSystem();
+  const ticked = $('#recon-ticked')?.checked ? reconTickedPlaces() : null;
+  if (ticked && ticked.length < 2) {
+    setWorkspaceState('#recon-state', 'empty', tx('Tick at least two stations under Your prices, or untick “Only the stations I ticked under Your prices”.'));
+    $('#recon-state').hidden = false;
+    return;
+  }
+  const system = ticked ? null : reconSystem();
   if (system) parts.push(`system=${encodeURIComponent(system)}`);
   if ($('#recon-from')?.checked && nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
+  for (const place of ticked || []) parts.push(`place=${encodeURIComponent(place)}`);
 
   const request = ++reconRequest;
   setWorkspaceState('#recon-state', 'loading', tx('Looking through UEX’s prices…'));
@@ -21757,10 +22082,16 @@ function renderRecon() {
   if (!body) return;
   body.textContent = '';
   $('#recon-setup').hidden = !!reconStatus;
+  const start = $('#recon-start');
+  if (start) start.hidden = !!reconStatus;
+  const note = $('#routes-tab-recon');
+  if (note) note.textContent = reconStatus ? `${reconStatus.done}/${reconStatus.total}` : '';
   $('#recon-route').hidden = !reconStatus;
+  const loops = $('#recon-loops');
+  if (loops) loops.hidden = !reconStatus || !reconLoopsShown;
   if (reconStatus) renderReconTask(body);
   else if (reconSuggestion) renderReconSuggestion(body);
-  else setWorkspaceState('#recon-state', 'empty', tx('Pick how many stations and where, then ask for a suggestion.'));
+  else setWorkspaceState('#recon-state', 'empty', tx('Press New recon to have UEX suggest the stations worth checking.'));
 }
 
 function reconSideTag(check) {
@@ -21770,7 +22101,10 @@ function reconSideTag(check) {
 function renderReconSuggestion(host) {
   const got = reconSuggestion;
   if (!got.stops?.length) {
-    setWorkspaceState('#recon-state', 'empty', got.system
+    setWorkspaceState('#recon-state', 'empty', got.picked
+      ? txn(got.picked, 'UEX has no load worth carrying from your {count} ticked station for this capital and hold.',
+        'UEX has no load worth carrying between your {count} ticked stations for this capital and hold.')
+      : got.system
       ? tx('UEX has no load worth carrying in {system} for this capital and hold.', { system: got.system })
       : tx('UEX has no load worth carrying for this capital and hold.'));
     return;
@@ -21920,6 +22254,11 @@ function renderReconTask(host) {
   const plan = el('button', 'primary', tx('Plan the run now'));
   plan.type = 'button';
   plan.addEventListener('click', () => planRecon().catch(() => {}));
+  const loop = el('button', 'primary', tx('Loop'));
+  loop.type = 'button';
+  loop.id = 'recon-loop';
+  loop.title = tx('Circuits through these stations to fly round and round, followed lap after lap');
+  loop.addEventListener('click', () => loopRecon(true).catch(() => {}));
   const over = el('button', 'ghost', tx('Start over'));
   over.type = 'button';
   over.addEventListener('click', async () => {
@@ -21932,10 +22271,12 @@ function renderReconTask(host) {
     await fetch('/api/recon', { method: 'DELETE' }).catch(() => {});
     reconStatus = null;
     reconDoneSeen = null;
+    reconLoopsShown = false;
     $('#recon-runs').textContent = '';
+    $('#recon-loop-list').textContent = '';
     renderRecon();
   });
-  foot.append(plan, over);
+  foot.append(plan, loop, over);
   host.append(foot);
 }
 
@@ -22027,11 +22368,94 @@ async function planRecon() {
   renderKioskPlan(plan, { runs: '#recon-runs', body: null, state: '#recon-route-state', recon: true });
 }
 
+/* ---------- loops (1.2.149) ----------
+ *
+ * The pilot liked the recon but not planning a run, flying it, and planning
+ * the next: "I want to just have a button loop at the bottom that show me the
+ * different option for that loop and just track me going from one to the
+ * next". A loop is a run that comes back to where it began, so it can be
+ * flown again without asking anything; the run panel follows it lap after
+ * lap and never calls it done.
+ */
+var reconLoopsShown = false;
+var reconLoopRequest = 0;
+
+async function loopRecon(scroll) {
+  if (!reconStatus) return;
+  reconLoopsShown = true;
+  const wrap = $('#recon-loops');
+  wrap.hidden = false;
+  const capital = kioskCapital() || reconStatus.capital;
+  const hold = kioskHold() || reconStatus.hold;
+  // No worth-flying floor: every hop of a loop is flown whatever it carries.
+  const parts = [`capital=${capital}`, `scu=${hold}`];
+  if (nowState?.location) parts.push(`from=${encodeURIComponent(nowState.location)}`);
+  const request = ++reconLoopRequest;
+  if (scroll) {
+    setWorkspaceState('#recon-loops-state', 'loading', tx('Looking for loops through these stations…'));
+    wrap.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
+  let plan;
+  try {
+    plan = await getJson(`/api/recon/loops?${parts.join('&')}`);
+  } catch {
+    if (request === reconLoopRequest) setWorkspaceState('#recon-loops-state', 'error', tx('Could not look for loops.'));
+    return;
+  }
+  if (request !== reconLoopRequest) return;
+  renderReconLoops(plan);
+}
+
+function renderReconLoops(plan) {
+  const list = $('#recon-loop-list');
+  list.textContent = '';
+  if (!plan.stations?.length) {
+    setWorkspaceState('#recon-loops-state', 'empty', tx('No price checked yet. Loops appear here as the kiosks are read.'));
+    return;
+  }
+  const notes = kioskPlanNotes(plan);
+  if (!plan.runs?.length) {
+    // A loop needs a load on every hop, the one home included, so it is the
+    // first thing to go when a station has been read on one side only.
+    setWorkspaceState('#recon-loops-state', 'empty', [
+      tx('No loop closes yet: every hop has to carry something the next station buys for more, the one back to the start included. Check more prices, or add a station.'),
+      ...notes].join(' '));
+    return;
+  }
+  setWorkspaceState('#recon-loops-state', notes.length ? 'note' : 'ready', notes.join(' '));
+  $('#recon-loops-state').hidden = !notes.length;
+
+  plan.runs.forEach((run, index) => {
+    const card = el('article', `kiosk-route loop${index === 0 ? ' best' : ''}`);
+    const head = el('div', 'kiosk-route-head');
+    const perHop = run.legs.length ? run.profit / run.legs.length : 0;
+    head.append(
+      el('span', 'kiosk-route-stops', run.stops.join(' → ')),
+      el('b', 'kiosk-profit', tx('+{money} a lap', { money: kioskMoney(run.profit) })),
+      el('span', 'muted', [
+        txn(run.legs.length, '{count} hop', '{count} hops'),
+        tx('{money} a hop', { money: kioskMoney(perHop) }),
+        tx('first lap ends with {money}', { money: kioskMoney(run.endCapital) }),
+      ].join(' · ')));
+    const fly = el('button', 'ghost tiny kiosk-fly', tx('Fly this loop'));
+    fly.type = 'button';
+    fly.title = tx('Follow it hop after hop, lap after lap, from the kiosk buys and sells your log records');
+    fly.addEventListener('click', () => flyKioskRun(run, plan, true, true).catch(() => {}));
+    head.append(fly);
+    card.append(head, ...run.legs.map(kioskLegLine));
+    list.append(card);
+  });
+  list.append(el('p', 'muted caption', tx('Ranked by profit a hop: no distances are known, so a hop is the only measure of the flying. What is worth flying does not apply to a loop, since every hop is flown whatever it carries: a small load home beats an empty hold. The first lap is sized with the capital above; later laps carry what the earlier ones made.')));
+}
+
 /* The capital or hold moved above: the recon's run is sized with them too. */
 function reconCapitalChanged() {
   if (!reconStatus) return;
   clearTimeout(reconPlanTimer);
-  reconPlanTimer = setTimeout(() => planRecon().catch(() => {}), 150);
+  reconPlanTimer = setTimeout(() => {
+    planRecon().catch(() => {});
+    if (reconLoopsShown) loopRecon(false).catch(() => {});
+  }, 150);
 }
 
 /* A kiosk read in game ticks the list: redraw when the tick count the live
@@ -22065,9 +22489,141 @@ function wireRecon() {
     try { localStorage.setItem(RECON_SYSTEM_KEY, event.target.value); } catch { /* optional */ }
   });
   $('#recon-suggest').addEventListener('click', () => suggestRecon().catch(() => {}));
+  const ticked = $('#recon-ticked');
+  if (ticked) {
+    try { ticked.checked = localStorage.getItem(RECON_TICKED_KEY) === '1'; } catch { /* optional */ }
+    ticked.addEventListener('change', () => {
+      try { localStorage.setItem(RECON_TICKED_KEY, ticked.checked ? '1' : '0'); } catch { /* optional */ }
+      reconTickedChanged();
+    });
+  }
 }
 
 wireRecon();
+
+/* ---------- Routes: four panes and three prompts (1.2.148) ---------- */
+
+/*
+ * Routes had grown to ten sections down one page - the UEX finder and its
+ * results, the rep run, the run being flown, the price book and the recon -
+ * and the pilot asked to unload it. Each job now has its own pane, and the
+ * settings a job takes once rather than every visit (route filters, the
+ * stations and capital, a new recon) open over the page instead of standing
+ * in it. The controls kept their ids inside the prompts, so nothing that
+ * reads them had to move. Wired by id, not by a data attribute swept from
+ * the document: one listener per control is what the page tests can fire.
+ */
+const ROUTES_PANES = ['plan', 'run', 'prices', 'recon'];
+const ROUTES_PANE_KEY = 'qw-routes-pane';
+let routesPane = 'plan';
+
+function showRoutesPane(name) {
+  if (!ROUTES_PANES.includes(name)) name = 'plan';
+  routesPane = name;
+  try { localStorage.setItem(ROUTES_PANE_KEY, name); } catch { /* optional */ }
+  for (const pane of ROUTES_PANES) $(`#routes-pane-${pane}`)?.classList.toggle('active', pane === name);
+  for (const button of $('#routes-tabs')?.querySelectorAll('button') || [])
+    button.classList.toggle('active', button.dataset.pane === name);
+}
+
+const ROUTES_PROMPTS = [
+  { prompt: '#routes-filters-prompt', open: ['#routes-filters-open'], done: '#routes-filters-done' },
+  { prompt: '#kiosk-prompt', open: ['#kiosk-prompt-open', '#recon-capital-open'], done: '#kiosk-prompt-done' },
+  { prompt: '#recon-prompt', open: ['#recon-new'], done: '#recon-prompt-done' },
+];
+let routesPromptOpener = null;
+
+function openRoutesPrompt(selector, opener) {
+  const prompt = $(selector);
+  if (!prompt) return;
+  for (const other of ROUTES_PROMPTS) if (other.prompt !== selector && $(other.prompt)) $(other.prompt).hidden = true;
+  routesPromptOpener = opener || null;
+  prompt.hidden = false;
+  prompt.querySelector?.('select')?.focus?.({ preventScroll: true });
+}
+
+/* Closing applies nothing: every control re-plans as it changes, so the
+   page behind is already right. It only redraws the one-line summaries. */
+function closeRoutesPrompt(selector) {
+  const prompt = $(selector);
+  if (!prompt || prompt.hidden) return;
+  prompt.hidden = true;
+  renderRouteFilterCount();
+  renderKioskSummary();
+  routesPromptOpener?.focus?.();
+  routesPromptOpener = null;
+}
+
+/* How many route filters differ from where they start, on the button that opens them. */
+function renderRouteFilterCount() {
+  const starts = { '#routes-evidence': 'reported', '#routes-safety': 'any', '#routes-pad': 'any' };
+  const on = Object.entries(starts).filter(([id, start]) => ($(id)?.value || start) !== start).length
+    + ($('#routes-here')?.checked ? 1 : 0) + ($('#routes-fresh-only')?.checked ? 1 : 0);
+  const count = $('#routes-filters-count');
+  if (count) count.textContent = on ? tx('· {count} on', { count: on }) : '';
+}
+
+/* What the price book and the recon plan with, in one line, so the prompt
+   is opened to change it rather than to find out what it is. */
+function renderKioskSummary() {
+  const stations = kioskBook?.stations || [];
+  const picked = stations.filter((s) => kioskIsPicked(s.place)).length;
+  const capital = kioskCapital();
+  const hold = kioskHold();
+  const money = capital ? kioskMoney(capital) : tx('no capital set');
+  const scu = hold ? tx('{scu} SCU', { scu: hold.toLocaleString() }) : tx('hold unknown');
+  const age = {
+    0: tx('prices of any age'), 1: tx('prices up to an hour old'), 6: tx('prices up to six hours old'),
+    24: tx('prices up to a day old'), 168: tx('prices up to a week old'),
+  }[Number($('#kiosk-age')?.value) || 0];
+  const fill = {
+    0.25: tx('loads from a quarter of the hold'), 0.5: tx('loads from half the hold'), 0.75: tx('loads from three quarters of the hold'),
+  }[Number($('#kiosk-fill')?.value) || 0];
+  const least = Math.max(0, Number($('#kiosk-min-profit')?.value) || 0);
+  const summary = $('#kiosk-summary');
+  if (summary) summary.textContent = [
+    stations.length ? tx('{picked} of {count} stations', { picked, count: stations.length }) : null,
+    money, scu, age, fill,
+    least ? tx('at least {money} a hop', { money: kioskMoney(least) }) : null,
+  ].filter(Boolean).join(' · ');
+  const recon = $('#recon-summary');
+  if (recon) recon.textContent = tx('For {money} and {scu}', { money, scu });
+}
+
+function wireRoutesPanes() {
+  if (!$('#routes-tabs')) return;
+  for (const button of $('#routes-tabs').querySelectorAll('button') || [])
+    button.addEventListener('click', () => showRoutesPane(button.dataset.pane));
+  let saved = null;
+  try { saved = localStorage.getItem(ROUTES_PANE_KEY); } catch { /* optional */ }
+  showRoutesPane(saved || 'plan');
+
+  for (const { prompt, open, done } of ROUTES_PROMPTS) {
+    // Out to the body: inside the page, <main>'s stacking context kept the
+    // top bar over the dimmed page, and the view's fade-in transform made
+    // "fixed" mean fixed to the view, so the panel opened at the foot of a
+    // long page and scrolled the pilot down to it.
+    if ($(prompt) && document.body?.append) document.body.append($(prompt));
+    for (const id of open) $(id)?.addEventListener('click', () => openRoutesPrompt(prompt, $(id)));
+    $(done)?.addEventListener('click', () => closeRoutesPrompt(prompt));
+    // A click on the dimmed page around the panel puts it away too.
+    $(prompt)?.addEventListener('click', (event) => { if (event?.target === $(prompt)) closeRoutesPrompt(prompt); });
+  }
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    for (const { prompt } of ROUTES_PROMPTS) closeRoutesPrompt(prompt);
+  });
+  // Asking for a suggestion is the recon prompt's last step: the answer is on the page.
+  $('#recon-suggest')?.addEventListener('click', () => closeRoutesPrompt('#recon-prompt'));
+  for (const id of ['#routes-evidence', '#routes-safety', '#routes-pad', '#routes-here', '#routes-fresh-only'])
+    $(id)?.addEventListener('change', renderRouteFilterCount);
+  renderRouteFilterCount();
+  // Not renderKioskSummary: the hold comes from the planning ship, whose
+  // state is declared further down the file and not yet there as this runs.
+  // The price book draws it on its first plan.
+}
+
+wireRoutesPanes();
 
 /* ---------- the run being flown (1.2.138) ---------- */
 
@@ -22082,7 +22638,7 @@ var tradeRun = null;
 var tradeRunSeen = null;
 var tradeRunTimer = null;
 
-async function flyKioskRun(run, plan, recon) {
+async function flyKioskRun(run, plan, recon, loop) {
   const body = {
     started: new Date().toISOString(),
     capital: plan.capital,
@@ -22092,12 +22648,14 @@ async function flyKioskRun(run, plan, recon) {
     recon: !!recon,
     minFill: Number($('#kiosk-fill')?.value) || 0,
     minProfit: Math.max(0, Number($('#kiosk-min-profit')?.value) || 0),
+    loop: !!loop,
   };
   const response = await fetch('/api/trade-run', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }).catch(() => null);
   if (!response?.ok) return;
   await loadTradeRun();
+  showRoutesPane('run');
   $('#trade-run')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
 }
 
@@ -22116,7 +22674,7 @@ async function loadTradeRun() {
 }
 
 function tradeRunKey(run) {
-  return `${run.delivered?.length || 0}|${run.aboard?.length || 0}|${run.next?.kind}|${run.next?.commodity}|${run.next?.place}`;
+  return `${run.lap || 0}|${run.delivered?.length || 0}|${run.aboard?.length || 0}|${run.next?.kind}|${run.next?.commodity}|${run.next?.place}`;
 }
 
 function tradeNextLine(next) {
@@ -22133,17 +22691,26 @@ function renderTradeRun() {
   if (!host || !body) return;
   host.hidden = !tradeRun;
   body.textContent = '';
+  const none = $('#trade-run-none');
+  if (none) none.hidden = !!tradeRun;
+  const note = $('#routes-tab-run');
+  if (note) note.textContent = tradeRun ? '●' : '';
   if (!tradeRun) return;
   const run = tradeRun;
 
-  $('#trade-run-title').textContent = run.stops.join(' → ');
+  const ring = run.loop && run.planned?.length ? [...run.planned.map((leg) => leg.from), run.planned[0].from] : null;
+  $('#trade-run-title').textContent = (ring || run.stops).join(' → ');
+  const kicker = $('#trade-run-kicker');
+  if (kicker) kicker.textContent = run.loop ? tx('Flying a loop') : tx('Flying a run');
 
   const stats = el('div', 'trade-run-stats');
   const made = run.realized || 0;
   stats.append(
     // Off-plan sales count too, so more deliveries than planned hops is a
     // real state, not a bug to hide.
-    el('b', null, run.delivered.length > run.planned.length
+    el('b', null, run.loop
+      ? tx('Lap {lap} · hop {hop} of {count}', { lap: run.lap, hop: run.lapHop, count: run.planned.length })
+      : run.delivered.length > run.planned.length
       ? tx('{done} deliveries, {total} planned', { done: run.delivered.length, total: run.planned.length })
       : tx('{done} of {total} hops delivered', { done: run.delivered.length, total: run.planned.length })),
     el('b', made >= 0 ? 'kiosk-profit' : 'trade-loss', `${made >= 0 ? '+' : '−'}${kioskMoney(Math.abs(made))}`),
@@ -22153,6 +22720,30 @@ function renderTradeRun() {
       tx('started {when}', { when: ago(run.started) }),
     ].filter(Boolean).join(' · ')));
   body.append(stats);
+
+  if (run.loop) {
+    // The ring, with the station the next step happens at lit, so the
+    // pilot sees where on the circuit they are without reading the list.
+    const strip = el('div', 'loop-ring');
+    const stations = run.planned.map((leg) => leg.from);
+    stations.forEach((place, index) => {
+      const same = (other) => other && other.toLowerCase() === place.toLowerCase();
+      const cls = ['loop-stop', same(run.next?.place) ? 'next' : null, same(run.position) ? 'here' : null].filter(Boolean).join(' ');
+      if (index) strip.append(el('span', 'loop-arrow', '→'));
+      strip.append(el('span', cls, place));
+    });
+    strip.append(el('span', 'loop-arrow', '↺'));
+    body.append(strip);
+    if (run.laps?.length > 1 || run.delivered?.length) {
+      body.append(el('div', 'loop-laps muted', run.laps.map((money, index) => {
+        const current = index === run.laps.length - 1;
+        const sign = money >= 0 ? '+' : '−';
+        return current
+          ? tx('lap {lap} so far {money}', { lap: index + 1, money: `${sign}${kioskMoney(Math.abs(money))}` })
+          : tx('lap {lap} {money}', { lap: index + 1, money: `${sign}${kioskMoney(Math.abs(money))}` });
+      }).join(' · ')));
+    }
+  }
 
   // The one thing to do, with the kiosk to open so live reading takes its prices.
   const next = run.next;
@@ -22181,7 +22772,11 @@ function renderTradeRun() {
   if (run.delivered?.length) {
     body.append(el('div', 'card-label', tx('Delivered')));
     const list = el('ul', 'trade-list');
-    const unmatched = [...run.planned];
+    // A loop flies its plan once a lap, so each lap's deliveries are set
+    // against a fresh copy of it.
+    const unmatched = run.loop
+      ? Array.from({ length: Math.max(1, run.lap || 1) }, () => run.planned).flat()
+      : [...run.planned];
     run.delivered.forEach((d) => {
       // Set against the planned hop for the same commodity, not the same
       // position: a run flown out of order still compares like with like.
@@ -22209,15 +22804,17 @@ function renderTradeRun() {
     head.append(
       el('span', 'kiosk-route-stops', run.rest.stops.join(' → ')),
       el('b', 'kiosk-profit', `+${kioskMoney(run.rest.profit)}`),
-      el('span', 'muted', run.delivered.length
-        ? tx('the rest, planned again from here with your latest prices')
-        : tx('the run, with your latest prices')));
+      el('span', 'muted', run.loop
+        ? tx('one lap from here, with your latest prices')
+        : run.delivered.length
+          ? tx('the rest, planned again from here with your latest prices')
+          : tx('the run, with your latest prices')));
     rest.append(head, ...run.rest.legs.map(kioskLegLine));
     body.append(rest);
   }
 
   const foot = el('div', 'recon-foot');
-  const stop = el('button', 'ghost', tx('Stop flying this run'));
+  const stop = el('button', 'ghost', run.loop ? tx('Stop flying this loop') : tx('Stop flying this run'));
   stop.type = 'button';
   stop.addEventListener('click', async () => {
     if (stop.dataset.armed !== '1') {
@@ -23075,6 +23672,7 @@ async function loadTelemetry() {
     telemetryState = null;
   }
   renderTelemetry();
+  if (telemetryState?.enabled && !gameActionsState) loadGameActions();
 }
 
 /**
@@ -23114,8 +23712,73 @@ function renderTelemetry() {
     ? tx('{path}. Restart the game after a change. The file as it was is kept beside it, ending .before-quantumwake.', { path: cfg.path })
     : '';
 
+  // Star Citizen 5.0's passphrase (1.3.34). Read from the game's profile when
+  // it can be, so most pilots only ever see the line saying so. Nothing at
+  // all while none is found and the game has not asked: that is LIVE, which
+  // takes the call without one. The box comes with a refusal, or to change
+  // or forget one pasted before.
+  const pass = state?.passphrase;
+  const refused = state?.link === 'unauthenticated';
+  $('#telemetry-pass').hidden = !on || !pass || (pass.source === 'none' && !refused);
+  if (pass) {
+    $('#telemetry-pass-paste').hidden = !refused && !pass.typed;
+    $('#telemetry-pass-forget').hidden = !pass.typed;
+    $('#telemetry-pass-state').textContent = {
+      typed: tx('Using the passphrase you pasted. Star Citizen 5.0 asks for it; the live game does not.'),
+      profile: tx('Using the passphrase the game saved in its profile, so there is nothing to copy. Star Citizen 5.0 asks for it; the live game does not.'),
+      userCfg: tx('Using the passphrase in your user.cfg. Star Citizen 5.0 asks for it; the live game does not.'),
+    }[pass.source] || tx('Star Citizen 5.0 asks programs for a passphrase. The game makes one the first time Game Telemetry is on, and Quantum Wake reads it from the game’s profile. If it cannot, copy it from the game’s options (Game Telemetry Passphrase) and paste it here. The live game does not ask.');
+  }
+
+  renderTelemetryActions(state);
   $('#telemetry-state').textContent = telemetryLine(state);
   renderTelemetryNow(state);
+}
+
+/** The game's action list as last read (1.3.52), or null before the first answer. */
+let gameActionsState = null;
+
+/**
+ * Game actions (1.3.52): Star Citizen 5.0 runs an action for a program
+ * without a key bound, once the pilot allows it in the game's options or
+ * user.cfg. Shown while telemetry is on. The list is the game's own, read
+ * when asked and kept per build, so the page can say what it covers before
+ * the game runs again.
+ */
+function renderTelemetryActions(state) {
+  const box = $('#telemetry-actions');
+  if (!box) return;
+  const on = Boolean(state?.enabled);
+  box.hidden = !on;
+  if (!on) return;
+  const cfg = state?.userCfg;
+  $('#telemetry-actions-line').textContent = cfg?.actionsLine || 'server.game.telemetry.trigger.actions.enabled = 1';
+  $('#telemetry-actions-add').hidden = !cfg?.found || cfg?.actions !== false;
+  $('#telemetry-actions-state').textContent = cfg?.actions
+    ? tx('Game actions are allowed in your user.cfg. Star Citizen 5.0 runs landing gear, lights, doors, flight modes and other actions for Quantum Wake without a key bound, when you press or say them. Combat actions are never on the game’s list.')
+    : tx('Star Citizen 5.0 can run actions for Quantum Wake without a key bound: landing gear, lights, doors, flight modes. Combat actions are never on its list. Allow it in the game (Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Actions) or with this line in user.cfg:');
+  $('#telemetry-actions-list').textContent = gameActionsLine(gameActionsState);
+}
+
+function gameActionsLine(list) {
+  if (!list) return '';
+  if (list.error && !list.actions?.length) return tx('The game did not give its list: {error}', { error: list.error });
+  if (!list.actions?.length) return tx('No list yet. With Star Citizen running, press Ask the game for its list.');
+  const when = list.readAt ? new Date(list.readAt).toLocaleString() : '';
+  let line = tx('The game offers {count} actions, as read {when}.', { count: list.actions.length, when });
+  if (list.build && !list.current) line += ` ${tx('That was build {build}; the game has been updated since, so ask again.', { build: list.build })}`;
+  if (list.error) line += ` ${tx('Asking again did not work: {error}', { error: list.error })}`;
+  return line;
+}
+
+async function loadGameActions(refresh = false) {
+  try {
+    gameActionsState = await getJson(`/api/telemetry/actions${refresh ? '?refresh=1' : ''}`);
+  } catch {
+    gameActionsState = { error: tx('The app did not answer.'), actions: [] };
+  }
+  const line = $('#telemetry-actions-list');
+  if (line) line.textContent = gameActionsLine(gameActionsState);
 }
 
 function telemetryLine(state) {
@@ -23135,6 +23798,10 @@ function telemetryLine(state) {
       return tx('Waiting for Star Citizen to start.') + at;
     case 'connecting':
       return tx('Connecting…') + at;
+    case 'unauthenticated':
+      return (state.passphrase?.source === 'none'
+        ? tx('The game asks for a passphrase and none was found. Copy it from the game’s options (Game Telemetry Passphrase) and paste it in the box above.')
+        : tx('The game refused the passphrase. If it was regenerated in the game, paste the new one in the box above.')) + at;
     default:
       return (state.message || tx('The stream could not be read.')) + at;
   }
@@ -23204,6 +23871,15 @@ async function postTelemetry(path, change, box, method = 'POST') {
 $('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
 $('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));
 $('#telemetry-cfg-remove')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg', null, null, 'DELETE'));
+$('#telemetry-actions-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg/actions'));
+$('#telemetry-actions-read')?.addEventListener('click', () => loadGameActions(true));
+$('#telemetry-pass-save')?.addEventListener('click', () => {
+  const box = $('#telemetry-pass-input'), value = box.value.trim();
+  if (!value) return;
+  box.value = '';
+  postTelemetry('/api/telemetry', { passphrase: value });
+});
+$('#telemetry-pass-forget')?.addEventListener('click', () => postTelemetry('/api/telemetry', { passphrase: '' }));
 
 // Only while it can be seen: Settings open, the group unfolded, the switch on.
 setInterval(() => {
@@ -40653,6 +41329,7 @@ function renderLiveScreen() {
           + (kept >= 20 ? ` ${tx('- the most it keeps, so no more are taken.')}` : '')
         : tx('None kept yet.');
     }
+    renderLivePower(state);
     const trouble = $('#live-voice-trouble');
     if (trouble) {
       trouble.hidden = !((state.enabled || state.telemetry) && state.voice && state.voiceTrouble);
@@ -40677,6 +41354,139 @@ function renderLiveScreen() {
     line.textContent = status.why ? tx('Waiting: {why}.', { why: screenText(status.why) }) : tx('Starting…');
   }
 }
+
+/* The power screen's pips for the MFD (1.3.53). The pilot marks the
+   screen's four corners on the last frame the reader copied, once a ship;
+   the server reads through the mark before keeping it, so a mark that
+   misses is said here rather than found later as an MFD with no pips. */
+const POWER_CORNERS = ['top left', 'top right', 'bottom right', 'bottom left'];
+let powerMarkPoints = [];
+
+function pipsText(reading) {
+  if (!reading?.columns?.length) return '';
+  const parts = reading.columns.map(c => c.lit ? `${c.name} ${c.lit}/${c.total ?? '?'}` : tx('{name} off', { name: c.name }));
+  if (reading.output != null && reading.outputOf != null) parts.push(tx('output {v}', { v: `${reading.output}/${reading.outputOf}` }));
+  return parts.join(' · ');
+}
+
+const powerShipName = ship => ship === '*' ? tx('any ship') : ship;
+
+function renderLivePower(state) {
+  const row = $('#live-power-row');
+  if (!row) return;
+  const power = state?.power;
+  row.hidden = !state?.enabled || !power;
+  if (row.hidden) return;
+  const ship = power.shipName || power.ship;
+  const line = $('#live-power-state');
+  if (line) {
+    const where = power.marked
+      ? tx('Marked for {ship}.', { ship: powerShipName(power.markedFor) })
+      : ship ? tx('No mark for the {ship} yet.', { ship }) : tx('No mark yet.');
+    const read = power.reading?.columns?.length
+      ? tx('Last read {when}: {pips}.', { when: power.readAt ? new Date(power.readAt).toLocaleTimeString(QW_DATE_LOCALES) : '', pips: pipsText(power.reading) })
+      : '';
+    const why = power.marked && power.why ? tx('Now: {why}.', { why: power.why }) : '';
+    line.textContent = [where, read, why].filter(Boolean).join(' ');
+  }
+  const list = $('#live-power-marks');
+  if (list) {
+    list.replaceChildren(...(power.marks || []).map(marked => {
+      const item = document.createElement('li');
+      item.textContent = tx('Marked: {ship}', { ship: powerShipName(marked) }) + ' ';
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'ghost tiny';
+      forget.textContent = tx('Forget');
+      forget.addEventListener('click', () => forgetPowerMark(marked));
+      item.append(forget);
+      return item;
+    }));
+  }
+}
+
+function drawPowerDots() {
+  const frame = $('#live-power-frame');
+  if (!frame) return;
+  frame.querySelectorAll('.power-dot').forEach(dot => dot.remove());
+  powerMarkPoints.forEach(([x, y], i) => {
+    const dot = document.createElement('span');
+    dot.className = 'power-dot';
+    dot.textContent = String(i + 1);
+    dot.style.left = `${(x * 100).toFixed(2)}%`;
+    dot.style.top = `${(y * 100).toFixed(2)}%`;
+    frame.append(dot);
+  });
+  const help = $('#live-power-help');
+  if (help) help.textContent = powerMarkPoints.length < 4
+    ? tx('Click the power screen’s {corner} corner.', { corner: tx(POWER_CORNERS[powerMarkPoints.length]) })
+    : tx('Four corners marked. Keeping the mark reads this frame through it first.');
+  const save = $('#live-power-save');
+  if (save) save.disabled = powerMarkPoints.length < 4;
+}
+
+function openPowerMarker() {
+  const marker = $('#live-power-marker');
+  const img = $('#live-power-img');
+  if (!marker || !img) return;
+  powerMarkPoints = [];
+  $('#live-power-result').textContent = '';
+  img.onerror = () => {
+    marker.hidden = true;
+    $('#live-power-result').textContent = tx('There is no frame to mark yet: with reading on, look at the game for a few seconds, then come back.');
+  };
+  img.onload = () => { marker.hidden = false; drawPowerDots(); };
+  img.src = '/api/live/power/frame?at=' + Date.now();
+}
+
+function powerCornerClick(event) {
+  const img = event.currentTarget;
+  if (powerMarkPoints.length >= 4 || !img.clientWidth || !img.clientHeight) return;
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+  powerMarkPoints.push([clamp01(event.offsetX / img.clientWidth), clamp01(event.offsetY / img.clientHeight)]);
+  drawPowerDots();
+}
+
+async function savePowerMark() {
+  const result = $('#live-power-result');
+  result.textContent = tx('Reading the frame through the mark…');
+  try {
+    const response = await fetch('/api/live/power/mark', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ corners: powerMarkPoints.flat(), anyShip: $('#live-power-any')?.checked === true }),
+    });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok || !answer.kept) {
+      result.textContent = tx('Not kept: {why}.', { why: answer.why || response.status });
+      return;
+    }
+    result.textContent = tx('Kept for {ship}. It read {pips} - if that is not what the game shows, mark it again.',
+      { ship: powerShipName(answer.ship), pips: pipsText(answer.reading) });
+    $('#live-power-marker').hidden = true;
+    powerMarkPoints = [];
+    await loadLiveScreen();
+  } catch {
+    result.textContent = tx('The mark did not save.');
+  }
+}
+
+async function forgetPowerMark(ship) {
+  try {
+    const response = await fetch('/api/live/power/mark?ship=' + encodeURIComponent(ship), { method: 'DELETE' });
+    if (!response.ok) throw new Error(`forget ${response.status}`);
+    await loadLiveScreen();
+  } catch {
+    const result = $('#live-power-result');
+    if (result) result.textContent = tx('The mark was not forgotten.');
+  }
+}
+
+$('#live-power-mark')?.addEventListener('click', openPowerMarker);
+$('#live-power-img')?.addEventListener('click', powerCornerClick);
+$('#live-power-save')?.addEventListener('click', savePowerMark);
+$('#live-power-redo')?.addEventListener('click', () => { powerMarkPoints = []; drawPowerDots(); });
+$('#live-power-cancel')?.addEventListener('click', () => { powerMarkPoints = []; $('#live-power-marker').hidden = true; });
 
 async function loadLiveScreen() {
   try {
@@ -40825,9 +41635,26 @@ function popTargetCard() {
  * an old frame drawn as the ship now would be worse than none.
  */
 const INSTRUMENTS_PAGE_KEY = 'qw-instruments-page';
+const INSTRUMENT_PAGES = ['fly', 'power', 'weapons'];
 let instrumentsChosen = (() => {
-  try { return localStorage.getItem(INSTRUMENTS_PAGE_KEY) === 'power' ? 'power' : 'fly'; } catch { return 'fly'; }
+  try { const kept = localStorage.getItem(INSTRUMENTS_PAGE_KEY); return INSTRUMENT_PAGES.includes(kept) ? kept : 'fly'; } catch { return 'fly'; }
 })();
+/* The game's names for the guns WEAPONS lists, asked as the MFD asks them
+   (1.3.16): once a loadout, again every half minute while one is unnamed. */
+let instrumentsWeaponNames = {}, instrumentsNamesAsked = '', instrumentsNamesAt = 0;
+async function askInstrumentWeaponNames(wanted) {
+  const key = wanted.join(',');
+  if (!key) return;
+  const now = Date.now();
+  if (key === instrumentsNamesAsked && (wanted.every((w) => instrumentsWeaponNames[w]) || now - instrumentsNamesAt < 30000)) return;
+  instrumentsNamesAsked = key;
+  instrumentsNamesAt = now;
+  try {
+    instrumentsWeaponNames = { ...instrumentsWeaponNames, ...(await getJson('/api/mfd/weapons?cls=' + encodeURIComponent(key))) };
+    instrumentsDrawn = null;
+    renderNowInstruments();
+  } catch { /* the classes read as words will do */ }
+}
 let instrumentsReading = null;
 let instrumentsReadAt = null;
 let instrumentsBusy = false;
@@ -40866,7 +41693,7 @@ async function refreshInstruments() {
 function instrumentsModel(reading, readAt, page, now = Date.now()) {
   if (!reading || typeof QwMfd === 'undefined') return null;
   if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
-  const model = QwMfd.instrument(page, reading);
+  const model = QwMfd.instrument(page, reading, instrumentsWeaponNames);
   // On foot the MFD's FLIGHT shows the pilot (1.2.124); this card stays the ship's.
   return model && !model.message && model.kind !== 'body' ? model : null;
 }
@@ -40877,11 +41704,12 @@ function renderNowInstruments(now = Date.now()) {
   // On an approach FLIGHT is the page, whatever was chosen, as on the MFD.
   const landing = Boolean(instrumentsReading && typeof QwMfd !== 'undefined' && QwMfd.landingWanted(instrumentsReading));
   const page = landing ? 'fly' : instrumentsChosen;
+  if (page === 'weapons' && instrumentsReading) askInstrumentWeaponNames(QwMfd.weaponNamesWanted(instrumentsReading)).catch(() => {});
   const model = instrumentsModel(instrumentsReading, instrumentsReadAt, page, now);
   card.hidden = !model;
   popInstrumentsCard(Boolean(model) && landing, now);
-  for (const [id, name] of [['#now-instruments-fly', 'fly'], ['#now-instruments-power', 'power']]) {
-    const button = $(id);
+  for (const name of INSTRUMENT_PAGES) {
+    const button = $(`#now-instruments-${name}`);
     if (!button) continue;
     button.classList.toggle('active', page === name);
     button.setAttribute('aria-pressed', String(page === name));
@@ -40896,15 +41724,22 @@ function renderNowInstruments(now = Date.now()) {
   instrumentsDrawn = key;
   const figure = $('#now-instruments-figure');
   figure.replaceChildren();
+  if (model.kind === 'weapons') {
+    QwMfdDraw.drawWeaponInstruments(figure, model);
+    return;
+  }
   if (model.kind === 'flight') {
     const head = el('div', 'now-instruments-status');
     head.append(el('span', 'state', model.status));
+    for (const m of model.modes || []) head.append(el('span', 'mode', m));
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
+    QwMfdDraw.drawQuantumLine(figure, model);
     return;
   }
   QwMfdDraw.drawPowerInstruments(figure, model);
+  QwMfdDraw.drawHullLine(figure, model);
   const lamps = el('div', 'now-instruments-lamps');
   for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
   figure.append(lamps);
@@ -40933,7 +41768,7 @@ let telemetryPaneInShip = false;
    remember their own - a narrow overlay may want only You while the
    dashboard shows everything. What is hidden is stored, not what is shown,
    so a part added later arrives switched on. */
-const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['ship', 'Ship'], ['you', 'You']];
+const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['weapons', 'Weapons'], ['ship', 'Ship'], ['you', 'You']];
 const TELEMETRY_PANE_HIDDEN_KEY = 'qw-telemetry-pane-hidden';
 let telemetryPaneHidden = new Set();
 try { telemetryPaneHidden = new Set(JSON.parse(localStorage.getItem(TELEMETRY_PANE_HIDDEN_KEY) || '[]')); } catch { /* optional */ }
@@ -40961,8 +41796,8 @@ function drawTelemetryPanePick() {
 function applyTelemetryPanePick() {
   for (const [id] of TELEMETRY_PANE_PARTS) {
     const card = $(`#telemetry-pane-${id}-card`);
-    // Off a ship POWER has nothing to say beyond "not in a ship", which FLIGHT already says.
-    if (card) card.hidden = telemetryPaneHidden.has(id) || (id === 'power' && !telemetryPaneInShip);
+    // Off a ship POWER and WEAPONS have nothing to say beyond "not in a ship", which FLIGHT already says.
+    if (card) card.hidden = telemetryPaneHidden.has(id) || ((id === 'power' || id === 'weapons') && !telemetryPaneInShip);
   }
   const none = $('#telemetry-pane-none');
   if (none) {
@@ -41137,9 +41972,12 @@ function renderTelemetryPane(now = Date.now()) {
   // On foot the MFD's FLIGHT shows the pilot (1.2.124); here You already does.
   const flyModel = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
   const fly = flyModel?.kind === 'body' ? { message: tx('Not in a ship.') } : flyModel;
+  // WEAPONS (1.3) names the guns from the game's catalogue, asked for as the card does.
+  askInstrumentWeaponNames(QwMfd.weaponNamesWanted(r)).catch(() => {});
+  const weapons = QwMfd.instrument('weapons', r, instrumentsWeaponNames);
   const rows = telemetryPaneRows(v);
   // Fifteen frames a second of the same reading are not fifteen redraws.
-  const key = JSON.stringify([fly, power, rows]);
+  const key = JSON.stringify([fly, power, weapons, rows]);
   if (key === telemetryPaneDrawn) return;
   telemetryPaneDrawn = key;
 
@@ -41155,17 +41993,21 @@ function renderTelemetryPane(now = Date.now()) {
   drawn('#telemetry-pane-fly', fly, (figure, model) => {
     const head = el('div', 'now-instruments-status');
     head.append(el('span', 'state', model.status));
+    for (const m of model.modes || []) head.append(el('span', 'mode', m));
     for (const w of model.warnings) head.append(el('span', 'warning', w));
     figure.append(head);
     QwMfdDraw.drawFlightInstruments(figure, model);
+    QwMfdDraw.drawQuantumLine(figure, model);
   });
   drawn('#telemetry-pane-power', power, (figure, model) => {
     QwMfdDraw.drawPowerInstruments(figure, model);
+    QwMfdDraw.drawHullLine(figure, model);
     const lamps = el('div', 'now-instruments-lamps');
     for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
     figure.append(lamps);
     if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
   });
+  drawn('#telemetry-pane-weapons', weapons, (figure, model) => QwMfdDraw.drawWeaponInstruments(figure, model));
   telemetryPaneInShip = Boolean(v['vehicle.state.class_name']);
   applyTelemetryPanePick();
   const list = (id, lines, empty) => {
@@ -41192,8 +42034,8 @@ function popInstrumentsCard(landing, now) {
   if (first && isOverlay) card.scrollIntoView?.({ block: 'nearest' });
 }
 
-for (const [id, name] of [['#now-instruments-fly', 'fly'], ['#now-instruments-power', 'power']]) {
-  $(id)?.addEventListener('click', () => {
+for (const name of INSTRUMENT_PAGES) {
+  $(`#now-instruments-${name}`)?.addEventListener('click', () => {
     instrumentsChosen = name;
     try { localStorage.setItem(INSTRUMENTS_PAGE_KEY, name); } catch { /* the choice lasts this visit */ }
     renderNowInstruments();
@@ -41805,7 +42647,7 @@ function renderVoiceCommands() {
     // can use the toggle's key when its own action has none.
     const guarded = Boolean(c.guard?.telemetry);
     const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
-    const row = el('div', `voice-command${c.canPress || viaToggle ? '' : ' voice-command-unbound'}`);
+    const row = el('div', `voice-command${c.canPress || viaToggle || c.game ? '' : ' voice-command-unbound'}`);
     row.dataset.voiceRow = c.id;
     const input = el('input');
     input.type = 'checkbox';
@@ -41818,7 +42660,10 @@ function renderVoiceCommands() {
       words.append(el('em', 'muted', tx('or {phrases}', { phrases: c.also.map((p) => `“${p}”`).join(', ') })));
     }
     label.append(input, words);
-    const key = c.canPress
+    // Run by the game itself first (1.3.54), its key only when the game cannot.
+    const key = c.game
+      ? el('span', 'voice-command-key', c.canPress ? tx('the game, else {key}', { key: c.key }) : tx('the game'))
+      : c.canPress
       ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
       : viaToggle
         ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
@@ -42061,10 +42906,43 @@ async function boot() {
 /* Stream Deck profiles are snapshots: export resolves the selected action ids
    again on the server so a changed or cleared binding cannot send a stale key. */
 let deckGroups = new Map(), deckPreviewTrail = [];
+/* Folders a deck gets only when picked: Extended, and Live (1.3.55) - 29
+   keys of readings that nobody's existing deck should suddenly grow. Live
+   is six folders since 1.3.65, each opening from Live. */
+const deckOptIn = (group) => group === 'Extended' || group === 'Live' || deckParents[group] === 'Live';
+/* What each live key looks like on a made-up ship, for the preview: the app
+   reads the same faces as the key itself, so the preview is the key. */
+let deckLiveSamples = {};
 let deckCommands = [], deckSelection = new Set(), deckPreviewGroup = null, deckPreviewOffset = 0, deckInitialised = false;
 /* Folders whose keys stand where they act (1.2.115), as the server lays them
    out: the shield faces round Balance, the pips a column per system. */
 let deckLayouts = {};
+/* Folders that open from inside another (1.2.144), child to parent, as the
+   server reads them from folders.json. A command's folder is where it stands
+   on the deck; its group stays the game's heading in the list of every command. */
+let deckParents = {};
+const deckFolderOf = (c) => c.folder || c.group;
+/**
+ * The folders the deck holds, in the order they first appear, and the one each
+ * opens from ('' for the deck's first page) - StreamDeckProfiles.Tree, rule for
+ * rule. A parent is there when it has keys of its own or two of its children
+ * are; otherwise its one child stands where it would have, since a folder that
+ * holds a single folder is a press for nothing.
+ */
+function deckTree(chosen) {
+  const present = [...new Set(chosen.map(deckFolderOf))];
+  const holds = (parent) => present.includes(parent) || present.filter(g => deckParents[g] === parent).length >= 2;
+  const folders = [], parent = {};
+  for (const group of present) {
+    const up = deckParents[group];
+    if (up && holds(up)) {
+      if (!folders.includes(up)) { folders.push(up); parent[up] = DECK_HOME; }
+      parent[group] = up;
+    } else if (!(group in parent)) parent[group] = DECK_HOME;
+    if (!folders.includes(group)) folders.push(group);
+  }
+  return { folders, parent, children: (name) => folders.filter(f => parent[f] === name) };
+}
 
 /* Folders as pages of cells (1.2.127), the same pages the profile is built
    from: the export sends them, so a key dragged here is where it lands on
@@ -42181,12 +43059,13 @@ function deckSettle(stored, ids, capacity, backFirst) {
   }
   return deckMarked(flat, capacity, backFirst);
 }
-/** What a folder holds: its own keys, and one from another folder its layout stands in it (Shield Power). */
+/** What a folder holds: its own keys, one from another folder its layout stands in it (Shield Power), then the folders that open from it. */
 function deckFolderIds(folder, chosen, model) {
-  if (folder === DECK_HOME) return [...new Set(chosen.map(c => c.group))];
-  const own = chosen.filter(c => c.group === folder).map(c => c.id);
-  const laid = deckLayoutCells(folder, model, chosen);
-  return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : own;
+  const tree = deckTree(chosen), children = tree.children(folder);
+  if (folder === DECK_HOME) return children;
+  const own = chosen.filter(c => deckFolderOf(c) === folder).map(c => c.id);
+  const laid = children.length ? null : deckLayoutCells(folder, model, chosen);
+  return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : [...own, ...children];
 }
 /** The pages a folder shows and is built from. */
 function deckFolderPages(folder, chosen, model) {
@@ -42194,18 +43073,18 @@ function deckFolderPages(folder, chosen, model) {
   const ids = deckFolderIds(folder, chosen, model);
   const stored = deckArrangement[model]?.[folder];
   if (Array.isArray(stored)) return deckSettle(stored, ids, capacity, backFirst);
-  const laid = folder === DECK_HOME ? null : deckLayoutCells(folder, model, chosen);
+  const laid = folder === DECK_HOME || deckTree(chosen).children(folder).length ? null : deckLayoutCells(folder, model, chosen);
   if (laid && laid.length <= capacity)
     return [Array.from({ length: capacity }, (_, i) => laid[i] === 'back' ? '<' : laid[i]?.id || '')];
   const byId = new Map(chosen.map(c => [c.id, c]));
-  const labelOf = folder === DECK_HOME ? (name) => deckGroups.get(name)?.title || name : (id) => byId.get(id)?.label || id;
+  const labelOf = (cell) => byId.get(cell)?.label || deckGroups.get(cell)?.title || cell;
   return deckAutoPages(ids, labelOf, model, backFirst);
 }
 /** Every folder's pages, as the export sends them. */
 function deckExportPages() {
   const chosen = deckSelected(), model = $('#deck-model')?.value || '15';
   const pages = { [DECK_HOME]: deckFolderPages(DECK_HOME, chosen, model) };
-  for (const group of new Set(chosen.map(c => c.group))) pages[group] = deckFolderPages(group, chosen, model);
+  for (const folder of deckTree(chosen).folders) pages[folder] = deckFolderPages(folder, chosen, model);
   return pages;
 }
 /**
@@ -42241,19 +43120,22 @@ function deckMoveKey(folder, from, to) {
 /**
  * A command dragged from the list onto a cell (1.2.129): ticked, and put
  * where it was dropped. A key already there moves to the first free cell.
- * On the deck's first page it is its folder that is placed, when the folder
- * is new. A command can only go in its own folder - the folder is what the
- * game calls its group - so a drop on another folder's page does nothing.
+ * On a page its folder opens from - the deck's first, or a parent such as
+ * Ship Systems - it is its folder that is placed, when the folder is new. A
+ * command can only go in its own folder, so a drop on another folder's page
+ * does nothing.
  */
 function deckPlaceKey(folder, id, to) {
   const command = deckCommands.find(c => c.id === id);
   if (!command || command.problem) return false;
-  if (folder !== DECK_HOME && folder !== command.group) return false;
+  const own = deckFolderOf(command), tree = deckTree([...deckSelected(), command]);
+  let item = own === folder ? id : own;
+  while (item !== id && item && tree.parent[item] !== folder) item = tree.parent[item];
+  if (!item) return false;
   const model = $('#deck-model')?.value || '15', { capacity } = deckGrid(model);
-  const item = folder === DECK_HOME ? command.group : id;
   const flat = deckFolderPages(folder, deckSelected(), model).flat();
   const at = flat.indexOf(item);
-  if (deckSelection.has(id) && at >= 0) return folder === DECK_HOME ? false : deckMoveKey(folder, at, to);
+  if (deckSelection.has(id) && at >= 0) return item !== id ? false : deckMoveKey(folder, at, to);
   deckSelection.add(id);
   if (at >= 0) { renderStreamDeck(); return true; }   // its folder is already on the deck
   const target = deckDropCell(flat, to, capacity);
@@ -42270,17 +43152,24 @@ function deckTakeOff(folder, from) {
   const model = $('#deck-model')?.value || '15';
   const cell = deckFolderPages(folder, deckSelected(), model).flat()[from];
   if (!cell || cell === '<' || cell === '>') return false;
-  if (folder === DECK_HOME) { for (const c of deckSelected()) if (c.group === cell) deckSelection.delete(c.id); }
-  else deckSelection.delete(cell);
+  const tree = deckTree(deckSelected());
+  if (tree.folders.includes(cell)) {
+    // A folder goes with everything in it, the folders that open from it included.
+    for (const c of deckSelected()) { const f = deckFolderOf(c); if (f === cell || tree.parent[f] === cell) deckSelection.delete(c.id); }
+  } else deckSelection.delete(cell);
   renderStreamDeck();
   return true;
 }
 /** Starting to drag a command from the list: the preview turns to the folder it will go in. */
 function deckDragCommand(command) {
   deckDragging = { place: command.id };
-  const groups = new Set(deckSelected().map(c => c.group));
-  if (groups.has(command.group)) {
-    if (deckPreviewGroup !== command.group) { deckPreviewTrail = [{ group: null, offset: 0 }]; deckPreviewGroup = command.group; deckPreviewOffset = 0; }
+  const tree = deckTree(deckSelected()), folder = deckFolderOf(command);
+  if (tree.folders.includes(folder)) {
+    if (deckPreviewGroup !== folder) {
+      const up = tree.parent[folder];
+      deckPreviewTrail = [{ group: null, offset: 0 }, ...(up ? [{ group: up, offset: 0 }] : [])];
+      deckPreviewGroup = folder; deckPreviewOffset = 0;
+    }
   } else { deckPreviewTrail = []; deckPreviewGroup = null; deckPreviewOffset = 0; }
   renderDeckPreview();
 }
@@ -42316,26 +43205,47 @@ async function loadDeckKeys(force = false) {
   if (!block) return;
   const unbound = deckUnbound();
   const ids = [...new Set(unbound.map(deckGameAction))];
-  const asked = ids.join(',');
+  // The picked keys' own actions, so a key the app gave out twice stays on
+  // the one already printed on the deck (1.2.143); asked even when nothing
+  // is unbound, which is when a doubled key shows up.
+  const keep = [...new Set(deckSelected().map(deckGameAction).filter(Boolean))];
+  const asked = ids.join(',') + '|' + keep.join(',');
   if (!force && asked === deckKeysAsked) return;
   deckKeysAsked = asked;
-  if (!ids.length) { deckKeysPlan = null; block.hidden = true; return; }
   try {
-    deckKeysPlan = await getJson('/api/mfd/free-keys?source=deck&ids=' + encodeURIComponent(asked));
+    deckKeysPlan = await getJson('/api/mfd/free-keys?source=deck&ids=' + encodeURIComponent(ids.join(',')) + '&keep=' + encodeURIComponent(keep.join(',')));
   } catch { deckKeysPlan = null; block.hidden = true; return; }
-  const moves = deckKeysPlan.moves || [];
-  block.hidden = !moves.length;
-  if (!moves.length) return;
-  $('#deck-keys-state').textContent = txn(moves.length, '{count} command in your folders has no key in Star Citizen, so its button would do nothing:',
-    '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing:', { count: moves.length });
-  $('#deck-keys-list').replaceChildren(...moves.map((m) => {
-    const item = el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')));
-    return item;
-  }));
+  if (asked !== deckKeysAsked) return;
+  const moves = deckKeysPlan.moves || [], waiting = deckKeysPlan.waiting || [];
+  const unkeyed = moves.filter(m => !m.also), shared = moves.filter(m => m.also);
+  // Kept open while it still has something to say about the last click.
+  block.hidden = !moves.length && !waiting.length && !$('#deck-keys-note').textContent;
+  if (!moves.length && !waiting.length) { $('#deck-keys-state').textContent = ''; $('#deck-keys-list').replaceChildren(); $('#deck-keys-go').hidden = true; return; }
+  // Said apart, because they are different news: a dead button, a button
+  // that does two things, and keys already given that the game has yet to
+  // read - which is what the page used to offer again on every visit.
+  const lines = [];
+  if (unkeyed.length) lines.push(txn(unkeyed.length, '{count} command in your folders has no key in Star Citizen, so its button would do nothing.',
+    '{count} commands in your folders have no key in Star Citizen, so their buttons would do nothing.', { count: unkeyed.length }));
+  if (shared.length) lines.push(txn(shared.length, '{count} key does two things in Star Citizen, so one press fires both.',
+    '{count} keys do two things in Star Citizen, so one press fires both.', { count: shared.length }));
+  if (waiting.length) lines.push(tx('Keys already given are waiting for Star Citizen to load them: type {command} in the game console, then Refresh bindings here.',
+    { command: waiting[0].command }));
+  $('#deck-keys-state').textContent = lines.join(' ');
+  $('#deck-keys-list').replaceChildren(
+    ...unkeyed.map(m => el('li', m.key ? '' : 'error', m.label + ' → ' + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')))),
+    ...shared.map(m => el('li', m.key ? '' : 'error', tx('{label} shares {also} → ', { label: m.label, also: m.also })
+      + (m.key ? tx('new key {key}', { key: m.key }) : tx('no free key left')))),
+    ...waiting.map(w => el('li', 'muted', w.label + ' → ' + tx('{key}, waiting', { key: w.key }))));
+  // An armed confirm is called off by a new plan, and its "backed up first"
+  // with it; the note on what the last click did is kept, since this runs
+  // again straight after that click.
+  if (deckKeysArmed) $('#deck-keys-note').textContent = '';
   deckKeysArmed = false;
-  $('#deck-keys-go').textContent = tx('Give them free keys');
-  $('#deck-keys-go').disabled = !(deckKeysPlan.changes || []).length;
-  $('#deck-keys-note').textContent = '';
+  const go = $('#deck-keys-go');
+  go.textContent = shared.length && !unkeyed.length ? tx('Give them their own keys') : tx('Give them free keys');
+  go.hidden = !moves.length;
+  go.disabled = !(deckKeysPlan.changes || []).length;
 }
 async function giveDeckKeys() {
   if (!deckKeysPlan?.changes?.length) return;
@@ -42358,8 +43268,10 @@ async function giveDeckKeys() {
     const done = result.how === 'live'
       ? tx('Bound. Star Citizen reads the new keys when it next starts.')
       : tx('Saved as an import file: type {command} in the game console to load it, then Refresh bindings here.', { command: result.command || 'pp_rebindkeys' });
+    const moved = (deckKeysPlan.moves || []).some(m => m.also);
     await loadStreamDeck();
-    $('#deck-keys-note').textContent = done + ' ' + tx('Your keybindings as they were are kept under Controls, Backups.');
+    $('#deck-keys-note').textContent = done + ' ' + (moved ? tx('Keys that moved show their new chord on the deck once you download and install the profile again.') + ' ' : '')
+      + tx('Your keybindings as they were are kept under Controls, Backups.');
   } catch {
     $('#deck-keys-note').textContent = tx('The app did not answer.');
   } finally {
@@ -42417,7 +43329,9 @@ function deckShown() {
   const query = ($('#deck-search')?.value || '').trim().toLowerCase();
   return deckCommands.filter(c => ($('#deck-scope')?.value !== 'presets' || c.preset) && (!query || (c.label + ' ' + c.group + ' ' + c.key).toLowerCase().replace(/\s+/g, ' ').includes(query)));
 }
-function deckSelected() { return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem); }
+/* Presets ahead of catalogue picks (1.2.144), as the profile builder sorts them:
+   a pick that joins a preset folder goes after its keys, not before. */
+function deckSelected() { return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem).sort((a, b) => (b.preset ? 1 : 0) - (a.preset ? 1 : 0)); }
 /* How the button has to be pressed, from the game's rule for the action. The
    deck mirrors the finger like a keyboard, so a delayed action that is only
    touched never fires; without the number that reads as a broken button. */
@@ -42456,10 +43370,24 @@ function deckVersionAfter(a, b) {
  * choice are ticked as the defaults would be. A choice saved before 1.2.66
  * carries no version and counts as older than every preset that has one.
  */
+/**
+ * A command ticked in the list of every command that a preset already presses
+ * is that preset (1.2.144): the same key in the same folder, under the
+ * preset's shorter label. Lock All Doors and Set Guns Mode picked that way
+ * stood as two keys each in folders of their own, beside the presets.
+ */
+function deckPreferPresets() {
+  for (const id of [...deckSelection]) {
+    const picked = deckCommands.find(c => c.id === id);
+    if (!picked || picked.preset) continue;
+    const preset = deckCommands.find(c => c.preset && c.action === picked.id && !c.problem);
+    if (preset) { deckSelection.delete(id); deckSelection.add(preset.id); }
+  }
+}
 function addDeckPresetsSince() {
   if (deckRestoredFrom === null || !deckCommands.length) return;
   for (const c of deckCommands)
-    if (c.preset && c.since && c.group !== 'Extended' && !c.problem && deckVersionAfter(c.since, deckRestoredFrom)) deckSelection.add(c.id);
+    if (c.preset && c.since && !deckOptIn(c.group) && !c.problem && deckVersionAfter(c.since, deckRestoredFrom)) deckSelection.add(c.id);
   deckRestoredFrom = null;
 }
 async function loadDeckSetups() {
@@ -42522,14 +43450,17 @@ async function loadStreamDeck() {
   try {
     deckTelemetry = await getJson('/api/telemetry').catch(() => null);
     const data = await getJson('/api/streamdeck?defaults=' + ($('#deck-source').value === 'defaults'));
+    deckLiveSamples = (await getJson('/api/streamdeck/live').catch(() => null))?.samples || deckLiveSamples;
     deckCommands = data.commands || [];
     deckVersion = data.version || deckVersion;
     addDeckPresetsSince();
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
     deckLayouts = data.layouts || {};
-    if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && c.group !== 'Extended' && !c.problem).map(c => c.id)); deckInitialised = true; }
+    deckParents = data.parents || {};
+    if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && !deckOptIn(c.group) && !c.problem).map(c => c.id)); deckInitialised = true; }
     for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
+    deckPreferPresets();
     deckKeysAsked = null;
     status.textContent = !data.ready ? tx('Game controls are not available yet. Wait for the game files to finish reading, then refresh.')
       : $('#deck-source').value === 'defaults' ? tx('Using the selected game installation’s default bindings.')
@@ -42561,8 +43492,13 @@ function renderStreamDeck() {
     const chosen = commands.filter(c => deckSelection.has(c.id)).length;
     check.checked = commands.length > 0 && chosen === commands.length; check.indeterminate = chosen > 0 && chosen < commands.length; check.disabled = !commands.length;
     row.classList.toggle('deck-category-selected', chosen > 0);
+    // A folder that opens from another says which, so Power under Ship Systems is not looked for on the first page.
+    row.classList.toggle('deck-category-child', !!deckParents[group]);
+    if (deckParents[group]) row.title = tx('Opens from {folder} on the deck', { folder: tx(deckParents[group]) });
     check.addEventListener('change', () => { for (const c of commands) if (check.checked) deckSelection.add(c.id); else deckSelection.delete(c.id); renderStreamDeck(); });
-    row.append(check, deckIcon(deckArt({ group }, true)), el('span', '', tx(group)), el('small', 'muted', chosen + '/' + commands.length)); categories.append(row);
+    row.append(check, deckIcon(deckArt({ group }, true)));
+    if (deckParents[group]) row.append(el('small', 'muted deck-category-parent', tx(deckParents[group]) + ' ›'));
+    row.append(el('span', '', tx(group)), el('small', 'muted', chosen + '/' + commands.length)); categories.append(row);
   }
   const list = $('#deck-commands'); list.textContent = '';
   let group = '';
@@ -42585,8 +43521,17 @@ function renderStreamDeck() {
       }
     }
     else {
-      const binding = el('span', 'deck-command-binding'); binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
+      // The route a press takes (1.3.54): the game's own action call, with
+      // the key, if it has one, for when the game cannot run it.
+      const binding = el('span', 'deck-command-binding');
+      // A live key shows a reading (1.3.55); its key, if any, is its action's.
+      if (command.live) binding.append(el('kbd', 'deck-route-game', tx('live')));
+      if (command.game) binding.append(el('kbd', 'deck-route-game', tx('game')));
+      if (command.key) binding.append(el('kbd', '', QWDeckArt.prettyKey(command.key)));
       if (timing) binding.append(el('small', 'deck-command-timing', timing));
+      if (command.game) binding.title = command.key
+        ? tx('Run by Star Citizen itself while it is running with Game Telemetry Actions on; the key otherwise.')
+        : tx('Run by Star Citizen itself while it is running with Game Telemetry Actions on. It has no key, so it does nothing otherwise.');
       copy.append(binding);
     }
     if (!command.problem) {
@@ -42624,19 +43569,20 @@ function deckLayoutCells(group, model, chosen) {
   const grid = deckLayouts[group]?.[model];
   if (!grid) return null;
   const placed = new Set(grid.flat().filter(cell => cell && cell !== '<').map(cell => 'preset/' + cell));
-  if (!chosen.filter(c => c.group === group).every(c => placed.has(c.id))) return null;
+  if (!chosen.filter(c => deckFolderOf(c) === group).every(c => placed.has(c.id))) return null;
   const byId = new Map(chosen.map(c => [c.id, c]));
   return grid.flat().map(cell => cell === '<' ? 'back' : byId.get('preset/' + cell) || null);
 }
 function renderDeckPreview() {
   const chosen = deckSelected(), columns = $('#deck-model').value === 'xl' ? 8 : 5, capacity = columns * (columns === 8 ? 4 : 3);
-  const groups = [...new Set(chosen.map(c => c.group))];
+  const tree = deckTree(chosen), groups = tree.folders;
   $('#deck-count').textContent = tx('{count} commands selected · {groups} folders', { count: chosen.length, groups: groups.length });
   $('#deck-download').disabled = !chosen.length;
   $('#deck-open').disabled = !chosen.length;
   const preview = $('#deck-preview'); preview.textContent = ''; preview.style.setProperty('--deck-columns', columns);
   if (deckPreviewGroup && !groups.includes(deckPreviewGroup)) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
-  $('#deck-preview-location').textContent = deckPreviewGroup || 'Star Citizen';
+  const above = deckPreviewGroup ? tree.parent[deckPreviewGroup] : '';
+  $('#deck-preview-location').textContent = above ? above + ' › ' + deckPreviewGroup : deckPreviewGroup || 'Star Citizen';
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
   const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it, a command from the list to place it, or a key back onto the list to take it off.');
   const folder = deckPreviewGroup ?? DECK_HOME, model = $('#deck-model').value;
@@ -42650,8 +43596,8 @@ function renderDeckPreview() {
     if (cell === '<') return { text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack, mark: '<' };
     if (cell === '>') return { text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, page + 1), mark: '>' };
     if (!cell) return null;
-    if (folder === DECK_HOME) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
     const command = byId.get(cell);
+    if (!command && groups.includes(cell)) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
     return command && { text: command.label, command, art: deckArt(command), click: () => deckPreviewDetail(command) };
   });
   const dropOn = (key, index, mark) => {
@@ -42682,10 +43628,12 @@ function renderDeckPreview() {
     }
     if (cell) {
       key.type = 'button';
-      key.title = cell.command ? cell.text.replace(/\s+/g, ' ') + ' · ' + QWDeckArt.prettyKey(cell.command.key) + (deckTiming(cell.command) ? ' · ' + deckTiming(cell.command) : '') : cell.text;
+      key.title = cell.command ? [cell.text.replace(/\s+/g, ' '), cell.command.live ? tx('live') : '', QWDeckArt.prettyKey(cell.command.key), deckTiming(cell.command)].filter(Boolean).join(' · ') : cell.text;
       key.setAttribute('aria-label', key.title);
       const picture = document.createElement('img'); picture.alt = ''; picture.setAttribute('aria-hidden', 'true'); picture.draggable = false;
-      picture.src = QWDeckArt.svgDataUrl(cell.command ? QWDeckArt.renderKey(cell.art) : QWDeckArt.renderFolder(cell.art));
+      picture.src = QWDeckArt.svgDataUrl(cell.command?.live && QWDeckArt.renderLive
+        ? QWDeckArt.renderLive({ face: deckLiveSamples[cell.command.live], status: 'live', style: cell.command.style })
+        : cell.command ? QWDeckArt.renderKey(cell.art) : QWDeckArt.renderFolder(cell.art));
       key.append(picture);
       key.addEventListener('click', cell.click);
       if (cell.command) key.addEventListener('focus', () => deckPreviewDetail(cell.command));
@@ -42716,7 +43664,7 @@ $('#deck-saved')?.addEventListener('change', async () => {
   const sourceBefore = $('#deck-source')?.value;
   applyDeckChoice(setup.data);
   if ($('#deck-source')?.value !== sourceBefore) await loadStreamDeck();
-  else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); renderStreamDeck(); }
+  else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); deckPreferPresets(); renderStreamDeck(); }
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
 $('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });

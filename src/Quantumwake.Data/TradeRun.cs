@@ -8,6 +8,7 @@ namespace Quantumwake.Data;
 /// <param name="Legs">The hops as planned when it began - what "done" is measured against.</param>
 /// <param name="Recon">Planned from the price recon, so its typed prices count too.</param>
 /// <param name="MinFill">What was worth flying when it began (see <see cref="KioskRoutes.Plan"/>).</param>
+/// <param name="Loop">A circuit flown round and round (1.2.149): it never ends, and each hop follows the ring.</param>
 public sealed record TradeRun(
     DateTimeOffset Started,
     double Capital,
@@ -16,7 +17,8 @@ public sealed record TradeRun(
     IReadOnlyList<KioskLeg> Legs,
     bool Recon = false,
     double MinFill = 0,
-    double MinProfit = 0);
+    double MinProfit = 0,
+    bool Loop = false);
 
 /// <summary>One kiosk transaction the logs recorded, placed where the pilot stood.</summary>
 /// <param name="Amount">aUEC paid or received for the whole transaction.</param>
@@ -45,7 +47,10 @@ public sealed record TradeNext(
 /// <param name="Realized">Profit on the loads both bought and sold since the run began.</param>
 /// <param name="Position">Where the last transaction was, or the first stop.</param>
 /// <param name="Rest">The rest of the run, planned again from where the pilot is with what they now have.</param>
-/// <param name="HopsLeft">Planned hops not yet delivered.</param>
+/// <param name="HopsLeft">Planned hops not yet delivered; on a loop, the hops left in this lap.</param>
+/// <param name="Lap">On a loop, the lap being flown, from 1.</param>
+/// <param name="LapHop">On a loop, the hop of this lap being flown, from 1.</param>
+/// <param name="Laps">On a loop, what each lap made, the one being flown last.</param>
 public sealed record TradeRunStatus(
     DateTimeOffset Started,
     double Capital,
@@ -61,7 +66,11 @@ public sealed record TradeRunStatus(
     KioskRun? Rest,
     int HopsLeft,
     IReadOnlyDictionary<string, string?> Kiosks,
-    bool Recon);
+    bool Recon,
+    bool Loop = false,
+    int Lap = 0,
+    int LapHop = 0,
+    IReadOnlyList<double>? Laps = null);
 
 /// <summary>
 /// A run as it is being flown: what the kiosks have recorded since it began,
@@ -176,12 +185,16 @@ public static class TradeRuns
                 .Select(g => (Commodity: g.Key, Units: g.Sum(a => a.Units), From: g.First().From))
                 .MaxBy(g => g.Units);
             // Anywhere but where it was bought - including where the pilot
-            // stands, which is often where the plan sells it.
+            // stands, which is often where the plan sells it. A loop keeps to
+            // its ring instead: selling two stations on pays more once and
+            // leaves the pilot off the circuit they asked to fly.
+            var ringTo = run.Loop ? run.Legs.FirstOrDefault(l => Same(l.From, load.From))?.To : null;
             var buyer = picked
                 .Where(s => !Same(s.Place, load.From))
                 .Select(s => (s.Place, Quote: s.Sell.FirstOrDefault(q => Same(q.Commodity, load.Commodity) && q.Verdict != "misread")))
                 .Where(p => p.Quote is not null)
-                .OrderByDescending(p => p.Quote!.Price)
+                .OrderByDescending(p => ringTo is not null && Same(p.Place, ringTo))
+                .ThenByDescending(p => p.Quote!.Price)
                 .FirstOrDefault();
             var planned = run.Legs.FirstOrDefault(l => Same(l.Commodity, load.Commodity) && Same(l.From, load.From))
                           ?? run.Legs.FirstOrDefault(l => Same(l.Commodity, load.Commodity));
@@ -193,6 +206,13 @@ public static class TradeRuns
                 buyer.Quote?.Price ?? planned?.SellPrice
                     ?? (soldBefore is { Units: > 0 } b ? b.Revenue / b.Units : null),
                 buyer.Quote?.Demand ?? planned?.SellDemand, null);
+        }
+        else if (run.Loop)
+        {
+            rest = NextLap(run, position, delivered, picked, wallet);
+            var first = rest.Legs[0];
+            next = new TradeNext("buy", first.Commodity, first.From, kioskFor(first.From), first.Units, first.BuyPrice,
+                first.SellDemand, first.To);
         }
         else if (hopsLeft == 0 && delivered.Count > 0)
         {
@@ -217,8 +237,73 @@ public static class TradeRuns
                     first.SellDemand, first.To);
         }
 
+        if (run.Loop && run.Legs.Count > 0)
+        {
+            // A lap ends with a delivery to the station the loop began at, and
+            // the hop is the one on the ring the next step belongs to - not a
+            // count of deliveries, which an off-ring sale throws out for good.
+            // Replaying his 2026-12-14..16 trades through his recon's ring,
+            // three deliveries read as "lap 2, hop 1" while he stood at Port
+            // Tressler with Ammonia for Everus Harbor: hop 2 of lap 2.
+            var ring = run.Legs;
+            var home = ring[0].From;
+            var laps = new List<double> { 0 };
+            foreach (var d in delivered)
+            {
+                laps[^1] += d.Profit ?? 0;
+                if (Same(d.To, home)) laps.Add(0);
+            }
+            var hop = next.Kind == "sell"
+                ? ring.ToList().FindIndex(l => Same(l.To, next.Place))
+                : ring.ToList().FindIndex(l => Same(l.From, next.Place));
+            if (hop < 0) hop = delivered.Count % ring.Count;
+            return new TradeRunStatus(run.Started, run.Capital, run.Hold, run.Stops, run.Legs, delivered, aboard,
+                wallet, realized, position, next, rest, ring.Count - hop, kiosks, run.Recon,
+                Loop: true, Lap: laps.Count, LapHop: hop + 1, Laps: laps);
+        }
+
         return new TradeRunStatus(run.Started, run.Capital, run.Hold, run.Stops, run.Legs, delivered, aboard,
             wallet, realized, position, next, rest, hopsLeft, kiosks, run.Recon);
+    }
+
+    /// <summary>
+    /// One lap of a loop from where the pilot is, each hop carrying the best
+    /// load the latest kiosk prices give for the wallet it arrives with.
+    /// </summary>
+    /// <remarks>
+    /// The lap starts at the pilot's station when it is on the ring; otherwise
+    /// where the last delivery went, and failing that where the loop began -
+    /// a pilot flying to the first station has not traded yet. A hop the
+    /// latest prices no longer make worth flying keeps the load and prices it
+    /// was planned with rather than vanishing: the ring is what was asked for,
+    /// and a hop that drops out would leave the pilot nothing to do there.
+    /// What is worth flying is not asked: the hop is flown either way, so any
+    /// load that pays beats flying it empty.
+    /// </remarks>
+    private static KioskRun NextLap(TradeRun run, string? position, List<TradeDelivery> delivered,
+        List<KioskStation> picked, double wallet)
+    {
+        var ring = run.Legs;
+        bool OnRing(string? place) => place is not null && ring.Any(l => Same(l.From, place));
+        var start = OnRing(position) ? position
+            : OnRing(delivered.LastOrDefault()?.To) ? delivered[^1].To
+            : ring[0].From;
+        var at = Math.Max(0, ring.ToList().FindIndex(l => Same(l.From, start)));
+
+        var legs = new List<KioskLeg>();
+        var purse = Math.Max(0, wallet);
+        for (var k = 0; k < ring.Count; k++)
+        {
+            var planned = ring[(at + k) % ring.Count];
+            var from = picked.FirstOrDefault(s => Same(s.Place, planned.From));
+            var to = picked.FirstOrDefault(s => Same(s.Place, planned.To));
+            var leg = from is not null && to is not null
+                ? KioskRoutes.BestLoad(from, to, purse, run.Hold) ?? planned
+                : planned;
+            legs.Add(leg);
+            purse += leg.Profit;
+        }
+        return new KioskRun([.. legs.Select(l => l.From), legs[^1].To], legs, legs.Sum(l => l.Profit), purse, true);
     }
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

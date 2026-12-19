@@ -39,6 +39,7 @@ public sealed class BenchPresses(TelemetryMock mock)
     {
         ["lights_controller/v_lights"] = "vehicle.state.lights_enabled",
         ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = "weapons.settings.gimbals_locked",
+        ["spaceship_weapons/v_weapon_staggered_fire_toggle"] = "weapons.settings.staggered_fire",
         ["spaceship_power/v_power_toggle_thrusters"] = "vehicle.state.power.engines",
         ["spaceship_power/v_power_toggle_shields"] = "vehicle.state.power.shield_generators",
         ["spaceship_power/v_power_toggle_weapons"] = "vehicle.state.power.weapons",
@@ -49,6 +50,30 @@ public sealed class BenchPresses(TelemetryMock mock)
         ["spaceship_movement/v_ifcs_proximity_assist_toggle"] = Settings + "ifcs_proximity_assist.enabled",
         ["spaceship_movement/v_ifcs_vector_decoupling_toggle"] = Settings + "ifcs_coupled.active",
     };
+
+    /// <summary>
+    /// Every action whose effect the bench shows, as category/name: what the
+    /// bench's game offers through its action calls (1.3.57), so a press that
+    /// goes through the game moves the ship as a key press does.
+    /// </summary>
+    public static IEnumerable<string> Modelled => Handled.Concat(Switches.Keys);
+
+    private static readonly string[] Handled =
+    [
+        "spaceship_movement/v_toggle_landing_system",
+        "spaceship_movement/v_deploy_landing_system",
+        "spaceship_movement/v_retract_landing_system",
+        "spaceship_movement/v_vtol_toggle",
+        "spaceship_power/v_power_toggle",
+        "spaceship_defensive/v_weapon_countermeasure_decoy_launch",
+        "spaceship_defensive/v_weapon_countermeasure_noise_launch",
+        "spaceship_general/v_toggle_all_doors",
+        "spaceship_general/v_open_all_doors",
+        "spaceship_general/v_close_all_doors",
+        "spaceship_general/v_toggle_all_doorlocks",
+        "spaceship_general/v_lock_all_doors",
+        "spaceship_general/v_unlock_all_doors",
+    ];
 
     private readonly Lock _gate = new();
     private readonly List<object> _recent = [];

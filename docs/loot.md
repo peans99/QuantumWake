@@ -48,6 +48,171 @@ strikes faction and special-event gear) and secondary choices that draw a band
 before an item - `V3SecondaryChoices_Rarity_Common` is Common 100, Uncommon 10,
 Rare 1, Epic 0.1; the Rare layer reverses it.
 
+**A pool filter is a sequence, not a set.** Each step is `Cumulative`, which
+strikes what it matches, or `Additive`, which puts back what it matches and an
+earlier step struck. LIVE 4.10.201 already writes the pair: every event filter
+(`V3PoolFilter_DCDelving`, `_SOO`, `_RockCracker` and the rest) strikes all
+faction and event gear and then adds back its own event. Read as one more
+exclusion, the add-back kept only that event's gear from a pool that had just
+lost it, and **79 of LIVE's 333 rolls came out empty**: the DCDelving armour
+boxes, the SOO weapon caches, every `V3LootTable_Event_*`. Read in order, all
+79 fill (the DCDelving large armour box: 2,034 items) and the other 254 are
+byte-identical.
+
+### Loot themes (5.0)
+
+5.0 moves most constraints off the container and into 51 `LootThemeRecord`s,
+each a `LootTheme_Manual` with a category tag, a pool-filter sequence and
+choice layers. Measured on the 5.0 PTU (5.0.202.46035):
+
+| level | field | uses | what it carries |
+| --- | --- | --- | --- |
+| slot preset | `SubHarvestableMultiConfig.lootThemes` | 23 | event, faction, tech, wealth, lawfulness - `V3SlotPreset_Loot_Generic_HCD` carries `Theme_HCDSafetyNet` (no event, no faction) |
+| tagged group | `SubHarvestableConfig.lootThemes` | 330 | a rarity |
+| slot | `LootConstraints.themes` | 1,418 | a rarity |
+| body | `LootConstraints.themes` | 324 | lawfulness + one weapon kind |
+| place | `LocationLootGenerationContextData.themes` | 11 | faction, tech, wealth, lawfulness |
+
+Of 2,071 container constraints on the PTU, 2,026 leave `poolFilter` null and
+all 2,071 leave `secondaryChoices` null: the theme is now the whole
+constraint. Read without themes, `Loot.Rolls` fell from 333 to 178 and 200
+rarity-split rolls collapsed into unfiltered ones. Read with them, the PTU has
+976 rolls, none empty.
+
+**Checked against LIVE.** Of the containers both installs have, the PTU's
+rarity theme matches the rarity LIVE gives the same slot for **1,212 of
+1,215** (LIVE's Legendary is 5.0's Unique), and `Theme_Rarity_Rare` carries
+the same band weights as LIVE's `V3SecondaryChoices_Rarity_Rare` - Common 1,
+Uncommon 10, Rare 100, Epic 10, Legendary 1. `V3LootTable_Generic_Large`
+under the safety net and Rare shares 2,286 items with LIVE's Generic + Rare
+roll (2,308 on LIVE, 2,410 on the PTU).
+
+How they combine, as read:
+
+- **All themes on a container apply,** each once, preset first, then tagged
+  group, then slot.
+- **In category order**, `LootGenerationGlobalParams.themeCategoryOrdering`:
+  HCDSafetyNet, Event, Rarity, Faction, Flavour, ContentType. Filters run in
+  that order, then layers draw in that order.
+- **A band can switch later themes off.** The 14 faction themes draw
+  "Faction" 0.25 against "Not specified faction" 1, and the faction band
+  carries `LootSubThemeModifier_Ignore` over `#Flavour`: faction gear is not
+  re-sorted by tech or wealth.
+- **A place's land adds its themes** (since 1.3.8). See "Lands" below. It
+  reaches one preset on 5.0 PTU, on Nyx I. Every other container rolls its
+  own themes only.
+
+### Lands (5.0)
+
+The 11 place theme sets are the eleven `HierarchicalContextualDataPresetRecord`s
+`Faction_HCD_*`: Covalex, First Legion, Foxwell, Generic Lawful, Generic
+Unlawful, Moraine, People's Alliance, Rayari, Shattered Blade, Shubin and a
+`TEMPLATE`. Each one's `LocationLootGenerationContextData` carries a faction
+theme and three flavours. The `TEMPLATE` carries flavours and no faction.
+
+| land | faction theme | wealth | tech | lawfulness |
+| --- | --- | --- | --- | --- |
+| Covalex, Rayari, Shubin | its own | mid | mid | mid |
+| Generic Lawful | Civilians | mid | mid | mid |
+| Foxwell | Foxwell | mid | mid | high |
+| First Legion | First Legion | mid | mid | low |
+| Moraine, Generic Unlawful | its own / GenericOutlaws | low | mid | low |
+| People's Alliance | People's Alliance | low | mid | mid |
+| Shattered Blade | Shattered Blade | low | low | low |
+
+**Where they are.** All 2,148 uses are in one file, `nyx1.socpak`. Each use is
+an `hcd/<guid>.xml` naming the preset, for the entity with that guid in
+`nyx1.xml`. That nests sectors, clusters, Starchitect places and tiles. A
+cluster's land is not its places' land. Happy Crest is Shubin's, and it holds a
+Moraine campsite and a People's Alliance dig site. 997 of the 2,140 nested uses
+differ from the land above them. Every preset names `parentThemesToIgnore` over
+`#Faction` and `#Flavour`, so the app reads the nearest land as the whole
+answer.
+
+**What rolls in them.** None of the 722 Starchitect tile containers sets a
+crate preset, and nothing below them does either. The only loot presets
+reached from `nyx1.xml` the old way are two cave presets, which roll minerals.
+The loot is on the places themselves. 1,230 `MissionLocationTemplate`
+entities carry `<HarvestableComponent SubConfigGUID>`, a spelling the crate
+reader did not look for. All 1,230 name `V3SlotPreset_Loot_Generic_HCD`, and
+all 1,230 carry their own land: Generic Lawful 306, Rayari 146, Shubin 127,
+First Legion 125, Generic Unlawful 123, Shattered Blade 104, People's Alliance
+103, Moraine 103, Covalex 93. Foxwell and the `TEMPLATE` hold none.
+
+That preset's themes are only the safety net and a rarity. Its 62 slot groups
+roll again in each land with the land's themes added, which gives 396 rolls of
+their own. The page lists each land as a kind of place of its own,
+"Loot · Generic · HCD · Shubin land".
+
+**What a land changes.** On "Armour Medium Common", against the safety net
+alone (1,993 items):
+
+| land | items added | none lost | e.g. |
+| --- | --- | --- | --- |
+| Shattered Blade | 66 | yes | Doomsday undersuits, `gys` jackets; top item `srvl_combat_medium_arms` 0.9% |
+| Moraine | 45 | yes | `cds` armour in its `_03_` colours |
+| First Legion | 30 | yes | `basl` heavy armour |
+| Generic Unlawful | 26 | yes | `slaver_armor_medium_core` becomes the top item, 3.5% |
+| Covalex 15, People's Alliance 13, Rayari 11, Shubin 10 | | yes | their own colours of the `cds` and `rrs` light kit |
+| Generic Lawful | 0 | yes | the Civilians theme adds nothing |
+
+A faction theme's filter puts its own gear back after the safety net strikes
+all faction gear. That matches the faction band read above. A video by a
+player (Qutatron, "HUNTING FOR NEW ARMOR SETS ON NYX 1", 5.0 PTU) says the
+Moraine wear "old assets, but new colors". That fits the Moraine row, but it
+is about NPCs, not crates.
+
+**The names are the map file's.** A place is named by the bracket on its
+entity name. "location_ht_a_habitation_s_003_high (Shubin Settlement
+DRL-444)" reads "Shubin Settlement DRL-444". The number after "(Campsite)-046"
+is dropped, so the campsites share one row. The star map lists none of
+these places: all 1,227 nav points name one record, `03632929-…`, which no
+`StarMapObject` holds. The `LocationName` hash beside each is not a plain
+CRC32 of the bracketed name. So nothing links a place to the words on
+screen directly.
+
+What the files do show (1.3.10) is that the names are built from the game's own
+name tables. The 5.0 text table adds 1,460 `Starchitect_*` keys: cluster
+prefixes and suffixes ("Happy", "Crest"), a prefix or suffix per faction
+(Shubin's "EBN-082" codes, "Rayari Alix", Shattered Blade's "Bladerun",
+Moraine's "of Attrition"), and place types by archetype ("Farm", "Habs",
+"Settlement", "Mine"). All 640 distinct names in the lands split fully into
+those entries. The commonest shapes are a settler prefix + a habitation type
+(61), and a Shubin prefix + an extraction type + a Shubin code (31). So these
+are generated names in the game's own words, not editor labels. Whether the
+game re-rolls them at run time is still open; a screenshot of one would settle
+it. Named places on the PTU go from 529 to 1,169, and items
+with a named place from 5,827 to 5,906. LIVE has no lands, and its loot dump is
+byte-identical.
+
+**Who you meet there.** Each land's `LocationFactionContextData` points at a
+`FactionIdentity`, a record type new in 5.0 (14 records, none on LIVE). Each
+identity has a faction, a security network and one `encounterPresetWeights`
+entry:
+
+- `SocialEasy`: Covalex, Rayari, Shubin, People's Alliance and Generic Lawful
+  lands, plus Foxwell.
+- `CombatEasy`: First Legion, Moraine, Shattered Blade and Generic Unlawful
+  lands, plus the Nine Tails and Salamanders identities, which no land uses.
+
+The Places table now writes this after the land, as "combat encounters,
+easy", in amber for combat. It keeps the game's two words rather than
+"hostile" or "friendly", because nobody has checked them against what the
+people there do.
+
+The lands also share one `densityLifetimeOverrideRef`, `Generic_LZ_Default`:
+ships, ground vehicles and cargo last 2 hours, debris 1 hour and corpses 10
+minutes. It is the same in every land, so it is not shown per place.
+
+Assumed and not checked:
+
+- **A crate's own faction or flavour theme under a land** would be kept, and the
+  land's added beside it. No 5.0 container tests this: the one preset in a
+  land carries neither.
+- **The whole place rolls as one preset.** The files give the place a preset,
+  not each crate a slot. How many crates a place spawns, and where, is not in
+  the map file.
+
 ### Where tables are attached
 
 - **Slot presets** - `SubHarvestableConfigRecord` and
@@ -134,8 +299,8 @@ a place, each module once however many times the place repeats it.
 ## What is assumed
 
 The files hold weights, not the draw. `LootRoll` reads them as weighted picks
-at every level and a uniform pick at the bottom, and three choices follow -
-each the reading under which every table on this install sums to one:
+at every level and a uniform pick at the bottom, and four choices follow -
+the first two the reading under which every table on this install sums to one:
 
 1. **Anything with nothing to draw from is skipped** and its weight goes to the
    rest. The armour tables give 26 of 32 parts of weight to "Mission item"
@@ -146,7 +311,12 @@ each the reading under which every table on this install sums to one:
    visible: every pistol is tagged Common, so the Pistols choice gives the S-38
    1.755% a roll in a Rare, Uncommon and Common weapons box alike - the rarity
    layer only moves weight between bands that have members.
-3. **Per roll, not per crate.** How many draws a container makes depends on
+3. **Themes run filters first, then layers.** Each theme carries both, and
+   the files do not say whether a later theme's filter runs after an earlier
+   theme's band has been drawn. Filtering the whole pool first is the simpler
+   reading, and nothing in the files or a log checks it yet. Where a band switches a theme off
+   (assumption above), that theme's layers stop and its filter steps are kept.
+4. **Per roll, not per crate.** How many draws a container makes depends on
    its size and `fullnessFactorRange` (0.2-0.8 on outpost crates, 0.1-0.167
    and a limit of 5 on V3 weapon boxes). That is not modelled, and the page
    says the chance of finding it is higher than the number.

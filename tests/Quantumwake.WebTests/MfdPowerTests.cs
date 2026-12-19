@@ -79,18 +79,19 @@ public class MfdPowerTests
     }
 
     [Fact]
-    public void The_top_row_is_the_Live_menu_on_every_Live_page()
+    public void The_top_row_is_the_ship_systems_menu_on_each_of_its_pages()
     {
         // 1.2.106: the switches went to the sides, so the top row moves
-        // between the Live pages the way it moves between any menu's pages.
+        // between the pages the way it moves between any menu's pages. Since
+        // 1.3.64 the row is Ship systems', Live's submenu, not all of Live.
         var panel = On("fly");
-        Assert.Equal("TARGET,CALLS,FLIGHT,POWER,SHIELDS", panel.Text("[1,2,3,4,5].map(n => face[n].text.textContent).join(',')"));
+        Assert.Equal("FLIGHT,POWER,SHIELDS,,", panel.Text("[1,2,3,4,5].map(n => face[n].text.textContent).join(',')"));
 
-        panel.Press(4);
+        panel.Press(2);
         Assert.Equal("power", panel.Text("screen"));
-        panel.Press(5);
-        Assert.Equal("shields", panel.Text("screen"));
         panel.Press(3);
+        Assert.Equal("shields", panel.Text("screen"));
+        panel.Press(1);
         Assert.Equal("fly", panel.Text("screen"));
     }
 
@@ -136,14 +137,14 @@ public class MfdPowerTests
     {
         var e = Core();
 
-        Assert.Equal("target", e.Evaluate("QwMfd.resolveCommand('menu-1', 'fly')").AsString());
+        Assert.Equal("fly", e.Evaluate("QwMfd.resolveCommand('menu-1', 'fly')").AsString());
         Assert.Equal("game:" + Gear, e.Evaluate("QwMfd.resolveCommand('right-1', 'fly')").AsString());
         Assert.Equal("game:" + Engines, e.Evaluate("QwMfd.resolveCommand('right-1', 'power')").AsString());
         Assert.Equal("game:" + Decoy, e.Evaluate("QwMfd.resolveCommand('side-1', 'power')").AsString());
         Assert.True(e.Evaluate("QwMfd.resolveCommand('side-1', 'nav') === null").AsBoolean());
-        // The doors and their locks (1.2.117) fill POWER's last two left buttons.
-        Assert.Equal("game:spaceship_general/v_toggle_all_doors", e.Evaluate("QwMfd.resolveCommand('side-4', 'power')").AsString());
-        Assert.Equal("game:spaceship_general/v_toggle_all_doorlocks", e.Evaluate("QwMfd.resolveCommand('side-5', 'power')").AsString());
+        // DOORS on POWER's last left button (1.3.20); LOCKS beside it on WEAPONS.
+        Assert.Equal("game:spaceship_general/v_toggle_all_doors", e.Evaluate("QwMfd.resolveCommand('side-5', 'power')").AsString());
+        Assert.Equal("game:spaceship_general/v_toggle_all_doorlocks", e.Evaluate("QwMfd.resolveCommand('side-5', 'weapons')").AsString());
         // Where a page has no switch, the right column's third and fifth are
         // Done and More, which is what 8 and 10 always were.
         Assert.Equal("confirm", e.Evaluate("QwMfd.resolveCommand('right-3', 'act')").AsString());
@@ -161,7 +162,22 @@ public class MfdPowerTests
         Assert.True(e.Evaluate("QwMfd.gameActions.every(([a]) => ('game:' + a).length <= 96)").AsBoolean());
         // Every action the two pages press is a known command.
         Assert.True(e.Evaluate("QwMfd.pageGameActions().every(a => QwMfd.gameActions.some(([g]) => g === a))").AsBoolean());
-        Assert.Equal(25, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
+        Assert.Equal(28, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
+    }
+
+    /// <summary>A lamp the game flashes flashes on the MFD too (1.3.59), as on the deck.</summary>
+    [Fact]
+    public void A_lamp_the_game_flashes_is_marked_to_flash()
+    {
+        var e = Core();
+        e.Execute("""
+            var m = QwMfd.instrument('power', { enabled: true, link: 'streaming', values: {
+              'vehicle.state.class_name': 'MISC_Hull_B',
+              'vehicle.state.annunciators.misl': 'MAJOR_FLASHING', 'vehicle.state.annunciators.shld': 'MINOR_FLASHING',
+              'vehicle.state.annunciators.hit': 'MAJOR_ON' } });
+            """);
+
+        Assert.Equal("SHLD:minor,MISL:major", e.Evaluate("m.lamps.filter(l => l.flash).map(l => l.label + ':' + l.state).join(',')").AsString());
     }
 
     [Fact]
@@ -181,6 +197,8 @@ public class MfdPowerTests
 
         Assert.Equal("PWR:nominal,WPN:major,THR:off,SHLD:minor,COOL:off,QDRV:off,RADR:off,PROX:off,HIT:off,MISL:off",
             e.Evaluate("m.lamps.map(l => l.label + ':' + l.state).join(',')").AsString());
+        // Steady lamps are not flagged; the flashing one is in the test below.
+        Assert.False(e.Evaluate("m.lamps.some(l => l.flash)").AsBoolean());
         // No quantum fuel in the frame: no gauge for it, rather than an empty one.
         Assert.Equal("HYDROGEN 99%,BOOST 10%!", e.Evaluate("m.bars.map(b => b.label + ' ' + b.text + (b.warn ? '!' : '')).join(',')").AsString());
         // proto3 leaves a zero out: noise missing its amount has none left.
@@ -219,7 +237,7 @@ public class MfdPowerTests
         Assert.Contains("12", power);
         Assert.Contains("ENG OFF", power);
 
-        panel.Press(3);
+        panel.Press(1);
         var fly = panel.Text("byId('instrument').textContent");
         Assert.Contains("SPEED", fly);
         Assert.Contains("NO GROUND", fly);

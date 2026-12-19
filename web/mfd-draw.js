@@ -191,6 +191,8 @@ window.QwMfdDraw = (() => {
     if (model.gravity !== null) cells.push({ kind: 'gravity', label: say('GRAVITY'), value: model.gravity, unit: 'G' });
     if (model.outside !== null) cells.push({ kind: 'outside', label: say('OUTSIDE'), value: String(model.outside), unit: '°C' });
     if (model.air !== null) cells.push({ kind: 'air', label: say('AIR'), value: model.air ? say('BREATHABLE') : say('NONE'), unit: '', tone: model.air ? 'ok' : 'danger' });
+    // The rate as sent, without a unit: none has been seen above zero (1.2.141).
+    if (model.radiation != null) cells.push({ kind: 'radiation', label: say('RADIATION'), value: model.radiation > 0 ? String(model.radiation) : say('NONE'), unit: '', tone: model.radiation > 0 ? 'danger' : null });
     const rows = Math.ceil(cells.length / 3);
     const height = 128 + rows * 50;
     const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${height}`, class: 'instruments body', role: 'img',
@@ -251,5 +253,164 @@ window.QwMfdDraw = (() => {
     model.counts.slice(0, 2).forEach((c, i) => drawRing(svg, { cx: 354, cy: 52 + i * 82, r: 26, ratio: c.warn ? .15 : 1, value: c.value, label: c.label, warn: c.warn }));
   }
 
-  return { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments };
+  /* WEAPONS (1.3.14): each gun on a line of its own - a light, its size, the
+     game's name for it, ready or not, and a diamond when the current weapon
+     group fires it - under a line for the weapons' power and the group, and
+     over the settings the game reports with them. Only what the stream says:
+     no heat, ammunition or damage, which it does not send. */
+  const WEAPON_ROWS = 6;
+  const fitText = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+  function drawWeaponInstruments(figure, m) {
+    // As tall as the guns listed: a two-gun fighter has no empty band.
+    const rows = m.guns.slice(0, WEAPON_ROWS);
+    const listed = 40 + Math.max(rows.length, 1) * 24 + (m.guns.length > WEAPON_ROWS ? 16 : 0);
+    const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${listed + 34}`, class: 'instruments weapons' + (m.powered ? '' : ' off'), role: 'img',
+      'aria-label': [`${say('Weapons')} ${m.powered ? say('on') : say('off')}`, say('{ready} of {count} ready', { ready: m.ready, count: m.guns.length }),
+        ...m.guns.map(gun => `${gun.name} ${gun.state === 'ready' ? say('ready') : gun.state === 'held' ? say('not ready') : say('off')}${gun.group ? ' · ' + say('in group') : ''}`)].join(', ') });
+
+    svgPart(svg, 'text', { x: 8, y: 16, class: m.powered ? 'caption lit' : 'caption warn' }, m.powered ? say('WPN ON') : say('WPN OFF'));
+    svgPart(svg, 'text', { x: 200, y: 16, class: 'caption' + (m.guns.length && m.ready === m.guns.length ? ' lit' : ''), 'text-anchor': 'middle' },
+      m.guns.length ? say('{ready}/{count} READY', { ready: m.ready, count: m.guns.length }) : say('NO GUNS LISTED'));
+    if (m.group) svgPart(svg, 'text', { x: 392, y: 16, class: 'caption lit', 'text-anchor': 'end' }, fitText(m.group.toUpperCase(), 16));
+
+    rows.forEach((gun, i) => {
+      const y = 40 + i * 24;
+      svgPart(svg, 'rect', { x: 4, y: y - 12, width: 392, height: 20, class: 'gun-row' + (gun.group ? ' group' : '') });
+      svgPart(svg, 'circle', { cx: 18, cy: y - 2, r: 5, class: gun.state === 'ready' ? 'gun ready' : gun.state === 'held' ? 'gun on' : 'gun' });
+      svgPart(svg, 'text', { x: 32, y: y + 3, class: 'gun-size' }, gun.size ? `S${gun.size}` : '');
+      svgPart(svg, 'text', { x: 58, y: y + 3, class: gun.state === 'off' ? 'gun-name off' : 'gun-name' }, fitText(gun.name, 28));
+      svgPart(svg, 'text', { x: 352, y: y + 3, class: gun.state === 'ready' ? 'gun-state lit' : gun.state === 'held' ? 'gun-state warn' : 'gun-state', 'text-anchor': 'end' },
+        gun.state === 'ready' ? say('READY') : gun.state === 'held' ? say('NOT READY') : say('OFF'));
+      svgPart(svg, 'path', { d: `M378 ${y - 8}l6 6-6 6-6-6z`, class: gun.group ? 'diamond on' : 'diamond' });
+    });
+    if (m.guns.length > WEAPON_ROWS)
+      svgPart(svg, 'text', { x: 200, y: 40 + WEAPON_ROWS * 24, class: 'scale', 'text-anchor': 'middle' },
+        say('+{count} more', { count: m.guns.length - WEAPON_ROWS }));
+
+    // The settings the game reports with them, along the bottom.
+    const foot = [
+      [m.gimbalsLocked ? say('GIMBAL LOCKED') : say('GIMBAL FREE'), m.gimbalsLocked],
+      [m.stagger ? say('STAGGER ON') : say('STAGGER OFF'), m.stagger],
+      ...m.counts.map(c => [`${c.label} ${c.value}`, !c.warn, c.warn]),
+    ];
+    foot.forEach(([text, lit, warn], i) => svgPart(svg, 'text',
+      { x: 8 + i * (384 / Math.max(foot.length, 1)), y: listed + 26, class: 'caption' + (warn ? ' warn' : lit ? ' lit' : '') }, text));
+    svgPart(svg, 'text', { x: 392, y: listed + 4, class: 'scale', 'text-anchor': 'end' }, say('◆ IN GROUP'));
+  }
+
+  /* The guns one by one under POWER's ship (1.2.141): the picture lights a
+     dot per gun, and this says which gun a dark dot is. Markup, not SVG, so a
+     long name can wrap or clip in the opening's own width; textContent only,
+     as the names come from the game's files. A gun outside the firing preset
+     is dimmed and says so: it will not fire with the trigger. */
+  const GUN_ROWS = 6;
+  function drawGunRow(figure, model) {
+    if (!model.weapons?.length) return null;
+    const list = document.createElement('ul');
+    list.className = 'guns';
+    if (model.preset !== null && model.preset !== undefined) {
+      const head = document.createElement('li');
+      head.className = 'guns-head';
+      head.textContent = say('PRESET {index}', { index: model.preset });
+      list.append(head);
+    }
+    for (const gun of model.weapons.slice(0, GUN_ROWS)) {
+      const row = document.createElement('li');
+      row.className = `gun ${gun.state}${gun.inPreset ? '' : ' out'}`;
+      const lamp = document.createElement('i');
+      row.append(lamp);
+      if (gun.size) { const size = document.createElement('b'); size.textContent = gun.size; row.append(size); }
+      const name = document.createElement('span');
+      name.textContent = gun.name;
+      row.append(name);
+      const word = document.createElement('em');
+      word.textContent = gun.state === 'ready' ? say('READY') : gun.state === 'powered' ? say('NOT READY') : say('OFF');
+      if (!gun.inPreset) word.textContent += ' · ' + say('NOT IN PRESET');
+      row.append(word);
+      list.append(row);
+    }
+    if (model.weapons.length > GUN_ROWS) {
+      const more = document.createElement('li');
+      more.className = 'guns-more';
+      more.textContent = say('+{count} more', { count: model.weapons.length - GUN_ROWS });
+      list.append(more);
+    }
+    figure.append(list);
+    return list;
+  }
+
+  /* 5.0's readings as lines under the pictures (1.3.44): quantum travel
+     under FLIGHT, the hull over POWER's lamps, the shield's level and faces
+     under SHIELDS. Lines rather than more SVG, because none has been seen in
+     a real frame yet and a line says exactly what arrived. */
+  function readLine(figure, cls, parts) {
+    const line = document.createElement('p');
+    line.className = 'read-line ' + cls;
+    for (const [text, tone] of parts.filter(p => p && p[0])) {
+      const part = document.createElement('span');
+      if (tone) part.className = tone;
+      part.textContent = text;
+      line.append(part);
+    }
+    figure.append(line);
+    return line;
+  }
+  function drawQuantumLine(figure, model) {
+    const q = model.quantum;
+    if (!q) return null;
+    return readLine(figure, 'qt', [[q.state, 'lit'], [say('SPOOL {p}%', { p: q.spool })], [say('CAL {p}%', { p: q.calibration })],
+      [q.destination && '→ ' + q.destination], [q.distance], [q.eta && say('ETA {t}', { t: q.eta })]]);
+  }
+  function drawHullLine(figure, model) {
+    if (!model.hull) return null;
+    return readLine(figure, 'hull', [[say('HULL'), null], [model.hull.text, model.hull.level]]);
+  }
+  /* PIPS (1.3.53): the power screen's columns a box a pip, as the game
+     draws them, read off the screen through the pilot's mark - which the
+     line says - and greyed with its age once it is old. */
+  const PIP_BOXES = 16;
+  function drawPipLine(figure, pips) {
+    if (!pips) return null;
+    const line = document.createElement('p');
+    line.className = 'read-line pips' + (pips.stale && !pips.hint ? ' stale' : '');
+    const part = (cls, text) => {
+      const node = document.createElement('span');
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      line.append(node);
+      return node;
+    };
+    figure.append(line);
+    if (pips.hint) { part('', pips.hint); return line; }
+    part('lit', say('PIPS'));
+    if (!pips.columns.length) { part('', pips.why || say('waiting for the power screen')); return line; }
+    for (const c of pips.columns) {
+      const col = part('pip-col' + (c.off ? ' off' : ''));
+      const name = document.createElement('b');
+      name.textContent = c.name;
+      col.append(name);
+      if (c.off) { col.append(' ' + say('OFF')); continue; }
+      const boxes = document.createElement('span');
+      boxes.className = 'pip-boxes';
+      for (let i = 0; i < Math.min(Math.max(c.total || 0, c.lit), PIP_BOXES); i++) {
+        const box = document.createElement('i');
+        if (i < c.lit) box.className = 'on';
+        boxes.append(box);
+      }
+      col.append(boxes, ` ${c.lit}/${c.total ?? '?'}`);
+    }
+    if (pips.output) part('', say('OUT {v}', { v: pips.output }));
+    part('src', pips.stale
+      ? [pips.age != null ? say('{s} s ago', { s: pips.age }) : null, pips.why].filter(Boolean).join(' · ')
+      : say('off the screen'));
+    return line;
+  }
+  function drawShieldLine(figure, model) {
+    if (!model.level && !model.faces?.length) return null;
+    const tone = r => r === null ? null : r < .25 ? 'danger' : r < .5 ? 'warn' : null;
+    return readLine(figure, 'shield-read', [[say('READ'), 'lit'], model.level && [say('LEVEL {v}', { v: model.level.text }), tone(model.level.ratio)],
+      ...(model.faces || []).map((f, i) => [`${i + 1}·${f.text}`, tone(f.ratio)])]);
+  }
+
+  return { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
 })();

@@ -31,18 +31,20 @@ but one built yesterday does.
 ## What a profile contains
 
 - **Two models:** 15 keys (5 × 3) and XL (32 keys, 8 × 4).
-- **Folders by category.** The home page holds one folder per category; Back
+- **Folders by category, some inside others.** The home page holds Flight,
+  Combat, Ship Systems, Utilities, Mining, Salvage and Ground Vehicle; Power,
+  Shields, Doors, Scan and Tractor Beam open from Ship Systems (below). Back
   sits top left on every page, and a category with more commands than fit gets
-  More at the bottom right. Shields and Power are laid out by where their keys
-  act rather than in list order (below).
-- **144 preset commands in 12 categories:** Flight 14, Combat 13, Power 12,
-  Shields 7, Doors 6, Mining 15, Salvage 15, Scan 11, Tractor Beam 10, Ground Vehicle 14,
-  Ship & Utilities 14, Extended 13 (G-Safe, ESP, Speed Limiter and Proximity
-  Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
+  More at the bottom right. Shields, Power and Doors are laid out by where
+  their keys act rather than in list order (below).
+- **144 preset commands in 13 categories:** Flight 11, Combat 13, Ship Systems 4,
+  Power 12, Shields 7, Doors 6, Scan 11, Tractor Beam 10, Utilities 13,
+  Mining 15, Salvage 15, Ground Vehicle 14, Extended 13 (G-Safe, ESP, Speed
+  Limiter and Proximity Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
   original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
   each tied to one action-map id; all 144 name an action this install's game
   defines. Extended is off by default, so a first profile offers 131 commands in
-  11 folders, less any your bindings cannot reach (below). Any of the game's
+  12 folders, 7 of them on the first page, less any your bindings cannot reach (below). Any of the game's
   other actions can be added from "All game commands".
 - **The game as its application.** The profile names `Bin64\StarCitizen.exe`
   from the selected install, so Stream Deck switches to it when the game is in
@@ -54,8 +56,8 @@ wheel.
 
 ## Operator and master modes
 
-Each mode key sits in the folder where it is used: NAV, SCM and Quantum in
-Flight, Guns and Missiles in Combat, Scan in Mining, Salvage and its own Scan
+Each mode key sits in the folder where it is used: NAV, SCM, Quantum Mode
+and Quantum Jump in Flight, Guns and Missiles in Combat, Scan in Mining, Salvage and its own Scan
 folder. Mining and Salvage also carry **Next Mode**, the industrial cycle.
 
 4.10.3 left most of these without a key. On this install's bindings only four
@@ -104,15 +106,16 @@ Sh.Pwr  .      Back    .      Bottom     .      WPN −   ENG −   SHD −   Po
 The XL puts the same shapes in the middle of its 8 × 4 and adds a row of
 Weapon Power, Engines and Shield Power under the pip columns. The blank keys
 are deliberate: pulling the next key forward into a gap would break the shape.
-A cell may name a preset from another folder (Shield Power lives in Flight),
+A cell may name a preset from another folder (Shield Power lives in Ship Systems),
 which then appears in both when it is picked, and in neither layout when it
 is not.
 
 The rule the builder and the preview share (`LayoutFor` / `deckLayoutCells`):
 the grid is used only when every key picked for that folder has a place in
-it. A key added from *All game commands* can only land in a folder named
-after its game category, never "Shields" or "Power", but if one ever did, the
-folder falls back to a list rather than drop it. A test holds each grid to the
+it. A key added from *All game commands* only joins a laid-out folder when it
+presses one of that folder's own actions, and then the page swaps it for the
+preset (below); if a stranger ever did land there, the folder falls back to a
+list rather than drop it. A test holds each grid to the
 device's size, Back at top left, and every preset of the folder placed once.
 
 Each face key has its own glyph, the ship seen from above with the face it
@@ -180,11 +183,46 @@ coming out short.
 Since 1.2.129 a command can also be dragged from the list straight onto a
 cell: it is ticked and placed there, and a key already in that cell moves to
 the first free one. The preview turns to the command's folder as the drag
-starts, because a key can only go in its own folder - the folder is the
-game's group for it. On the deck's first page, a command whose folder is new
+starts, because a key can only go in its own folder. On the deck's first
+page, or on Ship Systems for one of its folders, a command whose folder is new
 places the folder. A key dragged from the preview back onto the list comes
 off the deck. A key unticked later leaves its gap; one ticked later takes
 the first free cell.
+
+## Folders inside folders (1.2.144)
+
+Twelve categories side by side made the first page of a 15-key deck a wall of
+folders, and several held little: Doors 6, Shields 7. Picks from *All game
+commands* made it worse, one folder per game category, so Nicolas's deck had
+14 folders on its first page, two of them with two keys each: "Cockpit" (Lock
+and Unlock All Doors) and "Seats and Operator Modes" (Set Guns and Set Missile
+Mode), all four already presets in Doors and Combat.
+
+- **Ship Systems** holds Power All, Engines, Shield Power and Weapon Power,
+  which left Flight, and opens Power, Shields, Doors, Scan and Tractor Beam.
+  `integrations/streamdeck/folders.json` names each child's parent. Flight
+  took Quantum Jump from what was *Ship & Utilities*, now *Utilities*, so
+  Quantum Mode and Quantum Jump share a page. Preset ids did not change, so a
+  remembered choice keeps every key.
+- **A parent steps aside when it would hold one folder.** It is on the deck
+  when it has keys of its own or two of its children are picked; otherwise
+  the one child stands on the first page. `StreamDeckProfiles.Tree` and
+  `deckTree` follow the same rule, so the preview is the deck.
+- **Catalogue picks join a preset folder** (`FolderFor`): the preset that
+  presses the same action; else, in the same action map, the folder whose
+  action name shares the longest start (Transform Deploy goes beside Wings /
+  Config in Utilities), more presets from the map breaking a tie; else, from
+  a map no preset uses, a preset with the same action name. Laid-out folders
+  and Extended take only their own actions. A pick nothing resembles keeps a
+  folder named for its category, as before. On this install 497 of 1,104
+  catalogue commands find a preset folder; all 11 of Nicolas's picks did.
+- **A pick a preset already presses becomes the preset** when the choice is
+  read: the same key under the shorter label, and not twice.
+- Presets come ahead of catalogue picks in every folder and on the first page,
+  so Flight still leads and a borrowed key goes after the folder's own.
+
+Against Nicolas's own choice and bindings the 15-key deck went from 14 folders
+on the first page to 8 (the seven above and Extended, which he picked).
 
 ## Holds and taps
 
@@ -222,6 +260,201 @@ The plugin's version is held in two places, its `manifest.json` and
 when it is newer than the one in place, and a test fails if the packed installer
 differs from its source.
 
+## Presses through the game (1.3.54)
+
+Star Citizen 5.0 runs some actions for an application through its own call
+(`TriggerGameAction`, docs/telemetry.md), whatever the pilot's bindings and
+with the game in the background. Since 1.3.54 every press - a deck key, a
+voice command, an MFD button - asks the game first, through one route
+(`GameRoute`), and presses the key exactly as before only when the game
+cannot run the action.
+
+**When the game is asked.** All of these, else the key:
+
+- game telemetry is on in Settings and the stream is live. A closed game is
+  never dialled: Windows takes about two seconds to refuse a connect to a
+  closed loopback port, and the key would wait behind it;
+- the game's list of actions has been read for the installed build. A press
+  that finds it missing or from before a patch reads it again in the
+  background (at most once a minute), so that press goes by key and the next
+  by the game;
+- the action is on that list, in its own action map, or by name alone when
+  only one entry has that name;
+- the hold works out. A press that needs a hold (self destruct's half
+  second, shields to max) goes to the game with `hold_ms` only when the game
+  says the action is holdable. Otherwise the key keeps it: the hold is what
+  the action means, and for self destruct it is the safety catch.
+
+**What each answer does.**
+
+| The game says | The press |
+|---|---|
+| OK | done; no key |
+| MAP_INACTIVE, FILTERED, RATE_LIMITED | stops, with the game's reason: the key would only do what else it does where the pilot is, a menu is open, or it is too soon |
+| a second press within 150 ms | stops: the first went |
+| UNKNOWN_ACTION | the key, and the list is read again |
+| FAILED, HOLD_NOT_ALLOWED, no answer within a second, nothing listening | the key |
+
+**The deck.** A key built by 1.3.54 carries its action and `pressUrl`, the
+app's `/api/streamdeck/press` on the port the deck page came in on. The
+plugin (1.2.5.0) posts the action with the key's fixed hold and tap setting;
+the app answers `game` (done, or the game's no, shown as the key's alert) or
+`key`, and the plugin presses the key as it always has, focus check
+included. The game's route needs no focus. Three deck rules on top of the
+shared ones:
+
+- a tap key asks for no hold, and a key with a fixed hold asks for that hold
+  (or the action's own, if longer);
+- a key with no fixed hold on an action that waits for a held key stays on
+  the keyboard. The plugin mirrors the finger there (1.2.9), so a brushed
+  key does not fire self destruct; the game's call takes one hold, fixed
+  when it is sent, and cannot;
+- a command with no key at all, that the game runs, is no longer greyed: the
+  page shows it as GAME, and the free-key finder leaves it out. Pressed when
+  the game cannot run it, its key alerts and presses nothing. Before that
+  rule a blank key fell back to the placeholder command's key, which is
+  Flight Ready's.
+
+The page shows the route beside each command: GAME, the key, or both. While
+the app is closed the plugin waits at most 250 ms to find out, then leaves
+the app alone for 30 s and presses keys directly.
+
+Keys from older profiles carry no `pressUrl` and press their keys as
+before; build the profile again to route them. *Open in Stream Deck* offers
+the plugin update first, since a key with no key of its own needs 1.2.5.0.
+
+**Checked** against the stand-in game (LogSim `--telemetry-mock`) and a
+scratch server, by loading the real `plugin.js` in Node with the Stream Deck
+SDK and the key sender stubbed:
+
+- gear ran in the game with Star Citizen not in front, and no key was typed;
+- ping with a 300 ms fixed hold reached the game as `hold_ms` 300;
+- self destruct, not on the list, alerted with the game not in front and
+  pressed Backspace with it in front, as before;
+- a game-only key the game could not run alerted and pressed nothing;
+- with the app closed the key was pressed after 62 ms;
+- the first press before any list went by key and read the list; the next
+  went to the game;
+- a press posted with another site's Origin was refused (403).
+
+The real list, and what the game answers with Game Telemetry Actions off,
+are still to be seen in a 5.0 session.
+
+## Live keys (1.3.55)
+
+A live key shows a reading from the game's telemetry instead of a command:
+speed, fuel, shields, the quantum drive's ETA, the tracked mission. It is
+the plugin's second action, **SC Live**, and there are 29 readings
+(`StreamDeckLive.Items`; the plugin's `data/live.js` is held to that list by a
+test). The app works out what each shows from the latest frame and sends it
+ready to draw in `/api/streamdeck/state` under `live`. The plugin only
+draws, so a reading means the same on the deck, the MFD and the dashboard.
+
+**Where they come from.** Ticking the *Live* folder on the Stream Deck page.
+It starts unticked, and stays unticked for a saved choice from before 1.3.55,
+like *Extended*: 29 keys of readings should not appear on someone's deck
+uninvited. The preview draws each with the same code as the key, on a
+made-up ship (`GET /api/streamdeck/live`). A key dragged in by hand from the
+Stream Deck app's list picks its reading in the key's settings.
+
+**Six folders under Live (1.3.65).** One folder of 33 keys was three pages
+of More on a 15-key deck, "a mess of button" (Nicolas, 2026-12-18). Each key
+now has a folder (`StreamDeckLive.Folders`; a test holds every key to having
+one): Live Flight 8, Live Fuel & Hull 6, Live Power 4, Live Combat 3, Live Pilot
+6, Live Session 6. Each fits one page beside Back. They open from Live through
+`folders.json`, the same as Power and Doors from Ship Systems, so one folder
+picked alone stands on the first page. All six are opt-in, as Live was.
+
+| Kind | Readings | Styles |
+|---|---|---|
+| Flight | speed, altitude, radar altitude, vertical speed, heading, g-force | number, bar, ring, graph |
+| Ship | hydrogen, quantum fuel, boost, shields, hull, decoys, noise | as above |
+| Status | shields, hull, hydrogen and quantum fuel as four bars | bars |
+| Warnings | the ten annunciator lamps, in the game's order | lamps |
+| Text | master mode, quantum drive, tracked mission, location, pilot, game | text |
+| Pilot | health, oxygen, food, water, heart rate, balance | number, bar, ring, graph |
+| Game | fps, ping | number, graph |
+
+Low and critical are the MFD's: amber below the watch level, red below half
+of it (hull and shields .5, fuel .25, boost .4, health .75, oxygen .5, food
+and water .3). A share the game sends above 1 is shown as sent rather than
+as a percentage, as on the MFD. A reading the frame does not carry shows a
+dash, never a zero. The mission is kept per contract `revision`, so a frame
+that leaves the details out does not blank the key.
+
+**States.**
+
+| State | When | The key |
+|---|---|---|
+| live | a frame under 5 s old | the reading |
+| stale | older, while the game is still connected (a menu, a load, a stall), for up to a minute | the last reading greyed, with STALE |
+| offline | telemetry off, no frame yet, the game gone, the reading over a minute old, or the app not answering | OFFLINE |
+
+Plus a red wash on every live key while the pilot is dead or downed: health
+at nothing (only with the max beside it, so a message with neither figure is
+not read as a zero), or a downed event not yet followed by a revive.
+
+Reconnecting is offline, not stale: with the game closed the link goes
+through *connecting* every few seconds, and counting it made the keys flicker
+between the two. Measured against the telemetry mock: 24 readings live
+in flight, the same 24 STALE once frames stopped, and OFFLINE on every key
+within four seconds of the mock being killed.
+
+**Pressing one.** A live key built from the deck page with an action presses
+it as a command key would: through the game first, then its key (radar
+altitude toggles the landing system, shields toggles shield power, decoys and
+noise launch them, mode cycles the master mode, quantum engages the drive).
+Without an action a press does nothing. It never falls back to another
+command's key, as a blank command key would to Flight Ready's. Telemetry
+only ever redraws a key; a press is always the pilot's.
+
+**The plugin (1.2.6.0)** polls the same `stateUrl` as lit keys, every 450
+ms while a live or lit key is on screen (every 5 s while the app does not
+answer, with the keys OFFLINE), and keeps the last 40 readings of each key
+itself for the graph style - about 18 seconds.
+
+### Power pips (1.3.56)
+
+The game's telemetry says whether each system has power, never how many
+pips it has. Since 1.3.56 the deck shows the count anyway, read off the
+ship's own POWER MANAGEMENT screen through the corners the pilot marked in
+Log → Read from the game - the reading the MFD's POWER page has shown since
+1.3.53 ([mfd-mode.md](mfd-mode.md#pips-off-the-games-power-screen-1353)),
+and the same one exception to "telemetry only", asked for by Nicolas.
+
+**One reader.** The screen is read in one place, `LiveScreenService`, at most
+every 0.9 s while the game is in front. The deck is handed its last answer
+in `/api/streamdeck/state` and never reads the screen itself; nor does the
+plugin. A test holds `StreamDeckPips` to taking nothing but that answer, so
+adding pip keys cannot start a second capture.
+
+- **The pip keys already on a deck** - Weapons, Engines and Shields Increase,
+  Decrease and Max - show the system's count, "3/6", while the reading is
+  under five seconds old. Telemetry's OFF on a system with no power wins
+  over the count. A plugin from before 1.2.7.0 shows the count only while
+  telemetry is live too.
+- **Four more live keys** in the Live folder, 33 in all: Weapon, Thruster
+  and Shield pips, and Power. They are drawn the way the game's screen
+  draws them, so the deck reads like the cockpit, as the Shields folder
+  was laid out for the same reason. A pip key is a column, a box for each
+  pip it has room for, lit from the bottom up. It wears its system's colour
+  from the Power folder (weapons `#ffa08b`, engines `#f4cd65`, shields
+  `#7fe3d8`, held to `appearance.json` by a test), so it matches that
+  column's + and − keys, and pressing it adds a pip. Power stands every
+  column side by side in the same colours, with OUTPUT in the title.
+- **The Power folder's layout is unchanged**: it was already the screen's
+  order, WPN, ENG, SHD left to right with + over MAX over −. With the count
+  on each of those keys, each column of the deck reads as the game's column.
+
+They go live, stale and offline on the screen reading's own age (five
+seconds, a minute), not telemetry's, so they work with telemetry off. An
+offline one says what to do: MARK SCREEN when this ship has no mark, NOT
+READ when it has one and nothing was read in the last minute - the game
+not in front, the power page not up, or the head moved off the mark.
+Everything the MFD page cannot tell (docs/mfd-mode.md), the keys cannot
+either: an unpowered system at either end of the screen is not placed, so a
+ship with weapons off reads its thrusters as WPN.
+
 ## Lit keys (1.2.73)
 
 With Settings → Game telemetry on, keys for switches the game reports show a
@@ -240,6 +473,15 @@ off, and amber while gear or VTOL is moving:
 | G-Safe, ESP, Speed Limiter, Proximity Assist (1.2.83) | `vehicle.state.flight.settings.<assist>.enabled` |
 | Doors, Open Doors, Close Doors (1.2.117; lit means open) | `vehicle.state.doors.open_state` |
 | Door Locks, Lock Doors, Unlock Doors (1.2.117; lit means locked) | `vehicle.state.doors.lock_state` |
+
+**The doors moved map (1.3.64).** On the install read on 2026-12-18 the six door
+actions are in `seat_general`, not `spaceship_general` where the presets name
+them. An exact match found nothing, so all six Doors keys read "could not be
+matched" and the page offered them no free key. A preset now looks for its
+action by name when its map no longer has it, provided exactly one map has that
+name; a name two maps share stays unmatched rather than guessed. Checked
+against a copy of that install's data: all six match, and the page offers
+each a free key. The lamps are keyed under both maps.
 
 The door states are enums with UNSPECIFIED as the zero value, which proto3
 leaves out of a message, so a door section that arrives with no state lights
@@ -342,6 +584,54 @@ this install's catalogue that took mid-word breaks from 313 to 0 (1.2.14); 3
 all-lowercase debug ids such as `combathealtarget` are hyphenated, and 126
 labels too long for three lines still end in "…", with the full label shown
 when the key is selected in the preview.
+
+### Look, movement and answers (1.3.58)
+
+Every key is lit from above in its own colour: a gradient from a tint of it
+down to the dark ground, a soft wash behind the icon, a bright strip along the
+top and a hairline border. Pressed, it darkens, the border goes to full weight
+and the face sinks 2 px. Folder keys carry two stacked tabs in the corner, so
+a folder and a command no longer look alike. All of it is gradients and plain
+shapes: the Stream Deck draws keys with a small SVG renderer that has no
+filters, blur or SMIL, and a WebTest fails if any of those appear.
+
+**Movement is the plugin drawing a key again**, because the device shows each
+image as a still. One clock flips a beat every 500 ms, and it runs only while
+a key on screen needs it:
+
+| Blinks | Why |
+|---|---|
+| Gear or VTOL lamp while *moving* | the game's own lamp travels |
+| A warning light the game sends as `*_FLASHING` | the game flashes it |
+| A live reading at *critical* | the border beats red |
+| The pilot downed | the red wash beats |
+
+Everything else is drawn once per change, as before. Against a fake app over
+3 s, a steady key was drawn 2 times (its first image and the first answer) and
+a blinking one 7. A stale reading never blinks: it is the last one seen, not
+an alarm.
+
+**A press says what it did** for 1.2 s, in a band in place of the key hint:
+
+| Band | When |
+|---|---|
+| ✓ GAME, green | the game ran the action (1.3.54) |
+| NOT HERE / BLOCKED / TOO SOON, amber | the game answered `MAP_INACTIVE` / `FILTERED` / `RATE_LIMITED`, or a second press bounced |
+| GAME NOT IN FRONT, amber | *Only when focused* is on and Star Citizen is not in front |
+| ✕ NO KEY / ✕ FAILED, red | a key with no binding the game would not run, or the press failed |
+
+These replace the Stream Deck's yellow triangle, which looked the same for
+every reason. A press that goes by key shows no band: the key itself sinking
+is the answer, and nothing more is known about it. The word comes from the app
+(`word` in the answer to `/api/streamdeck/press`), so a plugin cannot drift
+from what the game said.
+
+**A hold fills a bar** along the foot for a long-press bind of 250 ms or more,
+green when it has been held long enough. The plugin holds the bind for its full
+time even when the finger lifts early, so the bar keeps filling through that.
+
+The keys need plugin 1.2.8.0. Folder, Back and More pictures are in the
+profile, so they change when the profile is installed again.
 
 ## Not yet measured
 

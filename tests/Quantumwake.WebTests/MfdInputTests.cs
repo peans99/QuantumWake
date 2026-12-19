@@ -173,7 +173,7 @@ public class MfdInputTests
 
         panel.Do("navigate('task');");
         panel.Press(2);
-        Assert.Equal("Checklist", panel.Title);
+        Assert.Equal("Plan", panel.Title);
         Assert.Empty(panel.Writes());
     }
 

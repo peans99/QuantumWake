@@ -197,4 +197,124 @@ public sealed class TelemetrySettingsTests
         Assert.True(page.Truth("__dom.node('#telemetry-cfg-add').hidden"));
         Assert.False(page.Truth("__dom.node('#telemetry-cfg-remove').hidden"));
     }
+
+    // Star Citizen 5.0's passphrase (1.3.34): where it came from, never its value.
+    private static string WithPass(string state, string source, bool typed = false) =>
+        state.TrimEnd()[..^1] + $",\"passphrase\":{{\"source\":\"{source}\",\"typed\":{(typed ? "true" : "false")},\"profile\":\"C:\\\\SC\\\\PTU\\\\user\\\\client\\\\0\\\\Profiles\\\\default\\\\attributes.xml\"}}}}";
+
+    [Fact]
+    public void A_passphrase_read_from_the_profile_needs_nothing_doing()
+    {
+        var page = Load(WithPass(State(), "profile"));
+
+        Assert.False(page.Truth("__dom.node('#telemetry-pass').hidden"));
+        Assert.Contains("saved in its profile", page.NodeText("#telemetry-pass-state"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pass-paste').hidden"));
+    }
+
+    /// <summary>LIVE asks for none: with none found and nothing refused, not a word of it.</summary>
+    [Fact]
+    public void None_found_on_a_game_that_does_not_ask_says_nothing()
+    {
+        var page = Load(WithPass(State(), "none"));
+
+        Assert.True(page.Truth("__dom.node('#telemetry-pass').hidden"));
+    }
+
+    [Fact]
+    public void Switched_off_the_passphrase_is_not_mentioned()
+    {
+        var page = Load(WithPass(State(enabled: false, link: "off"), "none"));
+
+        Assert.True(page.Truth("__dom.node('#telemetry-pass').hidden"));
+    }
+
+    [Fact]
+    public void Refused_with_none_found_asks_for_it_to_be_pasted()
+    {
+        var page = Load(WithPass(State(link: "unauthenticated"), "none"));
+
+        Assert.Contains("none was found", page.NodeText("#telemetry-state"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass-paste').hidden"));
+        Assert.Contains("Game Telemetry Passphrase", page.NodeText("#telemetry-pass-state"));
+
+        var refused = Load(WithPass(State(link: "unauthenticated"), "profile"));
+        Assert.Contains("refused the passphrase", refused.NodeText("#telemetry-state"));
+    }
+
+    [Fact]
+    public void A_pasted_passphrase_is_posted_and_the_box_emptied()
+    {
+        var page = Load(WithPass(State(link: "unauthenticated"), "none"));
+
+        page.Do("__dom.node('#telemetry-pass-input').value = '  q7Xk2mPa '; __dom.node('#telemetry-pass-save').click();");
+
+        Assert.Contains("\"passphrase\":\"q7Xk2mPa\"", page.BodyOf("/api/telemetry"));
+        Assert.Equal("", page.Text("__dom.node('#telemetry-pass-input').value"));
+    }
+
+    [Fact]
+    public void A_pasted_one_can_be_forgotten()
+    {
+        var page = Load(WithPass(State(), "typed", typed: true));
+
+        Assert.Contains("you pasted", page.NodeText("#telemetry-pass-state"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass-paste').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pass-forget').hidden"));
+        page.Do("__dom.node('#telemetry-pass-forget').click();");
+        Assert.Contains("\"passphrase\":\"\"", page.BodyOf("/api/telemetry"));
+    }
+
+    /// <summary>
+    /// Game actions (1.3.52): offered while telemetry is on, with the line when
+    /// user.cfg lacks it and the game's Options path either way.
+    /// </summary>
+    private static Page LoadActions(bool? actions, string list = """{"build":null,"installed":"5.0.205.26720","current":false,"readAt":null,"error":null,"actions":[]}""", bool enabled = true)
+    {
+        var state = State(enabled: enabled, link: enabled ? "streaming" : "off")
+            .Replace("\"line\":", $"\"actions\":{Json(actions)},\"actionsLine\":\"server.game.telemetry.trigger.actions.enabled = 1\",\"line\":");
+        var page = new Page();
+        page.Serve("/api/telemetry", state);
+        page.Serve("/api/telemetry/actions", list);
+        page.Do("await loadTelemetry();");
+        return page;
+    }
+
+    [Fact]
+    public void Game_actions_are_offered_with_their_own_line_and_the_options_path()
+    {
+        var page = LoadActions(actions: false);
+
+        Assert.False(page.Truth("__dom.node('#telemetry-actions').hidden"));
+        Assert.False(page.Truth("__dom.node('#telemetry-actions-add').hidden"));
+        Assert.Equal("server.game.telemetry.trigger.actions.enabled = 1", page.NodeText("#telemetry-actions-line"));
+        Assert.Contains("Game Telemetry Actions", page.NodeText("#telemetry-actions-state"));
+        Assert.Contains("Combat actions are never", page.NodeText("#telemetry-actions-state"));
+        Assert.Contains("No list yet", page.NodeText("#telemetry-actions-list"));
+    }
+
+    [Fact]
+    public void Allowed_actions_hide_the_button_and_the_kept_list_is_counted()
+    {
+        var page = LoadActions(actions: true, list: """
+            {"build":"5.0.205.24958","installed":"5.0.205.26720","current":false,"readAt":"2026-12-18T20:00:00Z","error":null,
+             "actions":[{"name":"v_lights","category":"lights_controller","holdable":false},
+                        {"name":"v_invoke_ping","category":"spaceship_radar","holdable":true}]}
+            """);
+
+        Assert.True(page.Truth("__dom.node('#telemetry-actions-add').hidden"));
+        Assert.Contains("allowed in your user.cfg", page.NodeText("#telemetry-actions-state"));
+        var line = page.NodeText("#telemetry-actions-list");
+        Assert.Contains("offers 2 actions", line);
+        Assert.Contains("build 5.0.205.24958", line);
+    }
+
+    [Fact]
+    public void With_telemetry_off_game_actions_are_not_offered()
+    {
+        var page = LoadActions(actions: false, enabled: false);
+
+        Assert.True(page.Truth("__dom.node('#telemetry-actions').hidden"));
+    }
 }

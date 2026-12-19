@@ -14,10 +14,23 @@ namespace Quantumwake.Server;
 /// <param name="TapOrHold">A tap fires the action and holding for <paramref name="HoldFor"/> fires its hold version.</param>
 /// <param name="Since">For a preset added after choices were remembered, the version that added it.</param>
 /// <param name="Action">The game action a preset presses; a catalogue command's id already is one.</param>
+/// <param name="Folder">For a command picked from the whole catalogue, the preset folder it joins on the deck
+/// (1.2.144); null keeps it in a folder named for its <paramref name="Group"/>, as before.</param>
+/// <summary>A press from the plugin (1.3.54): the key's action, its fixed hold and whether it is a tap key.</summary>
+public sealed record DeckPressBody(string? Action, int? HoldMs = null, bool Tap = false);
+
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
-    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null)
+    double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null, bool Game = false,
+    string? Live = null, string? Style = null)
 {
     public DeckAppearance Appearance => StreamDeckProfiles.Appearance(Id, Group, Label);
+
+    /// <summary>
+    /// The deck folder the key stands in. Group stays the game's action map, so
+    /// the list of every command still reads under the game's own headings.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string InFolder => Folder ?? Group;
 
     /// <summary>
     /// What telemetry knows the key by. A preset's own id is "preset/Flight/gear",
@@ -42,7 +55,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.2.0";
+    public const string PluginVersion = "1.2.8.0";
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -84,6 +97,12 @@ public static class StreamDeckProfiles
         return parts.Any(p => p is null) ? null : string.Join('+', parts);
     }
 
+    /// <summary>The deck folder live keys stand in, and the prefix their ids carry.</summary>
+    public const string LiveGroup = "Live", LivePrefix = "live/";
+
+    /// <summary>Live or one of its folders (1.3.65): off unless picked, as Live always was.</summary>
+    public static bool IsLive(string group) => group == LiveGroup || Parents.TryGetValue(group, out var parent) && parent == LiveGroup;
+
     public static List<DeckCommand> Commands(ControlCatalogue catalogue, ControlProfile? profile)
     {
         var commands = catalogue.Actions.Select(action =>
@@ -118,6 +137,21 @@ public static class StreamDeckProfiles
                 action.Label, key ?? "", activation, problem, HoldFor: holdFor, TapOrHold: tapOrHold);
         }).ToList();
         var presets = JsonSerializer.Deserialize<List<PresetCommand>>(Resource("presets"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        // A preset names the action where the game kept it when the preset was
+        // written. CIG moves actions between maps: the six door actions went
+        // from spaceship_general to seat_general, and every Doors key read
+        // "could not be matched" and was offered no key (Nicolas, 2026-12-18:
+        // "I cant map door anymore on stream deck"). So an action missing from
+        // its map is looked for by name, when exactly one map has that name.
+        string Moved(string id)
+        {
+            var slash = id.IndexOf('/');
+            if (slash <= 0) return id;
+            var name = id[(slash + 1)..];
+            var found = catalogue.Actions.Where(a => a.Name == name).Take(2).ToList();
+            return found.Count == 1 ? $"{found[0].ActionMap}/{found[0].Name}" : id;
+        }
+        presets = presets.Select(p => commands.Any(c => c.Id == p.Action) ? p : p with { Action = Moved(p.Action) }).ToList();
         foreach (var preset in presets)
         {
             var action = commands.FirstOrDefault(c => c.Id == preset.Action);
@@ -137,7 +171,87 @@ public static class StreamDeckProfiles
                 : action with { Id = "preset/" + preset.Id, Action = action.Id, Group = preset.Group, Label = preset.Label, Preset = true, Hold = preset.Hold, Tap = preset.Tap,
                     HoldFor = settled ? 0 : action.HoldFor, TapOrHold = !settled && action.TapOrHold, Since = preset.Since });
         }
+        var places = presets.Select(p => (p.Action, p.Group)).ToList();
+        for (var i = 0; i < commands.Count; i++)
+            if (!commands[i].Preset && FolderFor(commands[i].Id, places) is { } folder) commands[i] = commands[i] with { Folder = folder };
+        // Live keys (1.3.55): a folder of their own, picked one by one. One
+        // with an action presses it with that action's key, as its command
+        // key would; one without presses nothing, and needs no key.
+        // In folder order: the deck lays folders out as their first key comes.
+        foreach (var item in StreamDeckLive.Items.OrderBy(i => (uint)Array.IndexOf(StreamDeckLive.FolderOrder, StreamDeckLive.FolderOf(i.Id))))
+        {
+            var pressed = item.Action is null ? null : commands.FirstOrDefault(c => c.Id == item.Action);
+            commands.Add(new DeckCommand(LivePrefix + item.Id, StreamDeckLive.FolderOf(item.Id), item.Title, pressed?.Key ?? "", pressed?.Activation ?? "press", null,
+                Preset: true, HoldFor: pressed?.HoldFor ?? 0, TapOrHold: pressed?.TapOrHold ?? false, Action: item.Action, Live: item.Id, Style: item.Style));
+        }
         return commands;
+    }
+
+    /// <summary>
+    /// The preset folder a command picked from the whole catalogue joins
+    /// (1.2.144), or null to keep the folder named for its action map. Each
+    /// action map used to become a folder of its own, and the picks that make
+    /// people reach for the catalogue are the ones next to a preset: Lock All
+    /// Doors and Set Guns Mode came out as "Cockpit" and "Seats and Operator
+    /// Modes", two keys each, beside a Doors and a Combat that already had them.
+    /// In order: the preset that presses the same action; then, within the same
+    /// action map, the folder whose action name shares the longest start
+    /// (v_transform_deploy goes where v_transform_cycle is, not where landing
+    /// gear is), more presets from the map breaking a tie; then, from a map no
+    /// preset uses, a preset with the same action name. A laid-out
+    /// folder only takes its own action: a stranger has no place in the
+    /// shape, and the whole folder would fall back to a list for it. Extended
+    /// takes nothing but its own either, since it is off unless picked and a
+    /// pick would open it for one key.
+    /// </summary>
+    public static string? FolderFor(string action, IReadOnlyList<(string Action, string Group)> presets)
+    {
+        var exact = presets.FirstOrDefault(p => p.Action == action).Group;
+        if (exact is not null) return exact;
+        static (string Map, string Name) Split(string id) { var at = id.IndexOf('/'); return at < 0 ? ("", id) : (id[..at], id[(at + 1)..]); }
+        var (map, name) = Split(action);
+        var open = presets.Where(p => p.Group != "Extended" && !Layouts.ContainsKey(p.Group)).ToList();
+        static int Shared(string a, string b) { var n = 0; while (n < a.Length && n < b.Length && a[n] == b[n]) n++; return n; }
+        var sameMap = open.Where(p => Split(p.Action).Map == map).ToList();
+        if (sameMap.Count > 0)
+            return sameMap.GroupBy(p => p.Group).OrderByDescending(g => g.Max(p => Shared(Split(p.Action).Name, name))).ThenByDescending(g => g.Count()).First().Key;
+        return presets.FirstOrDefault(p => p.Group != "Extended" && Split(p.Action).Name == name).Group;
+    }
+
+    /// <summary>Folders that open from inside another (1.2.144), child to parent, from folders.json.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Parents = ReadParents();
+
+    private static IReadOnlyDictionary<string, string> ReadParents()
+    {
+        using var doc = JsonDocument.Parse(Resource("folders"));
+        return doc.RootElement.GetProperty("parents").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The folders a deck holds, in the order they first appear, and the one
+    /// each opens from (<see cref="HomePages"/> for the deck's first page).
+    /// A parent is there when it has keys of its own or two of its children
+    /// are; otherwise its one child stands where the parent would have, since
+    /// a folder that holds a single folder is a press for nothing. One level:
+    /// the preview builds the same tree from the same map, so what it shows
+    /// is what is built.
+    /// </summary>
+    public static (List<string> Folders, Dictionary<string, string> Parent) Tree(IEnumerable<string> groups)
+    {
+        var present = groups.Distinct().ToList();
+        bool Holds(string parent) => present.Contains(parent) || present.Count(g => Parents.TryGetValue(g, out var p) && p == parent) >= 2;
+        var folders = new List<string>(); var parentOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in present)
+        {
+            if (Parents.TryGetValue(group, out var parent) && Holds(parent))
+            {
+                if (!folders.Contains(parent)) { folders.Add(parent); parentOf[parent] = HomePages; }
+                parentOf[group] = parent;
+            }
+            else parentOf.TryAdd(group, HomePages);
+            if (!folders.Contains(group)) folders.Add(group);
+        }
+        return (folders, parentOf);
     }
     /// <summary>
     /// Folders laid out the way they act (1.2.115): the shield faces round the
@@ -212,48 +326,50 @@ public static class StreamDeckProfiles
     public static void Map(WebApplication app, GameInstall? install)
     {
         app.MapGet("/api/streamdeck/art.js", () => Results.Bytes(Resource("art"), "text/javascript; charset=utf-8"));
-        app.MapGet("/api/streamdeck", (LogLibrary lib, bool? defaults) =>
+        app.MapGet("/api/streamdeck", (LogLibrary lib, bool? defaults, GameRoute route) =>
         {
             try
             {
                 var profile = defaults == true ? null : Profile(install);
-                var commands = Commands(lib.GameCommodities.Controls.Catalogue, profile);
+                var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, profile), route);
                 // The version goes back with a remembered choice, so presets added
                 // after it was saved can be ticked when it is restored (1.2.66).
                 return Results.Ok(new { ready = !lib.GameCommodities.Controls.Catalogue.IsEmpty, profileFound = profile is not null,
                     version = typeof(StreamDeckProfiles).Assembly.GetName().Version?.ToString(3),
-                    commands, layouts = Layouts, groups = commands.Select(c => c.Group).Distinct().Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
+                    commands, layouts = Layouts, parents = Parents,
+                    groups = commands.SelectMany(c => new[] { c.Group, c.InFolder }).Concat(Parents.Values).Distinct()
+                        .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
         });
-        app.MapPost("/api/streamdeck/profile", (DeckExport request, LogLibrary lib, HttpContext http) =>
+        app.MapPost("/api/streamdeck/profile", (DeckExport request, LogLibrary lib, HttpContext http, GameRoute route) =>
         {
             try
             {
-                var commands = Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install));
+                var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install)), route);
                 var ids = request.Actions?.ToHashSet(StringComparer.Ordinal) ?? [];
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http)),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Refresh and try again." }); }
         });
-        app.MapPost("/api/streamdeck/open", (DeckExport request, LogLibrary lib, HttpContext http) =>
+        app.MapPost("/api/streamdeck/open", (DeckExport request, LogLibrary lib, HttpContext http, GameRoute route) =>
         {
             if (!OperatingSystem.IsWindows()) return Results.BadRequest(new { message = "Opening Stream Deck is available on Windows only. Download the profile instead." });
             try
             {
-                var commands = Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install));
+                var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install)), route);
                 var ids = request.Actions?.ToHashSet(StringComparer.Ordinal) ?? [];
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages);
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http));
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -280,11 +396,54 @@ public static class StreamDeckProfiles
         // The lit keys (1.2.73): the plugin asks this about twice a second while
         // a key that can be lit is on screen. Nothing while telemetry is off or
         // stale, so every key goes back to how it looked before.
-        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry) =>
+        // Live keys (1.3.55) read the same answer: every live key's face from
+        // the last frame, fresh or not, and the state they are drawn in.
+        app.MapGet("/api/streamdeck/state", (TelemetryService telemetry, TelemetryStore store, StreamDeckLive live, LiveScreenService screen) =>
         {
             var frame = telemetry.Fresh();
-            return Results.Ok(new { fresh = frame is not null, lit = StreamDeckState.Read(frame), values = StreamDeckState.Values(frame) });
+            var now = DateTimeOffset.UtcNow;
+            var (last, at) = telemetry.Latest();
+            var status = LiveStatus(store.Current.Enabled, telemetry.Link, last is null ? null : now - at);
+            // The power screen's pips (1.3.56): the screen reader's last
+            // answer, never a read of its own - one reader, for the MFD and
+            // the deck alike. They carry their own status.
+            var power = screen.PowerNow();
+            var values = StreamDeckState.Values(frame);
+            StreamDeckPips.AddValues(values, power, now);
+            var faces = status == "offline" ? new Dictionary<string, LiveFace>() : live.Faces(last, now);
+            foreach (var (id, face) in StreamDeckPips.Faces(power, now))
+                faces[id] = face;
+            return Results.Ok(new
+            {
+                fresh = frame is not null, lit = StreamDeckState.Read(frame), values,
+                status,
+                live = faces,
+                dead = status == "live" && (telemetry.DownedSince() is not null || Dead(last)),
+            });
         });
+        // The live keys there are, with what each looks like on a made-up
+        // ship, for the deck page's list and preview.
+        app.MapGet("/api/streamdeck/live", () => Results.Ok(new { items = StreamDeckLive.Items, samples = StreamDeckLive.Samples() }));
+        // A key press from the plugin (1.3.54): run by the game when it can,
+        // else answered "key" and the plugin presses its key as it always has.
+        // A POST from the plugin's own process carries no Origin, which the
+        // guard lets through on loopback, as it does for the lit-key reads.
+        app.MapPost("/api/streamdeck/press", async (DeckPressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
+        {
+            var id = body.Action ?? "";
+            var slash = id.IndexOf('/');
+            if (slash <= 0 || slash == id.Length - 1 || id.Length > 200)
+                return Results.BadRequest(new { route = "key", why = "Name one game action, as actionmap/action." });
+            var (map, name) = (id[..slash], id[(slash + 1)..]);
+            var hold = DeckHold(body, VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), map, name));
+            if (hold is null)
+                return Results.Ok(new { route = "key", why = "this key waits for your finger, and the game's route cannot" });
+            var game = await route.RunAsync(map, name, hold.Value);
+            return Results.Ok(game.UseKey
+                ? new { route = "key", why = game.Message, ok = false, word = game.Word }
+                : new { route = "game", why = game.Message, ok = game.Ran, word = game.Word });
+        });
+
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));
     }
 
@@ -301,12 +460,130 @@ public static class StreamDeckProfiles
     /// </summary>
     private static string StateUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/state";
 
+    /// <summary>A live key goes STALE after this long without a frame, greyed with its last reading.</summary>
+    public static readonly TimeSpan LiveStaleAfter = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan LiveForgetAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How live keys are drawn (1.3.55): "live" on a frame under five seconds
+    /// old; "stale" past that while the game is still connected (frames
+    /// stopped: a menu, a load, a stall), keeping the last reading greyed for
+    /// a minute; "offline" with telemetry off, no frame yet, the game gone, or
+    /// a reading older than that - greyed for ten minutes, it reads as now.
+    /// Connecting is offline: with the game closed the link cycles through
+    /// it every few seconds, and counting it made the keys flicker.
+    /// </summary>
+    public static string LiveStatus(bool enabled, TelemetryLink link, TimeSpan? age)
+    {
+        if (!enabled || age is null) return "offline";
+        if (age <= LiveStaleAfter) return "live";
+        return age <= LiveForgetAfter && link is TelemetryLink.Streaming or TelemetryLink.Stalled or TelemetryLink.Quiet ? "stale" : "offline";
+    }
+
+    /// <summary>
+    /// Health at nothing: the red tint on every live key. Only with the max
+    /// beside it, so a health message carrying neither figure is not read as
+    /// a zero; with the max there, a missing current is proto3's zero.
+    /// </summary>
+    internal static bool Dead(Quantumwake.Core.Telemetry.TelemetryFrame? frame)
+    {
+        if (frame is null || !frame.Values.ContainsKey("actor.vitals.health.max")) return false;
+        return !frame.Values.TryGetValue("actor.vitals.health.current", out var v) || v is float f && f <= 0;
+    }
+
+    /// <summary>Where the plugin sends a press to be run by the game (1.3.54), on the same port.</summary>
+    private static string PressUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/press";
+
+    /// <summary>
+    /// A command key's settings. <c>action</c> and <c>stateUrl</c> (1.2.73) go
+    /// only on keys the stream can light, so the plugin polls only for those;
+    /// <c>action</c> and <c>pressUrl</c> (1.3.54) on every key, so a press can
+    /// ask the app to have the game run it. A plugin before 1.2 ignores all
+    /// three, and one before 1.2.5 ignores <c>pressUrl</c> and presses the key.
+    /// </summary>
+    internal static Dictionary<string, object?> KeySettings(DeckCommand c, string? stateUrl, string? pressUrl)
+    {
+        var settings = new Dictionary<string, object?>
+        {
+            ["command"] = "flight_ready", ["keyOverride"] = c.Key, ["label"] = c.Label, ["holdMs"] = c.Hold,
+            ["tap"] = c.Tap ?? (c.Activation == "tap"), ["color"] = c.Appearance.Color, ["icon"] = c.Appearance.Icon,
+        };
+        var lights = StreamDeckState.CanLight(c.GameAction) && stateUrl is not null;
+        if (lights || pressUrl is not null) settings["action"] = c.GameAction;
+        if (lights) settings["stateUrl"] = stateUrl;
+        if (pressUrl is not null) settings["pressUrl"] = pressUrl;
+        return settings;
+    }
+
+    /// <summary>
+    /// A live key's settings (1.3.55): which reading, its style and where to
+    /// read it; with an action, the same press settings as a command key.
+    /// </summary>
+    internal static Dictionary<string, object?> LiveSettings(DeckCommand c, string? liveUrl, string? pressUrl)
+    {
+        var settings = new Dictionary<string, object?> { ["live"] = c.Live, ["style"] = c.Style, ["stateUrl"] = liveUrl };
+        if (c.Action is not null)
+        {
+            settings["action"] = c.Action;
+            settings["keyOverride"] = c.Key;
+            settings["holdMs"] = c.Hold;
+            settings["tap"] = c.Tap ?? (c.Activation == "tap");
+            if (pressUrl is not null) settings["pressUrl"] = pressUrl;
+        }
+        return settings;
+    }
+
     /// <param name="stateUrl">Where the plugin asks which keys are lit; null builds keys that never light.</param>
+    /// <param name="pressUrl">Where the plugin asks the app to have the game run a key (1.3.54); null builds keys that only press.</param>
     /// <param name="pages">What the preview arranged, by folder; see <see cref="DeckExport.Pages"/>.</param>
+    private static List<DeckCommand> Routed(List<DeckCommand> commands, GameRoute route) =>
+        Routed(commands, (map, name, hold) => route.Offer(map, name, hold).Game);
+
+    /// <summary>
+    /// The commands with the game's route marked (1.3.54): <see cref="DeckCommand.Game"/>
+    /// on each the game's list runs as its key would be pressed, and an action
+    /// with no key made usable by that alone. A key it has is kept, for when
+    /// the game is not running or has Game Telemetry Actions off.
+    /// </summary>
+    internal static List<DeckCommand> Routed(List<DeckCommand> commands, Func<string, string, double, bool> offers) =>
+        commands.Select(c =>
+        {
+            var slash = c.GameAction.IndexOf('/');
+            if (slash <= 0 || slash == c.GameAction.Length - 1) return c;
+            var hold = DeckHold(new DeckPressBody(c.GameAction, c.Hold, c.Tap ?? (c.Activation == "tap")), c.HoldFor);
+            if (hold is null || !offers(c.GameAction[..slash], c.GameAction[(slash + 1)..], hold.Value)) return c;
+            return c with { Game = true, Problem = c.Key.Length == 0 ? null : c.Problem };
+        }).ToList();
+
+    /// <summary>
+    /// The hold a deck key asks the game for, in seconds: none on a tap key, the
+    /// key's own fixed hold when it has one, and null - press the key - when
+    /// the action waits for a held key and this key has no fixed hold.
+    /// </summary>
+    /// <remarks>
+    /// The plugin mirrors the finger on a key with no fixed hold (1.2.9): a
+    /// brushed button does not fire self destruct, whose half second is its
+    /// safety catch. The game's call takes one hold, fixed when it is sent, so
+    /// such a key keeps the keyboard. A fixed hold already presses for that
+    /// long however briefly the key is touched, and goes to the game as it is.
+    /// </remarks>
+    public static double? DeckHold(DeckPressBody body, double needed)
+    {
+        if (body.Tap) return 0;
+        var fixedHold = Math.Max(0, body.HoldMs ?? 0) / 1000.0;
+        if (fixedHold > 0) return Math.Max(fixedHold, needed);
+        return needed > 0 ? null : 0;
+    }
+
+    /// <param name="liveUrl">Where live keys read their faces (1.3.55): the state address, whether or not switch keys light.</param>
     public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
-        IReadOnlyDictionary<string, string[][]>? pages = null)
+        IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null, string? liveUrl = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
+        // Presets first (1.2.144): the catalogue comes ahead of them in the list,
+        // and once its picks joined preset folders, Utilities led the first page
+        // and a borrowed Close All Doors led Ground Vehicle. The preview sorts the same way.
+        commands = commands.OrderBy(c => c.Preset ? 0 : 1).ToList();
         var capacity = columns * rows;
         using var memory = new MemoryStream();
         using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
@@ -317,14 +594,14 @@ public static class StreamDeckProfiles
             var byId = commands.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             void Bytes(string path, byte[] bytes) { using var s = zip.CreateEntry(root + path).Open(); s.Write(bytes); }
             void Json(string path, object value) => Bytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
-            object Command(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
+            object Command(DeckCommand c) => c.Live is not null ? Live(c) : new { ActionID = Id(), LinkedTitle = true, Name = "SC Command",
                 Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
-                // action and stateUrl (1.2.73) only on keys the stream can light: a
-                // plugin before 1.2 ignores both, and the rest have nothing to ask.
-                Settings = StreamDeckState.CanLight(c.GameAction) && stateUrl is not null
-                    ? (object)new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon, action = c.GameAction, stateUrl }
-                    : new { command = "flight_ready", keyOverride = c.Key, label = c.Label, holdMs = c.Hold, tap = c.Tap ?? (c.Activation == "tap"), color = c.Appearance.Color, icon = c.Appearance.Icon },
+                Settings = KeySettings(c, stateUrl, pressUrl),
                 State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.command" };
+            object Live(DeckCommand c) => new { ActionID = Id(), LinkedTitle = true, Name = "SC Live",
+                Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
+                Settings = LiveSettings(c, liveUrl, pressUrl),
+                State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.live" };
             // The art carries no words: the first folder.png had "Ship & Utilities"
             // drawn into it, and every folder's own title landed on top of that,
             // two labels over each other on every folder key (1.2.10). The emblem
@@ -390,25 +667,29 @@ public static class StreamDeckProfiles
                     Write(ids[p], title, actions);
                 }
             }
-            var picked = byId.Keys.ToHashSet(StringComparer.Ordinal);
-            var home = Id(); var template = Id(); var folders = new List<object>();
-            var folderPage = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var group in commands.GroupBy(c => c.Group))
+            // Every folder's page id first: a parent's page names its children's (1.2.144).
+            var (tree, parentOf) = Tree(commands.Select(c => c.InFolder));
+            var folderPage = tree.ToDictionary(name => name, _ => Id(), StringComparer.Ordinal);
+            var picked = byId.Keys.Concat(tree).ToHashSet(StringComparer.Ordinal);
+            object Item(string cell) => byId.TryGetValue(cell, out var command) ? Command(command) : Folder(folderPage[cell], cell);
+            var home = Id(); var template = Id();
+            foreach (var name in tree)
             {
-                var page = Id();
-                if (pages is not null && pages.TryGetValue(group.Key, out var mine)
-                    && Arranged(mine, group.Select(c => c.Id), picked, capacity, true) is { } arranged)
-                    Arrange(page, group.Key, arranged, cell => Command(byId[cell]), true);
-                else if (LayoutFor(group.Key, model, group) is { } grid) LaidOut(page, group.Key, grid);
-                else Page(page, group.Key, group.Select(Command).ToList(), true);
-                folders.Add(Folder(page, group.Key));
-                folderPage[group.Key] = page;
+                var page = folderPage[name];
+                var own = commands.Where(c => c.InFolder == name).ToList();
+                var children = tree.Where(f => parentOf[f] == name).ToList();
+                if (pages is not null && pages.TryGetValue(name, out var mine)
+                    && Arranged(mine, own.Select(c => c.Id).Concat(children), picked, capacity, true) is { } arranged)
+                    Arrange(page, name, arranged, Item, true);
+                else if (children.Count == 0 && LayoutFor(name, model, own) is { } grid) LaidOut(page, name, grid);
+                else Page(page, name, own.Select(Command).Concat(children.Select(child => Folder(folderPage[child], child))).ToList(), true);
             }
-            var names = folderPage.Keys.ToHashSet(StringComparer.Ordinal);
+            var top = tree.Where(f => parentOf[f] == HomePages).ToList();
+            var names = top.ToHashSet(StringComparer.Ordinal);
             if (pages is not null && pages.TryGetValue(HomePages, out var front)
-                && Arranged(front, names, names, capacity, false) is { } shelf)
+                && Arranged(front, top, names, capacity, false) is { } shelf)
                 Arrange(home, "Star Citizen", shelf, name => Folder(folderPage[name], name), false);
-            else Page(home, "Star Citizen", folders, false);
+            else Page(home, "Star Citizen", top.Select(name => Folder(folderPage[name], name)).ToList(), false);
             Page(template, "", [], false);
             Json("manifest.json", new { AppIdentifier = executable ?? "", Device = new { Model = device, UUID = "" }, Name = "Quantum Wake · Star Citizen", Pages = new { Current = home, Default = template, Pages = new[] { home } }, Version = "3.0" });
         }

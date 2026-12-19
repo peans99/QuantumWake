@@ -69,6 +69,17 @@ public sealed class TelemetryFrame
             }
 
             var path = prefix + field.Name;
+            // A repeated float travels packed, as proto3 sends it: one run of
+            // four-byte values under one tag (5.0's shield faces, 1.3.44).
+            if (field.Repeated && field.Kind == TelemetryKind.Float && raw.WireType == ProtoField.LengthType)
+            {
+                counts.TryGetValue(raw.Number, out var at);
+                var run = raw.Bytes.Span;
+                for (var i = 0; i + 4 <= run.Length; i += 4, at++)
+                    _values[$"{path}[{at}]"] = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(run[i..]);
+                counts[raw.Number] = at;
+                continue;
+            }
             if (field.Repeated)
             {
                 counts.TryGetValue(raw.Number, out var index);
@@ -95,6 +106,9 @@ public sealed class TelemetryFrame
             case TelemetryKind.Float when raw.WireType == ProtoField.Fixed32Type:
                 _values[path] = raw.AsFloat();
                 return true;
+            case TelemetryKind.Double when raw.WireType == ProtoField.Fixed64Type:
+                _values[path] = raw.AsDouble();
+                return true;
             case TelemetryKind.Bool when raw.WireType == ProtoField.VarintType:
                 _values[path] = raw.Varint != 0;
                 return true;
@@ -110,6 +124,11 @@ public sealed class TelemetryFrame
                 return true;
             case TelemetryKind.UInt32 when raw.WireType == ProtoField.VarintType:
                 _values[path] = (long)(uint)raw.Varint;
+                return true;
+            // The header's sequence: one a frame since the game started, so
+            // it stays far inside a long.
+            case TelemetryKind.UInt64 when raw.WireType == ProtoField.VarintType:
+                _values[path] = (long)raw.Varint;
                 return true;
             default:
                 return false;

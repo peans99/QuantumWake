@@ -56,10 +56,13 @@ const feedPolls = {
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
 const screenPages = ['target', 'calls', 'charge'];
-const telemetryPages = ['fly', 'power', 'shields'];
+// Mining shows the fracture charge while a rock cracks (1.3.62), so it asks
+// for the screen feed without wearing its badge: it works without one.
+const screenPolled = [...screenPages, 'mine'];
+const telemetryPages = ['fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 // No badge for a feed the build leaves out (1.2.112): it could only ever read OFF.
-const showsTelemetryFeed = () => extra.telemetry?.available !== false && (screen === 'combat' || telemetryPages.includes(screen));
+const showsTelemetryFeed = () => extra.telemetry?.available !== false && (['combat', 'vessel', 'stores'].includes(screen) || telemetryPages.includes(screen));
 /* A menu's legends preview the pages under them, so a menu holding a live page
    needs that feed as much as the page does. Resources carries Fracture charge:
    polled only on Live, its legend expired to "stale" there while screen
@@ -67,7 +70,8 @@ const showsTelemetryFeed = () => extra.telemetry?.available !== false && (screen
 const pagesUnder = id => QwMfd.menuNode(id) ? QwMfd.menuNode(id).children.flatMap(pagesUnder) : [id];
 const menuShows = pages => isMenu() && QwMfd.menuItems(screen).flatMap(pagesUnder).some(id => pages.includes(id));
 const drawsFeed = key => key === 'live'
-  ? showsScreenFeed() || menuShows(screenPages)
+  // POWER too (1.3.53): its pips are read off the screen.
+  ? showsScreenFeed() || menuShows(screenPolled) || screen === 'power' || screen === 'mine'
   : showsTelemetryFeed() || menuShows(telemetryPages);
 const wantsFeed = key => drawsFeed(key) || followsHere();
 // Set once the feeds start, so a page change can ask straight away rather
@@ -195,6 +199,20 @@ function drawFeedStatus({ screenHealth, telemetryHealth }) {
   draw('telemetry-feed', 'TELEM', telemetryHealth, showTelemetry);
 }
 drawIdentity();
+/* The cargo transfer clock in the header, on every page (1.2.145): a pilot
+   waiting on the hangar is on whichever page they are on, not on CARGO.
+   Redrawn on the half-second feed tick as well as on each snapshot, so it
+   counts by the second between snapshots. */
+let stateAt = 0;
+function drawTransfer() {
+  const chip = byId('transfer-chip');
+  const shown = QwMfd.transferChip(state?.transfers, Date.now() - stateAt);
+  chip.hidden = !shown;
+  if (!shown) return;
+  chip.textContent = shown.text;
+  chip.title = shown.title;
+  chip.toggleAttribute('data-done', shown.done);
+}
 // The frame's own numbering. The four rockers carry no printed button, so they
 // are input only: setup names them, and this face has nothing to draw for them.
 const edges = { top: [1, 2, 3, 4, 5], right: [6, 7, 8, 9, 10], bottom: [15, 14, 13, 12, 11], left: [20, 19, 18, 17, 16] };
@@ -231,7 +249,9 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
     // on every draw - twenty buttons times three queries, several times a press.
     const { button, glyph, path: shape, text } = face[number];
     const command = QwMfd.resolveCommand(bindings[number], screen);
-    const asBody = onFoot && command === 'fly';
+    // SHIP too (1.3.64): Live's submenu that opens on FLIGHT, so the cue on
+    // foot still reads BODY rather than the name of a ship nobody is in.
+    const asBody = onFoot && (command === 'fly' || command === 'vessel');
     const inactive = (command === 'confirm' && screen !== 'act') || (command === 'details' && !hasDetails)
       || (onFoot && screen === 'fly' && typeof command === 'string' && command.startsWith('game:'));
     // The cycling button carries the level it is on, or pressing it would be
@@ -287,6 +307,8 @@ const overflows = element => element.scrollHeight > element.clientHeight + 1;
    the pilot was once the lock it was opened for has gone. */
 let previousScreen = null;
 function navigate(target, auto = false) {
+  // A page folded into another (1.3.62) opens the one it joined.
+  target = QwMfd.pageAlias?.[target] || target;
   if (!QwMfd.validScreen(target)) return;
   const changed = target !== screen;
   if (changed) {
@@ -313,13 +335,25 @@ function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
   const live = feeds.screenHealth === 'live' ? feeds.live : null;
   const want = followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null;
   const locked = !!(feeds.live?.enabled && feeds.live?.status?.combat?.target);
+  const before = followMemory;
   const { memory, go, cue } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen, switches: followSwitch });
   followMemory = memory;
+  for (const entry of QwMfd.followEvents(before, { memory, go, cue }, { want, cueBefore: followCue?.page || null })) keepFollow(entry);
   const nextCue = cue ? { page: cue, blink: QwMfd.cueBlinks(memory, now) } : null;
   if (JSON.stringify(nextCue) !== JSON.stringify(followCue)) { followCue = nextCue; drawLabels(feeds.telemetry); }
   // Going to the fight is not saved; coming back is to a page the pilot chose.
   if (go && go !== screen) navigate(go, go === want);
+}
+/* Follow the action's record (1.2.141), kept by the server for MFD setup's
+   counts. Fire and forget: a lost line is one switch uncounted, and nothing
+   on the frame waits for it. */
+function keepFollow(entry) {
+  if (panelId !== 'left' && panelId !== 'right') return;
+  try {
+    fetch('/api/mfd/follow-log', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frame: panelId, ...entry }), signal: AbortSignal.timeout(4000) }).catch(() => {});
+  } catch { /* no fetch in a harness */ }
 }
 /* Lines the voice said, put up over the page on the frame that follows the
    action; see QwMfd.calloutStep. */
@@ -386,6 +420,10 @@ function drawBreadcrumb() {
 function drawMenu(plan, visibleExtra) {
   const menu = byId('menu'); menu.hidden = !isMenu();
   if (menu.hidden) return;
+  // More than the five top buttons (Live has eight) is a crowded menu: its
+  // legends go on one row under their short names, and the lines tighten,
+  // because a second row of legends is what made Live scroll (1.3.61).
+  const crowded = QwMfd.menuItems(screen).length > 5;
   const items = QwMfd.menuItems(screen).map(id => {
     const node = QwMfd.menuNode(id);
     const preview = QwMfd.previewPage(id);
@@ -393,11 +431,13 @@ function drawMenu(plan, visibleExtra) {
       { selected: 0, extra: visibleExtra, map: plan, now: Date.now() })[0];
     // A menu's own name when it is short enough to read under a button
     // (FLIGHT, PILOT, LIVE), its three-letter code when it is not.
-    const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact);
+    const short = node ? (!compact && node.title.length <= 7 ? say(node.title).toUpperCase() : node.short) : QwMfd.caption(id, compact || crowded);
     const feed = QwMfd.liveFeed(id, visibleExtra);
     // FLIGHT and POWER are pictures with no rows to quote, so their line says
     // whether the picture has anything to draw.
-    const summary = row?.[1] || (preview === id && feed ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
+    // A submenu of Live (1.3.64) quotes the reading of the page it opens on.
+    const reading = feed === 'on' && preview ? QwMfd.liveLine(preview, visibleExtra.telemetry, weaponNames) : null;
+    const summary = row?.[1] || reading || (feed && (preview === id || node) ? (feed === 'on' ? say('Game telemetry coming in') : say('No game telemetry')) : '');
     return { id, title: say(QwMfd.title(id)), short, hint: node?.hint ? say(node.hint) : mfdLabel(row?.[0] || ''),
       summary, feed, branch: !!node };
   });
@@ -415,6 +455,8 @@ function drawMenu(plan, visibleExtra) {
      five columns and the press is the one directly above. What each holds
      right now is one line apiece below, which fits five without a scroll. */
   const keys = document.createElement('div'); keys.className = 'menu-keys';
+  keys.style.setProperty('--keys', Math.max(5, items.length));
+  menu.classList.toggle('crowded', crowded);
   const board = document.createElement('div'); board.className = 'menu-board';
   for (const item of items) {
     const number = osbs.find(n => QwMfd.resolveCommand(bindings[n], screen) === item.id);
@@ -713,6 +755,160 @@ function drawModel(cls) {
   });
 }
 const failedModels = new Set();
+
+/* LOADOUT (1.3.60), drawn the way an F/A-18's stores page is: the ship from
+   above as a planform, a numbered box per station round it with a line to
+   where the station really is, what is on it and its state, the stations
+   the weapon group fires boxed bright, and the master state along the foot.
+   The planform and the station positions come from the install's own model
+   through the 3D view (viewer3d.js mountLoadout); the states from the
+   telemetry, paired up by QwMfd.loadoutPlan. The model is kept in one box
+   that survives the figure being redrawn - a canvas thrown away with every
+   frame would be a GPU context per second. */
+let loadout = null;
+const failedLoadouts = new Set();
+let loadoutBox = null;
+function loadoutHost() {
+  if (!loadoutBox) {
+    loadoutBox = document.createElement('div'); loadoutBox.className = 'loadout';
+    const host = document.createElement('div'); host.className = 'loadout-model'; loadoutBox.append(host);
+  }
+  return loadoutBox;
+}
+function dropLoadout() {
+  if (!loadout) return;
+  loadout.view?.dispose();
+  loadout = null;
+  loadoutBox?.querySelector('.loadout-model')?.replaceChildren();
+}
+function mountLoadoutFor(cls) {
+  if (loadout?.cls === cls) return;
+  dropLoadout();
+  const mine = loadout = { cls, view: null, points: null, failed: false, version: 0 };
+  const done = () => { mine.version++; if (loadout === mine) render(); };
+  if (!cls || !window.WebGL2RenderingContext || failedLoadouts.has(cls)) { mine.failed = true; mine.version++; return; }
+  const host = loadoutHost().querySelector('.loadout-model');
+  loadTargetViewer().then(viewer => viewer.mountLoadout(host, cls)).then(view => {
+    if (loadout !== mine) { view.dispose(); return; }
+    mine.view = view;
+    mine.points = window.QW3D.loadoutPoints(view);
+    mine.size = host.clientWidth + 'x' + host.clientHeight;
+    done();
+  }).catch(() => {
+    failedLoadouts.add(cls);
+    if (loadout === mine) { mine.failed = true; done(); }
+  });
+}
+/* A frame resized or moved between monitors: framed again, points read again. */
+function refitLoadout() {
+  const host = loadoutBox?.querySelector('.loadout-model');
+  if (!loadout?.view || !host) return;
+  const size = host.clientWidth + 'x' + host.clientHeight;
+  if (size === loadout.size) return;
+  loadout.size = size;
+  loadout.view.resize(); loadout.view.frameTop();
+  loadout.points = window.QW3D.loadoutPoints(loadout.view);
+  loadout.version++;
+  lastInstrument = ''; render();
+}
+window.addEventListener?.('resize', () => setTimeout(refitLoadout, 50));
+const LOADOUT_STATE = { ready: 'RDY', held: 'PWR', off: 'OFF', unlisted: 'NOT LISTED' };
+const loadoutAdd = (parent, tag, cls, text) => {
+  const el = document.createElement(tag);
+  el.className = cls;
+  if (text) el.textContent = text;
+  parent.append(el);
+  return el;
+};
+function drawLoadout(figure, model) {
+  const head = loadoutAdd(figure, 'div', 'instrument-status');
+  loadoutAdd(head, 'span', model.powered ? 'state' : 'warning', model.powered ? say('WPN ON') : say('WPN OFF'));
+  if (model.group) loadoutAdd(head, 'span', 'mode', model.group);
+  const box = loadoutHost();
+  figure.append(box);
+  box.querySelector('svg')?.remove();
+  if (!loadout || loadout.failed || !loadout.points) {
+    box.classList.add('empty');
+    const why = !loadout || loadout.failed
+      ? say('No model of this ship in the install to place the stations on. WEAPONS lists the same guns.')
+      : say('Reading the ship…');
+    let note = box.querySelector('.loadout-note');
+    if (!note) note = loadoutAdd(box, 'p', 'loadout-note', '');
+    note.textContent = why;
+    return;
+  }
+  box.classList.remove('empty');
+  box.querySelector('.loadout-note')?.remove();
+  const plan = QwMfd.loadoutPlan(model.guns, loadout.points);
+  const missiles = model.show === 'missiles';
+  drawLoadoutStations(box, missiles ? { ...plan, guns: [] } : { ...plan, racks: [] });
+  const foot = loadoutAdd(figure, 'p', 'read-line loadout-foot', '');
+  const part = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; foot.append(s); };
+  if (missiles) {
+    // The stream sends no missiles: the count is the fit, and it says so.
+    part('lit', say('MSL {n} FIT', { n: plan.missiles }));
+    part('', say('NOT A LIVE COUNT'));
+    if (!plan.racks.length) part('warn', say('NO RACKS ON THIS SHIP'));
+  } else {
+    part('lit', say('{ready}/{n} RDY', { ready: model.ready, n: model.guns.length }));
+    if (model.gimbalsLocked) part('', say('GIMBAL LOCK'));
+    if (model.stagger) part('', say('STAGGER'));
+    if (plan.unplaced.length) part('warn', say('NOT ON MODEL: {names}', { names: plan.unplaced.map(g => g.name).join(', ') }));
+  }
+  for (const c of model.counts || []) part(c.warn ? 'warn' : '', c.label + ' ' + c.value);
+}
+/* The station boxes: left of the ship for stations left of its centre line,
+   right for the rest, each column spread so no two boxes overlap, numbered
+   left to right across the ship as the jet numbers its stations. Laid out in
+   the box's own pixels so the text keeps its size. */
+function drawLoadoutStations(box, plan) {
+  const W = Math.max(240, box.clientWidth || 480), H = Math.max(180, box.clientHeight || 360);
+  const model = { x: W * .27, w: W * .46, y: 0, h: H };
+  const stations = [...plan.guns, ...plan.racks].map(s => ({ ...s, hx: model.x + s.x * model.w, hy: model.y + s.y * model.h }))
+    .sort((a, b) => a.hx - b.hx || a.hy - b.hy);
+  stations.forEach((s, i) => { s.number = i + 1; });
+  const svg = svgPart(box, 'svg', { class: 'loadout-stations', viewBox: `0 0 ${W} ${H}`, role: 'img',
+    'aria-label': stations.map(s => `${s.number} ${s.name} ${s.kind === 'rack' ? s.total + ' missiles' : LOADOUT_STATE[s.state] || s.count}`).join(', ') });
+  const bw = W * .25, gap = Math.max(8, H * .03);
+  const columns = [stations.filter(s => s.x < .5), stations.filter(s => s.x >= .5)];
+  columns.forEach((list, side) => {
+    if (!list.length) return;
+    const bh = Math.min(52, (H - gap * (list.length - 1)) / list.length);
+    list.sort((a, b) => a.hy - b.hy);
+    // Each box as near its station's height as the ones above it allow,
+    // then the column pushed back up if it ran off the foot.
+    let y = 0;
+    for (const s of list) { s.by = Math.max(y, Math.min(H - bh, s.hy - bh / 2)); y = s.by + bh + gap; }
+    const over = list.at(-1).by + bh - H;
+    if (over > 0) for (let i = list.length - 1, floor = H; i >= 0; i--) { list[i].by = Math.min(list[i].by, floor - bh); floor = list[i].by - gap; }
+    const bx = side ? W - bw - 2 : 2;
+    for (const s of list) {
+      const edge = side ? bx : bx + bw, mid = s.by + bh / 2;
+      const cls = s.kind === 'rack' ? 'rack' : s.state;
+      svgPart(svg, 'path', { class: 'leader ' + cls, d: `M${edge} ${mid}H${edge + (side ? -10 : 10)}L${s.hx} ${s.hy}` });
+      svgPart(svg, 'path', { class: 'hardpoint ' + cls, d: `M${s.hx} ${s.hy - 5}l5 5-5 5-5-5z` });
+      // MSL marks every missile where it hangs, not only its rack.
+      for (const m of s.at || []) svgPart(svg, 'circle', { class: 'missile-dot', cx: model.x + m.x * model.w, cy: model.y + m.y * model.h, r: 2.6 });
+      svgPart(svg, 'rect', { class: 'station ' + cls + (s.group ? ' group' : ''), x: bx, y: s.by, width: bw, height: bh, rx: 4 });
+      const size = Math.min(15, bh * .34);
+      // Sized to the box: Bahnschrift's capitals average about .6 em, so a
+      // label longer than the box gets a smaller size before it gets cut.
+      const text = (x, y, words, c, anchor = 'start', small = 1, room = Infinity) => {
+        const at = Math.max(7, Math.min(size * small, room / Math.max(1, words.length * .6)));
+        const t = svgPart(svg, 'text', { x, y, class: c, 'text-anchor': anchor, 'font-size': at.toFixed(1) }); t.textContent = words; };
+      // The station's number sits over its box's corner, as the jet's do.
+      text(side ? bx + bw - 2 : bx + 2, s.by - 2, String(s.number), 'sta-number', side ? 'end' : 'start', .75);
+      const first = s.kind === 'rack'
+        ? (s.missiles.length ? s.missiles.map(m => QwMfd.stationWord(m.name)).join('+') : say('EMPTY'))
+        : QwMfd.stationWord(s.name);
+      const second = s.kind === 'rack'
+        ? (s.total ? s.total + '× ' : '') + (s.missiles.length ? 'S' + (s.size ?? '?') + ' · ' : '') + say('FIT')
+        : [s.size ? 'S' + s.size : null, s.count ? s.count + ' ' + say('RDY') : say(LOADOUT_STATE[s.state] || ''), s.swapped ? say('BY SIZE') : null].filter(Boolean).join(' · ');
+      text(bx + bw / 2, s.by + bh * .45, first, 'sta-name', 'middle', 1.05, bw - 10);
+      if (bh > size * 2) text(bx + bw / 2, s.by + bh - size * .4, second, 'sta-state ' + cls, 'middle', .78, bw - 10);
+    }
+  });
+}
 function drawTarget(visible, live) {
   const figure = byId('target-view');
   const picture = visible ? QwMfd.targetPicture(live) : null;
@@ -857,7 +1053,8 @@ async function refreshGameKeys() {
     const ids = QwMfd.pageGameActions();
     const response = await fetch('/api/game/actions?ids=' + encodeURIComponent(ids.join(',')), { signal: AbortSignal.timeout(8000) });
     if (!response.ok) return;
-    noKey = new Set((await response.json()).filter(a => !a.missing && !a.canPress).map(a => a.id));
+    // One the game runs for itself (1.3.54) is not dimmed for having no key.
+    noKey = new Set((await response.json()).filter(a => !a.missing && !a.canPress && !a.game).map(a => a.id));
     drawLabels();
   } catch { /* without the list, no button is dimmed */ }
 }
@@ -870,6 +1067,21 @@ async function refreshGameButtons() {
     drawLabels();
   } catch { /* without the list, every button is treated as Quantum Wake's */ }
 }
+/* What the game made of a press, on the legend that was pressed (1.3.59):
+   green with GAME when it ran, amber with its reason in a word when it said
+   no. The line at the foot of the screen still says it in full; this is the
+   answer where the pilot's eyes already are. */
+const ANSWER_MS = 1400;
+function answerOn(number, kind, word) {
+  const button = face[number]?.button;
+  if (!button) return;
+  clearTimeout(button.answerTimer);
+  button.classList.remove('answer-ok', 'answer-no');
+  void button.offsetWidth; // restart the animation on a second press
+  button.dataset.answer = word;
+  button.classList.add('answer-' + kind);
+  button.answerTimer = setTimeout(() => { button.classList.remove('answer-ok', 'answer-no'); delete button.dataset.answer; }, ANSWER_MS);
+}
 async function pressGame(id, number) {
   const owned = gameOwned.get(number);
   if (owned) { note(say('Button {number} is Star Citizen’s own: {action}. Free it in MFD setup.', { number, action: owned.label })); return; }
@@ -879,8 +1091,13 @@ async function pressGame(id, number) {
       body: JSON.stringify({ id }), signal: AbortSignal.timeout(8000) });
     const result = await response.json();
     if (!response.ok) { note(result.message || say('The game has no such action.')); return; }
+    if (result.route === 'game' && !result.sent) {
+      answerOn(number, 'no', (result.word || say('refused')).toUpperCase());
+      note(say('{caption}: the game said no. {why}', { caption, why: result.why || '' })); return;
+    }
     if (result.sent) {
-      note(say('{caption}: sent {key}', { caption, key: result.key }));
+      if (result.route === 'game') answerOn(number, 'ok', say('GAME'));
+      note(result.route === 'game' ? say('{caption}: done in the game', { caption }) : say('{caption}: sent {key}', { caption, key: result.key }));
       // The faces as pressed (QwMfd.shieldStep): what SHIELDS draws.
       const faces = QwMfd.shieldStep(shieldFaces, id);
       if (faces !== shieldFaces) { shieldFaces = faces; render(); }
@@ -899,6 +1116,27 @@ async function pressGame(id, number) {
    Mining and Shopping (1.2.99) and on Ship and Session (1.2.100), redrawn
    only when what they say changes. */
 let lastInstrument = '', pictured = false, morphFrom = { screen: null, kind: null };
+/* The game's names for the guns WEAPONS lists (1.3.14), by the telemetry's
+   entity name. Asked once for each loadout, and again every half minute
+   while a gun is still unnamed: the server reads the game's catalogue for
+   most of a minute after it starts, and answers nothing until then. Until
+   a name comes, the gun's class is read as words. */
+const WEAPON_NAMES_RETRY = 30000;
+let weaponNames = {}, weaponNamesAsked = '', weaponNamesAt = 0;
+async function askWeaponNames(wanted) {
+  const key = wanted.join(',');
+  if (!key) return;
+  const now = Date.now();
+  if (key === weaponNamesAsked && (wanted.every(w => weaponNames[w]) || now - weaponNamesAt < WEAPON_NAMES_RETRY)) return;
+  weaponNamesAsked = key;
+  weaponNamesAt = now;
+  try {
+    const response = await fetch('/api/mfd/weapons?cls=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    weaponNames = { ...weaponNames, ...(await response.json()) };
+    render();
+  } catch { /* the classes read as words will do */ }
+}
 /* The shield faces this frame raised, until Balance or another ship. Per
    frame, like the page it draws on: the other frame did not press them. */
 let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
@@ -908,17 +1146,24 @@ function drawInstrument(showing, visibleExtra) {
   noteRange(visibleExtra.live);
   const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
   if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
-  const model = QwMfd.instrument(showing, visibleExtra.telemetry)
+  if (['weapons', 'loadout', 'missiles'].includes(showing)) askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
+  // One model for the two stores pages, so stepping between them is instant.
+  if (showing !== 'loadout' && showing !== 'missiles') dropLoadout();
+  const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
+  // The power screen's pips (1.3.53) ride on POWER with or without
+  // telemetry: they are read off the screen, not sent.
+  if (showing === 'power' && model && (model.kind === 'power' || model.message)) model.pips = QwMfd.powerPips(visibleExtra.live, Date.now());
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
-  pictured = !!model && !['flight', 'power', 'shields', 'body'].includes(model.kind) && !model.message;
+  pictured = !!model && !['flight', 'power', 'shields', 'weapons', 'loadout', 'body'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   // BODY's switches are blank, so none of them is the game's to mention (1.2.125).
   const owned = model && model.kind !== 'body' ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
-  const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null]);
+  if (model?.kind === 'loadout') mountLoadoutFor(model.ship);
+  const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null, model?.kind === 'loadout' ? loadout?.version : null]);
   if (key === lastInstrument) return;
   lastInstrument = key;
   figure.replaceChildren();
@@ -943,15 +1188,19 @@ function drawInstrument(showing, visibleExtra) {
   if (owned) add(figure, 'p', 'instrument-owned', sayn(owned,
     '{count} amber button is Star Citizen’s own · free it in MFD setup',
     '{count} amber buttons are Star Citizen’s own · free them in MFD setup', { count: owned }));
-  if (model.message) { add(figure, 'p', 'instrument-message', model.message); return; }
+  if (model.message) { add(figure, 'p', 'instrument-message', model.message); drawPipLine(figure, model.pips); return; }
   if (model.kind === 'flight') {
     const head = add(figure, 'div', 'instrument-status');
     add(head, 'span', 'state', model.status);
+    for (const m of model.modes || []) add(head, 'span', 'mode', m);
     for (const w of model.warnings) add(head, 'span', 'warning', w);
     drawFlightInstruments(figure, model);
+    drawQuantumLine(figure, model);
     return;
   }
-  if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); return; }
+  if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); drawShieldLine(figure, model); return; }
+  if (model.kind === 'weapons') { drawWeaponInstruments(figure, model); return; }
+  if (model.kind === 'loadout') { drawLoadout(figure, model); return; }
   if (model.kind === 'body') {
     const head = add(figure, 'div', 'instrument-status');
     add(head, 'span', 'state', model.status);
@@ -972,14 +1221,17 @@ function drawInstrument(showing, visibleExtra) {
   if (model.kind === 'ship') { drawShipInstruments(figure, model); return; }
   if (model.kind === 'session') { drawSessionInstruments(figure, model); return; }
   drawPowerInstruments(figure, model);
+  drawPipLine(figure, model.pips);
+  drawHullLine(figure, model);
   const lamps = add(figure, 'div', 'lamps');
-  for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
+  for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state + (l.flash ? ' flash' : ''), l.label);
+  // No gun row on POWER in 1.3 (1.3.43): the WEAPONS page lists every gun.
   if (model.off) add(figure, 'p', 'instrument-off', model.off);
 }
 
 /* The drawn instruments live in mfd-draw.js (1.2.113), shared with the
    dashboard's Instruments card. */
-const { svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawBodyInstruments } = QwMfdDraw;
+const { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, drawBodyInstruments } = QwMfdDraw;
 
 /* Target's range, as the panel read it over the last few seconds, for the
    closing/opening figure (QwMfd.closure). Started again whenever the lock
@@ -1697,6 +1949,7 @@ async function bootMfd() {
       const response = await fetch('/api/now');
       if (!response.ok) throw new Error('No snapshot');
       state = await response.json();
+      stateAt = Date.now(); drawTransfer();
       connection = 'SNAPSHOT'; drawIdentity(); render();
     } catch { connection = 'SERVER UNAVAILABLE'; drawIdentity(); }
     return;
@@ -1719,7 +1972,7 @@ async function bootMfd() {
       refreshFeed(key).then(changed => updateFeeds(changed && drawsFeed(key)));
     }
   };
-  const feedTimer = setInterval(() => { updateFeeds(); pollFeeds(); }, 500);
+  const feedTimer = setInterval(() => { updateFeeds(); pollFeeds(); drawTransfer(); }, 500);
   /* What the voice said, every tick on the frame that follows the action and
      whatever reading is doing: copilot replies are spoken with reading off.
      Its own small answer rather than part of /api/live, which carries the
@@ -1740,6 +1993,8 @@ async function bootMfd() {
   stream.onmessage = event => {
     try {
       state = JSON.parse(event.data);
+      stateAt = Date.now();
+      drawTransfer();
       connection = state.connected ? (state.inGame ? 'LIVE LOG' : 'GAME MENUS') : 'WAITING FOR GAME';
       drawIdentity();
       render();

@@ -93,6 +93,29 @@ public sealed class InstrumentsCardTests
         Assert.DoesNotContain("GET /api/telemetry", page.Fetched());
     }
 
+    /// <summary>WEAPONS on the card (1.3.16): each gun by the game's name, asked of the server as the MFD asks.</summary>
+    [Fact]
+    public void Weapons_lists_the_guns_by_the_games_names()
+    {
+        const string guns = """
+            {"vehicle.state.class_name":"DRAK_Clipper","vehicle.state.power.weapons":true,
+             "weapons.weapons[0].name":"GATS_BallisticGatling_S3_967422019700","weapons.weapons[0].is_powered":true,
+             "weapons.weapons[0].ready_to_fire":true,"weapons.weapons[0].contained_in_preset":true,
+             "weapons.weapons[1].name":"AMRS_LaserCannon_S3_967422019711"}
+            """;
+        var page = new Page();
+        page.Serve("/api/telemetry", Telemetry(guns));
+        page.Serve("/api/mfd/weapons?cls=GATS_BallisticGatling_S3_967422019700%2CAMRS_LaserCannon_S3_967422019711",
+            """{"GATS_BallisticGatling_S3_967422019700":{"name":"Mantis GT-220 Gatling","size":3}}""");
+        page.Do("instrumentsChosen = 'weapons'; telemetryState = { available: true }; nowState = { seat: { where: 'ship' } }; shownView = 'now';");
+        page.Do("await refreshInstruments(); await new Promise(r => setTimeout(r, 0));");
+
+        var drawn = page.NodeText("#now-instruments-figure");
+        Assert.Contains("MANTIS GT-220 GATLING", drawn);
+        Assert.Contains("LASER CANNON", drawn);
+        Assert.True(page.Truth("__dom.node('#now-instruments-weapons').classList.contains('active')"));
+    }
+
     /// <summary>On an approach the card turns to FLIGHT and comes first, as the MFD does.</summary>
     [Fact]
     public void A_landing_turns_it_to_flight_and_brings_it_forward()

@@ -118,13 +118,13 @@ public class TelemetryFrameTests
     {
         var bytes = new ProtoWriter()
             .Message(3, v => v.Message(2, s => s.Text(1, "Aurora").Float(42, 1f)))
-            .Message(9, _ => { })
+            .Message(10, _ => { })
             .ToArray();
 
         var frame = TelemetryFrame.Decode(bytes);
 
         Assert.Equal("Aurora", frame.Text("vehicle.state.name"));
-        Assert.Equal(["vehicle.state.#42", "#9"], frame.Unknown);
+        Assert.Equal(["vehicle.state.#42", "#10"], frame.Unknown);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class TelemetryFrameTests
 /// </summary>
 public class TelemetryClientTests
 {
-    private static async Task<(WebApplication App, string Endpoint)> Serve(RequestDelegate handler)
+    internal static async Task<(WebApplication App, string Endpoint)> Serve(RequestDelegate handler)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -176,7 +176,7 @@ public class TelemetryClientTests
         return (app, app.Urls.First());
     }
 
-    private static async Task Frame(HttpResponse response, byte[] message)
+    internal static async Task Frame(HttpResponse response, byte[] message)
     {
         var prefix = new byte[5];
         BinaryPrimitives.WriteUInt32BigEndian(prefix.AsSpan(1), (uint)message.Length);
@@ -299,6 +299,119 @@ public class TelemetryClientTests
 
         Assert.Equal(TelemetryFailure.NotListening, e.Failure);
     }
+
+    /// <summary>
+    /// Star Citizen 5.0 (PTU 13359551) asks for 'authorization: Bearer
+    /// &lt;passphrase&gt;'; a call without one, as LIVE has always had, sends
+    /// no header at all.
+    /// </summary>
+    [Fact]
+    public async Task The_passphrase_goes_as_a_bearer_header_and_none_goes_without()
+    {
+        var seen = new List<string?>();
+        var (app, endpoint) = await Serve(context =>
+        {
+            lock (seen) seen.Add(context.Request.Headers.Authorization.FirstOrDefault());
+            context.Response.ContentType = "application/grpc";
+            context.Response.AppendTrailer("grpc-status", "0");
+            return Task.CompletedTask;
+        });
+        await using var _ = app;
+
+        using (var with = new TelemetryClient(endpoint, "q7Xk-2mPa"))
+            await foreach (var __ in with.StreamAsync()) { }
+        using (var without = new TelemetryClient(endpoint))
+            await foreach (var __ in without.StreamAsync()) { }
+
+        Assert.Equal(["Bearer q7Xk-2mPa", null], seen);
+    }
+
+    /// <summary>A refused passphrase is its own failure: the fix is a passphrase, not a restart.</summary>
+    [Fact]
+    public async Task A_refused_passphrase_reads_as_unauthenticated()
+    {
+        var (app, endpoint) = await Serve(context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            context.Response.Headers["grpc-status"] = "16";
+            context.Response.Headers["grpc-message"] = "Invalid%20unauthenticated";
+            return Task.CompletedTask;
+        });
+        await using var _ = app;
+
+        using var client = new TelemetryClient(endpoint, "wrong");
+        var e = await Assert.ThrowsAsync<TelemetryUnavailableException>(async () =>
+        {
+            await foreach (var __ in client.StreamAsync()) { }
+        });
+
+        Assert.Equal(TelemetryFailure.Unauthenticated, e.Failure);
+        Assert.Contains("UNAUTHENTICATED", e.Message);
+    }
+}
+
+/// <summary>
+/// Where the 5.0 passphrase is found: pasted, the game's profile, user.cfg.
+/// </summary>
+public class TelemetryPassphraseTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("qw-pass-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    // The shape of the PTU's own user\client\0\Profiles\default\attributes.xml.
+    private const string Profile = """
+        <Attributes Version="1">
+         <Attr name="GameTelemetryEnabled" value="1"/>
+         <Attr name="GameTelemetryPassphrase" value="Wq3&amp;zR8p"/>
+        </Attributes>
+        """;
+
+    [Theory]
+    [InlineData("q7Xk2mPa", true)]
+    [InlineData("a-b-c", true)]
+    [InlineData("-leading", false)]
+    [InlineData("trailing-", false)]
+    [InlineData("", false)]
+    [InlineData(" spaced", false)]
+    [InlineData("tab\there", false)]
+    public void Only_what_the_game_would_take_is_sent(string passphrase, bool sendable) =>
+        Assert.Equal(sendable, TelemetryPassphrase.IsSendable(passphrase));
+
+    [Fact]
+    public void Longer_than_128_is_not_sent() =>
+        Assert.False(TelemetryPassphrase.IsSendable(new string('x', 129)));
+
+    [Fact]
+    public void The_profile_attribute_is_read_with_its_escapes()
+    {
+        Assert.Equal("Wq3&zR8p", TelemetryPassphrase.FromAttributes(Profile));
+        Assert.Null(TelemetryPassphrase.FromAttributes("<Attributes><Attr name=\"GameTelemetryEnabled\" value=\"1\"/></Attributes>"));
+        Assert.Null(TelemetryPassphrase.FromAttributes("not xml <"));
+    }
+
+    [Fact]
+    public void The_last_user_cfg_line_wins_as_in_the_game() =>
+        Assert.Equal("second", TelemetryPassphrase.FromUserCfg(
+            "server.game.telemetry.passphrase = first\r\nr_DisplayInfo = 1\r\nserver.game.telemetry.passphrase=second\r\n"));
+
+    [Fact]
+    public void Pasted_beats_the_profile_which_beats_user_cfg()
+    {
+        Assert.Equal((null, TelemetryPassphraseSource.None), TelemetryPassphrase.Find(_root, null));
+
+        File.WriteAllText(TelemetryUserCfg.PathIn(_root), "server.game.telemetry.passphrase = fromcfg\r\n");
+        Assert.Equal(("fromcfg", TelemetryPassphraseSource.UserCfg), TelemetryPassphrase.Find(_root, null));
+
+        var profile = TelemetryPassphrase.ProfilePath(_root);
+        Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
+        File.WriteAllText(profile, Profile);
+        Assert.Equal(("Wq3&zR8p", TelemetryPassphraseSource.Profile), TelemetryPassphrase.Find(_root, null));
+
+        Assert.Equal(("pasted", TelemetryPassphraseSource.Typed), TelemetryPassphrase.Find(_root, "pasted"));
+        // One the game could not take is passed over, not sent.
+        Assert.Equal(TelemetryPassphraseSource.Profile, TelemetryPassphrase.Find(_root, "-bad-").Source);
+    }
 }
 
 /// <summary>
@@ -311,6 +424,7 @@ public class TelemetrySchemaCheckTests
     {
         [TelemetryKind.Bool] = 8, [TelemetryKind.Float] = 2, [TelemetryKind.Int32] = 5, [TelemetryKind.Int64] = 3,
         [TelemetryKind.UInt32] = 13, [TelemetryKind.String] = 9, [TelemetryKind.Enum] = 14, [TelemetryKind.Message] = 11,
+        [TelemetryKind.Double] = 1, [TelemetryKind.UInt64] = 4,
     };
 
     private static string Screaming(string pascal) =>
@@ -328,7 +442,11 @@ public class TelemetrySchemaCheckTests
             w.Text(1, shortName);
             var names = TelemetrySchema.Enums[full];
             for (var i = 0; i < names.Length; i++)
+            {
+                // A number the exe skips is a placeholder in the table, not a value.
+                if (names[i].All(char.IsAsciiDigit)) continue;
                 w.Message(2, v => v.Text(1, $"{Screaming(shortName)}_{names[i]}").Varint(2, (ulong)i));
+            }
         }
 
         void Message(ProtoWriter w, string full)
@@ -360,8 +478,16 @@ public class TelemetrySchemaCheckTests
             .Text(3, "sc/game/telemetry/v1/types.proto");
         api.Message(4, m => Message(m, "TelemetryStreamRequest"));
         api.Message(4, m => Message(m, TelemetrySchema.Root));
-        api.Message(6, s => s.Text(1, TelemetrySchema.Service).Message(2, m => m
-            .Text(1, TelemetrySchema.StreamMethod).Text(2, pkg + "TelemetryStreamRequest").Text(3, pkg + TelemetrySchema.Root).Bool(6, true)));
+        api.Message(6, s =>
+        {
+            s.Text(1, TelemetrySchema.Service);
+            foreach (var call in TelemetrySchema.Calls)
+                s.Message(2, m =>
+                {
+                    m.Text(1, call.Name).Text(2, pkg + call.Request).Text(3, pkg + call.Response);
+                    if (call.Streams) m.Bool(6, true);
+                });
+        });
         api.Text(12, "proto3");
 
         // Noise either side, and the bare file name as a plain string the way

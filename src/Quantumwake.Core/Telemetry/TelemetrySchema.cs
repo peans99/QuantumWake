@@ -1,6 +1,6 @@
 namespace Quantumwake.Core.Telemetry;
 
-public enum TelemetryKind { Bool, Float, Int32, Int64, UInt32, String, Enum, Message }
+public enum TelemetryKind { Bool, Float, Int32, Int64, UInt32, String, Enum, Message, Double, UInt64 }
 
 /// <summary>One field of one telemetry message.</summary>
 /// <param name="Type">The message or enum name for <see cref="TelemetryKind.Message"/> and <see cref="TelemetryKind.Enum"/>.</param>
@@ -22,7 +22,7 @@ public sealed record TelemetryField(int Number, string Name, TelemetryKind Kind,
 /// <para>
 /// Field numbers are what travel on the wire, so they are the part that must
 /// be right; the names are CIG's own, kept so a decoded path can be read
-/// against the .proto. The schema skips numbers in places (response 1-2,
+/// against the .proto. The schema skips numbers in places (response 2,
 /// vitals 6), which is deliberate on their side and kept here.
 /// </para>
 /// </remarks>
@@ -33,11 +33,24 @@ public static class TelemetrySchema
     public const string StreamMethod = "TelemetryStream";
     public const string Root = "TelemetryStreamResponse";
 
+    /// <summary>
+    /// The service's calls as the exe's descriptors spell them: the stream,
+    /// and from 5.0 the two action calls (1.3.52), whose bodies
+    /// <see cref="TelemetryActions"/> reads and writes by hand.
+    /// </summary>
+    public static readonly (string Name, string Request, string Response, bool Streams)[] Calls =
+    [
+        (StreamMethod, "TelemetryStreamRequest", Root, true),
+        (TelemetryActions.TriggerMethod, "TriggerGameActionRequest", "TriggerGameActionResponse", false),
+        (TelemetryActions.ListMethod, "ListTriggerableActionsRequest", "ListTriggerableActionsResponse", false),
+    ];
+
     /// <summary>The address community tools use, and the only loopback one the exe holds.</summary>
     public const string DefaultEndpoint = "http://127.0.0.1:2942";
 
     private static TelemetryField B(int n, string name) => new(n, name, TelemetryKind.Bool);
-    private static TelemetryField F(int n, string name) => new(n, name, TelemetryKind.Float);
+    private static TelemetryField F(int n, string name, bool repeated = false) => new(n, name, TelemetryKind.Float, Repeated: repeated);
+    private static TelemetryField U(int n, string name) => new(n, name, TelemetryKind.UInt32);
     private static TelemetryField S(int n, string name) => new(n, name, TelemetryKind.String);
     private static TelemetryField E(int n, string name, string type) => new(n, name, TelemetryKind.Enum, type);
     private static TelemetryField M(int n, string name, string type, bool repeated = false) => new(n, name, TelemetryKind.Message, type, repeated);
@@ -52,7 +65,30 @@ public static class TelemetrySchema
         [
             M(3, "vehicle", "VehicleFrame"), M(4, "weapons", "WeaponsFrame"), M(5, "events", "EventsFrame"),
             M(6, "actor", "ActorFrame"), M(7, "force_feedback", "ForceFeedbackFrame"), M(8, "turret", "TurretFrame"),
+            // 5.0 (1.3.52), from CIG's published api.proto (SDK 5.0.4): the
+            // frame's sequence and game time, and the session state, which is
+            // in every frame, the menus included.
+            M(1, "header", "FrameHeader"), M(9, "game", "GameFrame"),
         ],
+        ["FrameHeader"] = [new(1, "sequence", TelemetryKind.UInt64), new(2, "game_time_unix_ms", TelemetryKind.Int64)],
+        // debug only while server.game.telemetry.debug.displayinfo is on, refreshed about once a second.
+        ["GameFrame"] = [E(1, "state", "GameState"), B(2, "menu_open"), S(3, "game_mode"), M(5, "debug", "GameDebugInfo")],
+        ["GameDebugInfo"] =
+        [
+            F(1, "fps"), F(2, "frame_time_ms"), F(3, "main_thread_ms"), F(4, "render_thread_ms"), F(5, "gpu_ms"),
+            M(6, "vram", "VideoMemory"), M(7, "network", "NetworkStats"), M(8, "server", "ServerPerformance"),
+            new(9, "universe_time_unix_ms", TelemetryKind.Int64), S(10, "shard_id"), S(11, "shard_name"),
+        ],
+        ["VideoMemory"] = [U(1, "used_mb"), U(2, "budget_mb")],
+        ["NetworkStats"] = [F(1, "ping_ms"), F(2, "packet_loss_percent"), U(3, "bits_per_second_in"), U(4, "bits_per_second_out")],
+        ["ServerPerformance"] = [F(1, "fps"), F(2, "min_frame_time_ms"), F(3, "max_frame_time_ms"), U(4, "hitch_count")],
+        // The action calls' own messages (api.proto, SDK 5.0.4), here so the
+        // schema check notices when CIG changes them.
+        ["TriggerGameActionRequest"] = [S(1, "action_name"), U(2, "hold_ms")],
+        ["TriggerGameActionResponse"] = [E(1, "status", "TriggerGameActionStatus"), S(2, "message")],
+        ["ListTriggerableActionsRequest"] = [],
+        ["TriggerableAction"] = [S(1, "action_name"), S(2, "category"), B(3, "holdable")],
+        ["ListTriggerableActionsResponse"] = [M(1, "actions", "TriggerableAction", repeated: true)],
         ["Availability"] = [B(1, "enabled"), B(2, "active")],
         ["Gauge"] = [F(1, "current"), F(2, "max")],
         ["VehicleDoorState"] =
@@ -103,7 +139,27 @@ public static class TelemetrySchema
             S(1, "name"), S(2, "class_name"), S(3, "manufacturer"), E(4, "type", "VehicleType"), B(5, "lights_enabled"),
             M(6, "doors", "VehicleDoorState"), M(7, "annunciators", "VehicleAnnunciator"),
             M(8, "flight", "VehicleFlight"), M(9, "power", "VehiclePowerState"),
+            // 5.0 (1.3.44), from the PTU exe of 2026-12-11. None of it has been
+            // seen in a frame: the PTU stream was off when last tried.
+            M(10, "shields", "VehicleShields"), F(11, "health"), M(12, "master_mode", "VehicleMasterModeState"),
+            M(13, "quantum_travel", "VehicleQuantumTravel"),
         ],
+        ["VehicleShields"] = [F(1, "level"), F(2, "faces", repeated: true)],
+        ["VehicleMasterModeState"] = [E(1, "mode", "VehicleMasterMode"), B(2, "spooled")],
+        ["VehicleQuantumTravel"] =
+        [
+            E(1, "state", "QuantumTravelState"), F(2, "spool_ratio"), F(3, "calibration_ratio"),
+            M(4, "destination", "LocationName"), F(5, "eta_seconds"), new(6, "remaining_distance_m", TelemetryKind.Double),
+        ],
+        ["LocationName"] = [S(1, "id"), S(2, "display_name")],
+        ["ActorLocation"] = [M(1, "hierarchy", "LocationName", repeated: true), M(2, "jurisdiction", "LocationName"), B(3, "armistice_zone")],
+        ["ContractObjective"] = [S(1, "text")],
+        ["ContractDetails"] =
+        [
+            S(1, "contract_id"), S(2, "title"), S(3, "giver_name"), M(4, "current_objective", "ContractObjective"),
+            U(5, "objectives_completed"), U(6, "objectives_total"), new(7, "ends_at_unix_ms", TelemetryKind.Int64),
+        ],
+        ["ActorContract"] = [U(1, "revision"), M(2, "details", "ContractDetails")],
         ["VehicleFrame"] = [M(2, "state", "VehicleState")],
         ["WeaponsSettings"] =
         [
@@ -139,6 +195,9 @@ public static class TelemetrySchema
         [
             E(1, "locomotion", "ActorLocomotionState"), E(2, "crew_role", "ActorCrewRole"), S(3, "seat_name"),
             new(4, "uec_balance", TelemetryKind.Int64),
+            // 5.0 (1.3.44).
+            E(5, "operator_mode", "ActorOperatorMode"), M(6, "location", "ActorLocation"),
+            M(7, "tracked_contract", "ActorContract"), U(8, "crime_stat"), S(9, "player_name"),
         ],
         ["ActorFrame"] =
         [
@@ -158,6 +217,16 @@ public static class TelemetrySchema
         ["VehicleType"] = ["UNSPECIFIED", "SPACESHIP", "GROUND", "GRAVLEV", "BOAT"],
         ["ActorLocomotionState"] = ["UNSPECIFIED", "ON_FOOT", "EVA", "SEATED"],
         ["ActorCrewRole"] = ["UNSPECIFIED", "PILOT", "GUNNER", "CREW"],
+        // 5.0 (1.3.44). Operator mode skips 10; the gap is kept so the index is the number.
+        ["VehicleMasterMode"] = ["UNSPECIFIED", "NAVIGATION", "SCM", "STEALTH"],
+        // 5.0 (1.3.52), api reference SDK 5.0.4.
+        ["GameState"] = ["UNSPECIFIED", "FRONT_END", "LOADING", "IN_GAME"],
+        // Same order as TriggerStatus, which is what the client reads them into.
+        ["TriggerGameActionStatus"] = ["UNSPECIFIED", "OK", "UNKNOWN_ACTION", "MAP_INACTIVE", "RATE_LIMITED", "FAILED",
+            "HOLD_NOT_ALLOWED", "FILTERED"],
+        ["QuantumTravelState"] = ["UNSPECIFIED", "OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"],
+        ["ActorOperatorMode"] = ["UNSPECIFIED", "INACTIVE", "FLIGHT", "COMBAT", "TURRET", "MISSILE", "SCANNING", "MINING",
+            "QUANTUM_NAVIGATION", "REFUEL", "10", "SALVAGE"],
         ["VehicleDoorState.DoorOpenState"] = ["UNSPECIFIED", "OPENED", "CLOSED"],
         ["VehicleDoorState.DoorLockState"] = ["UNSPECIFIED", "UNLOCKED", "LOCKED"],
         [Annunciator] = ["UNSPECIFIED", "NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON"],

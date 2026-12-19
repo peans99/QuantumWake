@@ -15,7 +15,7 @@ namespace Quantumwake.Tests;
 /// </remarks>
 public class VoiceCommandTests
 {
-    private const string Catalogue = """
+    internal const string Catalogue = """
         <profile version="1">
          <ActivationModes>
           <ActivationMode name="tap" onPress="0" onHold="0" onRelease="1" multiTap="1" multiTapBlock="1" pressTriggerThreshold="-1" releaseTriggerThreshold="0.25" releaseTriggerDelay="0" retriggerable="0"/>
@@ -180,6 +180,55 @@ public class VoiceCommandTests
         var last = VoiceBinding.SpareKeys(VoiceCommands.All, Game, Profile(Fill(second)));
         Assert.NotEmpty(last);
         Assert.All(last, k => Assert.Matches(@"^kb1_rshift\+f\d+$", k.Input));
+    }
+
+    [Fact]
+    public void Chords_promised_in_an_unloaded_import_are_not_offered_again()
+    {
+        // While the game runs each offer is an import file, and the profile
+        // does not move (1.2.143). Found against the profile alone, the next
+        // offer gave RCtrl + Numpad 3 out a second time.
+        var profile = Profile("""
+            <actionmap name="spaceship_movement"><action name="v_atc_request"><rebind input="kb1_rctrl+np_2"/></action></actionmap>
+            """);
+        var promised = Profile("""
+            <actionmap name="spaceship_movement"><action name="v_atc_request"><rebind input="kb1_rctrl+np_2"/></action></actionmap>
+            <actionmap name="seat_general"><action name="v_toggle_guns_mode"><rebind input="kb1_rctrl+np_3"/></action></actionmap>
+            """);
+        var before = VoiceBinding.SpareKeys(VoiceCommands.All, Game, profile);
+        var after = VoiceBinding.SpareKeys(VoiceCommands.All, Game, profile, [promised]);
+        Assert.Equal("kb1_rctrl+np_3", before[0].Input);
+        Assert.DoesNotContain(after, k => k.Input == "kb1_rctrl+np_3");
+        Assert.Equal("kb1_rctrl+np_4", after[0].Input);
+    }
+
+    [Fact]
+    public void A_free_list_chord_on_two_actions_is_a_clash_and_a_share_the_pilot_made_is_not()
+    {
+        // The install's own pairs: Doors and Scan on RAlt + F1, Quantum and
+        // Weapons Off on RAlt + F5. RAlt + N on Loading Area and Dock is the
+        // game's own share, and RAlt + R the pilot's: neither is the app's.
+        var profile = Profile("""
+            <actionmap name="spaceship_general"><action name="v_toggle_all_doors"><rebind input="kb1_ralt+f1"/></action></actionmap>
+            <actionmap name="spaceship_quantum"><action name="v_toggle_qdrive_engagement"><rebind input="kb1_ralt+f5"/></action></actionmap>
+            <actionmap name="spaceship_scanning"><action name="v_scanning_trigger_scan"><rebind input="kb1_ralt+f1"/></action></actionmap>
+            <actionmap name="spaceship_power"><action name="v_power_set_weapons_off"><rebind input="kb1_ralt+f5"/></action></actionmap>
+            <actionmap name="spaceship_movement"><action name="v_atc_loading_area_request"><rebind input="kb1_ralt+n"/></action></actionmap>
+            <actionmap name="spaceship_docking"><action name="v_toggle_docking_request"><rebind input="kb1_ralt+n"/></action></actionmap>
+            <actionmap name="vehicle_general"><action name="v_flightready"><rebind input="kb1_ralt+r"/></action></actionmap>
+            <actionmap name="spaceship_general"><action name="v_flightready"><rebind input="kb1_ralt+r"/></action></actionmap>
+            """);
+        var clashes = VoiceBinding.Clashes(profile);
+        Assert.Equal(2, clashes.Count);
+        var doors = Assert.Single(clashes, c => c.Bindings.Any(b => b.Action == "v_toggle_all_doors"));
+        Assert.Equal(["v_toggle_all_doors", "v_scanning_trigger_scan"], doors.Bindings.Select(b => b.Action));
+        Assert.Contains(clashes, c => c.Bindings.Any(b => b.Action == "v_power_set_weapons_off"));
+        Assert.DoesNotContain(clashes, c => c.Bindings.Any(b => b.Action == "v_toggle_docking_request" || b.Action == "v_flightready"));
+
+        // And the chords offered to move one never include a key in use.
+        var free = VoiceBinding.FreeChords(Game, profile).Select(c => string.Join('+', c)).ToList();
+        Assert.DoesNotContain("ralt+f1", free);
+        Assert.DoesNotContain("ralt+f5", free);
     }
 
     [Fact]

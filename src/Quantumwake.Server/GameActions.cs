@@ -1,4 +1,5 @@
 using Quantumwake.Core.Controls;
+using Quantumwake.Core.GameData;
 using Quantumwake.Core.Logging;
 using Quantumwake.Data;
 
@@ -32,6 +33,22 @@ public sealed record CougarsBody(string? To);
 /// </remarks>
 public static class GameActions
 {
+    /// <summary>
+    /// The item behind a gun's name in the telemetry: the class as it is, else
+    /// with a long instance number taken off the end. Six digits at least, so a
+    /// class that itself ends in a short number (<c>_01</c>) is left alone.
+    /// </summary>
+    internal static GameItem? WeaponFact(IReadOnlyDictionary<string, GameItem> facts, string name)
+    {
+        if (Find(name) is { } exact) return exact;
+        var cut = System.Text.RegularExpressions.Regex.Replace(name, @"_\d{6,}$", "");
+        return cut != name ? Find(cut) : null;
+
+        GameItem? Find(string key) =>
+            facts.TryGetValue(key, out var item) ? item
+            : facts.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
+    }
+
     private static VoiceCommand? Command(string? id, LogLibrary lib)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
@@ -43,21 +60,29 @@ public static class GameActions
         return new VoiceCommand("game:" + id, action.Label, [], action.ActionMap, action.Name, action.Label);
     }
 
-    private static object Describe(string id, VoiceCommand command, VoiceCommandService voice)
+    private static object Describe(string id, VoiceCommand command, VoiceCommandService voice, LogLibrary lib, GameRoute? route)
     {
         var plan = voice.PlanFor(command);
-        var spare = plan.CanPress ? null : voice.SpareKeysFor([command]).FirstOrDefault();
+        var game = Offered(command, voice, lib, route);
+        var spare = plan.CanPress || game ? null : voice.SpareKeysFor([command]).FirstOrDefault();
         return new
         {
             id,
             label = command.Phrase,
             key = plan.Shown,
             canPress = plan.CanPress,
+            // Runs through the game's own action call (1.3.54), key or not.
+            game,
             why = plan.Why,
             fromProfile = plan.FromProfile,
             spare = spare is null ? null : new { actionMap = command.ActionMap, action = command.Action, input = spare.Input, shown = spare.Shown },
         };
     }
+
+    /// <summary>Whether the game's list, as kept, would run this command as it is pressed (1.3.54).</summary>
+    private static bool Offered(VoiceCommand command, VoiceCommandService voice, LogLibrary lib, GameRoute? route) =>
+        route is not null && route.Offer(command.ActionMap, command.Action,
+            VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action)).Game;
 
     /// <summary>The game actions bound to either Cougar, once each.</summary>
     private static List<VoiceCommand> CougarCommands(LogLibrary lib, ControlProfile? profile) =>
@@ -69,19 +94,24 @@ public static class GameActions
 
     public static void Map(WebApplication app, GameInstall? install)
     {
-        app.MapGet("/api/game/actions", (string? ids, LogLibrary lib, VoiceCommandService voice) =>
+        app.MapGet("/api/game/actions", (string? ids, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
         {
             var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(64);
-            return Results.Ok(list.Select(id => Command(id, lib) is { } c ? Describe(id, c, voice) : new { id, missing = true }).ToArray());
+            return Results.Ok(list.Select(id => Command(id, lib) is { } c ? Describe(id, c, voice, lib, route) : new { id, missing = true }).ToArray());
         });
 
-        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice) =>
+        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
         {
             if (Command(body.Id, lib) is not { } command)
                 return Results.NotFound(new { message = $"This version of the game has no {body.Id} action." });
+            // Through the game first (1.3.54); the key only when it cannot.
+            var hold = VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action);
+            var game = await route.RunAsync(command.ActionMap, command.Action, hold);
+            if (!game.UseKey)
+                return Results.Ok(new { sent = game.Ran, route = "game", key = "the game", why = game.Ran ? null : game.Message, word = game.Word });
             var plan = voice.PlanFor(command);
             if (!plan.CanPress)
-                return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice) });
+                return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice, lib, route) });
             // Off the request thread's clock but awaited: a hold-to-fire action
             // keeps its key down for its threshold, and the page waits to say so.
             var pressed = await Task.Run(() => voice.PressPlan(plan));
@@ -94,31 +124,93 @@ public static class GameActions
         // /api/controls/bindings.
         // The Stream Deck page asks the same question for its unbound keys
         // (1.2.117), with source=deck so the import file and backup say so.
-        app.MapGet("/api/mfd/free-keys", (string? ids, string? source, LogLibrary lib, VoiceCommandService voice) =>
+        app.MapGet("/api/mfd/free-keys", (string? ids, string? source, string? keep, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
         {
-            var commands = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            var profile = voice.CurrentProfile();
+            var pending = PendingImports.For(install);
+            var asked = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Take(64)
                 .Select(id => Command(id, lib))
                 .OfType<VoiceCommand>()
                 .DistinctBy(c => c.Id)
                 .Where(c => !HasOwnKey(voice.PlanFor(c)))
+                // One the game runs for itself needs no key (1.3.54): with the
+                // game closed it is not pressed either way.
+                .Where(c => !Offered(c, voice, lib, route))
                 .ToList();
+            // A key given already, in an import file the game has not loaded,
+            // is said to be waiting rather than offered again (1.2.143): the
+            // deck page asked for Mining Operator Mode's key on every visit
+            // while the game ran, and each yes wrote the same file again.
+            var waiting = asked
+                .Select(c => (Command: c, Found: PendingImports.Waiting(pending, profile, c.ActionMap, c.Action)))
+                .Where(x => x.Found is not null)
+                .Select(x => new { id = x.Command.Id["game:".Length..], label = x.Command.Phrase, key = KeyWords(x.Found!.Value.Input), command = x.Found!.Value.File.Command })
+                .ToArray();
+            var commands = asked.Where(c => !waiting.Any(w => "game:" + w.id == c.Id)).ToList();
             // Found after the Cougars' own, in one pass: the two previews hand
             // out chords from the same free list, and while the game runs
             // neither is written to the profile, so found apart they would
             // both offer RCtrl + Numpad 1.
-            var cougars = CougarCommands(lib, voice.CurrentProfile()).Where(c => !HasOwnKey(voice.PlanFor(c)));
+            var cougars = CougarCommands(lib, profile).Where(c => !HasOwnKey(voice.PlanFor(c)));
             var spares = voice.SpareKeysFor(cougars.Concat(commands).DistinctBy(c => c.Id)).ToDictionary(k => k.Command.Id, k => k);
             var moves = commands.Select(c => new
             {
                 id = c.Id["game:".Length..],
                 label = c.Phrase,
                 key = spares.TryGetValue(c.Id, out var k) ? k.Shown : null,
-            }).ToArray();
+                also = (string?)null,
+            }).ToList();
             var changes = commands.Where(c => spares.ContainsKey(c.Id))
-                .Select(c => new { actionMap = c.ActionMap, action = c.Action, input = spares[c.Id].Input })
-                .ToArray();
-            return Results.Ok(new { moves, changes, name = source == "deck" ? "quantumwake-deck" : "quantumwake-mfd" });
+                .Select(c => new BindingChange(c.ActionMap, c.Action, spares[c.Id].Input))
+                .ToList();
+
+            // Keys the app gave out twice (1.2.143). Of each pair, the action
+            // the page holds on to keeps the key - one already printed on a
+            // deck key - and the other moves to a chord of its own. Nothing is
+            // offered for one whose move is already waiting in an import file.
+            var kept = (keep ?? ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var taken = spares.Values.Select(s => s.Input).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            using var free = voice.FreeChords().Where(c => !taken.Contains($"kb1_{string.Join('+', c)}")).GetEnumerator();
+            var clashes = new List<object>();
+            foreach (var (_, bindings) in VoiceBinding.Clashes(profile))
+            {
+                var stays = bindings.FirstOrDefault(b => kept.Contains($"{b.ActionMap}/{b.Action}")) ?? bindings[0];
+                var shown = KeyWords(stays.Input);
+                var label = Label(lib, stays.ActionMap, stays.Action);
+                foreach (var b in bindings.Where(b => b != stays))
+                {
+                    if (PendingImports.Waiting(pending, profile, b.ActionMap, b.Action) is not null) continue;
+                    if (Command($"{b.ActionMap}/{b.Action}", lib) is not { } other) continue;
+                    var spare = free.MoveNext() ? VoiceBinding.Spare(other, free.Current) : null;
+                    moves.Add(new { id = $"{b.ActionMap}/{b.Action}", label = other.Phrase, key = spare?.Shown, also = (string?)$"{label}, {shown}" });
+                    if (spare is not null) changes.Add(new BindingChange(b.ActionMap, b.Action, spare.Input));
+                    clashes.Add(new { key = shown, keeps = label, moves = other.Phrase, to = spare?.Shown });
+                }
+            }
+            return Results.Ok(new
+            {
+                moves,
+                changes = changes.Select(c => new { actionMap = c.ActionMap, action = c.Action, input = c.Input }).ToArray(),
+                waiting,
+                clashes,
+                name = source == "deck" ? "quantumwake-deck" : "quantumwake-mfd",
+            });
+        });
+
+        // The guns the telemetry lists, by the name the game gives them
+        // (1.3.14). The stream sends each gun's entity name -
+        // GATS_BallisticGatling_S3_967422019700 - which is its class with the
+        // ship's instance number on the end; the WEAPONS page asks once per
+        // loadout rather than every frame.
+        app.MapGet("/api/mfd/weapons", (string? cls, LogLibrary lib) =>
+        {
+            var facts = lib.GameCommodities.ItemFacts;
+            var found = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var asked in (cls ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().Take(32))
+                if (WeaponFact(facts, asked) is { } item)
+                    found[asked] = new { name = item.Name, size = item.Size, type = item.Type };
+            return Results.Ok(found);
         });
 
         // Which Cougar buttons the game reads for itself, so a page action is
@@ -231,6 +323,11 @@ public static class GameActions
 
     /// <summary>A keyboard key, or a mouse button the pilot bound: not the game's default mouse button.</summary>
     private static bool HasOwnKey(KeyPlan plan) => plan.CanPress && !plan.OnDefaultMouse;
+
+    /// <summary>A keyboard chord as the pages show one: RAlt + F1.</summary>
+    private static string KeyWords(ControlInput input) =>
+        string.Join(" + ", input.Modifiers.Select(m => m.Name).Append(input.Name).Where(k => k.Length > 0)
+            .OrderBy(k => GameKeys.IsModifier(k) ? 0 : 1).Select(GameKeys.Label));
 
     private sealed record CougarMovePlan(List<object> Moves, List<BindingChange> Changes, IReadOnlyList<CougarHandedOver> Taken);
 

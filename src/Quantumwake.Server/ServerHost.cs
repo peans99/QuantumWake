@@ -212,6 +212,7 @@ public static partial class ServerHost
         if (voice is not null) builder.Services.AddSingleton<ICalloutVoice>(heard);
         builder.Services.AddSingleton(new CombatLog(Core.AppPaths.In("combat")));
         builder.Services.AddSingleton(new RockLog(Core.AppPaths.In("rocks")));
+        builder.Services.AddSingleton(_ => new PowerScreenStore());
         builder.Services.AddSingleton<LiveScreenService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveScreenService>());
 
@@ -236,6 +237,11 @@ public static partial class ServerHost
         builder.Services.AddSingleton<TelemetryStore>();
         builder.Services.AddSingleton<TelemetryService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
+        // 5.0's game actions (1.3.52): the list the game will run for us and
+        // the trigger, on short calls of their own. docs/plan-streamdeck.md.
+        builder.Services.AddSingleton<TelemetryActionService>();
+        builder.Services.AddSingleton<GameRoute>();
+        builder.Services.AddSingleton<StreamDeckLive>();
         builder.Services.AddHostedService<TelemetryCalloutService>();
         builder.Services.AddSingleton<TelemetryWalletStore>();
         builder.Services.AddHostedService<TelemetryWalletService>();
@@ -248,6 +254,8 @@ public static partial class ServerHost
         builder.Services.AddSingleton(new ControlsStore(Path.Combine(channelFolder, "controls", "backups")));
         // The Cougar bindings handed to the app, so they can be given back.
         builder.Services.AddSingleton(new CougarHandoverStore(Path.Combine(channelFolder, "controls", "cougars-handed-over.json")));
+        // What Follow the action did (1.2.141): one pilot's frames, whichever channel.
+        builder.Services.AddSingleton(new MfdFollowLog(Core.AppPaths.In("mfd-follow.jsonl")));
         // The sticks as Windows sees them, from the host; the bare server has none.
         builder.Services.AddSingleton<IJoystickReader>(joysticks ?? new NoJoysticks());
         builder.Services.AddSingleton<JoystickTemplates>();
@@ -567,6 +575,20 @@ public static partial class ServerHost
                     message = "MFD setup opens from the Quantum Wake app, and the dashboard is running under the bare server."
                 }));
 
+        // Follow the action's own record (1.2.141): each frame posts what it
+        // did, and MFD setup shows the last week and month beside the ticks
+        // that change it. Nothing leaves the machine.
+        app.MapPost("/api/mfd/follow-log", (MfdFollowBody body, MfdFollowLog log) =>
+            log.Add(new MfdFollowEntry(DateTimeOffset.UtcNow, body.Frame ?? "", body.Kind ?? "", body.Reason, body.Page))
+                ? Results.Ok(new { kept = true })
+                : Results.BadRequest(new { error = "Not a follow entry this version keeps." }));
+        app.MapGet("/api/mfd/follow-log", (MfdFollowLog log) =>
+        {
+            var all = log.Read();
+            var now = DateTimeOffset.UtcNow;
+            return Results.Ok(new { week = MfdFollowLog.Summarise(all, now, 7), month = MfdFollowLog.Summarise(all, now, 30) });
+        });
+
         // What the widget shows. Read by the overlay itself on every load, so
         // a change made in the dashboard reaches the other window.
         app.MapGet("/api/overlay/layout", (OverlayLayoutStore layout) => new
@@ -884,6 +906,7 @@ public static partial class ServerHost
         ControlsEndpoints.Map(app, install);
         VoiceCommandEndpoints.Map(app);
         TelemetryEndpoints.Map(app, install);
+        TelemetryActionEndpoints.Map(app, install);
         GameActions.Map(app, install);
         AppKeys.Map(app);
         McpEndpoints.Map(app);
@@ -2343,6 +2366,9 @@ public static partial class ServerHost
             return new
             {
                 board.Organisations,
+                // 5.0's guilds, listed whether or not a screenshot has shown
+                // them: what raises each is in the game files, not the photos.
+                guilds = ReputationBoards.Guilds(lib.GameCommodities.Reputation, board.Organisations),
                 board.Readings,
                 unmeasured = waiting,
                 unmeasurable = Math.Max(0, board.Unmeasured - waiting),
@@ -2362,6 +2388,17 @@ public static partial class ServerHost
 
             ctx.Response.Headers.CacheControl = "private, max-age=86400";
             return ArchivePicture(entry, "rep-logos");
+        });
+
+        // A guild's Career board header, by the guild id the board handed the
+        // page; like the logos, only an id the catalogue knows is looked up.
+        app.MapGet("/api/reputation/banner/{id}", (string id, LogLibrary lib, HttpContext ctx) =>
+        {
+            if (ReputationBoards.BannerEntry(id, lib.GameCommodities.Reputation) is not { } entry)
+                return Results.NotFound();
+
+            ctx.Response.Headers.CacheControl = "private, max-age=86400";
+            return ArchivePicture(entry, "rep-banners");
         });
 
         // Who the party channel has named. See LogLibrary.Wingmen for why these
@@ -2522,6 +2559,8 @@ public static partial class ServerHost
                         Grade = facts?.Grade ?? 0,
                         b.Kind,
                         b.CraftSeconds,
+                        // 5.0's ship fabricators: armour in 0.7 of the time.
+                        faster = b.Faster ?? [],
                         b.Materials,
                         // The crafting settings' starting whitelist: nine on 4.10.2.
                         @default = b.Default,
@@ -4124,6 +4163,28 @@ public static partial class ServerHost
             return service.Hologram() is { } png ? Results.File(png, "image/png") : Results.NotFound();
         });
 
+        // The power screen's pips for the MFD (1.3.53): the last frame to mark
+        // the screen on, the mark - kept only once a read through it finds
+        // the screen - and forgetting one. Never cached: the frame is now's.
+        app.MapGet("/api/live/power", (LiveScreenService service) => Results.Ok(service.PowerNow()));
+
+        app.MapGet("/api/live/power/frame", (LiveScreenService service, HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (service.PowerFrame() is not { } shot) return Results.NotFound();
+            ctx.Response.Headers["X-Frame-At"] = shot.At.ToString("O");
+            return Results.File(shot.Png, "image/png");
+        });
+
+        app.MapPost("/api/live/power/mark", async (PowerMarkBody body, LiveScreenService service, CancellationToken token) =>
+        {
+            var result = await service.MarkPower(body, token);
+            return result.Kept ? Results.Ok(result) : Results.UnprocessableEntity(result);
+        });
+
+        app.MapDelete("/api/live/power/mark", (string ship, LiveScreenService service) =>
+            service.ForgetPower(ship) ? Results.Ok(service.PowerNow()) : Results.NotFound());
+
         // Says one sample callout, so the pilot hears the voice before a fight
         // does: ?kind= picks the sound, as each row of Settings → Callouts does.
         app.MapPost("/api/live/voice/test", (string? kind, LiveScreenService service) =>
@@ -4410,7 +4471,7 @@ public static partial class ServerHost
         // what to look at on each kiosk, and the run that comes out of it.
         // The suggestion is UEX's; the run at the end is the pilot's own.
         app.MapGet("/api/recon/suggest", (LogLibrary lib, UexData uex, LiveSessionService live, double? capital, double? scu,
-            string? system, string? from, int? stops, double? minFill, double? minProfit) =>
+            string? system, string? from, int? stops, double? minFill, double? minProfit, [FromQuery] string[]? place) =>
         {
             var table = TradeRunPicture.LiftedTable(lib, uex, live.LiveSummary);
             if (table.Count == 0)
@@ -4420,7 +4481,7 @@ public static partial class ServerHost
                 Math.Max(0, capital ?? 0), Math.Max(0, scu ?? 0),
                 string.IsNullOrWhiteSpace(system) ? null : system,
                 string.IsNullOrWhiteSpace(from) ? null : uex.TerminalIdFor(from),
-                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0, uex.TerminalName);
+                stops ?? 4, DateTimeOffset.Now, minFill ?? 0, minProfit ?? 0, uex.TerminalName, place);
             return Results.Ok(suggestion);
         });
 
@@ -4463,6 +4524,31 @@ public static partial class ServerHost
                 Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
                 maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
                 DateTimeOffset.Now, minFill: minFill ?? 0, minProfit: minProfit ?? 0);
+            return Results.Ok(plan with
+            {
+                Missing = [.. task.Stops.Select(s => s.Place)
+                    .Where(p => !stations.Any(s => string.Equals(s.Place, p, StringComparison.OrdinalIgnoreCase)))],
+            });
+        });
+
+        // The loops through the recon's stops (1.2.149): circuits to fly round
+        // and round, one per ring, starting where the pilot is when they can.
+        // What is worth flying does not apply: every hop of a loop is flown
+        // whatever it carries, so a small load beats an empty hold. On his
+        // 2026-12-17 recon a quarter-hold floor cut every hop home - Quartz
+        // capped at 264 SCU by demand, Steel at 228 by stock, of 1,200 - and
+        // no loop closed at all.
+        app.MapGet("/api/recon/loops", (ReconStore recon, ScreenReadingStore readings, LogLibrary lib, UexData uex, LiveSessionService live,
+            double? capital, double? scu, double? maxHours, string? from) =>
+        {
+            if (recon.Current is not { } task) return Results.NotFound(new { trouble = "no recon in progress" });
+            var stations = KioskMarket.LiftDemand(
+                KioskRecon.Stations(task, KioskBook(readings, lib, uex, live).Stations, uex.TerminalIdFor, TradeRunPicture.Demand(uex)),
+                TradeRunPicture.Sold(lib, live.LiveSummary));
+            var plan = KioskRoutes.Plan(stations, null,
+                Math.Max(0, capital ?? task.Capital), Math.Max(0, scu ?? task.Hold),
+                maxHours is > 0 ? TimeSpan.FromHours(maxHours.Value) : null,
+                DateTimeOffset.Now, legs: 0, runs: 6, loopsOnly: true, startAt: from);
             return Results.Ok(plan with
             {
                 Missing = [.. task.Stops.Select(s => s.Place)
@@ -6943,6 +7029,8 @@ static ItemInfo? MatchItem(LogLibrary lib, string written)
                 chance = p.Best.PerRoll * p.Best.Source.SlotChance,
                 perRoll = p.Best.PerRoll,
                 label = LootSourceLabel(p.Best.Source),
+                // A 5.0 faction land's encounter setting, Social or Combat.
+                encounter = loot.EncounterOf(p.Best.Source.Preset),
                 containerName = lib.ItemName(p.Best.Source.Container),
                 p.Best.Source.RespawnSeconds
             }),
@@ -7617,4 +7705,3 @@ public sealed class ResourcePlaceComparer : IEqualityComparer<(string Resource, 
     /// stops trusting.
     /// </remarks>
     /// <summary>A gun's fire modes with the figures the Armoury derives from them, as the page reads them.</summary>
-

@@ -122,6 +122,10 @@ public static class VoiceCommands
         new("powerdown", "less power", ["(less|decrease|reduce) [laser|mining] power", "(laser|mining) power down", "decrease [the] [laser|mining] throttle"], "spaceship_mining", "v_decrease_mining_throttle", "Less power"),
         // Throws the hold's ore away, so it waits for "confirm" like self destruct.
         new("jettison", "jettison cargo", ["(jettison|dump|eject|drop) [the|all|all the|our] cargo"], "spaceship_mining", "v_jettison_volatile_cargo", "Cargo jettisoned", Confirm: true, Prompt: "Confirm jettison?"),
+        // spaceship_general is LIVE 4.10's group for the doors; 5.0 moves all
+        // nine door and port-lock actions to seat_general. Find falls back by
+        // action name and the pilot's binding is matched under either group,
+        // so both versions press the same key - change this when 5.0 is LIVE.
         new("opendoors", "open all doors", ["open [all] [the] doors", "open all the doors"], "spaceship_general", "v_open_all_doors", "Doors open"),
         new("closedoors", "close all doors", ["(close|shut) [all] [the] doors", "(close|shut) all the doors"], "spaceship_general", "v_close_all_doors", "Doors closed"),
         new("atc", "request landing", ["request (landing|departure|takeoff|take off|clearance|landing clearance|permission to land)", "(call|contact|hail) [the] tower"], "spaceship_movement", "v_atc_request", "Requesting clearance"),
@@ -360,6 +364,32 @@ public static class VoiceBinding
     }
 
     /// <summary>
+    /// The hold an action needs before it fires, in seconds, or 0 when a plain
+    /// press runs it (1.3.54). For the game's own action call, which runs an
+    /// action without a key: a hold here is part of what the action means -
+    /// self destruct's half second is its safety catch - so the route through
+    /// the game must either carry it or leave the press to the key.
+    /// </summary>
+    /// <remarks>
+    /// The mode is the pilot's own when a binding of theirs names one, else the
+    /// game's, as <see cref="Plan"/> reads it; an action with no key still has
+    /// the game's rule, which is the case the game's route is for.
+    /// </remarks>
+    public static double HoldNeeded(ControlCatalogue catalogue, ControlProfile? profile, string actionMap, string actionName, double? holdFor = null)
+    {
+        if (holdFor is > 0) return holdFor.Value;
+        var action = catalogue.Find(actionMap, actionName);
+        if (action is null) return 0;
+        var mode = (profile?.Bindings ?? [])
+            .Where(b => b.Action == actionName && (b.ActionMap == actionMap || b.ActionMap == action.ActionMap) && b.Input.Kind != InputKind.None)
+            .Select(b => b.ActivationMode)
+            .FirstOrDefault(m => !string.IsNullOrEmpty(m));
+        var rule = catalogue.RuleFor(action, mode);
+        var waits = rule.PressTriggerThreshold > 0 || (rule.OnHold && rule.HoldTriggerDelay > 0);
+        return waits ? Timing(rule).Hold : 0;
+    }
+
+    /// <summary>
     /// Keys the app offers for commands that have none: a right-hand modifier
     /// with a numpad key or a function key, which the game leaves free by
     /// default. Any key already used - by the pilot's profile or by any of the
@@ -371,10 +401,37 @@ public static class VoiceBinding
     /// pilot who had given out all 44 was told "no free key left" for every
     /// operator mode still without one. RShift never takes the numpad, because
     /// with Num Lock on Windows turns Shift + Numpad 1 into End.
+    /// Promised are import files the app wrote that the game has not loaded
+    /// yet (1.2.143). While Star Citizen runs every offer is an import file and
+    /// the profile does not change, so without them each page handed out the
+    /// same chords again: one install ended with RAlt + F1 on both Doors and
+    /// Scan, and RAlt + F5 on both Quantum Jump and Weapons Off.
     /// </summary>
-    public static IReadOnlyList<SpareKey> SpareKeys(IEnumerable<VoiceCommand> commands, ControlCatalogue catalogue, ControlProfile? profile)
+    public static IReadOnlyList<SpareKey> SpareKeys(IEnumerable<VoiceCommand> commands, ControlCatalogue catalogue, ControlProfile? profile,
+        IEnumerable<ControlProfile>? promised = null)
     {
-        if (catalogue.IsEmpty) return [];
+        using var pool = FreeChords(catalogue, profile, promised).GetEnumerator();
+        var spare = new List<SpareKey>();
+        var given = new HashSet<(string, string)>();
+        foreach (var command in commands)
+        {
+            if (!given.Add((command.ActionMap, command.Action))) continue;
+            var plan = Plan(command, catalogue, profile);
+            if (!plan.NeedsKey && !plan.OnDefaultMouse) continue;
+            if (!pool.MoveNext()) break;
+            spare.Add(Spare(command, pool.Current));
+        }
+        return spare;
+    }
+
+    /// <summary>
+    /// The chords <see cref="SpareKeys"/> hands out, in order, less every one
+    /// already used. Also the source for moving an action off a key it shares
+    /// (1.2.143), which SpareKeys would skip because the action has a key.
+    /// </summary>
+    public static IEnumerable<string[]> FreeChords(ControlCatalogue catalogue, ControlProfile? profile, IEnumerable<ControlProfile>? promised = null)
+    {
+        if (catalogue.IsEmpty) yield break;
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Note(ControlInput input)
@@ -385,33 +442,51 @@ public static class VoiceBinding
             if (parts.Count == 1) lone.Add(parts[0]);
         }
         foreach (var action in catalogue.Actions.Where(a => a.Keyboard.Length > 0)) Note(ControlInput.Parse(action.Keyboard));
-        foreach (var b in (profile?.Bindings ?? []).Where(b => DeviceOf(b.Input) == "kb" && b.Input.Kind != InputKind.None)) Note(b.Input);
+        foreach (var b in (profile?.Bindings ?? []).Concat((promised ?? []).SelectMany(p => p.Bindings))
+                     .Where(b => DeviceOf(b.Input) == "kb" && b.Input.Kind != InputKind.None)) Note(b.Input);
 
-        string[] tails = ["np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9", "np_0",
-            "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
-        string[] more = ["np_add", "np_subtract", "np_multiply", "np_divide", "np_period",
-            "insert", "delete", "home", "end", "pgup", "pgdn"];
-        string[] fkeys = tails[10..];
         // The first 44 keep their order, so a key given before is still the one offered first.
-        var pool = new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m))
-            .SelectMany(m => tails.Select(t => new[] { m, t }))
-            .Concat(new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m)).SelectMany(m => more.Select(t => new[] { m, t })))
-            .Concat(new[] { "rshift" }.Where(m => !lone.Contains(m)).SelectMany(m => fkeys.Select(t => new[] { m, t })))
-            .Where(c => c.All(GameKeys.CanPress) && !used.Contains(Chord(c)))
-            .GetEnumerator();
+        foreach (var chord in new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m)).SelectMany(m => SpareTails.Select(t => new[] { m, t }))
+                     .Concat(new[] { "rctrl", "ralt" }.Where(m => !lone.Contains(m)).SelectMany(m => SpareMore.Select(t => new[] { m, t })))
+                     .Concat(new[] { "rshift" }.Where(m => !lone.Contains(m)).SelectMany(m => SpareTails[10..].Select(t => new[] { m, t })))
+                     .Where(c => c.All(GameKeys.CanPress) && !used.Contains(Chord(c))))
+            yield return chord;
+    }
 
-        var spare = new List<SpareKey>();
-        var given = new HashSet<(string, string)>();
-        foreach (var command in commands)
-        {
-            if (!given.Add((command.ActionMap, command.Action))) continue;
-            var plan = Plan(command, catalogue, profile);
-            if (!plan.NeedsKey && !plan.OnDefaultMouse) continue;
-            if (!pool.MoveNext()) break;
-            var chord = pool.Current;
-            spare.Add(new SpareKey(command, $"kb1_{string.Join('+', chord)}", string.Join(" + ", chord.Select(GameKeys.Label))));
-        }
-        return spare;
+    /// <summary>A free chord for a command, as SpareKeys gives it.</summary>
+    public static SpareKey Spare(VoiceCommand command, string[] chord) =>
+        new(command, $"kb1_{string.Join('+', chord)}", string.Join(" + ", chord.Select(GameKeys.Label)));
+
+    private static readonly string[] SpareTails = ["np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9", "np_0",
+        "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
+    private static readonly string[] SpareMore = ["np_add", "np_subtract", "np_multiply", "np_divide", "np_period",
+        "insert", "delete", "home", "end", "pgup", "pgdn"];
+
+    /// <summary>
+    /// Keyboard chords from the app's own free-key list that the profile has
+    /// on two or more actions (1.2.143), each with its actions in profile
+    /// order. Only those chords: the app gave them out, so two actions on one
+    /// is the app's doing. A share the pilot made - or the game, like Loading
+    /// Area and Dock both on RAlt + N - is left alone.
+    /// </summary>
+    /// <remarks>
+    /// Offers made while the game ran were import files, and each was found
+    /// against the same unchanged profile; once the pilot loaded two of them
+    /// the game kept both. One install had eight of these, among them Doors
+    /// and Scan on RAlt + F1 and Quantum Jump and Weapons Off on RAlt + F5.
+    /// </remarks>
+    public static IReadOnlyList<(string Chord, IReadOnlyList<ControlBinding> Bindings)> Clashes(ControlProfile? profile)
+    {
+        var spare = new HashSet<string>(new[] { "rctrl", "ralt" }.SelectMany(m => SpareTails.Concat(SpareMore).Select(t => Chord([m, t])))
+            .Concat(SpareTails[10..].Select(t => Chord(["rshift", t]))), StringComparer.OrdinalIgnoreCase);
+        return (profile?.Bindings ?? [])
+            .Where(b => DeviceOf(b.Input) == "kb" && b.Input.Kind != InputKind.None)
+            .Select(b => (Chord: Chord(b.Input.Modifiers.Select(m => m.Name).Append(b.Input.Name).Where(k => k.Length > 0)), Binding: b))
+            .Where(x => spare.Contains(x.Chord))
+            .GroupBy(x => x.Chord, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.Key, (IReadOnlyList<ControlBinding>)g.Select(x => x.Binding).DistinctBy(b => (b.ActionMap, b.Action)).ToList()))
+            .Where(g => g.Item2.Count > 1)
+            .ToList();
     }
 
     /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>

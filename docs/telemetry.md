@@ -37,6 +37,9 @@ drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
   (`QwMfd.landingWanted`) it turns to Flight and comes first in the grid. In
   the overlay it also goes to Now and back afterwards, as the Target card
   does on a lock.
+- On the 1.3 line it also has WEAPONS (1.3.16), drawn by the MFD's code,
+  with gun names from `/api/mfd/weapons` asked the same way: once per
+  loadout, then every 30 s while a gun is still unnamed.
 - It has no buttons: the overlay is not clicked in flight, and the MFD's
   switches are already voice commands and Stream Deck keys.
 - It is a card in Settings → Overlay layout, switched on for existing
@@ -48,8 +51,8 @@ drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
 
 Flight → Telemetry is the whole reading on a page of its own, and the
 overlay offers it as a tab: Nicolas, 2026-12-04, "add dedicated pane call
-telemetry". FLIGHT and POWER are drawn together from the same `mfd-draw.js`
-as the card and the MFD, then two lists: the ship (gear, coupled, lights,
+telemetry". FLIGHT and POWER (and WEAPONS on 1.3) are drawn together from the
+same `mfd-draw.js` as the card and the MFD, then two lists: the ship (gear, coupled, lights,
 doors, hydrogen, quantum fuel, boost, guns ready of fitted) and the pilot
 (where and role, health, oxygen, nutrition and hydration as a share of their
 max, body temperature, heart rate, gravity, outside temperature, breathable
@@ -68,7 +71,7 @@ switches at its top. It is kept in `localStorage` under
 `qw-telemetry-pane-hidden`, not in the overlay layout, so the overlay's
 WebView and the dashboard's browser each keep their own; what is stored is
 the list of hidden parts, so a part added later arrives shown. POWER still
-goes away on foot whatever the pick.
+(and WEAPONS on 1.3) goes away on foot whatever the pick.
 
 It asks `/api/telemetry` twice a second, only while it is the view on
 screen. The overlay layout records the tabs it offered (`KnownTabs`), so the
@@ -161,6 +164,49 @@ of probing before the player spawned, not one frame came.
 compares them field by field with the decoder's table. On the exe above it
 reports 0 differences. Run it after every patch: a renumbered field decodes
 without an error, as the wrong reading.
+
+## The 5.0 passphrase (1.3.34)
+
+PTU 5.0.203.55743 (P4 13359551, 2026-12-04) added a passphrase. The exe's
+cvar `server.game.telemetry.passphrase` describes it as: "Passphrase that
+telemetry clients send as 'authorization: Bearer <passphrase>'. Up to 128
+characters. When empty while Game Telemetry is on, the game generates one and
+saves it in the profile." `CGameTelemetryBackend::Authorize` checks it, and a
+call without it is refused with gRPC status 16, UNAUTHENTICATED. The game's
+own unit test requires that it neither starts nor ends with '-'. Its options
+page offers it to copy ("Apps must send this passphrase to connect"), with a
+Regenerate button that disconnects every app. `TelemetryStreamRequest` is
+still empty, so the passphrase travels only in the header.
+
+The profile is `user\client\0\Profiles\default\attributes.xml`, the file
+that already held `GameTelemetryEnabled`. The build's
+`Data\Libs\Config\defaultProfile.xml` maps the attribute
+`GameTelemetryPassphrase` to the cvar. So the app reads it from there and the
+pilot copies nothing (`TelemetryPassphrase.Find`). It is read again for every
+connection, because Regenerate changes it under a running app. The order is:
+
+1. One pasted into Settings → Game telemetry. It is kept in
+   `telemetry.json`, as plain text, as the game keeps its own copy in the
+   profile on the same PC.
+2. The profile's `GameTelemetryPassphrase`.
+3. A `server.game.telemetry.passphrase` line in `user.cfg`, the last one if
+   there are several. Which of the profile and user.cfg the game keeps when
+   both are set is unchecked.
+
+Without any, the call goes without the header, as LIVE 4.10 has always taken
+it. `GET /api/telemetry` reports `passphrase.source` (`typed`, `profile`,
+`userCfg` or `none`) and never the value. A refused call is its own link
+state, `unauthenticated`, so the page asks for the passphrase rather than
+for a restart. The CLI's `--telemetry` probe takes `--passphrase`, or reads
+the profile of the install `--path` names, and prints only where it came
+from.
+
+**Unchecked:** the PTU has not been run since the passphrase arrived. That
+means three things are still unseen. First, the attribute has never been
+seen written. Second, nobody has checked whether the game writes it at
+start-up or only when the options are saved. Third, a regenerated one may
+reach the file late. If the profile copy lags, the pasted one is the way
+round.
 
 ## What the stream carries
 
@@ -328,6 +374,17 @@ The link is said for what it means rather than as an error:
 | `quiet` | Connected and nothing sent: the main menu. |
 | `streaming` | Frames arriving; the card shows the ship, gear, coupled, speed, hydrogen, warning lights (worst first), countermeasures, health, oxygen and balance. |
 | `stalled` | A stream that had frames went 10 s without one. It is dropped and made again, since the game only notices a dead client when it next sends. |
+
+**A game that goes away mid-stream (1.3.55).** Until 1.3.55 a connection cut
+under a read - the game crashing, or killed, while it streamed - escaped the
+reader, and a background service that throws stops the whole host: Quantum
+Wake closed with the game. Found by killing the telemetry mock under a
+running app. A dropped connection is now `quiet` with "The connection to the
+game dropped" and is made again after a second (then `not-listening` while
+the game stays closed). Anything else the link throws is logged and retried
+in ten seconds rather than taking the app down. Covered by
+`A_connection_cut_mid_stream_is_a_dropped_link_not_a_crash`, which fails
+without the change.
 
 A frame is offered as the game's state for 2 s only. After that a reader gets
 nothing, so a gear state from before the game went back to the menu is never
@@ -542,6 +599,131 @@ Not checked in game: what the outside reading does on a planet, and how the
 body temperature moves when the suit is outmatched. Only 21-22 °C inside a
 station has been seen.
 
+## What 5.0 adds (1.3.44)
+
+`--telemetry-schema --full` against the PTU exe of 2026-12-11 (build in
+`D:\rsiptu`) printed every message the exe defines. Against the 4.10 table it
+had 37 differences. 1.3.44 adds the ones the pages use, field for field from
+that dump. After that the PTU check shows 17, all listed below as left out.
+The LIVE 4.10 exe (2026-11-19) still matches every field it has. Its 20
+differences are the 5.0 additions it lacks, so 4.10 frames decode exactly as
+before.
+
+| Path | Type | On the pages |
+|---|---|---|
+| `vehicle.state.shields.level`, `.faces[]` | float, repeated float (packed) | SHIELDS: a READ line, level and faces numbered in the stream's order |
+| `vehicle.state.health` | float | POWER: HULL; the "Hull critical" callout |
+| `vehicle.state.master_mode.mode`, `.spooled` | NAVIGATION / SCM / STEALTH, bool | FLIGHT: NAV, SCM or STEALTH beside FLYING |
+| `vehicle.state.quantum_travel.*` | state (OFF IDLE ALIGNING TRAVELING COOLDOWN), spool and calibration ratios, destination id and name, ETA s, remaining distance (double, m) | FLIGHT: a QT line while aligning, travelling or cooling down |
+| `actor.state.crime_stat` | uint32 | FLIGHT and BODY: CS n in amber |
+| `actor.state.operator_mode`, `.location`, `.tracked_contract`, `.player_name` | enum, message, message, string | decoded, not shown yet |
+
+What is not known, because no 5.0 frame has been seen (the PTU stream was off
+when last tried):
+
+- **Health, level and faces have no max beside them.** The pages treat a
+  value within 0..1 as a fraction and show anything larger as sent. The
+  callout stays quiet for a ship whose figure went above 1, rather than
+  guess a maximum.
+- **Which face is which.** `faces` is a list of floats with no names, so the
+  READ line numbers them. A hit from one known side, watched on the line,
+  will say which is which. The pressed picture stays as it was.
+- **`spooled`** is decoded and not shown: it could be the mode switch's
+  spool or the quantum drive's.
+- **Left out of the table:** the frame header, the `game` frame and the two
+  action calls. 1.3.52 added all of them; see below.
+
+The decoder gained two things for this: a `Double` kind (wire type 1, for the
+remaining distance) and packed repeated floats, read either packed or one
+tag per value. The mock and the tests encode them packed, as proto3 does.
+
+## CIG's SDK and game actions (1.3.52)
+
+On 2026-12-18 CIG published the API as official, in the comm-link
+*Introducing Telemetry & StarDeck*:
+
+- docs at `developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/`;
+- the Star Citizen SDK 5.0.4, game 5.0.0, with `api.proto` at Perforce 13359035
+  and `types.proto` at 13267051 (`github.com/cig-oss/starcitizen-sdk`);
+- their own Stream Deck plugin, StarDeck.
+
+What that settled:
+
+- **The table was right.** All 34 messages and 12 enums it had match the
+  published protos field for field, number for number.
+- **What it lacked** is now in it: `header` (1: `sequence` as uint64, game time
+  in ms), `game` (9: `GameState` FRONT_END / LOADING / IN_GAME, `menu_open`,
+  `game_mode`, and `debug` while *Game Telemetry Debug Info* is on) and the
+  action calls' own messages. `--telemetry-schema` against the PTU exe of
+  2026-12-18 (5.0.205.26720) now prints **0 differences**, where it printed 8.
+- **Shield faces** are health ratios 0..1 in the order Front, Back, Left,
+  Right, with 1, 2 or 4 of them. `health` is a ratio 0..1. `spooled` is the
+  master-mode switch, not the quantum drive.
+- **`altitude` is `optional` in 5.0** and is set only near a planet. The
+  float-max marker the 4.10 stream used should therefore not appear in 5.0.
+  This has not been seen in a 5.0 frame yet.
+
+The two calls are unary and use the stream's connection code
+(`TelemetryClient.ListActionsAsync`, `TriggerAsync`). The bodies are written
+by hand in `TelemetryActions`, like the frame:
+
+| Call | Request | Answer |
+|---|---|---|
+| `ListTriggerableActions` | empty | `actions[]`: `action_name`, `category` (the action map), `holdable` |
+| `TriggerGameAction` | `action_name`, optional `hold_ms` (clamped to 10 s, holdable actions only) | `status` (OK, UNKNOWN_ACTION, MAP_INACTIVE, RATE_LIMITED, FAILED, HOLD_NOT_ALLOWED, FILTERED) and `message` |
+
+CIG's docs set three rules for actions:
+
+- The game runs an action whatever the pilot's bindings are.
+- It never offers combat actions.
+- It runs nothing until the pilot turns on *Game Telemetry Actions*, either in
+  Options → Comms, FOIP, VR & Head Tracking or with
+  `server.game.telemetry.trigger.actions.enabled = 1` in user.cfg.
+
+Settings → Game telemetry offers that line on its own button. *Add the lines*
+never adds it, because reading the game and pressing things in it are two
+separate permissions. *Take them out* removes it with the rest.
+
+The rules the app keeps, from the SDK's Developer Terms (section 4) and the
+game's rate limit:
+
+- **Only on a press.** A trigger always answers something the pilot did:
+  a key, a spoken command, a button. Telemetry may redraw a key, never press one.
+- **A bounce is held back here.** A second trigger of the same action
+  within 150 ms is not sent. The game would refuse it with RATE_LIMITED,
+  which reads as a fault.
+- **Loopback only.** `POST /api/telemetry/trigger` is a write, and the server's
+  guard keeps writes to pages on this machine.
+
+`TelemetryActionService` keeps the game's list in `telemetry-actions.json`
+with the exe version it was read from. A page can then say what the game
+offers before the game is running, and can say when the build has changed
+since. Settings shows the count and has *Ask the game for its list*.
+
+Auth codes the stream only named before:
+
+| Code | Meaning |
+|---|---|
+| RESOURCE_EXHAUSTED (8) | After a burst of wrong passphrases, every call is locked out for up to a second. |
+| UNAVAILABLE (14) | The game has no passphrase yet. |
+| UNAUTHENTICATED (16) | The passphrase is wrong. Making a new one in the game also ends every open stream this way. |
+
+The error message now says what each one means.
+
+Since 1.3.54 the deck, voice and the MFD's buttons press through this call
+first and fall back to the key; which presses go where, and what each status
+does, is in [stream-deck.md](stream-deck.md#presses-through-the-game-1354).
+
+**Not measured yet**, because no 5.0 session with actions on has run here:
+
+- the real list for this build;
+- what a trigger answers when *Game Telemetry Actions* is off;
+- what `trigger.debounce.ms` defaults to.
+
+The stand-in game (below) offers eight actions taken from our own presets,
+not the game's list. It answers UNKNOWN_ACTION and HOLD_NOT_ALLOWED as the
+docs describe.
+
 ## The mock
 
 For when Star Citizen is not running. The [test bench](test-bench.md) starts it
@@ -575,6 +757,9 @@ The control page on the next port (2943 by default) seeks the script,
 pauses it, holds any value over it (gear down, decoupled, missile warning,
 hydrogen at 8%), fires an event or sends the stream back to the menu. Its
 `POST /set` takes `{"path": value}` with the same paths the decoder prints.
+Since 1.3.52 it also answers the two action calls, and its `/state` lists
+what it was asked to run under `triggered`, newest last. That is how a deck
+key or a spoken command can be checked without the game.
 
 Checked on this machine, 2026-11-29: with the mock on 2952 and a second
 server pointed at it, the Settings card read 15.8 frames a second and showed
@@ -584,9 +769,16 @@ twice on a LogSim install added one line and kept one copy.
 
 ## History
 
+- **2026-12-18:** CIG made the API official and published SDK 5.0.4 and
+  StarDeck (see above). The PTU of the same day (5.0.205.26720, 13461600)
+  matches the table with 0 differences.
+
 - **5.0 PTU, 2026-11-25 onward:** the server stopped answering from build
   13273298 (GitHub issue ROBdk97/star-citizen-local-telemetry#1). On this
   install, build 13284307 with `server.game.telemetry.enabled=1` in `user.cfg`
   logged the setting as true, but nothing listened on 2942. A
   `<CVar Config loaded> /cvars/environment:PTU/...` loads from CIG at start-up,
   which is the likely kill switch.
+- **5.0 PTU 5.0.203.55743, 2026-12-04:** the passphrase arrived (see above),
+  with options to copy and regenerate it. The schema is still 47 messages and
+  14 enums, every difference from the LIVE table an addition.

@@ -93,6 +93,18 @@ public static class TelemetryEncoder
                 continue;
             }
 
+            if (field.Repeated && field.Kind == TelemetryKind.Float)
+            {
+                // Packed, as the game sends a repeated float (1.3.44).
+                var run = node.Values.Where(v => Bare(v.Key) == field.Name)
+                    .OrderBy(v => Index(v.Key, at)).Select(v => Convert.ToSingle(v.Value, CultureInfo.InvariantCulture)).ToList();
+                if (run.Count == 0) continue;
+                Tag(output, field.Number, ProtoField.LengthType);
+                Varint(output, (ulong)(run.Count * 4));
+                Span<byte> four = stackalloc byte[4];
+                foreach (var item in run) { BinaryPrimitives.WriteSingleLittleEndian(four, item); output.Write(four); }
+                continue;
+            }
             if (node.Values.TryGetValue(field.Name, out var value))
                 Scalar(output, field, value, at + field.Name);
         }
@@ -137,8 +149,19 @@ public static class TelemetryEncoder
                     break;
                 case TelemetryKind.Int32:
                 case TelemetryKind.Int64:
+                case TelemetryKind.UInt64:
                     var l = Convert.ToInt64(value, CultureInfo.InvariantCulture);
                     if (l != 0) { Tag(output, field.Number, 0); Varint(output, (ulong)l); }
+                    break;
+                case TelemetryKind.Double:
+                    var d = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                    if (d != 0)
+                    {
+                        Tag(output, field.Number, ProtoField.Fixed64Type);
+                        Span<byte> eight = stackalloc byte[8];
+                        BinaryPrimitives.WriteDoubleLittleEndian(eight, d);
+                        output.Write(eight);
+                    }
                     break;
                 case TelemetryKind.UInt32:
                     var u = Convert.ToUInt32(value, CultureInfo.InvariantCulture);

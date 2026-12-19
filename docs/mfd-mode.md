@@ -11,7 +11,7 @@ bottom ones.
 
 <table>
   <tr>
-    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Flight, Operations, Resources, Pilot and Combat (Live since 1.2.77), one per top button</td>
+    <td width="33%" valign="top"><a href="images/mfd-home.png"><img src="images/mfd-home.png" alt="The MFD Home menu"></a><br><b>Home</b> · Live, Travel, Operations, Resources and Pilot (since 1.3.62), one per top button</td>
     <td width="33%" valign="top"><a href="images/mfd-nav.png"><img src="images/mfd-nav.png" alt="The MFD Navigation page"></a><br><b>Navigation</b> · the next stop, where you are and the server. The left frame's default</td>
     <td width="33%" valign="top"><a href="images/mfd-task.png"><img src="images/mfd-task.png" alt="The MFD Mission page"></a><br><b>Mission</b> · the tracked plan's next stop and what to do there. The right frame's default</td>
   </tr>
@@ -123,11 +123,10 @@ thrown away.** The panel pulled `focus`, `claim`, `services`, `shopping`,
 Here and Mine cost no new call at all. Only Ledger needed one, and it rides the
 thirty-second timer with the rest.
 
-The cockpit menu is recursive. Home has Flight, Operations, Resources and
-Pilot; each category has submenus before its screens. Flight, for example,
-opens Route or Ship & local, then Route opens Navigation and System map. The
-menu tree is data rather than a screen-specific navigation rule, so a later
-feature can add a submenu without changing button, breadcrumb or Back logic.
+The cockpit menu is a tree. Home has Live, Travel, Operations, Resources and
+Pilot, one per top button, and each opens its pages. The tree is data rather
+than a screen-specific navigation rule, so a later feature can add a page or a
+submenu without changing button, breadcrumb or Back logic.
 Top buttons resolve against the visible level. Empty slots remain blank; live
 data never reorders the menu. Back walks the full parent path, Home goes to root.
 
@@ -163,9 +162,68 @@ Crew on its own - so it cost a press on the way to everything and sorted
 nothing. Each category holds four screens at most and the top row has five
 buttons, so the level it replaced was never needed to fit them.
 
-Navigation also sits on Home, in the fifth slot the four categories left
-empty. It is the page a pilot wants most, and putting it behind a category
-would have spent a press to save nothing.
+### The tree since 1.3.62
+
+| Home button | Menu | Pages |
+| --- | --- | --- |
+| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target, Callouts |
+| 2 | Travel | Navigation, System map, Nearest services, Ship, Local intel |
+| 3 | Operations | Mission, Plan, Event progress |
+| 4 | Resources | Cargo & trade, Ledger, Mining, Earnings |
+| 5 | Pilot | Session, Activity, Crew, Log |
+
+Nicolas asked for the menus before Live to be looked at again ("optimize menu
+structure specially anything pre live", 2026-12-18). Seen side by side, four
+pages repeated a neighbour or held one thing on its own, so they were folded
+in:
+
+- **Contract into Mission.** Both led with the same contract (on the bench,
+  "Bulk Covalex Shipment Needs Recovering" on each). Mission now also lists the
+  journal's steps when it has no progress of its own, the issuer, when it was
+  taken and how many more are open.
+- **Shopping into Checklist, now Plan.** Both are plans made on the dashboard,
+  and both sat empty until one was. Plan lists the flight plan's work, then the
+  shopping lists, and pictures the lists. The cursor walks the work only.
+- **Fracture charge into Mining.** Mining shows the charge, picture and rows,
+  while a rock is cracking or a ping was read in the last two minutes, and its
+  ranked places otherwise. A cracking rock now turns the page to Mining.
+  Mining asks for the screen feed but does not wear its badge: it has plenty
+  to show without one.
+- **Server into Session.** The shard, its region, the time on it and your
+  note follow the session's own lines.
+
+The four ids stay in `pageIds`, so a frame saved by number still lands, and
+lead to the page they joined (`pageAlias`). A button saved to one is stored as
+its successor rather than dropped as unknown (`commandAlias`), and so are
+Mission's old CONTRACT and LIST bezel commands. Mission's own top row is now
+MAP, DONE, EVENT and HOME.
+
+Two more changes the same day:
+- **Live leads Home.** It is the menu used in the seat; the other four are read
+  between flights.
+- **Flight became Travel** so that FLIGHT names one thing: Live's flight
+  page. Its id is still `flight` for buttons saved to it, and its icon is the
+  map, because a crosshair beside Live's would make two of a kind.
+
+Live's lines quote each page's own reading where they all used to say "Game
+telemetry coming in": `FLYING · 676 m/s`, `All systems on`, `SHIELDS 82%`,
+`4/4 RDY · DECOY 48 · NOISE 5`. Each is built from the model the page draws,
+so it cannot say what the page does not. MSL's says
+`As fitted · not a live count`: its fit comes off the ship model, which only
+the page loads.
+
+**Live in groups (1.3.64).** Eight pages on one row was "a mess of button"
+(Nicolas, 2026-12-18). Live now has two submenus and two pages: Ship systems
+(Flight, Power, Shields), Stores (Weapons, Loadout, MSL), then Target and
+Callouts. Those two stay one press from Live because a fight needs them, and
+Follow turns to Target on its own. The ship and stores pages are three
+presses from Home, the only pages that are. Each page's top row is its own
+submenu's. A submenu's line on Live quotes the page it opens on. On foot,
+SHIP reads BODY as FLIGHT does, so the on-foot cue never lights the name of a
+ship you are not in.
+
+Every menu and page was checked at 560, 480 and 360 px after the change: none
+scrolls except Activity and Crew, which are lists.
 
 The builder still recurses, so a branch that genuinely earns a third level
 can have one by nesting a node in `groups` - nothing else changes. The
@@ -559,7 +617,9 @@ with SHLD amber and HIT red. Not yet seen on the Cougars in game.
 
 The pip split and the shield faces' levels are not on either page because the
 game does not send them (docs/telemetry.md); the 1.2.80 pip and face buttons
-went with the pages that had them. They are still commands in setup for any
+went with the pages that had them. Since 1.3.53 POWER shows the pips read off
+the game's own power screen instead, the one figure on these pages that is
+not sent; see [Pips off the game's power screen](#pips-off-the-games-power-screen-1353). They are still commands in setup for any
 button. Without telemetry, or out of a ship, the centre is one line saying
 why, and the buttons still press.
 
@@ -723,7 +783,8 @@ judgement, not a measurement.
 **Keys.** On this install (checked 2026-11-29 against the live profile) gear
 is N, VTOL K, lights L, decouple C, night vision RAlt+L, engines I, shields O,
 weapons P, flight ready RAlt+R, decoy H, noise J, gimbals G, doors RAlt+F1,
-door locks RAlt+F8 (POWER's last two left buttons since 1.2.117). G-safe, ESP, the
+door locks RAlt+F8 (DOORS on POWER's last left button, DOORS and LOCKS on
+WEAPONS, since 1.3.20). G-safe, ESP, the
 speed limiter and proximity assist have none. A button without a key is
 dimmed with a dashed frame, and a press says so and points at setup. Setup's
 **Ship functions with no key** lists each with a free chord, found in the
@@ -911,6 +972,195 @@ monitor reads as "Quantum Wake can only see one of my three", and did exactly
 that on a three-monitor machine. It cannot save desktop settings outside the
 desktop host either.
 
+### WEAPONS (1.3.14)
+
+Nicolas asked on 2026-12-03 for whatever more the telemetry could give, and
+only that. With the game up (LIVE 4.10.201, seated in a Clipper) the stream's
+definition matched the app's table with 0 differences, and a minute of frames
+carried nothing the table did not know. Its unused part was the guns: each one
+named (`GATS_BallisticGatling_S3_967422019700`, the class with the ship's
+instance number on the end), with `is_powered`, `ready_to_fire` and
+`contained_in_preset`. POWER only counted them.
+
+WEAPONS lists them one to a line: a light (green ready, amber powered and not
+ready, dark off), the size, the game's name, the state in words, and a diamond
+when the current weapon group fires it. Above them are weapons power, the ready
+count and the group's name, the last only when `preset_name` is sent: it was
+not in that minute of frames, so it is unverified. Under them are gimbals,
+staggered fire and the decoy and noise counts. proto3 leaves a false out, so a
+gun whose flag is missing has that flag off. Nothing else is drawn: the stream
+sends no heat, ammunition or damage for a gun.
+
+The names come from `GET /api/mfd/weapons?cls=`, which takes the instance
+number off (six digits at least, so a class ending `_01` keeps it) and reads
+the game's item catalogue: Mantis GT-220 Gatling and Omnisky IX Cannon for
+the Clipper. The page asks once per loadout, and again every 30 s while a gun
+is unnamed, because a server that has just started answers nothing until the
+catalogue is read (about 45 s on the bench). Until a name arrives, a gun shows
+its class read as words (LASER CANNON).
+
+Buttons: weapons power, next and previous weapon group, and staggered fire
+down the right, and decoy, noise and gimbals down the left, as on POWER.
+Staggered fire is lit from `weapons.settings.staggered_fire`. The group
+buttons have no lamp: the stream says which guns are in the group, not which
+group it is. The Live menu holds six pages now, so WEAPONS is on its side
+column and on POWER's fourth left button. The top row stays the first five.
+Checked on the test bench with a Hornet's four M4As held in every state.
+
+### Guns by name, flight modes, radiation, down, and a record (1.2.141)
+
+Telemetry the stream already sent, put on the pages. Everything here stays
+within the rule that a live page shows only what the game reports.
+
+- **POWER's gun row** (1.2 only: on 1.3 the WEAPONS page above already
+  lists every gun, so 1.3.43 keeps the code and does not draw it). The ship
+  picture lit a dot per gun and said "1/2 ready". Now a row under the lamps lists each gun with a lamp (green ready,
+  amber powered but not ready, dark off), its size, the game's name for it
+  and the word, and the firing preset over them.
+  - Names come from the server: the stream names a gun by entity
+    (`AMRS_LaserCannon_S3_961684292478` on the 2026-11-29 Hull B), and
+    `TelemetryGuns` takes the number off and asks the install's catalogue
+    (`LogLibrary.ItemName`), once per class. A class nothing names is shown
+    as the class.
+  - A gun the frame says is not `contained_in_preset` is dimmed and says
+    NOT IN PRESET.
+  - The preset is `preset_index` as the game numbers it. Whether 0 is the
+    first group is unchecked: the Hull B had one preset, and so sent no index.
+    `preset_name` is never sent.
+- **FLIGHT's modes.** DECOUPLED and CRUISE sit boxed beside FLYING: flight
+  modes the page has no button for. DECOUPLED uses the deck's DCPL reading
+  (`ifcs_coupled.active`), but only where the ship sends `enabled`, so a
+  frame with no flight settings says nothing. CRUISE reads
+  `ifcs_cruise_mode.active` and has never been recorded on.
+- **BODY's radiation.** A RADIATION box beside AIR, red and named in the
+  warnings above zero. proto3 leaves a zero out, so with the environment in
+  the frame, a missing rate is NONE. No rate above zero has been recorded,
+  so the figure is shown as sent, with no unit.
+- **Down.** The stream has an `ACTOR_DOWNED` event. An event is one frame,
+  and the page polls, so `TelemetryDowned` holds it on the server: down until
+  a spawn, a respawn, a death or taking a seat, or five minutes. It is
+  `downedAt` in `/api/telemetry`.
+  - FLIGHT shows BODY with DOWNED at the top.
+  - The frame turns to it at once under the fight's tick (reason `downed`).
+  - No events section has been seen in any recording, so this is the field
+    taken at its word.
+- **Follow the action keeps a record.** Each frame posts what Follow the
+  action did to `/api/mfd/follow-log`: a switch, a page given back, a cue
+  lit, or a press away from a page it chose (`QwMfd.followEvents`).
+  `MfdFollowLog` keeps the lines in `mfd-follow.jsonl` in the data folder,
+  dropping the older half past 1 MB. MFD setup shows the week under the
+  ticks, or the month when the week is empty: turns by reason, and how many
+  were pressed away from within ten seconds. A turn pressed away from that
+  fast is the frame being wrong, and 1.2.123's timings were never measured
+  against anything.
+
+[mfd-in-game-checklist.md](mfd-in-game-checklist.md) lists what to look for
+in a real game, these included, and `tools\record-evening.ps1` keeps the
+stream while you fly.
+
+### 5.0's own readings (1.3.44)
+
+Star Citizen 5.0's telemetry sends what the 4.10 pages had to work around
+(docs/telemetry.md, "What 5.0 adds"). The pages draw it as sent. Nothing
+here has been seen in a real 5.0 frame.
+
+- **FLIGHT**: NAV, SCM or STEALTH boxed beside FLYING, before DECOUPLED and
+  CRUISE. CS n in amber with the warnings when the CrimeStat is above zero.
+  While a quantum jump is aligning, travelling or cooling down, a QT line
+  under the instruments gives the state, spool and calibration, destination,
+  distance and ETA.
+- **POWER**: HULL over the lamps, amber under half and red under a quarter.
+  A figure above 1 is shown as sent, uncoloured. "Hull critical" is now a
+  callout, under a quarter and again after 40 %. It is its own row in
+  Settings → Callouts and is said in the Windows voice until a clip is
+  recorded. It replaces the plan to read the Self Status screen
+  (hull-critical callout, 2026-11-10), which had waited on screenshots.
+- **SHIELDS**: a READ line under the picture, with the level and each face
+  numbered in the stream's order. The picture stays "as pressed", and the
+  caption still says so. The faces are unnamed in the schema, and putting a
+  number on the wrong side of the ship would be worse than numbering them.
+- **BODY**: CS n with the warnings.
+
+### Pips off the game's power screen (1.3.53)
+
+Game telemetry says whether each system has power and never how many pips it
+has, and the game's action list cannot set them. On 2026-12-18 Nicolas asked
+for them on the MFD anyway, read off the screen, and made them the exception
+to "only what the game sends" - for pips alone, and labelled as read off the
+screen. Everything about the reading is in
+[screen-insight.md](screen-insight.md#the-power-screens-pips-1353).
+
+Under the ship on POWER, one line:
+`PIPS  WPN ■■■■■□□□□□ 5/10  THR OFF  SHD ■■■■□ 4/5  OUT 3/24  off the screen`.
+A box a pip the column has room for, lit as the game lights them; a system
+with no pips is OFF in amber; OUT is the OUTPUT box's two figures as printed,
+not interpreted. Older than five seconds the line greys and says how old and
+why the latest look found nothing - the screen moved, or it is not where it
+was marked - rather than show the last pips as now. A ship with no mark gets
+a pointer to Log → Read from the game; with screen reading off there is no
+line. It is drawn on the telemetry message too: the pips do not need it.
+
+The live feed is polled while POWER is up, as it is for the screen pages.
+Rendered on the MFD page against a stubbed feed: fresh under the ship
+picture, greyed at 7 s, and "waiting for the power screen" against a server
+with a mark and no game.
+
+### LOADOUT and MSL, the stores pages (1.3.60)
+
+WEAPONS lists the guns; LOADOUT draws them on the ship and MSL draws the
+missile racks, the way an F/A-18's stores page draws its stations. They are
+two pages rather than one so neither crowds the other: a Hornet's two guns and
+two racks fit one page, but a gunship's eight guns and six racks would not. The ship is your own hull from straight above,
+drawn as a flat planform with a glowing outline, read from the install's model
+by the 3D view (`viewer3d.js` `mountLoadout`). Each station is a numbered box
+round it, numbered left to right as the jet's are, with a line to where the
+station actually sits. The positions come from the model's own hardpoint
+nodes, projected through the same camera the planform was drawn with. Checked
+on the Hornet F7C Mk II: its two wing gimbals and two quad racks land on the
+wing roots and under the fuselage.
+
+Each gun box gives a short name (REVENANT, M4A, MARKSMAN I: the game's name
+without the kind word), its size and its state: RDY green, PWR amber, OFF dim.
+The weapon group's stations are boxed bright. On MSL a rack gives its
+missiles and their size (4× S1), not the rack's (S3), and each missile is
+marked as a dot where it hangs.
+
+What it will not make up:
+
+- **The stream names guns, never ports.** A gun goes to the model's ports of
+  its own class. Guns of one class share a state: alike, each box shows it;
+  differing, each shows the count (1/2 RDY), because the stream never says
+  which gun is which.
+- **A gun you swapped** goes to a leftover port of its size and says BY SIZE.
+  One with no port of its class or size is listed under the picture as NOT ON
+  MODEL.
+- **A model gun the stream does not list** is drawn dashed, NOT LISTED. Most
+  often that is a manned turret's gun, which is not yours to fire.
+- **Missiles are the fit, never a count.** The stream sends nothing about
+  missiles, so rack boxes say FIT, and the foot says MSL n FIT.
+- **No model** (no install, or no WebGL) leaves the page saying so and
+  pointing to WEAPONS, which lists the same guns.
+
+The planform is still once drawn: the view only renders again when the frame
+is resized. A redraw of the page keeps the same canvas, so a telemetry frame
+never costs a new GPU context.
+
+The fifth right button steps WEAPONS → LOADOUT → MSL → WEAPONS, and both
+stores pages keep WEAPONS' switches down the left. Both use one model, so
+stepping between them is instant.
+
+The drawing takes whatever height the page has left rather than a height of
+its own, so neither page scrolls at any panel size: checked at 560, 480 and
+360 px. The station boxes are laid out in that space. Across every MFD page at
+those three sizes, only FEED and CREW scroll, and both are lists longer than
+any panel, paged with UP and DOWN.
+
+Live itself scrolled until 1.3.61: with six entries in 1.3.59 and eight in
+1.3.60, the legends past the fifth wrapped onto a second row, and the lines
+under them ran 103 px (six) and 168 px (eight) past a 560 px panel. A menu
+with more than five entries now keeps its legends on one row under their
+short names, with tighter lines, and fits at 560, 480 and 360 px.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds
@@ -926,6 +1176,29 @@ wrong trade - but that means **those values have to be kept in step with
 app.css by hand**. The instrument sits on the same cyan HUD palette as
 everything else. A phosphor green is what a real F-16 MFD does, and beside this
 app's own screens it read as a different program.
+
+### Depth, and the game's answer on the legend (1.3.59)
+
+A layer at the end of `mfd.css` gives the frame depth without moving
+anything: a glass panel lit from above with corner brackets, legends drawn as
+keycaps, a switch that is on lit green instead of a bare outline, gauges with a
+gradient (`#qw-arc` in `mfd.html`) and a glow, and caution lamps that look
+lit. The layout, class names and sizes are the ones above, so every placement
+test still holds. It is scoped to the frame; the dashboard's Instruments card
+keeps its own look. Colours keep their meaning: cyan a reading, green on,
+amber a caution, red now. Danger readings beat once a second.
+
+Two behaviours came with it:
+
+- **A lamp the game flashes flashes** (`MAJOR_FLASHING`, `MINOR_FLASHING`),
+  once a second. Before, it was drawn the same as a steady one.
+- **The legend that was pressed shows the game's answer** for 1.4 s: green
+  GAME when it ran the action, amber with the reason in a word (NOT HERE,
+  BLOCKED, TOO SOON, from `word` in the answer to `/api/game/press`) when it
+  said no. The line at the foot of the screen still says it in full. A press
+  that went by key shows nothing on the legend; the key's flash is the answer.
+
+Reduced motion turns all of the movement off, as before.
 
 ## Verification
 
@@ -966,6 +1239,13 @@ six controllers. Both MFDs report as **game pads** (usage 5), not joysticks
 like the Warthog, so registering for joysticks alone would have found neither.
 Their HID product strings read `F16 MFD 1` and `F16 MFD 2`, the same names the
 OEM registry entry gave.
+
+**Keycaps taken back off (1.3.63).** 1.3.59 framed every legend as a rounded
+keycap. Beside a Cougar's own buttons that drew a button next to each real one,
+and Nicolas found that the rounded squares clashed. The legends are words by the
+bezel again. A box appears only when it means something: on (square, green),
+moving (square, amber), cued (square, cyan). The page you are on gets a lit
+bar facing the screen, and the annunciator lamps inside are square.
 
 ### The Act, Cargo and Contract pages, and the button map
 

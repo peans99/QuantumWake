@@ -12,9 +12,12 @@ namespace Quantumwake.Core.GameData;
 /// </remarks>
 public sealed record GameLootRoll(
     string Table, string? PoolFilter, string? SecondaryChoices, IReadOnlyList<string> Unfilled,
-    int[] Item, float[] PerRoll, int[] Via)
+    int[] Item, float[] PerRoll, int[] Via, string? Themes = null)
 {
-    public string Key => $"{Table}|{PoolFilter}|{SecondaryChoices}";
+    /// <summary>Matches <see cref="LootSource.RollKey"/>.</summary>
+    public string Key => Themes is null
+        ? $"{Table}|{PoolFilter}|{SecondaryChoices}"
+        : $"{Table}|{PoolFilter}|{SecondaryChoices}|{Themes}";
 }
 
 /// <summary>Where one item can come from, for the page.</summary>
@@ -45,6 +48,20 @@ public sealed class GameLootData
     /// read is one no map file on this build sets down.
     /// </summary>
     public Dictionary<string, List<LootPlace>> Places { get; init; } = [];
+
+    /// <summary>
+    /// Each faction land's encounter setting, keyed by the land's short record
+    /// name - <c>Faction_HCD_Moraine</c> to <c>CombatEasy</c>. Only lands a
+    /// place was found in; empty before 5.0.
+    /// </summary>
+    public Dictionary<string, string> LandEncounters { get; init; } = new(StringComparer.Ordinal);
+
+    /// <summary>The encounter setting of the land a place key sits in, or null outside a land.</summary>
+    public string? EncounterOf(string preset)
+    {
+        var mark = preset.IndexOf(GameLootPlaces.LandMark);
+        return mark < 0 ? null : LandEncounters.GetValueOrDefault(preset[(mark + 1)..]);
+    }
 
     /// <summary>Whether the map files were read at all, so an empty answer can say which kind it is.</summary>
     public bool PlacesRead { get; init; }
@@ -258,6 +275,38 @@ public sealed class GameLootData
         var loot = new GameLoot(core);
         var sources = loot.Sources().ToList();
 
+        // Only presets the page can show: the map files also place plants,
+        // minerals and rock-cracker nodes, which roll no loot table. Read
+        // before the rolls, because a place in a faction's land rolls its
+        // preset under that land's themes - rolls of their own.
+        var places = new Dictionary<string, List<LootPlace>>(StringComparer.Ordinal);
+        var encounters = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (p4k is not null)
+        {
+            var bySlot = sources.Where(s => s.Kind == "slot").ToLookup(s => s.Preset, StringComparer.Ordinal);
+            var onLand = new List<LootSource>();
+
+            foreach (var (key, list) in GameLootPlaces.Read(p4k, core, text ?? new Dictionary<string, string>()))
+            {
+                var mark = key.IndexOf(GameLootPlaces.LandMark);
+                var preset = mark < 0 ? key : key[..mark];
+                if (!bySlot.Contains(preset)) continue;
+
+                if (mark >= 0)
+                {
+                    var land = key[(mark + 1)..];
+                    var landed = loot.OnLand(bySlot[preset], land, key).ToList();
+                    if (landed.Count == 0) continue;
+                    onLand.AddRange(landed);
+                    if (!encounters.ContainsKey(land) && loot.LandEncounter(land) is { } encounter) encounters[land] = encounter;
+                }
+
+                places[key] = list;
+            }
+
+            sources.AddRange(onLand);
+        }
+
         var items = new List<string>();
         var itemIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         var vias = new List<string>();
@@ -285,17 +334,8 @@ public sealed class GameLootData
                 [.. perItem.Select(p => Intern(items, itemIndex, p.Item))],
                 [.. perItem.Select(p => (float)p.PerRoll)],
                 [.. perItem.Select(p => Intern(vias, viaIndex,
-                    p.Top.Entry == p.Top.Choice ? p.Top.Entry : $"{p.Top.Entry} / {p.Top.Choice}"))]));
-        }
-
-        // Only presets the page can show: the map files also place plants,
-        // minerals and rock-cracker nodes, which roll no loot table.
-        var places = new Dictionary<string, List<LootPlace>>(StringComparer.Ordinal);
-        if (p4k is not null)
-        {
-            var shown = sources.Where(s => s.Kind == "slot").Select(s => s.Preset).ToHashSet(StringComparer.Ordinal);
-            foreach (var (preset, list) in GameLootPlaces.Read(p4k, core, text ?? new Dictionary<string, string>()))
-                if (shown.Contains(preset)) places[preset] = list;
+                    p.Top.Entry == p.Top.Choice ? p.Top.Entry : $"{p.Top.Entry} / {p.Top.Choice}"))],
+                first.Themes));
         }
 
         var (npcShips, stock) = typeOf is null
@@ -305,7 +345,7 @@ public sealed class GameLootData
         return new GameLootData
         {
             Items = items, Vias = vias, Rolls = rolls, Sources = sources,
-            Places = places, PlacesRead = p4k is not null,
+            Places = places, PlacesRead = p4k is not null, LandEncounters = encounters,
             Ships = npcShips,
             Stock = stock,
             Npcs = typeOf is null || p4k is null ? new(StringComparer.OrdinalIgnoreCase) : GameNpcOutfits.Read(p4k, core, typeOf),

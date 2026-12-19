@@ -815,7 +815,70 @@ than guessing at them.
 
 ---
 
-## What other people already built
+### The cargo transfer clock (1.2.145)
+
+Buying at a kiosk with the hangar's automated loading on leaves the crates
+"pending transfer", and the ship cannot be taken out until a clock runs down.
+The log has the purchase and nothing else: on 15 Dec 2026 it wrote
+`SendCommodityBuyRequest ... autoLoading[1] quantity[172800.000000 cSCU]`
+(1,728 SCU of Agricultural Supplies, 54 crates of 32) at 22:11:42 local, and
+then no line about the transfer at all - not its length and not its end. The
+log was still being written at 22:26 and has nothing at 22:22:42, when the
+clock below ran out. The 7 Dec log does have three "Transaction Complete:"
+HUD notifications at 04:20:08-13, eight minutes after that night's two
+auto-loaded purchases (04:11:34 and 04:12:27), among personal-inventory moves
+of drink bottles; they line up with no clock and tonight's transfer had none,
+so they are not read as the end of one.
+
+Two screens show the clock, and both read cleanly with the ONNX engine:
+
+- The kiosk's confirmation, once, over the kiosk: TRANSACTION COMPLETE /
+  SUCCESS / ITEMS PENDING TRANSFER / `00:10:51` / ACCEPT, the clock two of the
+  heading's line heights under it. Read at 22:11:50, eight seconds after the
+  purchase. The frame still reads as a kiosk, so the clock rides on
+  `KioskReading.PendingTransfer`.
+- The Fleet Manager, whenever it is opened: the row's INFO is "Processing /
+  Automated / Cargo / Transaction" over four lines, the first of them two and
+  a half line heights above the ship's name, and STATUS reads `7m 18s`. Read at
+  22:15:24. The reader used to take a row as the name and three lines below
+  it, which dropped "Processing" and the STATUS column was never read; a line
+  now belongs to the row whose name it is nearest.
+
+The first build (1.2.145) read neither on this install's running copy. Its
+live reading uses Windows' engine, which read the next confirmation (22:44:51,
+a sale) as five lines - TRANSACTION COMPLETE, SUCCESS, "ITENS PENDING
+TRANSFER", ACCEPT, 78% - with no clock and nothing of the kiosk behind, so the
+frame was no kiosk and the clock was never looked for. It had read both earlier
+confirmations the same way ("ITEns"). From 1.2.146 the clock is asked of every
+frame, the heading is matched with its letters folded away, and when the
+clock is missing the patch under the heading is read again at twice the size
+by the panel reader (ONNX), which read the clock on all three whole frames.
+
+Windows' engine did read the kiosk's own estimate on the live frame of
+22:44:14, before the sale was confirmed: `EST.` / `UNLOADING TINE 00:` /
+`10:55`. The log wrote the sale at 22:44:48; 22:44:48 + 10:55 is 22:55:43, and
+the confirmation's 10:53 at 22:44:51 is 22:55:44. So the estimate is kept for
+five minutes, and a trade the log writes in that time starts the clock from
+the trade's own moment - a transfer timed even when no confirmation reads.
+
+22:11:50 + 10:51 is 22:22:41 and 22:15:24 + 7:18 is 22:22:42, so the two screens
+agree to a second, and the first purchase's 8 s delay says the kiosk clock
+started at about 11:00 for 1,728 SCU. One measurement is not a rate, so the
+app does not estimate a clock it has not seen: it keeps each frame's end time
+in `cargo-transfers.json` (`CargoTransferBook`), and a later frame of the same
+ship replaces it.
+
+From 1.2.147 the voice says the clock as it crosses ten minutes, five minutes
+and zero (`CargoTransferWatch`, the "cargo" row under Settings → Callouts):
+"Ten minutes left on cargo autoload", "Five minutes left on cargo autoload",
+"Cargo autoload complete". It says only marks it watched the clock cross. An
+app started seven minutes into a load says five and done, not ten, and a mark
+crossed more than a minute before the app looked (the PC asleep) is skipped.
+A re-read that puts the clock back above a mark does not say that mark again.
+The 10:51 load above would have said ten at 22:12:41, five at 22:17:41 and
+complete at 22:22:41.
+
+
 
 Checked before designing anything, because several of these have been through
 exactly the problem this doc is about.
@@ -2416,6 +2479,101 @@ the pixels, so every install that photographed the Rep app holds readings
 with no rank. The screenshot watch reads those files again, once each, when
 nothing new is waiting; a reading whose file has gone is shown without a rank
 and counted as such.
+
+## The power screen's pips (1.3.53)
+
+Game telemetry carries whether each system has power
+(`vehicle.state.power`) and nothing about the pips, and TriggerGameAction
+cannot set them, so the cockpit's POWER MANAGEMENT screen is the only place
+they are. Nicolas asked on 2026-12-18 for them on the MFD's POWER page, read
+off the screen; see [mfd-mode.md](mfd-mode.md#pips-off-the-games-power-screen-1353).
+
+### What the screen is, from two frames on this install
+
+| Frame | Ship | Screen read by eye |
+|---|---|---|
+| 2026-10-03 16:02:48 | Prospector, top-left glass display, nearly square on | OUTPUT 3/15; weapons 1 of 4, thrusters 1 of 4, shields 2 of 3, a fourth system (atom icon) unpowered |
+| 2026-11-17 21:34:19 | Drake, right-hand display, seen at a steep angle | OUTPUT 3/24; weapons 5 of 10, thrusters unpowered, shields 4 of 5 |
+
+Both are the same layout: the OUTPUT box on the left, then a column a
+system, each a stack of boxes over an icon, readouts (IR, EM, CS) across the
+top and the title along the bottom. Lit pips are filled; lit pips next to
+each other on the Prospector and the Drake's shields merge into one block
+split by dividers, while the Drake's weapons are five separate bars. A
+system with no power has no stack at all, only a grey box with a warning
+triangle. A small ▸ marks the top lit pip; it is not read.
+
+Unlike the kiosk or the scan panel this is a display in the cockpit, not the
+flat HUD: where it is, its size and its angle depend on the ship, the seat
+and the field of view. Hence the mark.
+
+### How it is read
+
+1. **The mark.** On Log → Read from the game the pilot clicks the screen's
+   four corners on the last frame the live reader copied. They are kept as
+   fractions of the frame, a ship each by telemetry's class name, or for
+   "any ship" (`power-screens.json`). The frame is read through the mark
+   before it is kept, and refused, saying why, when the power screen is not
+   found - so a mark that misses is caught while the pilot is looking at it.
+2. **Flat.** The quadrilateral is drawn flat to 640 x 420 by a projective
+   map, so everything after is in fractions of the screen.
+3. **Text.** The flat picture goes through the text engine once:
+   POWER, MANAGEMENT or OUTPUT anywhere says it is the power screen (the
+   engine read "POWER HANAGEMENT" on the Prospector, "POWE" on the Drake),
+   and the first n/m under OUTPUT is the output - the battery's 0/0 under
+   it is not. Where OUTPUT sits is kept with the mark; a later look that
+   finds it more than 4% of the screen away is the pilot's head having
+   moved, and is not a reading.
+4. **Pips.** Pixels only. Lit is 60% of the way from the screen's median
+   brightness to its 99.5th percentile; a lit pip is a filled block a
+   tenth of the screen wide (7 to 30%, at most ten times wider than tall,
+   60% filled, and within 0.6-1.6 of the other blocks' width - which is
+   what turns away the OUTPUT box's lit badge). Blocks above one another are
+   a column. In a block, a divider is a run of rows 5% of the contrast under
+   the block's level with lit rows on both sides; the fade at a bar's own
+   edges has lit rows on one side only, which is what kept the Drake's five
+   bars from reading as fourteen. Empty pips are counted up from the lit top
+   by their outlines, a pip's pitch at a time, until the outlines stop, a
+   band thicker than 3% of the screen (the readouts' text) is met, or the
+   mark's top edge cuts one.
+5. **Names, by place.** WPN, THR, SHD left to right as on both frames, then
+   OTHER. An unpowered system has no block, so its place comes from the gap:
+   one more column for each 1.55 column widths between two lit ones.
+
+### Measured
+
+- Both frames read exactly as above, by eye.
+- Corners moved at random by up to 14 px each way - more than a careful
+  click on a screen 400-450 px wide - 40 reads of each frame: 80 of 80
+  right, after the three fixes the first sweeps found (the badge, the bar
+  fades, a cut readout).
+- The Prospector's mark over 16 frames without the power page on it - the
+  contracts app, kiosks, another cockpit view, the Drake - read as not the
+  power screen every time. One of them, 16:01:49 the same day, is the
+  Prospector's screen with the pilot's head moved: it slid a fifth of its
+  width and blurred, the title did not read, and the pixels alone would have
+  given weapons 3 of 4. That frame is why the OUTPUT position is kept.
+- 115-130 ms for the pixels and about 400 ms with the text on the CLI's ONNX
+  reader; the live loop looks at most once in 0.9 s.
+- On the server with the Drake frame replayed: the wrong mark refused with
+  "the power screen is not where it was marked", the right one kept with
+  WPN 5/10, THR off, SHD 4/5, OUTPUT 3/24, and the loop reading it again.
+
+`Quantumwake.Cli --power-screen <frame> --corners x0,y0,...` reads a frame
+through four corners in its own pixels and writes the flat picture, for the
+next ship that reads wrong.
+
+### Not known yet
+
+- Only two ships, both with the orange screens of MISC and Drake. A blue or
+  white manufacturer's screen should read the same - nothing is tied to the
+  colour - but none has been seen.
+- An unpowered system at either end of the row leaves no gap to find, so it
+  is not listed rather than guessed: a ship whose weapons are off would read
+  its thrusters as WPN. Both frames had weapons lit.
+- What the fourth column with the atom icon is.
+- Live frames are BMPs and the two measured were JPEG screenshots; a BMP is
+  cleaner, which should only help.
 
 ## Open questions
 

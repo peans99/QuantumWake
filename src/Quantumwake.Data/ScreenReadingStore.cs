@@ -50,7 +50,8 @@ public sealed record ScreenSighting(
     MiningScanReading? Mining = null,
     RefineryReading? Refinery = null,
     DateTimeOffset? FirstAt = null,
-    FreightReading? Freight = null)
+    FreightReading? Freight = null,
+    CargoClockReading? Clock = null)
 {
     /// <summary>When the screen was first seen: the first kept frame for a live reading, the file's moment for a screenshot.</summary>
     public DateTimeOffset SeenAt => FirstAt ?? ShotAt;
@@ -171,6 +172,7 @@ public sealed class ScreenReadingStore
         _pinsPath = Path.Combine(directory ?? AppPaths.Root, "pinned-locations.json");
         _reputationPath = Path.Combine(directory ?? AppPaths.Root, "screen-reputation.json");
         Prices = new KioskPriceBook(directory);
+        Transfers = new CargoTransferBook(directory);
         Load();
     }
 
@@ -181,6 +183,10 @@ public sealed class ScreenReadingStore
     /// remember. The live reader also feeds it frames it does not keep.
     /// </remarks>
     public KioskPriceBook Prices { get; }
+
+    /// <summary>The hangar's cargo transfer clocks - see <see cref="CargoTransferBook"/>.</summary>
+    /// <remarks>Fed the way <see cref="Prices"/> is: screenshots here, every live frame by the live reader.</remarks>
+    public CargoTransferBook Transfers { get; }
 
     /// <summary>
     /// Every Rep app reading ever kept, newest first - including the ones the
@@ -498,6 +504,11 @@ public sealed class ScreenReadingStore
             if (sighting.Kiosk is { } kiosk && !sighting.Dismissed && PriceSource(sighting.Shot) != KioskPriceBook.Live)
                 Prices.Record(sighting.Shot, sighting.ShotAt, kiosk);
 
+            // A screenshot's clock is as good as a live frame's: the file's
+            // moment plus what the clock said is when the transfer ends.
+            if (!sighting.Dismissed && PriceSource(sighting.Shot) != KioskPriceBook.Live)
+                Transfers.Record(sighting.ShotAt, sighting);
+
             // A shot read again replaces its old reading here too, or goes
             // when it no longer reads as the Rep app at all.
             var removed = _reputation.RemoveAll(r => string.Equals(r.Shot, sighting.Shot, StringComparison.OrdinalIgnoreCase));
@@ -555,6 +566,7 @@ public sealed class ScreenReadingStore
             _clipboard.Clear();
             _reputation.Clear();
             Prices.Clear();
+            Transfers.Clear();
             Save();
             SaveClipboard();
             SaveReputation();

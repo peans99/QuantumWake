@@ -18,6 +18,8 @@ public enum TelemetryLink
     /// <summary>Frames stopped arriving on a connection that had them (the game went back to the menu, or stalled).</summary>
     Stalled,
     Refused,
+    /// <summary>Star Citizen 5.0 refused the passphrase, or the call had none.</summary>
+    Unauthenticated,
     NotGrpc,
     BadFrame,
 }
@@ -67,6 +69,8 @@ public sealed class TelemetryService : BackgroundService
     private string? _message;
     private DateTimeOffset? _linkSince;
     private TelemetryFrame? _frame;
+    private readonly TelemetryDowned _downed = new();
+    private readonly TelemetryGuns _guns = new();
     private DateTimeOffset? _frameAt;
     private long _frames;
     private int _connects;
@@ -94,6 +98,21 @@ public sealed class TelemetryService : BackgroundService
     public TelemetryLink Link { get { lock (_gate) return _link; } }
 
     /// <summary>The newest frame if it is still the game's state, else null.</summary>
+    /// <summary>
+    /// The last frame and when it came, fresh or not (1.3.55): a live deck key
+    /// keeps showing it greyed as STALE rather than going blank.
+    /// </summary>
+    public (TelemetryFrame? Frame, DateTimeOffset? At) Latest()
+    {
+        lock (_gate) return (_frame, _frameAt);
+    }
+
+    /// <summary>When the pilot went down, while that stands; null otherwise.</summary>
+    public DateTimeOffset? DownedSince()
+    {
+        lock (_gate) return _downed.Since(_clock.GetUtcNow());
+    }
+
     public TelemetryFrame? Fresh()
     {
         lock (_gate)
@@ -108,12 +127,25 @@ public sealed class TelemetryService : BackgroundService
             if (!settings.Enabled)
             {
                 Set(TelemetryLink.Off, null);
-                lock (_gate) { _frame = null; _frameAt = null; }
+                lock (_gate) { _frame = null; _frameAt = null; _downed.Clear(); }
                 await Wait(Timeout.InfiniteTimeSpan, stopping);
                 continue;
             }
 
-            var pause = await Connect(settings, stopping);
+            TimeSpan pause;
+            try
+            {
+                pause = await Connect(settings, stopping);
+            }
+            catch (Exception e) when (!stopping.IsCancellationRequested)
+            {
+                // Whatever the game's side does, the app stays up: a
+                // background service that throws stops the whole host, and
+                // it once did when the game crashed mid-stream (1.3.55).
+                Set(TelemetryLink.Quiet, $"The link to the game failed: {e.Message}");
+                _logger.LogWarning(e, "Telemetry link failed; trying again.");
+                pause = RetryAfterError;
+            }
             if (pause > TimeSpan.Zero)
                 await Wait(pause, stopping);
         }
@@ -126,7 +158,10 @@ public sealed class TelemetryService : BackgroundService
         lock (_gate) { _connection = connection; _connects++; }
         Set(TelemetryLink.Connecting, null);
 
-        using var client = new TelemetryClient(settings.Address);
+        // Found again for every connection: Regenerate in the game's options
+        // changes it under a running app.
+        var (passphrase, _) = TelemetryPassphrase.Find(_install?.RootPath, settings.Passphrase);
+        using var client = new TelemetryClient(settings.Address, passphrase);
         var stalled = false;
         try
         {
@@ -165,12 +200,20 @@ public sealed class TelemetryService : BackgroundService
             {
                 TelemetryFailure.NotListening => TelemetryLink.NotListening,
                 TelemetryFailure.GrpcStatus => TelemetryLink.Refused,
+                TelemetryFailure.Unauthenticated => TelemetryLink.Unauthenticated,
                 TelemetryFailure.NotGrpc => TelemetryLink.NotGrpc,
                 _ => TelemetryLink.BadFrame,
             }, e.Message);
             if (e.Failure != TelemetryFailure.NotListening)
                 _logger.LogInformation("Telemetry: {Message}", e.Message);
             return e.Failure == TelemetryFailure.NotListening ? RetryNotListening : RetryAfterError;
+        }
+        catch (Exception e) when (e is IOException or HttpRequestException && !stopping.IsCancellationRequested)
+        {
+            // The connection went under a read: the game closed or crashed.
+            // The connect itself is the client's to classify; this is after.
+            Set(TelemetryLink.Quiet, "The connection to the game dropped.");
+            return RetryAfterEnd;
         }
         catch (FormatException e)
         {
@@ -184,7 +227,8 @@ public sealed class TelemetryService : BackgroundService
         }
     }
 
-    private void Take(TelemetryFrame frame)
+    // Internal for tests that need a live stream without a game (1.3.54).
+    internal void Take(TelemetryFrame frame)
     {
         var now = _clock.GetUtcNow();
         lock (_gate)
@@ -192,6 +236,7 @@ public sealed class TelemetryService : BackgroundService
             _frame = frame;
             _frameAt = now;
             _frames++;
+            _downed.See(frame, now);
             if (now - _rateMark.At >= TimeSpan.FromSeconds(1))
             {
                 if (_rateMark.At != default)
@@ -226,11 +271,12 @@ public sealed class TelemetryService : BackgroundService
     }
 
     /// <summary>What the Settings card and the CLI show.</summary>
-    public object Describe()
+    /// <param name="itemName">The install's item names, for the guns (1.2.141); without it the page shows their classes.</param>
+    public object Describe(Func<string, string>? itemName = null)
     {
         var settings = _store.Current;
         var cfgPath = _install is null ? null : TelemetryUserCfg.PathIn(_install.RootPath);
-        bool? cfgOn = null, cfgServes = null, cfgMentions = null;
+        bool? cfgOn = null, cfgServes = null, cfgMentions = null, cfgActions = null;
         string[] cfgMissing = [];
         if (cfgPath is not null)
         {
@@ -241,9 +287,13 @@ public sealed class TelemetryService : BackgroundService
                 cfgOn = cfgMissing.Length == 0;
                 cfgServes = TelemetryUserCfg.ServesToday(text);
                 cfgMentions = TelemetryUserCfg.Mentions(text);
+                cfgActions = TelemetryUserCfg.ActionsOn(text);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        // Where the passphrase comes from, never the passphrase: this answer
+        // is a page's to show and the pilot's to copy, not something to echo.
+        var (_, passSource) = TelemetryPassphrase.Find(_install?.RootPath, settings.Passphrase);
 
         lock (_gate)
         {
@@ -275,12 +325,25 @@ public sealed class TelemetryService : BackgroundService
                 // the frame and a key on the deck cannot disagree.
                 lit = StreamDeckState.Read(fresh ? _frame : null),
                 figures = StreamDeckState.Values(fresh ? _frame : null),
+                // The guns by the names a shop would give them, keyed by class (1.2.141).
+                gunNames = _guns.Names(fresh ? _frame : null, itemName),
+                // Down, from the stream's ACTOR_DOWNED event held until it is over (1.2.141).
+                downedAt = fresh ? _downed.Since(now) : null,
                 game = new { running = SafeRunning() },
                 // on: both lines; serves: the one LIVE needs; mentions: anything
                 // to take out (1.2.116). The path is shown, so the pilot knows
                 // which install's file the buttons change.
                 userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, serves = cfgServes, mentions = cfgMentions,
-                    line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing },
+                    line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing,
+                    // Game Telemetry Actions (1.3.52): its own line, its own button.
+                    actions = cfgActions, actionsLine = TelemetryUserCfg.ActionsLine },
+                // Star Citizen 5.0's passphrase (1.3.34): typed, profile, userCfg or none.
+                passphrase = new
+                {
+                    source = PassSource(passSource),
+                    typed = settings.Passphrase is not null,
+                    profile = _install is null ? null : TelemetryPassphrase.ProfilePath(_install.RootPath),
+                },
             };
         }
     }
@@ -291,6 +354,12 @@ public sealed class TelemetryService : BackgroundService
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
 
+    private static string PassSource(TelemetryPassphraseSource source) => source switch
+    {
+        TelemetryPassphraseSource.UserCfg => "userCfg",
+        _ => source.ToString().ToLowerInvariant(),
+    };
+
     public static string Name(TelemetryLink link) => link switch
     {
         TelemetryLink.NotListening => "not-listening",
@@ -300,7 +369,8 @@ public sealed class TelemetryService : BackgroundService
     };
 }
 
-public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null);
+/// <param name="Passphrase">A passphrase to send instead of the game's profile's; "" forgets it.</param>
+public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null, string? Passphrase = null);
 
 public static class TelemetryEndpoints
 {
@@ -309,7 +379,7 @@ public static class TelemetryEndpoints
 
     public static void Map(WebApplication app, GameInstall? install)
     {
-        app.MapGet("/api/telemetry", (TelemetryService service) => Results.Ok(service.Describe()));
+        app.MapGet("/api/telemetry", (TelemetryService service, LogLibrary lib) => Results.Ok(service.Describe(lib.ItemName)));
 
         // The switch, and the address for pointing it at a mock. An address off
         // this machine is refused rather than stored.
@@ -320,11 +390,14 @@ public static class TelemetryEndpoints
             if (body.Endpoint is { Length: > 0 } wanted && TelemetryStore.CleanEndpoint(wanted) is null
                 && wanted.Trim().TrimEnd('/') != TelemetrySchema.DefaultEndpoint)
                 return Results.BadRequest(new { error = "Only an http address on this machine (127.0.0.1 or localhost) can be read." });
+            if (body.Passphrase is { } typed && typed.Trim().Length > 0 && TelemetryStore.CleanPassphrase(typed) is null)
+                return Results.BadRequest(new { error = $"The game's passphrase is 1 to {TelemetryPassphrase.MaxLength} characters and does not start or end with '-'." });
 
             store.Change(s => s with
             {
                 Enabled = body.Enabled ?? s.Enabled,
                 Endpoint = body.Endpoint is null ? s.Endpoint : body.Endpoint,
+                Passphrase = body.Passphrase is null ? s.Passphrase : body.Passphrase,
                 // Any answer to the switch, from the question or from Settings,
                 // means the question has been answered.
                 Asked = s.Asked || body.Enabled is not null,

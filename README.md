@@ -450,6 +450,394 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.3.65
+
+**The first Quantum Wake for Star Citizen 5.0.** This version is built on
+5.0's game files and controls. It reads 5.0's loot themes, guilds, insurance
+rules and mission boards, its Stream Deck keys follow the actions 5.0 moved,
+and game telemetry works with 5.0's passphrase. Telemetry is still being
+worked on. Some of its readings, such as the door lamps, have not yet been
+seen changing in a real game, and more of the app will use it in versions to
+come. If you still play Star Citizen 4.10, 1.2.140 is the version built for
+it.
+
+- **The Stream Deck's Live folder is sorted.** Its 33 readings ran to three
+  pages of More on a 15-key deck. Live now opens on six folders: **Live
+  Flight** (speed, altitudes, heading, g-force, mode, quantum), **Live Fuel &
+  Hull** (fuel, boost, hull, status, warning lights), **Live Power** (pips and
+  power), **Live Combat** (shields, decoys, noise), **Live Pilot** (health,
+  oxygen, food, water, heart) and **Live Session** (mission, location, aUEC,
+  game, frame rate, ping). Each fits one page. Pick only one and it stands on
+  the deck's first page by itself, rather than inside a Live folder that holds
+  nothing else. Send the profile to the deck again to get the new layout.
+- **Stream Deck door keys work again.** Star Citizen moved its six door
+  actions (open, close, lock, unlock and the two toggles) into another group of
+  its controls. Quantum Wake still looked for them where they used to be, so
+  every Doors key said it could not be matched, and the Stream Deck page never
+  offered it a free key. It now finds an action the game has moved by its
+  name, so the Doors folder lights again and its keys can be given free ones.
+- **Live is sorted into groups.** It held eight pages on one row. Now it opens
+  on **SHIP** (Flight, Power, Shields), **STORES** (Weapons, Loadout, MSL),
+  and **TARGET** and **CALLS**, which stay one press away for a fight. On foot
+  the SHIP legend reads BODY, as FLIGHT does.
+- **MFD legends are plain words again.** The rounded button shapes drawn
+  around every legend in 1.3.59 are gone. On a Cougar they put a drawn button
+  beside each real one. Legends are printed by the bezel as a real MFD prints
+  them. A switch that is on is boxed square and lit green, the page you are on
+  has a lit bar on its legend, and the warning lights inside the screen are
+  square.
+- **Tidier MFD menus.** Live now has Home's first button, since it is the
+  menu you use in the seat. The Flight menu is now **Travel**, so FLIGHT only
+  means Live's flight page. Four pages that repeated a neighbour are folded
+  into another:
+  - Contract into **Mission**, which already showed the same contract.
+  - Shopping into Checklist, which is now **Plan**: your flight-plan work,
+    then your shopping lists.
+  - Fracture charge into **Mining**, which shows the charge while a rock is
+    cracking and the best places to mine otherwise.
+  - Server into **Session**.
+- **LOADOUT and MSL on the MFD.** Two new pages that show your guns and your
+  missiles on your ship, the way a fighter's stores pages do. They draw your ship from
+  above with a numbered box for each station and a line to where it sits on
+  the hull. Each box gives the weapon's short name, its size and whether it is
+  ready, powered or off, and the stations your weapon group fires are boxed
+  bright. MSL shows each rack's missiles (4× S1) with a dot where each
+  one hangs. Star Citizen does not
+  send missile counts, so they are labelled FIT and are not a live count.
+  Where you carry several identical guns the game does not say which is which,
+  so they show a shared count rather than a guess. The bottom right button
+  steps WEAPONS, LOADOUT and MSL; both are on the Live menu too. They need
+  the game installed to read your ship's shape, and size the drawing to the
+  screen rather than scrolling.
+- **The Live menu no longer scrolls.** It has eight entries now, and the
+  legends past the fifth used to wrap onto a second row, which pushed its
+  lines below the fold at every screen size. A menu with more than five
+  entries now keeps every legend on one row under its short name (TGT, PWR,
+  WPN, MSL), with tighter lines. Checked at three panel sizes: only the
+  Activity and Crew lists still scroll, because they are longer than any
+  screen.
+- **A better-looking MFD.** The cockpit screens have more depth: a glass
+  panel lit from above with corner brackets, legends drawn as keys, switches
+  that are on lit green, gauges that glow, and warning lights that look lit.
+  Nothing has moved, so your button layout is as it was. Warning lights the
+  game flashes now flash on the MFD too, and when you press a button the game
+  runs, its legend shows the answer for a moment: green **GAME**, or amber
+  with the game's reason (**NOT HERE**, **BLOCKED**, **TOO SOON**). The line at
+  the bottom of the screen still says it in full.
+- **Stream Deck keys that move and answer back.** Every key has a new look:
+  lit from above in its own colour, a pressed key sinks and its border lights
+  up, and folder keys carry a small mark so you can tell a folder from a
+  command. A press now says what it did, for about a second, in a band at
+  the foot of the key: green **GAME** when Star Citizen ran it, amber with
+  the game's reason when it said no (**NOT HERE**, **BLOCKED**, **TOO
+  SOON**, **GAME NOT IN FRONT**), red when nothing could be pressed. That
+  replaces the Stream Deck's yellow triangle, which looked the same for
+  every reason. Keys blink where the game blinks: gear and VTOL lamps while
+  they travel, warning lights the game flashes, and a live reading that has
+  gone critical. A key you have to hold, like self destruct, fills a bar
+  until it has been held long enough. Keys that are not changing are not
+  redrawn, so a quiet deck costs nothing. Install the new plugin (1.2.8.0)
+  from the Stream Deck page for the keys; folder keys take the new look when
+  you install the profile again.
+- **Power pips on the Stream Deck.** Your Weapons, Engines and Shields
+  Increase, Decrease and Max keys now show how many pips the system has,
+  like "3/6". The Live folder gains Weapon, Thruster and Shield pip keys,
+  drawn the way the game draws them, and each one adds a pip when pressed.
+  There is also a Power key with every column and OUTPUT. The game's
+  telemetry does not send pips, so these are read off your ship's own power
+  screen, the same reading the MFD's POWER page uses, and they work with
+  telemetry off. Quantum Wake reads the screen in one place only; the deck
+  just shows what it last saw. Mark the power screen once per ship in
+  Log → Read from the game. Until then the keys say MARK SCREEN.
+- **Live keys on the Stream Deck.** A new *Live* folder on the Stream Deck
+  page has 29 keys that show what the game's telemetry says right now. Speed,
+  altitude, radar altitude, heading and g-force. Hydrogen, quantum fuel,
+  boost, shields and hull, as numbers, bars, rings or a graph. The ten
+  warning lights on one key, your decoys and noise left, and the master mode.
+  The quantum drive's countdown and destination, your tracked mission with
+  objectives and time left, where you are, and CrimeStat. Health, oxygen,
+  food, water and heart rate. Fps and ping. Low readings turn amber and
+  critical ones red, the same as on the MFD. The keys grey out with STALE
+  when the game stops sending and say OFFLINE when it is closed. They all go
+  red while you are dead or downed. Some keys also do something: shields
+  toggles shield power, decoys and noise launch them, quantum engages the
+  drive. The folder starts unticked, so your deck only gets these keys if
+  you tick it. They need game telemetry on, and *Open in Stream Deck* updates
+  the plugin to 1.2.6.0 first.
+- **The app no longer closes when the game crashes.** With game telemetry
+  on, a game that crashed or was closed in the middle of sending could take
+  Quantum Wake down with it. Now the app notes the game is gone, waits for it
+  to come back, and carries on.
+- **Stream Deck, voice and MFD buttons press through the game.** In Star
+  Citizen 5.0, with game telemetry on, each press now asks the game to run
+  the action itself first. It works without a key bound and with the game in
+  the background. Anything the game does not offer, or cannot do as pressed,
+  still presses its key exactly as before. Actions that need a hold, like
+  self destruct, keep the hold. You have to turn on *Game Telemetry Actions*
+  in the game first (Options → Comms, FOIP, VR & Head Tracking). The Stream Deck
+  page shows GAME beside each command the game runs, and no longer asks you
+  to bind keys for those. Build your deck profile again to use it; *Open in
+  Stream Deck* updates the plugin to 1.2.5.0 first.
+- **Power pips on the MFD.** The POWER page now shows how many pips each
+  system has (weapons, thrusters, shields) and the OUTPUT figures, read off
+  your ship’s own POWER MANAGEMENT screen. The game’s telemetry does not
+  send them. Put the power page up on a cockpit display, then in Log → Read
+  from the game click its four corners once for each ship. Quantum Wake
+  checks the frame through your mark before keeping it, and tells you what
+  it read. The line says the pips come off the screen. If you look away or
+  switch the display to another page, it greys out and says so rather than
+  showing old pips as current. Screen reading has to be on.
+- **Game actions in Star Citizen 5.0.** The game can now run actions for
+  Quantum Wake without a key bound: landing gear, lights, doors, flight
+  modes. You have to allow it first. Settings → Game telemetry has a new line
+  for this: turn on *Game Telemetry Actions* in the game (Options → Comms,
+  FOIP, VR & Head Tracking), or press *Add the line* to put it in your
+  user.cfg. *Ask the game for its list* reads which actions your build
+  offers. The game never offers combat actions. Nothing uses them yet: the
+  Stream Deck and voice commands switch to them in the next versions, and
+  keep pressing keys for anything the game does not offer.
+- **The telemetry reader matches CIG's published definition.** CIG made the
+  telemetry API official on 18 December, and what Quantum Wake already read
+  matched their definition field for field. It now also reads the parts it
+  had left out, and today's PTU shows no difference from it.
+- **Clearer passphrase messages.** When the game locks every call out for a
+  second after wrong passphrases, or has no passphrase yet, the telemetry
+  line now says so in words instead of showing a bare error code.
+- **Loops on the recon.** A **Loop** button now sits at the foot of the
+  recon, beside *Plan the run now*. It lists the circuits through the recon's
+  stations that carry a load on every hop and come back to where they began,
+  each with what a lap makes and what a hop makes, priced from the kiosks you
+  read, never UEX. A circuit is offered once, starting at the station you
+  are at when it passes through it. They are ranked by profit a hop, because
+  no distances are known and a hop is the only measure of the flying. *Worth
+  flying* does not apply to loops: every hop is flown anyway, so a small load
+  home beats an empty hold. On a three-station recon with a 1,200 SCU hold,
+  a quarter-hold floor had cut every hop back to the start, so no loop
+  closed.
+- **Fly this loop.** The Run tab follows a loop lap after lap instead of
+  ending: it shows the ring with the next station lit, *Lap 2 · hop 1 of 3*,
+  and what each lap made. Every hop carries the best load your latest
+  kiosk prices give for the wallet you have. A load you are carrying goes to
+  the next station on the ring, even when another buyer pays a little more.
+  If your latest prices stop paying on a hop, the hop keeps the load and
+  prices it was planned with rather than dropping out of the ring. The MFD's
+  cargo row reads *LAP 2*.
+- **Routes in four tabs.** The page had grown to ten sections down one
+  scroll. It now opens on tabs: **Plan** (your ship, the active flight plan,
+  refuel, and the UEX run finder with its cargo opportunities), **Run** (the
+  run you are flying and the rep run), **Your prices** (runs from your own
+  kiosk reads) and **Recon** (the price checklist). The page remembers the
+  last tab, *Fly this run* takes you to Run, and the tabs show a dot while a
+  run is being flown and the recon's progress (3/15).
+- **Settings open over the page instead of standing in it.** *Route filters*,
+  the stations, capital and hold your kiosk runs and recon use, and a new
+  recon each open in a panel. Your prices and Recon show what they are
+  planning with in one line (6 of 6 stations · 1,800,000 aUEC · 1,200 SCU ·
+  prices up to a day old), with a button to change it. *Done*, Escape or a
+  click outside closes the panel, and every change applies as you make it.
+  The *Route filters* button counts the filters you have changed.
+- **"Plan the run now" answers in moments again.** Once the price book held a
+  few evenings of kiosk reads, every Routes call that placed them (the price
+  book, the recon checklist, the run at the end) took ten seconds or more, and
+  together they kept *Plan the run now* waiting for most of a minute. The app
+  re-read every stored session once for each kiosk screen it placed; it now
+  reads them once a call. The Now page and the MFD were slowed the same way
+  after each kiosk read during a recon or a run, and are fixed with it.
+- **The cargo transfer clock is said aloud.** While the hangar loads or
+  unloads, the voice says "Ten minutes left on cargo autoload", "Five minutes
+  left on cargo autoload" and "Cargo autoload complete" as the clock gets
+  there, so you can leave the kiosk and come back when the ship is free. If
+  you start the app part-way through, it only says the marks still ahead of
+  you. It has its own row under Settings → Callouts, so you can turn it off
+  there, and it speaks under the same switches as the other callouts.
+- **Price recon among the stations you ticked.** On Routes, *Price recon*
+  has a new box, *Only the stations I ticked under Your prices*: tick the
+  stations you mean to fly between under *Your prices*, and *Suggest stations* picks
+  its stops among those and no others, ignoring the system setting.
+- **Game telemetry is ready for Star Citizen 5.0's passphrase.** From the
+  latest 5.0 PTU, the game only lets a program read its telemetry when it
+  sends a passphrase. The game makes this passphrase itself and saves it in
+  your game profile. Quantum Wake now reads it from there, so there is
+  nothing to copy. If it cannot find one, or the game refuses it,
+  Settings → Game telemetry says so and has a box to paste the passphrase
+  from the game's options (Game Telemetry Passphrase). The live game asks
+  for no passphrase and works as before.
+- **A WEAPONS page on the MFD.** Under Live → Stores (and on POWER's left side),
+  it lists every gun on your ship by its in-game name and size, each with a
+  light: ready, powered but not ready, or off. A diamond marks the guns the
+  current weapon group fires, and the group's name shows when the game sends
+  it. Gimbals, staggered fire and your decoys and noise sit underneath. The
+  buttons switch weapons power, step through weapon groups, and toggle
+  staggered fire, gimbals, decoys and noise. Everything on it comes from the
+  game's telemetry, once you have turned it on. The Now page's Instruments
+  card and the Telemetry page draw it too, beside Flight and Power. Nothing is
+  estimated: the game does not send heat, ammunition or
+  damage for a gun, so the page does not show them.
+- **Who you meet on Nyx I, beside where the loot is (Star Citizen 5.0).** In
+  an item's Places list, a place in a faction's land now says how the game
+  sets up meeting its people: combat encounters in Moraine, Shattered Blade,
+  First Legion and outlaw land (in amber), social ones in Shubin, Rayari,
+  Covalex, People's Alliance and settler land. The Nyx place names it lists,
+  such as "Battlefall Farm", turn out to be built from the game's own name
+  lists, so they are very likely what the game shows, though nobody has
+  checked one on screen yet.
+- **Insurance claims from the game files, and 5.0's new claim rules.** A
+  ship's window shows its standard and expedited claim wait and its expedite
+  fee straight from your install, so they appear without the community feed
+  (they match it on 331 of its 332 ships). On Star Citizen 5.0 it adds the
+  claim group the hull is in, such as starter ships waiting and paying 0.8×,
+  and the new repeat-claim chain: up to 5 claims, each waiting 2.4× longer
+  and costing 1.75× more. These are shown as factors, not added up into
+  minutes, because no log records how long a claim took.
+- **Loot on Nyx I by whose land it is (Star Citizen 5.0).** 5.0's new
+  settlements, camps and outposts on Nyx I each belong to a faction's land:
+  Shubin, Rayari, Covalex, First Legion, Moraine, Shattered Blade, the
+  People's Alliance, or outlaws or settlers. The land changes what their crates
+  roll. A Shattered Blade camp can give Doomsday gear that a Shubin settlement
+  never does, and outlaw land makes slaver armour the likeliest find. The
+  Loot page now shows each land as a kind of place of its own, with its own
+  odds, and lists 1,230 places on Nyx I by the names the map files give them.
+  The game's star map does not list these places, so the names are the
+  files' and may differ from the ones on screen. Nothing changes on the live
+  game.
+- **Ship fabricators craft armour faster (Star Citizen 5.0).** The
+  fabricators aboard the Anvil Carrack and Carrack Expedition, and the Drake
+  Clipper and Ironclad Assault, make armour in seven tenths of the time.
+  Every armour blueprint on the Crafting page now shows that time beside the
+  standard one, and its blueprint window names the ships. Everything else
+  takes the same time at any fabricator. Nothing changes on the live game.
+- **Guild emblems.** Each guild on the Reputation page shows the header its
+  Career board carries in the game, with the guild's emblem on it. For the
+  Academy of Science that header is the only copy of its emblem in the 5.0
+  files: the logo the game names for it is missing from the build.
+- **Which board a contract is on (Star Citizen 5.0).** Reference → Missions
+  says whether a contract is posted on a guild's Career board, and whose, or
+  on a local Notice board: "Career board · United Resource Workers" beside
+  its type, and in the mission window. A new filter shows one board at a
+  time, or only the contracts offered through the mobiGlas. Where each board
+  physically stands is not shown yet. Nothing changes on the live game,
+  where every contract is offered through the mobiGlas.
+- **Guilds on the Reputation page (Star Citizen 5.0).** Each guild with a
+  Career board - United Resource Workers, the Mercenary Guild, the
+  Interstellar Transport Guild and the Academy of Science - is listed from
+  your installed game, before you have photographed it: its rank path with
+  the reputation each rank starts at, how many contracts pay it standing and
+  how much, and which companies post on its boards. Your rank appears once a
+  Rep app screenshot of the guild has been read. A guild's page and a
+  company's page show the same rank names, so a guild screenshot is now put
+  on the guild ladder rather than the company one, and its estimate uses the
+  guild's own thresholds. Nothing changes on the live game until 5.0.
+- **Stream Deck mode keys keep working in 5.0.** 5.0 changes the operator-mode
+  switches (Quantum, Mining, Salvage, Scan and Next Mode) to fire only on a
+  quick tap: a key held a little too long now does nothing. Those keys now
+  always send a quick tap, which works on the live game too. Voice commands
+  already pressed them briefly, and the door commands still find their keys
+  after 5.0 moves them to another group in the keybindings.
+- **Event loot shows up on the Loot page.** The DCDelving armour boxes, the
+  SOO weapon caches, and the Stormbreaker, Orbageddon, Rock Cracker,
+  Welcome to Nyx and other event containers listed nothing, because the game writes
+  their filter as "take every event's gear out, then put this event's back"
+  and the app read only the first half. 79 containers on the live game now
+  list what they can roll; the other 254 are unchanged.
+- **Ready for 5.0's loot themes.** 5.0 moves rarity, faction and tech/wealth
+  flavour out of each crate and into shared themes. Read the old way, the
+  5.0 PTU's crates lost their rarity odds. They are back: of the crates both
+  versions have, 1,212 of 1,215 keep the rarity the live game gives them.
+  Faction crates keep their own faction's gear and no other faction's. A
+  place's own faction and flavour are not applied yet, because the app does
+  not know which location each crate sits in.
+- **Wikelo specials go by their own names.** The RSI Polaris Wikelo Special
+  showed as a plain RSI Polaris, and in 5.0 the six new specials would have
+  done the same: the Pitbull and M80 Wikelo Sneak Specials, the Starlite and
+  Ironclad Wikelo Work Specials, and the Tiburon and Ironclad Assault Wikelo
+  War Specials. They now read as the game names them. No other ship's name
+  changed: all 1,097 on the live game and 1,105 on the 5.0 PTU were checked.
+- **FLIGHT shows DECOUPLED and CRUISE** beside FLYING: flight modes the page
+  has no button for, straight from the game's telemetry. Cruise has not been
+  seen in a recording yet.
+- **BODY shows radiation** beside the air, and names it at the top in red
+  when it is above zero. It is the game's figure as sent, with no unit,
+  because nothing above zero has been recorded yet.
+- **Downed, the MFD shows your body.** When the game's telemetry says you
+  are down, FLIGHT turns into BODY with DOWNED at the top. The frame that
+  follows the action turns to it at once, like a fight, and it ends when
+  you respawn, die or take a seat. The game has never sent this event in a
+  recording yet, so the first time you go down is its real test.
+- **Follow the action keeps count.** MFD setup now says, under the ticks,
+  what the frame did over the last week: how often it turned the page and
+  why, how many of those turns you pressed away from within ten seconds, and
+  how often it lit a button instead. Turns you keep pressing away from mean
+  a tick to take off. The record stays on your PC.
+- **A checklist for one evening in game.** `docs/mfd-in-game-checklist.md`
+  lists what to look for on the MFD while you fly. `tools\record-evening.ps1`
+  records the game's telemetry in one-minute pieces while you play, so the
+  pages can be checked against what the game sent.
+- **Star Citizen 5.0's own readings on the MFD.** 5.0's telemetry sends
+  things 4.10's never did, and the pages now show them. FLIGHT shows NAV,
+  SCM or STEALTH beside FLYING, and a QT line during a quantum jump (state,
+  spool, calibration, destination, distance, ETA). POWER shows the hull. On
+  SHIELDS, a READ line gives the shield's level and each face, numbered in
+  the order the game sends them. CrimeStat shows on FLIGHT and BODY. None of
+  this has been seen in a real 5.0 stream yet, so each figure is shown as
+  the game sends it.
+- **"Hull critical", spoken.** On 5.0 the game reports the hull, so the
+  voice calls it when it falls under a quarter, and again only after it has
+  climbed back past 40 %. It is its own row under Settings → Callouts. Until
+  a recorded clip ships, it is said in the Windows voice.
+- **Free keys are no longer handed out twice.** While Star Citizen is
+  running, the app cannot change your keybindings directly. It saves an
+  import file instead, and the game only reads it once you load it. Until
+  now, every later offer (Stream Deck, MFD setup, Cougars) was worked out
+  as if those keys were still free, so the same keys went out again. Once
+  both files were loaded, one key did two things: on one install Doors also
+  fired Scan, and Quantum Jump also switched the weapons off. Keys waiting
+  in an import file now count as taken.
+- **Keys that do two things are found and fixed.** The Stream Deck page and
+  MFD setup list every key the app gave to two actions. The action on your
+  deck keeps the key and the other gets one of its own, on the same
+  confirming click as before. Keys you or the game share on purpose, like
+  Loading Area and Dock on RAlt + N, are left alone. A key that moves shows
+  its new key on the deck once you download and install the profile again.
+- **Keys waiting for the game say so.** The pages no longer offer "Give them
+  free keys" again for keys already given. They name the keys and the
+  console command that loads them (`pp_rebindkeys
+  layout_quantumwake-deck_exported.xml`), then Refresh bindings.
+- **Dock / Undock has its own picture** on the deck. Before, it drew the
+  same flight arrow as five other keys in Flight.
+- **Fewer, fuller Stream Deck folders.** The first page of a 15-key deck had
+  twelve folders side by side, several with only a handful of keys. Power,
+  Shields, Doors, Scan and Tractor Beam now open from a new **Ship Systems**
+  folder, which also holds Power All, Engines, Shield Power and Weapon Power.
+  The first page now has seven folders: Flight, Combat, Ship Systems,
+  Utilities (was Ship & Utilities), Mining, Salvage and Ground Vehicle, plus
+  Extended if you pick it. Quantum Jump moved into Flight, beside Quantum
+  Mode. If you pick only one of the five, it stays on the first page rather
+  than sit alone inside Ship Systems.
+- **Commands picked from "All game commands" join the folder they belong
+  in** instead of getting a folder of their own for each game category. Lock
+  All Doors used to come out as a "Cockpit" folder with two keys, and Set
+  Guns Mode as "Seats and Operator Modes". A command that a ready-made key
+  already presses becomes that key. Your saved choice keeps every key; build
+  the profile again and open it in Stream Deck to get the new folders.
+- **Cargo transfer timer.** Buy at a commodity kiosk with automated loading
+  and the hangar takes minutes to put the crates aboard - 10:51 for 1,728 SCU
+  on the evening this was built - before the ship can be taken out. The game
+  writes the purchase to its log and nothing about that clock, so the app
+  reads it off the screen: the kiosk's "Est. loading time" or "Est. unloading
+  time" before you confirm (the timer then starts when the log records the
+  trade), the "Items pending transfer" confirmation, or the Fleet Manager's
+  "Processing Automated Cargo Transaction" row with its time left. Any of
+  them starts a countdown on a new **Cargo transfer**
+  card on Now, a **CARGO 7:18** chip in the MFD's header on every page, and
+  a **CARGO TRANSFER** line at the top of the MFD's CARGO page, naming the
+  ship, the place and, when the log's purchase lines up, what is being
+  loaded. When it reaches zero you get a "Cargo transfer complete" toast.
+  The clock comes from live screen reading or from a screenshot of either
+  screen; the card says how many frames read it, and opening the Fleet
+  Manager again puts a misread digit right. The Fleet Manager also now reads
+  a two-line station (Seraphim Station, not Seraphim) and a focus written
+  off-centre (Heavy Freight).
+
 ### 1.2.140
 
 - **Built on the December .NET security release.** Quantum Wake carries its

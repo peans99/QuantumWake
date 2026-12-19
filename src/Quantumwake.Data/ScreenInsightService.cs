@@ -407,6 +407,33 @@ public sealed class ScreenInsightService(
         reader is null || await reader.PixelsAsync(path, HologramDamage.Area(panel, height), token) is not { } pixels
             ? null : HologramDamage.Read(pixels, height);
 
+    /// <summary>
+    /// The pips on the game's power screen, through the pilot's mark (1.3.53):
+    /// the marked patch drawn flat, written to <paramref name="flatPath"/> for
+    /// the text engine, and measured. See <see cref="PowerPips"/>.
+    /// </summary>
+    public async Task<PowerLook> ReadPowerAsync(
+        string path, PowerMark mark, int width, int height, string flatPath, CancellationToken token = default)
+    {
+        if (reader is null) return PowerLook.Not("this copy has no text engine to read the screen with");
+        var corners = mark.InPixels(width, height);
+        if (await reader.PixelsAsync(path, PowerPips.Bounds(corners), token) is not { } pixels)
+            return PowerLook.Not("the frame's pixels could not be read");
+
+        var flat = PowerPips.Unwarp(pixels, corners);
+        BmpFile.Write(flatPath, PowerPips.Width, PowerPips.Height, flat.BmpRows());
+        var text = PowerPips.Text(await reader.ReadAsync(flatPath, token));
+        if (!text.Page) return PowerLook.Not("the power screen is not where it was marked", text);
+        if (mark.OutputAt is { Length: 2 } was && text.OutputAt is { } now
+            && (Math.Abs(was[0] - now[0]) > PowerPips.Drift || Math.Abs(was[1] - now[1]) > PowerPips.Drift))
+            return PowerLook.Not("the power screen has moved from where it was marked", text);
+
+        var columns = PowerPips.Columns(flat);
+        return columns.Count == 0
+            ? PowerLook.Not("no pips could be found on the power screen", text)
+            : new PowerLook(new PowerReading(columns, text.Output, text.OutputOf), null, text);
+    }
+
     public async Task<ChargeReading?> ReadChargeAsync(string path, ScreenPatch area, int height, CancellationToken token = default) =>
         reader is null || await reader.PixelsAsync(path, area, token) is not { } pixels ? null : ChargeWindow.Read(pixels, height);
 
@@ -471,6 +498,11 @@ public sealed class ScreenInsightService(
         lines = await FreightSecondLook.TakeAsync(lines,
             (patch, treatment, t) => looks.ReadAsync(path, patch, treatment, t), token);
 
+        // The cargo transfer clock under a kiosk's confirmation, which
+        // Windows' engine left out of the whole read; see CargoClockSecondLook.
+        lines = await CargoClockSecondLook.TakeAsync(lines,
+            (patch, treatment, t) => looks.ReadAsync(path, patch, treatment, t), token);
+
         // The rank held is drawn, not written; see RepBars. Only decodes
         // pixels when the frame has rank cards on it.
         var bars = await RepBars.MeasureAsync(lines, (patch, t) => reader.PixelsAsync(path, patch, t), token);
@@ -521,7 +553,7 @@ public sealed class ScreenInsightService(
             Summarise(frame, loadout, item),
             checks, item, loadout, frame.Map, frame.Wallet, frame.Lines, tookMs,
             frame.Contracts, frame.Fleet, frame.Reputation, frame.Kiosk, Mining: frame.Mining,
-            Refinery: frame.Refinery, Freight: frame.Freight);
+            Refinery: frame.Refinery, Freight: frame.Freight, Clock: frame.Clock);
     }
 
     /// <summary>Reads the clipboard for a <c>/showlocation</c> reading.</summary>
@@ -628,6 +660,8 @@ public sealed class ScreenInsightService(
         ScreenKind.Freight when frame.Freight is { } freight =>
             FreightSummary(freight),
         ScreenKind.MobiGlas => "a mobiGlas screen this app cannot read yet",
+        ScreenKind.Unknown when frame.Clock is { Pending: { } left } =>
+            $"a cargo transfer pending, {left:h\\:mm\\:ss} to go",
         // 17 of this install's screenshots read no text at all, every one the
         // same black picture the game saved before the scene drew (1.2.24).
         ScreenKind.Unknown when !frame.Lines.Any(l => l.Count(char.IsLetter) >= 3) =>

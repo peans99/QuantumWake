@@ -285,6 +285,22 @@ public static partial class ScreenFrames
         }
     }
 
+    /// <summary>"00:10:51" as a span; the letters the engine takes for digits are folded first.</summary>
+    internal static TimeSpan? ClockFigure(string text)
+    {
+        var digits = text.Trim().Replace('O', '0').Replace('o', '0').Replace('I', '1').Replace('l', '1').Replace(" ", "");
+        var m = ClockRegex().Match(digits);
+        if (!m.Success) return null;
+
+        var h = int.Parse(m.Groups["h"].Value, CultureInfo.InvariantCulture);
+        var min = int.Parse(m.Groups["m"].Value, CultureInfo.InvariantCulture);
+        var sec = int.Parse(m.Groups["s"].Value, CultureInfo.InvariantCulture);
+        return min < 60 && sec < 60 ? new TimeSpan(h, min, sec) : null;
+    }
+
+    [GeneratedRegex(@"^(?<h>\d{1,2}):(?<m>\d{2}):(?<s>\d{2})$")]
+    private static partial Regex ClockRegex();
+
     /// <summary>
     /// The rows of the LOCAL MARKET VALUE tab: each commodity with the shop's
     /// stock on the name's own line at the right, the state under the name,

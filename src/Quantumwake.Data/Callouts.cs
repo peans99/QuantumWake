@@ -33,6 +33,8 @@ public static class Callouts
         new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.ColdLines[0]),
         new(TelemetryWatch.HydrationKind, Ship, "Hydration low (game telemetry)", TelemetryWatch.HydrationLines[0]),
         new(TelemetryWatch.NutritionKind, Ship, "Nutrition low (game telemetry)", TelemetryWatch.NutritionLines[0]),
+        // From the hangar's transfer clock the screens read (1.2.147): CargoTransferWatch.
+        new(CargoTransferWatch.Kind, Ship, "Cargo autoload: 10 and 5 minutes left, complete", CargoTransferWatch.TenText),
         new("identified", Combat, "Target identified", "Target identified: Vanduul Blade"),
         new("hostile", Combat, "Hostile", "Hostile target identified: Vanduul Blade"),
         new("likely", Combat, "Unknown contact, likely hull", "Unknown contact, likely Anvil Arrow"),
@@ -42,6 +44,8 @@ public static class Callouts
         new("territory", Combat, "Entering hostile territory", "Entering hostile territory"),
         // From the game's telemetry stream (1.2.74), not the screen: TelemetryWatch.
         new(TelemetryWatch.HitKind, Combat, "Taking hits (game telemetry)", TelemetryWatch.HitText),
+        // Star Citizen 5.0's own hull figure (1.3.44): TelemetryWatch.
+        new(TelemetryWatch.HullKind, Combat, "Hull critical (game telemetry, 5.0)", TelemetryWatch.HullText),
         new("objective-health", Missions, "Escort or objective health low", "Escort hull below 50 percent"),
         new("objective", Missions, "New objective", "New objective"),
         new("objective-done", Missions, "Objective complete", "Objective complete"),

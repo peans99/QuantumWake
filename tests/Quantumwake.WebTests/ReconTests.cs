@@ -67,6 +67,46 @@ public class ReconTests
         Assert.Contains("UEX 1,376", body);
     }
 
+    /// <summary>
+    /// "Only the stations I ticked above" (1.2.146): the stations ticked under
+    /// Your kiosk prices go along, and the system is left out of the ask.
+    /// </summary>
+    [Fact]
+    public void Suggesting_among_the_ticked_stations_sends_them_and_not_the_system()
+    {
+        var page = Fresh();
+        const string url = "/api/recon/suggest?capital=100000&scu=96&stops=4&minFill=0.25&minProfit=0&place=Everus%20Harbor&place=Seraphim%20Station";
+        page.Serve(url, Suggestion);
+
+        page.Do("""
+            kioskBook = { stations: [{ place: 'Everus Harbor' }, { place: 'Seraphim Station' }, { place: 'Area18' }] };
+            kioskPicked = ['Everus Harbor', 'Seraphim Station'];
+            __dom.node('#recon-ticked').checked = true;
+            reconTickedChanged();
+            await suggestRecon();
+            """);
+
+        Assert.Contains("GET " + url, page.Fetched());
+        Assert.Contains("Only the 2 stations I ticked under Your prices", page.NodeText("#recon-ticked-label"));
+        Assert.Contains("UEX expects Everus Harbor → Seraphim Station", page.NodeText("#recon-body"));
+    }
+
+    [Fact]
+    public void Suggesting_among_one_ticked_station_asks_for_another_instead()
+    {
+        var page = Fresh();
+
+        page.Do("""
+            kioskBook = { stations: [{ place: 'Everus Harbor' }, { place: 'Seraphim Station' }] };
+            kioskPicked = ['Everus Harbor'];
+            __dom.node('#recon-ticked').checked = true;
+            await suggestRecon();
+            """);
+
+        Assert.DoesNotContain(page.Fetched(), f => f.Contains("/api/recon/suggest"));
+        Assert.Contains("Tick at least two stations", page.NodeText("#recon-state"));
+    }
+
     [Fact]
     public void Starting_sends_the_ticked_stations_with_the_capital_and_hold()
     {

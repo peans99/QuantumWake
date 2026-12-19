@@ -47,6 +47,8 @@ public class TelemetryPaneTests
         Assert.False(page.Truth("__dom.node('#telemetry-pane').hidden"));
         Assert.Contains("SPEED", page.NodeText("#telemetry-pane-fly"));
         Assert.Contains("DECOY", page.NodeText("#telemetry-pane-power"));
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-weapons-card').hidden"));
+        Assert.True(page.NodeText("#telemetry-pane-weapons").Length > 0);
         var ship = page.NodeText("#telemetry-pane-ship");
         Assert.Contains("ANVL Hornet F7C Mk2", ship);
         Assert.Contains("closed, locked", ship);
@@ -93,7 +95,7 @@ public class TelemetryPaneTests
     public void The_pilot_picks_what_the_page_shows_and_it_is_remembered()
     {
         var page = Shown(Telemetry(Ship));
-        Assert.Equal(4, page.Count("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').length"));
+        Assert.Equal(5, page.Count("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').length"));
 
         // Untick Flight and Ship: their cards go, the others stay.
         page.Do("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').find(b => b.dataset.part === 'fly').click();");

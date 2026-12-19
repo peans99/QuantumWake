@@ -80,6 +80,13 @@ public sealed record NowState
     /// <summary>The newest kiosk visit the price book has, or null when no kiosk has been read.</summary>
     public NowPrices? Prices { get; init; }
 
+    /// <summary>
+    /// Hangar cargo transfers still loading, or done within the last
+    /// <see cref="CargoTransferBook.Linger"/>, soonest end first. Empty when no
+    /// screen has shown one.
+    /// </summary>
+    public IReadOnlyList<NowTransfer> Transfers { get; init; } = [];
+
     /// <summary>The price recon in progress, or null when none is.</summary>
     public NowRecon? Recon { get; init; }
 
@@ -280,6 +287,51 @@ public sealed record NowKioskMove(
 /// </summary>
 /// <param name="Place">Where the pilot stood; null when the logs cannot say.</param>
 /// <param name="Commodities">Every commodity priced on the visit, either tab.</param>
+/// <summary>One hangar cargo transfer's clock, for the Now card and the MFD.</summary>
+/// <param name="Left">
+/// Seconds to go when this snapshot was made, never below zero. Sent beside
+/// <paramref name="EndsAt"/> so a page on another device counts down from the
+/// server's word rather than from its own clock, which may not agree.
+/// </param>
+/// <param name="Reads">Frames that read the clock: one is a single OCR read.</param>
+/// <param name="Commodity">What the counter sold, when a purchase in the log lines up with the clock; null otherwise.</param>
+/// <param name="Scu">How much of it, with <paramref name="Commodity"/>.</param>
+/// <param name="Sell">True when the trade that lines up was a sale - the hangar unloading rather than loading.</param>
+public sealed record NowTransfer(
+    DateTimeOffset EndsAt,
+    int Left,
+    bool Done,
+    string? Ship,
+    string? Place,
+    string Source,
+    DateTimeOffset ReadAt,
+    int Reads,
+    string? Commodity,
+    int? Scu,
+    bool? Sell)
+{
+    /// <summary>
+    /// The trade that started a clock first read at <paramref name="firstReadAt"/>: the
+    /// newest one in the quarter hour before it. The kiosk shows the clock
+    /// seconds after the purchase (8 s on 15 Dec 2026); the Fleet Manager can
+    /// be opened any time in the ten minutes after, so a frame read later than
+    /// that names no cargo rather than borrowing the wrong one.
+    /// </summary>
+    public static CommodityTrade? TradeFor(DateTimeOffset firstReadAt, IReadOnlyList<CommodityTrade> trades) =>
+        trades.Where(t => t.At <= firstReadAt + TimeSpan.FromMinutes(1) && t.At >= firstReadAt - TimeSpan.FromMinutes(15))
+            .MaxBy(t => t.At);
+
+    public static IReadOnlyList<NowTransfer> From(
+        IReadOnlyList<CargoTransfer> current, DateTimeOffset now, IReadOnlyList<CommodityTrade> trades, Func<string?, string?> name) =>
+        [.. current.Select(t =>
+        {
+            var trade = TradeFor(t.FirstReadAt, trades);
+            var left = (int)Math.Ceiling(Math.Max(0, (t.EndsAt - now).TotalSeconds));
+            return new NowTransfer(t.EndsAt, left, left == 0, t.Ship, t.Place, t.Source, t.ReadAt, t.Reads,
+                trade is null ? null : name(trade.ResourceId), trade?.Quantity, trade?.IsSell);
+        })];
+}
+
 public sealed record NowPrices(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -310,6 +362,7 @@ public sealed record NowRecon(
 /// <param name="Next"><c>buy</c>, <c>sell</c> or <c>done</c>.</param>
 /// <param name="Kiosk">The kiosk to open there, so live reading takes its prices.</param>
 /// <param name="To">On a buy, where the load is going.</param>
+/// <param name="Lap">On a loop, the lap being flown; 0 on a run that ends.</param>
 public sealed record NowRun(
     string Next,
     string? Commodity,
@@ -319,7 +372,8 @@ public sealed record NowRun(
     string? To,
     double Realized,
     int Delivered,
-    int HopsLeft);
+    int HopsLeft,
+    int Lap = 0);
 
 public sealed record NowScreen(
     string Shot,
@@ -421,6 +475,17 @@ public sealed partial class LiveSessionService : BackgroundService
     /// a saved session's history.
     /// </remarks>
     private readonly List<TimelineEntry> _screenNotes = [];
+
+    /// <summary>
+    /// "Cargo transfer complete", one per transfer whose clock ran out while
+    /// the app was running. One that ran out before it started is not news:
+    /// the pilot was there, or was not, and either way it is over.
+    /// </summary>
+    private readonly List<TimelineEntry> _transferNotes = [];
+    private readonly DateTimeOffset _startedAt = DateTimeOffset.Now;
+
+    /// <summary>Ten minutes, five minutes and done, said aloud as the transfer clocks cross them.</summary>
+    private readonly CargoTransferWatch _cargoWatch = new();
 
     /// <summary>One feed entry per kiosk visit, updated in place as its frames arrive.</summary>
     /// <remarks>
@@ -734,6 +799,7 @@ public sealed partial class LiveSessionService : BackgroundService
         var recon = ReconNow(summary);
         var prices = PricesNow(location.Current?.DisplayName, recon);
         var run = RunNow(summary);
+        var transfers = TransfersNow(summary);
 
         // Looked up per snapshot rather than cached on the join: the pilot
         // may write the note *because* of what this stay is doing to them, and
@@ -789,6 +855,7 @@ public sealed partial class LiveSessionService : BackgroundService
             RecentEvents = Feed(),
             Screen = screen,
             Prices = prices,
+            Transfers = transfers,
             Recon = recon,
             Run = run,
             Contracts = NowContract.OpenIn(summary, EventsPaid(), _library.IssuerOf),
@@ -847,7 +914,7 @@ public sealed partial class LiveSessionService : BackgroundService
     }
 
     private IReadOnlyList<TimelineEntry> Feed() =>
-        [.. _recent.Concat(_screenNotes).Concat(_priceNotes).Concat(_runNotes.Values)
+        [.. _recent.Concat(_screenNotes).Concat(_priceNotes).Concat(_runNotes.Values).Concat(_transferNotes)
             .OrderByDescending(entry => entry.At)
             .Take(40)
             .Select(Named)
@@ -1009,6 +1076,49 @@ public sealed partial class LiveSessionService : BackgroundService
         }
 
         return new NowScreen(latest.Shot, latest.ShotAt, latest.Kind.ToString(), latest.Summary, latest.Checks);
+    }
+
+    /// <summary>
+    /// The cargo transfers a screen has timed, and a feed entry for each one
+    /// that finishes while the app is watching.
+    /// </summary>
+    private IReadOnlyList<NowTransfer> TransfersNow(SessionSummary summary)
+    {
+        if (_screen?.Transfers is not { } book) return [];
+
+        var now = DateTimeOffset.Now;
+
+        // A trade the kiosk gave an estimate for starts its clock when the
+        // log writes it, whether or not the confirmation then reads: on
+        // 15 Dec 2026 Windows' engine read none of the three.
+        foreach (var trade in summary.Trades.Where(t => t.At >= now - TimeSpan.FromMinutes(30)))
+            book.Start(trade.At, trade.IsSell);
+
+        var current = book.Current(now);
+
+        // Watched on every snapshot, voice or not, so switching the voice on
+        // mid-load does not read the marks already passed as just crossed.
+        // Under the same switches as every callout: the clock comes from
+        // reading the screen, and the voice speaks while that is on.
+        foreach (var call in _cargoWatch.See(current, now))
+        {
+            _logger.LogInformation("Cargo callout: {Text}", call.Text);
+            if (_voice is not null && _liveScreen?.Current is { Enabled: true } live && live.Speaks(call.Kind))
+                _voice.Say(call.Text);
+        }
+
+        foreach (var t in current)
+        {
+            if (t.EndsAt > now || t.EndsAt < _startedAt) continue;
+            if (_transferNotes.Any(n => n.At == t.EndsAt)) continue;
+
+            var where = string.Join(" · ", new[] { t.Ship, t.Place }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            _transferNotes.Add(new TimelineEntry(t.EndsAt, "cargo-ready", "Cargo transfer complete",
+                where.Length > 0 ? where : "by the clock the screen showed"));
+            if (_transferNotes.Count > 10) _transferNotes.RemoveAt(0);
+        }
+
+        return NowTransfer.From(current, now, summary.Trades, _library.CommodityName);
     }
 
     /// <summary>
@@ -1188,7 +1298,7 @@ public sealed partial class LiveSessionService : BackgroundService
 
         var n0 = status.Next;
         return _run = new NowRun(n0.Kind, n0.Commodity, n0.Place, n0.Kiosk, n0.Units, n0.To,
-            status.Realized, status.Delivered.Count, status.HopsLeft);
+            status.Realized, status.Delivered.Count, status.HopsLeft, status.Lap);
     }
 
     /// <summary>

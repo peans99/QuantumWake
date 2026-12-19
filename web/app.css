@@ -5122,10 +5122,7 @@ th.sortable.sort-asc::after { content: " ▴"; color: var(--cyan); }
 .route-run-controls-head > .muted, .route-results-head > .muted { max-width: 440px; margin: 0; text-align: right; font-size: 10.5px; line-height: 1.4; }
 .route-run-primary { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
 .route-run-primary .search { width: 178px; }
-.route-advanced-controls { margin-top: 11px; border-top: 1px solid rgba(45, 82, 109, .55); }
-.route-advanced-controls summary { display: flex; gap: 8px; padding: 9px 0 2px; color: var(--cyan); cursor: pointer; font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-.route-advanced-controls summary span { color: var(--dim); letter-spacing: 0; text-transform: none; }
-.route-advanced-controls .controls { padding: 10px 0 2px; }
+.prompt-count { color: var(--cyan); font: 10px var(--mono); }
 .route-results-workspace { border-left: 2px solid var(--cyan-deep); }
 .route-results-head { padding-bottom: 9px; border-bottom: 1px solid rgba(45, 82, 109, .5); }
 .route-results-workspace .caption { max-width: 112ch; margin: 10px 0 12px; line-height: 1.5; }
@@ -5607,6 +5604,9 @@ body.overlay .toast {
 .now-refinery-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .now-refinery-list li.want .what { color: var(--amber); }
 .now-refinery-list .refinery-collect { margin-left: auto; }
+.now-transfer-clock { font-variant-numeric: tabular-nums; }
+.now-transfer-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.now-transfer-list li.want .what { color: var(--amber); }
 .toast.refinery { border-left-color: var(--green); }
 .toast.refinery-due { border-left-color: var(--amber); }
 
@@ -5876,6 +5876,7 @@ button.search-hit:hover { background: var(--panel); color: var(--cyan-hot); }
 .point-head .select { min-width: 0; }
 .point-belief .warn { color: var(--amber); }
 .point-facts .warn { color: var(--amber); }
+.loot-places-table .warn { color: var(--amber); }
 .point-card.shared::before { background: var(--dim); }
 .point-head.shared { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
 .point-name-read { font-size: 14px; font-weight: 600; color: var(--text); }
@@ -7398,6 +7399,12 @@ body.overlay.high-contrast .now-status-label, body.overlay.high-contrast .card-l
 .rep-rung.held .rep-rung-name { color: var(--text); }
 .rep-change { font-size: 12px; }
 .rep-foot { font-size: 11px; }
+/* The whole width of the list it sits in, with its own cards in the same grid. */
+.rep-guilds { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--gap); align-items: start; margin-top: 18px; }
+.rep-guilds > h3, .rep-guilds > p { grid-column: 1 / -1; margin: 0; }
+.rep-guilds-heading { margin: 0; color: var(--dim); font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.rep-guild-thresholds, .rep-guild-members { font-size: 11px; }
+.rep-guild-banner { display: block; width: 100%; max-width: 652px; height: auto; border-radius: 3px; margin-bottom: 8px; }
 .rep-trend-wrap { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .rep-trend-chart { display: grid; grid-template-columns: minmax(54px, max-content) minmax(0, 1fr); gap: 6px; align-items: stretch; }
 .rep-trend-axis { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 2px 0; color: var(--dim); font: 10px/1.1 var(--mono); text-align: right; overflow: hidden; }
@@ -9090,6 +9097,8 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .deck-categories { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 24px; }
 .deck-category { display:flex; align-items:center; gap:8px; border:1px solid var(--rule); border-radius:7px; padding:8px 10px; cursor:pointer; font-size:12px; }
 .deck-category-selected { background:rgba(119,216,240,.05); border-color:#385268; }
+.deck-category-child { border-style:dashed; }
+.deck-category .deck-category-parent { font:10px var(--sans, inherit); margin-right:-4px; }
 .deck-category .deck-command-icon { width:19px; height:19px; }
 .deck-category .deck-command-icon svg { width:18px; height:18px; }
 .deck-category small { font:10px var(--mono); }
@@ -9119,6 +9128,10 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .mcp-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 6px 0; font-size: 12px; }
 .mcp-line b { min-width: 92px; color: var(--cyan-hot, #7fe4ff); }
 .mcp-line code, .mcp-setup p code { word-break: break-all; }
+/* The 5.0 passphrase field (1.3.34): as wide as the line allows, up to a point. */
+.telemetry-pass input { flex: 1 1 260px; min-width: 0; max-width: 460px; }
+/* .mcp-line is display:flex, which beats the hidden attribute. */
+.telemetry-pass .mcp-line[hidden] { display: none; }
 .mcp-try { margin-top: 12px; }
 .mcp-try h4 { margin: 0 0 4px; font-size: 12px; }
 .mcp-try ul { list-style: none; margin: 4px 0 0; padding: 0; }
@@ -9153,10 +9166,10 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 /* Game telemetry (1.2.71): what the game sends now, as label and value. */
 #settings-telemetry .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
 #settings-telemetry .toggle input { margin-top: 3px; }
-.telemetry-cfg { margin: 8px 0 4px 26px; }
-.telemetry-cfg p { margin: 0; font-size: 12px; }
+.telemetry-cfg, .telemetry-pass { margin: 8px 0 4px 26px; }
+.telemetry-cfg p, .telemetry-pass p { margin: 0; font-size: 12px; }
 .telemetry-cfg code { white-space: pre; }
-.telemetry-cfg .mcp-line { align-items: center; gap: 8px; }
+.telemetry-cfg .mcp-line, .telemetry-pass .mcp-line { align-items: center; gap: 8px; }
 #telemetry-cfg-path { margin-top: 4px; word-break: break-all; }
 /* The deck's telemetry choice (1.2.116), above the export buttons. */
 .deck-lamps { margin: 12px 0 4px; }
@@ -9166,7 +9179,7 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 .telemetry-now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0 26px; font-size: 12px; }
 .telemetry-now dt { color: var(--muted); }
 .telemetry-now dd { margin: 0; font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) { .telemetry-cfg, .telemetry-now { margin-left: 0; } }
+@media (max-width: 700px) { .telemetry-cfg, .telemetry-pass, .telemetry-now { margin-left: 0; } }
 @media (max-width: 700px) { .mcp-snippet { margin-left: 0; } }
 /* .toggle does not wrap on its own, and these notes are sentences. */
 #settings-mcp .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; margin-top: 6px; }
@@ -9379,6 +9392,9 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .now-instruments-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
 .now-instruments-status .state { color: var(--hot); }
 .now-instruments-status .warning { color: #041018; background: #ffb054; padding: .1em .38em; border-radius: .2em; }
+.now-instruments-status .mode { border: 1px solid currentColor; padding: .05em .34em; border-radius: .2em; opacity: .85; }
+#now-instruments-figure ul.guns, #telemetry-pane-power ul.guns { font-size: 12px; margin-top: .5em; }
+.now-instruments-figure p.read-line { font-size: 12px; }
 .now-instruments-lamps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35em; font-size: 11px; font-weight: 700; }
 .now-instruments-lamp { text-align: center; padding: .25em 0; border-radius: .25em; letter-spacing: .04em; border: 1px solid #21343d; color: #5d7480; background: #050a0c; }
 .now-instruments-lamp.nominal { color: #5fbf8a; border-color: #1f4a35; }
@@ -9479,6 +9495,17 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .recon-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); }
 .recon-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .recon-route { margin-top: 12px; }
+/* Loops (1.2.149) */
+.recon-loops { margin-top: 12px; }
+.recon-loops[hidden] { display: none; }
+.recon-loops > p.muted { font-size: 12px; margin: 4px 0 8px; }
+.kiosk-route.loop { border-left: 3px solid var(--cyan); }
+.loop-ring { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; font-size: 12px; }
+.loop-stop { border: 1px solid var(--rule); background: var(--panel); padding: 2px 8px; color: var(--dim); }
+.loop-stop.here { color: var(--text); }
+.loop-stop.next { border-color: var(--cyan); color: var(--text); font-weight: 600; }
+.loop-arrow { color: var(--dim); }
+.loop-laps { font-size: 12px; margin: -2px 0 8px; }
 .recon-kiosk { font-size: 11px; color: var(--cyan); border: 1px solid var(--cyan-deep); padding: 0 6px; }
 
 /* The run being flown (1.2.138) */
@@ -9496,3 +9523,38 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 .kiosk-demand.own:not(.tight) { color: var(--green); }
 .live-read-chip.on { border-left-color: var(--green); }
 .live-read-chip.off { border-left-color: var(--amber); }
+
+/* Routes in four panes (1.2.148): Plan, Run, Your prices, Recon. The tab bar
+   is the shared .subtabs; a pane shows only while its tab is lit. */
+.routes-pane { display: none; }
+.routes-pane.active { display: block; animation: mining-pane-in 180ms ease-out; }
+.routes-tab-note { margin-left: 4px; color: var(--green); font: 10px var(--mono); letter-spacing: 0; }
+
+/* A one-line account of the settings a prompt holds, with the button that
+   opens it: the prompt is opened to change them, not to find out what they are. */
+.prompt-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 8px 11px; border: 1px solid var(--rule); border-left: 3px solid var(--cyan-deep); background: var(--panel); font-size: 12px; }
+.prompt-summary > span { flex: 1 1 320px; }
+.prompt-summary[hidden] { display: none; }
+
+/* A prompt: the settings a job takes once, over the page rather than in it.
+   Not a browser dialog, which would stop the overlay; Escape, Done or a click
+   on the dimmed page puts it away. */
+.qw-prompt { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 9vh 3vw 4vh; background: rgba(3, 8, 14, .72); backdrop-filter: blur(3px); }
+.qw-prompt[hidden] { display: none; }
+.qw-prompt-panel { width: min(980px, 94vw); max-height: 84vh; overflow: auto; padding: 16px 18px 18px; border: 1px solid var(--rule-hot); border-top: 2px solid var(--cyan); background: var(--deep); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); }
+.qw-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.qw-prompt-head h3 { margin: 0; color: var(--text); font-size: 15px; }
+.qw-prompt-panel > p.muted { margin: 0 0 12px; font-size: 12px; line-height: 1.45; }
+.qw-prompt .controls { padding: 2px 0; }
+
+/* Marking the power screen (1.3.53): the last frame, the corners numbered as clicked. */
+.live-power { margin-top: .8em; }
+.live-power-frame { position: relative; display: inline-block; max-width: 100%; margin: .4em 0; cursor: crosshair; }
+.live-power-frame img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line, #333); }
+.live-power-frame .power-dot { position: absolute; transform: translate(-50%, -50%); width: 1.4em; height: 1.4em; border-radius: 50%;
+  background: #ff3d8b; color: #fff; font: 700 11px/1.4em sans-serif; text-align: center; pointer-events: none; box-shadow: 0 0 0 2px #0008; }
+.live-power-marks { margin: .3em 0 0; padding-left: 1.2em; }
+
+/* A deck command the game runs through its own action call (1.3.54). */
+.deck-command-binding kbd.deck-route-game { color: var(--accent, #6fd3e8); border-color: currentColor; text-transform: uppercase; letter-spacing: 0.04em; }
+.deck-command-binding kbd + kbd { margin-left: 4px; }

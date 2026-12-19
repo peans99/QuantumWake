@@ -70,6 +70,31 @@ if (GetOption(args, "--charge") is { } chargeFrames)
     return 0;
 }
 
+// --power-screen <frame> --corners x0,y0,x1,y1,x2,y2,x3,y3 [--out flat.bmp]:
+// the pips on a ship's POWER MANAGEMENT screen, from four corners in the
+// frame's pixels (top-left, top-right, bottom-right, bottom-left) - what the
+// live loop reads once the pilot has marked the screen.
+if (GetOption(args, "--power-screen") is { } powerFrame && GetOption(args, "--corners") is { } cornerText)
+{
+    using var reader = new Quantumwake.Ocr.Onnx.OnnxScreenReader();
+    var corners = cornerText.Split(',').Select(double.Parse).ToArray();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var patch = await reader.PixelsAsync(powerFrame, PowerPips.Bounds(corners));
+    if (patch is null) { Console.WriteLine("no pixels"); return 1; }
+    var flat = PowerPips.Unwarp(patch, corners);
+    var columns = PowerPips.Columns(flat);
+    var pixelsMs = clock.ElapsedMilliseconds;
+    var flatPath = GetOption(args, "--out") ?? Path.Combine(Path.GetTempPath(), "qw-power-flat.bmp");
+    BmpFile.Write(flatPath, PowerPips.Width, PowerPips.Height, flat.BmpRows());
+    var lines = await reader.ReadAsync(flatPath);
+    var text = PowerPips.Text(lines);
+    Console.WriteLine($"{pixelsMs} ms pixels, {clock.ElapsedMilliseconds} ms with text; page {text.Page}, output {text.Output}/{text.OutputOf}"
+        + (text.OutputAt is { } at ? $", OUTPUT at {at[0]:0.000},{at[1]:0.000}" : ""));
+    foreach (var c in columns) Console.WriteLine($"  {c.Name,-5} {(c.Lit == 0 ? "OFF" : $"{c.Lit}/{c.Total?.ToString() ?? "?"}")}");
+    foreach (var l in lines) Console.WriteLine($"    text {l.Left,4:0},{l.Top,4:0} {l.Text}");
+    return 0;
+}
+
 // --ping-places <game cache json>: the places with mineables, what spawns at
 // each, every table ore with no radar row (a spelling the two disagree on),
 // and how often a ping has more than one reading with and without the place.
@@ -175,8 +200,14 @@ if (GetOption(args, "--telemetry-replay") is { } replayFile)
 if (args.Contains("--telemetry"))
 {
     var seconds = double.TryParse(GetOption(args, "--telemetry"), CultureInfo.InvariantCulture, out var s) ? s : 10;
+    // Star Citizen 5.0 asks for a passphrase (1.3.34): --passphrase, or the
+    // one the game saved in the profile of the install --path names.
+    var probeInstall = GetOption(args, "--path") is { } probePath ? GameInstallLocator.FromPath(probePath) : GameInstallLocator.Preferred();
+    var (passphrase, passSource) = GetOption(args, "--passphrase") is { } given
+        ? (given, Quantumwake.Core.Telemetry.TelemetryPassphraseSource.Typed)
+        : Quantumwake.Core.Telemetry.TelemetryPassphrase.Find(probeInstall?.RootPath, null);
     return await TelemetryProbe(GetOption(args, "--endpoint") ?? Quantumwake.Core.Telemetry.TelemetrySchema.DefaultEndpoint,
-        seconds, GetOption(args, "--out"));
+        seconds, GetOption(args, "--out"), passphrase, passSource);
 }
 
 var pathArg = GetOption(args, "--path");
@@ -208,6 +239,16 @@ if (args.Contains("--telemetry-schema"))
     var diffs = Quantumwake.Core.Telemetry.TelemetrySchemaCheck.Compare(found);
     Console.WriteLine($"  ! differences from the table  {diffs.Count}");
     foreach (var d in diffs) Console.WriteLine($"    {d}");
+    // --full (1.3.44): every message and enum as the exe defines it, so a
+    // field the table lacks can be added from its number and type rather
+    // than from a name in the differences.
+    if (args.Contains("--full"))
+    {
+        foreach (var (name, fields) in found.Messages.OrderBy(m => m.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  message {name} {{ {string.Join("; ", fields.Select(f => $"{f.Number} {f.Name}:{(f.TypeName.Length > 0 ? f.TypeName.TrimStart('.') : "t" + f.Type)}{(f.Repeated ? "[]" : "")}"))} }}");
+        foreach (var (name, values) in found.Enums.OrderBy(e => e.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  enum {name} {{ {string.Join(", ", values.Select(v => $"{v.Number} {v.Name}"))} }}");
+    }
     return diffs.Count == 0 ? 0 : 2;
 }
 
@@ -1015,7 +1056,18 @@ if (args.Any(a => a.StartsWith("--loot", StringComparison.OrdinalIgnoreCase)))
     Console.WriteLine($"  items with a named place: {reachable.Count(i => digest.PlacesFor(i).Any(p => p.Name is not null))} of {reachable.Count}; "
         + $"of the logged classes: {seen.Count(i => digest.PlacesFor(i).Any(p => p.Name is not null))} of {seen.Count}");
     foreach (var p in slotPresets.Where(p => !digest.Places.ContainsKey(p)).Order(StringComparer.Ordinal))
-        Console.WriteLine($"  set down in no map file: {p}");
+        Console.WriteLine($"  set down in no map file{(digest.Places.Keys.Any(k => k.StartsWith(p + GameLootPlaces.LandMark, StringComparison.Ordinal)) ? " on its own (see lands below)" : "")}: {p}");
+
+    // 5.0: a place in a faction's land rolls its preset under that land's
+    // themes, so each land is a preset of its own with rolls of its own.
+    var lands = digest.Places.Where(kv => kv.Key.Contains(GameLootPlaces.LandMark)).OrderByDescending(kv => kv.Value.Sum(p => p.Spots)).ToList();
+    if (lands.Count > 0)
+    {
+        var landRolls = digest.Sources.Where(s => s.Preset.Contains(GameLootPlaces.LandMark)).Select(s => s.RollKey).Distinct().Count();
+        Console.WriteLine($"\nPlaces in a faction's land: {lands.Sum(kv => kv.Value.Sum(p => p.Spots))} in {lands.Count} lands, {landRolls} rolls of their own");
+        foreach (var (key, list) in lands)
+            Console.WriteLine($"  {list.Sum(p => p.Spots),5} places, {list.Count,4} names  {LootLabels.Preset(key)}  e.g. {string.Join("; ", list.Where(p => p.Name is not null).Take(3).Select(p => $"{p.Name} ({p.Body})"))}");
+    }
 
     // A destination is the place itself, or somewhere on its body: an id
     // carries its body as a prefix - Stanton1_UGF_HDRSO-Olliff is on Stanton1 -
@@ -1401,9 +1453,12 @@ static int TelemetryReplay(string file, string? only)
 /// this build, which is what the 5.0 PTU did), a gRPC status is the service
 /// refusing, and a bad frame is a bug here.
 /// </remarks>
-static async Task<int> TelemetryProbe(string endpoint, double seconds, string? outFile)
+static async Task<int> TelemetryProbe(string endpoint, double seconds, string? outFile,
+    string? passphrase = null, Quantumwake.Core.Telemetry.TelemetryPassphraseSource passSource = default)
 {
-    using var client = new Quantumwake.Core.Telemetry.TelemetryClient(endpoint);
+    using var client = new Quantumwake.Core.Telemetry.TelemetryClient(endpoint, passphrase);
+    // Where it came from, not what it is: a probe's output gets pasted into issues.
+    Console.WriteLine($"Passphrase {(passphrase is null ? "none" : passSource.ToString())}");
     using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
     using var raw = outFile is null ? null : File.Create(outFile);
 

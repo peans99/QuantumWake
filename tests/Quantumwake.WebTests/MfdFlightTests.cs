@@ -141,7 +141,7 @@ public class MfdFlightTests
     {
         var e = Engine();
 
-        foreach (var page in new[] { "fly", "power" })
+        foreach (var page in new[] { "fly", "power", "weapons" })
         {
             var message = e.Evaluate($"QwMfd.instrument('{page}', {{ available: false, enabled: false }}).message").AsString();
             Assert.Contains("press these switches", message);
@@ -171,8 +171,11 @@ public class MfdFlightTests
         Assert.Equal(21, e.Evaluate("QwMfd.pageIds.indexOf('charge')").AsNumber());
         Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('fly')").AsNumber());
         Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
-        Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
-        Assert.Equal("target,calls,fly,power,shields", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        // Live leads Home since 1.3.62: the menu used in the seat.
+        Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-1','home')").AsString());
+        // Two submenus and the two pages a fight needs (1.3.64).
+        Assert.Equal("vessel,stores,target,calls", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal("fly,power,shields", e.Evaluate("QwMfd.menuItems('vessel').join(',')").AsString());
         Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
         // BODY is FLIGHT out of the seat since 1.2.124; a frame left on it opens FLIGHT.
         Assert.Equal(-1, e.Evaluate("QwMfd.pageIds.indexOf('body')").AsNumber());

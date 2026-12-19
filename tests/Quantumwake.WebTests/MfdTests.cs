@@ -281,7 +281,7 @@ public class MfdTests
         Assert.Contains("Collect the armour", json);
         Assert.Equal("stop", e.Evaluate($"QwMfd.tasks({done})[0].kind").AsString());
         Assert.True(e.Evaluate($"QwMfd.tasks({done})[0].actionId === undefined").AsBoolean());
-        Assert.Contains("NOTHING TO CONFIRM",
+        Assert.Contains("NOTHING PLANNED",
             e.Evaluate("JSON.stringify(QwMfd.rows(QwMfd.pageIds.indexOf('act'),{},{tripId:'t1',stops:[]}))").AsString());
     }
 
@@ -585,12 +585,14 @@ public class MfdTests
     public void EveryPageIsReachableThroughADeepMenuAndHasAWayBack()
     {
         var e = Engine();
-        Assert.Equal(25, e.Evaluate("QwMfd.pageIds.length").AsNumber());
+        Assert.Equal(28, e.Evaluate("QwMfd.pageIds.length").AsNumber());
         Assert.True(e.Evaluate(
-            "QwMfd.pageIds.every(id => QwMfd.trail(id)[0] === 'home'"
+            // The four folded away in 1.3.62 keep their index and lead elsewhere.
+            "QwMfd.pageIds.filter(id => !QwMfd.retired(id)).every(id => QwMfd.trail(id)[0] === 'home'"
             + " && QwMfd.trail(id)[QwMfd.trail(id).length - 1] === id"
             + " && QwMfd.menuItems(QwMfd.parent(id)).includes(id))").AsBoolean());
-        Assert.True(e.Evaluate("QwMfd.pageIds.every(id => QwMfd.icon(id) && QwMfd.caption(id))").AsBoolean());
+        Assert.True(e.Evaluate("QwMfd.pageIds.filter(id => !QwMfd.retired(id)).every(id => QwMfd.icon(id) && QwMfd.caption(id))").AsBoolean());
+        Assert.Equal("task,act,mine,status", e.Evaluate("['contract','list','charge','server'].map(id => QwMfd.resolveCommand(id, 'home')).join(',')").AsString());
 
         Assert.True(e.Evaluate("['prev','next','text-up','text-down','bright-up','bright-down']"
             + ".every(id => QwMfd.commands.some(c => c.id === id)"
@@ -598,9 +600,9 @@ public class MfdTests
         Assert.Equal("back", e.Evaluate("QwMfd.defaults[15]").AsString());
         Assert.Equal("home", e.Evaluate("QwMfd.defaults[13]").AsString());
         Assert.True(e.Evaluate("QwMfd.groups.every(g => QwMfd.parent(g.id) === 'home')").AsBoolean());
-        // Exactly three: home, a category, the screen. Nothing is more than two
-        // presses away, which is the whole point of collapsing the middle tier.
-        Assert.True(e.Evaluate("QwMfd.pageIds.every(id => QwMfd.trail(id).length === 3)").AsBoolean());
+        // Three, home, a category, the screen; four under Live (1.3.64),
+        // whose ship systems and stores are menus of their own.
+        Assert.True(e.Evaluate("QwMfd.pageIds.filter(id => !QwMfd.retired(id)).every(id => QwMfd.trail(id).length === (['fly','power','shields','weapons','loadout','missiles'].includes(id) ? 4 : 3))").AsBoolean());
         // Every entry of a menu has a button: the first five on the top row and,
         // since 1.2.81, the sixth to tenth on the side column.
         Assert.True(e.Evaluate("QwMfd.groups.every(g => QwMfd.menuItems(g.id).length <= 10)").AsBoolean());
@@ -614,7 +616,7 @@ public class MfdTests
     public void MenuKeysFollowTheVisibleCategoryIncludingEmptySlots()
     {
         var e = Engine();
-        Assert.Equal("flight", e.Evaluate("QwMfd.resolveCommand('menu-1','home')").AsString());
+        Assert.Equal("flight", e.Evaluate("QwMfd.resolveCommand('menu-2','home')").AsString());
         Assert.Equal("map", e.Evaluate("QwMfd.resolveCommand('menu-2','flight')").AsString());
         Assert.Equal("services", e.Evaluate("QwMfd.resolveCommand('menu-3','flight')").AsString());
         Assert.Equal("here", e.Evaluate("QwMfd.resolveCommand('menu-5','flight')").AsString());
@@ -622,11 +624,12 @@ public class MfdTests
         // Standing on a screen, the row still offers its siblings.
         Assert.Equal("map", e.Evaluate("QwMfd.resolveCommand('menu-2','nav')").AsString());
 
-        // Combat is Home's fifth slot; Navigation is Flight's first page.
-        Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
-        // Pilot fills all five: Session, Server, Activity, Crew, Log.
-        Assert.Equal("server", e.Evaluate("QwMfd.resolveCommand('menu-2','pilot')").AsString());
-        Assert.Equal("log", e.Evaluate("QwMfd.resolveCommand('menu-5','pilot')").AsString());
+        // Live is Home's first slot since 1.3.62; Navigation is Travel's first page.
+        Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-1','home')").AsString());
+        // Pilot is four since Server folded into Session (1.3.62): the fifth is empty.
+        Assert.Equal("feed", e.Evaluate("QwMfd.resolveCommand('menu-2','pilot')").AsString());
+        Assert.Equal("log", e.Evaluate("QwMfd.resolveCommand('menu-4','pilot')").AsString());
+        Assert.True(e.Evaluate("QwMfd.resolveCommand('menu-5','pilot') == null").AsBoolean());
         Assert.Equal("cargo", e.Evaluate("QwMfd.resolveCommand('cargo','pilot')").AsString());
         Assert.Equal("back", e.Evaluate("QwMfd.effect('back').menu").AsString());
     }
@@ -1004,8 +1007,8 @@ public class MfdTests
     public void ASmallOpeningGetsShortCaptionsRatherThanClippedOnes()
     {
         var e = Engine();
-        Assert.Equal("CNTRCT", e.Evaluate("QwMfd.caption('contract')").AsString());
-        Assert.Equal("CNTR", e.Evaluate("QwMfd.caption('contract', true)").AsString());
+        Assert.Equal("EVENT", e.Evaluate("QwMfd.caption('event')").AsString());
+        Assert.Equal("EVNT", e.Evaluate("QwMfd.caption('event', true)").AsString());
         Assert.Equal("CRGO", e.Evaluate("QwMfd.caption('cargo', true)").AsString());
         Assert.Equal("STAT", e.Evaluate("QwMfd.caption('status', true)").AsString());
 

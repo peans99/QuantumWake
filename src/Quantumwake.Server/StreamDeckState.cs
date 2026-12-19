@@ -66,6 +66,7 @@ public static class StreamDeckState
             f => OnOff(!f.Bool("vehicle.state.flight.settings.ifcs_coupled.active"))),
         ["lights_controller/v_lights"] = new("vehicle.state", f => OnOff(f.Bool("vehicle.state.lights_enabled"))),
         ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.gimbals_locked"))),
+        ["spaceship_weapons/v_weapon_staggered_fire_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.staggered_fire"))),
         ["spaceship_power/v_power_toggle"] = PowerPlant,
         ["spaceship_power/v_power_toggle_thrusters"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.engines"))),
         ["spaceship_power/v_power_toggle_shields"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.shield_generators"))),
@@ -91,6 +92,14 @@ public static class StreamDeckState
         ["spaceship_general/v_toggle_all_doorlocks"] = DoorsLocked,
         ["spaceship_general/v_lock_all_doors"] = DoorsLocked,
         ["spaceship_general/v_unlock_all_doors"] = DoorsLocked,
+        // Where the game keeps them now (1.3.64): the same six moved to
+        // seat_general, and a key is lit by the action it was matched to.
+        ["seat_general/v_toggle_all_doors"] = DoorsOpen,
+        ["seat_general/v_open_all_doors"] = DoorsOpen,
+        ["seat_general/v_close_all_doors"] = DoorsOpen,
+        ["seat_general/v_toggle_all_doorlocks"] = DoorsLocked,
+        ["seat_general/v_lock_all_doors"] = DoorsLocked,
+        ["seat_general/v_unlock_all_doors"] = DoorsLocked,
     };
 
 

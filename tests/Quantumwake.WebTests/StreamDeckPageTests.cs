@@ -43,6 +43,33 @@ public class StreamDeckPageTests
         Assert.Contains("Extended",page.NodeText("#deck-categories"));
     }
     /// <summary>
+    /// Live keys (1.3.55) are a folder nobody's deck should grow by itself, and
+    /// their preview is the key's own drawing of the app's sample reading.
+    /// </summary>
+    [Fact] public void Live_keys_are_opt_in_and_preview_with_their_reading()
+    {
+        var page = new Page();
+        page.Serve("/api/streamdeck?defaults=false", """
+            {"ready":true,"profileFound":true,"version":"1.3.55","commands":[
+             {"id":"preset/gear","group":"Flight","label":"Gear","key":"n","preset":true},
+             {"id":"live/speed","group":"Live Flight","label":"Speed","key":"","preset":true,"since":"1.3.55","live":"speed","style":"bar"}],
+             "parents":{"Live Flight":"Live"}}
+            """);
+        page.Serve("/api/streamdeck/live", """
+            {"items":[],"samples":{"speed":{"title":"SPEED","text":"212 m/s","ratio":0.85}}}
+            """);
+        page.Do("await loadStreamDeck();");
+        Assert.True(page.Truth("deckSelection.has('preset/gear') && !deckSelection.has('live/speed')"));
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/gear'],version:'1.3.54'}); await loadStreamDeck();");
+        Assert.False(page.Truth("deckSelection.has('live/speed')"));
+
+        var svg = page.Text("QWDeckArt.renderLive({ face: deckLiveSamples.speed, status: 'live', style: 'bar' })");
+        Assert.Contains("212 m/s", svg);
+        Assert.Contains("SPEED", svg);
+        Assert.Contains("OFFLINE", page.Text("QWDeckArt.renderLive({ status: 'offline', title: 'Speed' })"));
+        Assert.Contains("STALE", page.Text("QWDeckArt.renderLive({ face: deckLiveSamples.speed, status: 'stale', style: 'bar' })"));
+    }
+    /// <summary>
     /// A remembered choice is exactly what was ticked, so without this the Scan
     /// and Tractor Beam folders (1.2.66) stayed unticked for everyone who had
     /// opened the page before they existed. What the pilot unticked stays off.
@@ -463,7 +490,7 @@ public class StreamDeckPageTests
         var page = new Page();
         page.Serve("/api/telemetry", "{\"available\":false}");
         page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
-        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors",
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
             "{\"moves\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\"}],\"changes\":[{\"actionMap\":\"spaceship_general\",\"action\":\"v_lock_all_doors\",\"input\":\"kb1_rctrl+np_1\"}],\"name\":\"quantumwake-deck\"}");
         page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
 
@@ -477,6 +504,55 @@ public class StreamDeckPageTests
         Assert.Contains("quantumwake-deck", page.BodyOf("/api/controls/bindings"));
         Assert.Contains("kb1_rctrl+np_1", page.BodyOf("/api/controls/bindings"));
         Assert.True(page.Truth("deckKeysPending.has('preset/Doors/lock') || deckSelection.has('preset/Doors/lock')"));
+    }
+
+    /// <summary>
+    /// A key given while the game ran sits in an import file until the game
+    /// loads it (1.2.143). The page says so, with the console command, and
+    /// offers nothing to click: it used to offer the same key again on every
+    /// visit, and each yes wrote the same file again.
+    /// </summary>
+    [Fact]
+    public void Keys_waiting_in_an_import_file_are_named_with_the_command_not_offered_again()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
+            "{\"moves\":[],\"changes\":[],\"waiting\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\",\"command\":\"pp_rebindkeys layout_quantumwake-deck_exported.xml\"}],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+
+        Assert.False(page.Truth("__dom.node('#deck-keys').hidden"));
+        Assert.Contains("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-keys-state"));
+        Assert.Contains("Lock All Doors → RCtrl + Numpad 1, waiting", page.NodeText("#deck-keys-list"));
+        Assert.DoesNotContain("no key in Star Citizen", page.NodeText("#deck-keys-state"));
+        Assert.True(page.Truth("__dom.node('#deck-keys-go').hidden"));
+    }
+
+    /// <summary>
+    /// A key the app gave to two actions is listed apart from a missing one,
+    /// keeps the action on the deck, and moves the other (1.2.143).
+    /// </summary>
+    [Fact]
+    public void A_key_given_twice_is_offered_a_move_for_the_action_off_the_deck()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
+            "{\"moves\":[{\"id\":\"spaceship_scanning/v_scanning_trigger_scan\",\"label\":\"Scan\",\"key\":\"RCtrl + Insert\",\"also\":\"Toggle All Doors, RAlt + F1\"}],"
+            + "\"changes\":[{\"actionMap\":\"spaceship_scanning\",\"action\":\"v_scanning_trigger_scan\",\"input\":\"kb1_rctrl+insert\"}],\"waiting\":[],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+
+        Assert.Contains("1 key does two things", page.NodeText("#deck-keys-state"));
+        Assert.DoesNotContain("no key in Star Citizen", page.NodeText("#deck-keys-state"));
+        Assert.Contains("Scan shares Toggle All Doors, RAlt + F1 → new key RCtrl + Insert", page.NodeText("#deck-keys-list"));
+        Assert.Contains("Give them their own keys", page.NodeText("#deck-keys-go"));
+
+        page.Serve("/api/controls/bindings", "{\"how\":\"live\"}");
+        page.Do("await giveDeckKeys(); await giveDeckKeys();");
+        Assert.Contains("kb1_rctrl+insert", page.BodyOf("/api/controls/bindings"));
+        Assert.Contains("download and install the profile again", page.NodeText("#deck-keys-note"));
     }
 
     [Fact]
@@ -493,5 +569,67 @@ public class StreamDeckPageTests
 
         page.Do("deckKeysWanted.add('spaceship_general/v_unlock_all_doors');");
         Assert.True(page.Truth("deckUnbound().some(c => c.id === 'spaceship_general/v_unlock_all_doors')"));
+    }
+
+    /// <summary>
+    /// Folders inside folders (1.2.144): Power and Shields open from Ship
+    /// Systems rather than standing on the first page beside it, the parent's
+    /// page carries its own keys and then the folders, and every folder still
+    /// goes out with the export. A child picked alone stands on the first page.
+    /// </summary>
+    [Fact]
+    public void Small_folders_open_from_their_parent_and_a_lone_child_stands_on_the_first_page()
+    {
+        var page = new Page();
+        page.Do("""
+            deckParents = { Power: 'Ship Systems', Shields: 'Ship Systems', Scan: 'Ship Systems' };
+            deckCommands = [{id:'gear',group:'Flight',label:'Gear',key:'n'},
+              {id:'all',group:'Ship Systems',label:'Power All',key:'u'},
+              {id:'pip',group:'Power',label:'WPN MAX',key:'1'},
+              {id:'front',group:'Shields',label:'Shield Front',key:'2'},
+              {id:'ping',group:'Scan',label:'Ping',key:'tab'}];
+            deckSelection = new Set(['gear','all','pip','front']); __dom.node('#deck-model').value = '15'; deckPreviewGroup = null; renderDeckPreview();
+            """);
+        Assert.Equal("Flight,Ship Systems", page.Text("deckExportPages()[''][0].filter(Boolean).join()"));
+        Assert.Equal("<,all,Power,Shields", page.Text("deckExportPages()['Ship Systems'][0].filter(Boolean).join()"));
+        Assert.True(page.Truth("deckExportPages().Power[0].includes('pip') && deckExportPages().Shields[0].includes('front')"));
+        Assert.Contains("4 folders", page.NodeText("#deck-count"));
+        // Opening Ship Systems, then Power, and Back returns to Ship Systems.
+        page.Do("deckPreviewGo('Ship Systems', 0); deckPreviewGo('Power', 0);");
+        Assert.Equal("Ship Systems › Power", page.NodeText("#deck-preview-location"));
+        page.Do("deckPreviewBack();");
+        Assert.Equal("Ship Systems", page.Text("deckPreviewGroup"));
+        // Dragging a Shields command from the list opens Shields with Ship Systems behind it.
+        page.Do("deckDragCommand(deckCommands.find(c => c.id === 'front'));");
+        Assert.Equal("Shields|Ship Systems", page.Text("deckPreviewGroup + '|' + deckPreviewTrail[1].group"));
+        // A parent with no keys of its own and one child steps aside.
+        page.Do("deckSelection = new Set(['gear','ping']); deckPreviewGroup = null; renderDeckPreview();");
+        Assert.Equal("Flight,Scan", page.Text("deckExportPages()[''][0].filter(Boolean).join()"));
+        // Taking a parent off the deck takes everything in it.
+        page.Do("deckSelection = new Set(['gear','all','pip','front']); renderDeckPreview(); deckTakeOff('', deckExportPages()[''][0].indexOf('Ship Systems'));");
+        Assert.Equal("gear", page.Text("[...deckSelection].join()"));
+    }
+
+    /// <summary>
+    /// A command picked from the whole catalogue stands in the preset folder
+    /// the server names for it (1.2.144), not a folder for its action map; and
+    /// one a preset already presses becomes that preset when the choice is read.
+    /// </summary>
+    [Fact]
+    public void A_catalogue_pick_joins_its_presets_folder_and_one_a_preset_presses_becomes_it()
+    {
+        var page = new Page();
+        page.Serve("/api/streamdeck?defaults=false", """
+            {"ready":true,"profileFound":true,"version":"1.2.144","parents":{},"commands":[
+             {"id":"preset/Doors/lock","group":"Doors","label":"Lock\nDoors","key":"l","preset":true,"action":"spaceship_general/v_lock_all_doors"},
+             {"id":"spaceship_general/v_lock_all_doors","group":"Vehicles - Cockpit","folder":"Doors","label":"Lock All Doors","key":"l"},
+             {"id":"spaceship_movement/v_transform_deploy","group":"Flight - Movement","folder":"Utilities","label":"Transform Deploy","key":"k"}]}
+            """);
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['spaceship_general/v_lock_all_doors','spaceship_movement/v_transform_deploy'],version:'1.2.144'}); await loadStreamDeck();");
+        Assert.True(page.Truth("deckSelection.has('preset/Doors/lock') && !deckSelection.has('spaceship_general/v_lock_all_doors')"));
+        Assert.Equal("Doors,Utilities", page.Text("deckExportPages()[''][0].filter(Boolean).join()"));
+        // The list of every command keeps the game's own headings.
+        page.Do("__dom.node('#deck-scope').value = 'all'; renderStreamDeck();");
+        Assert.Contains("Flight - Movement", page.NodeText("#deck-commands"));
     }
 }

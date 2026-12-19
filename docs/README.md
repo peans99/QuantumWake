@@ -17,6 +17,7 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [phase-1-core.md](phase-1-core.md) | Build log: the Core parser, what it verified, and the quirks it uncovered. |
 | [phases-2-5.md](phases-2-5.md) | Build log: server, dashboard, map, overlay, and the dormant combat parser. |
 | [mfd-mode.md](mfd-mode.md) | Cougar MFD HUD: pages, paired-display setup, USB profile, the screen-reading summaries it can use and verification. |
+| [mfd-in-game-checklist.md](mfd-in-game-checklist.md) | One evening's checklist for the MFD's telemetry pages in a real game, and the recording script that goes with it (1.2.141). |
 | [screen-insight.md](screen-insight.md) | Reading the screen: saved screenshots, the clipboard and, since 1.1, the game's screen live - local OCR, what is kept, what is checked against logs, the record of fights (1.2.21) and rocks worked (1.2.23), what the reader keeps missing (1.2.24), and what it deliberately cannot claim. |
 | [log-simulator.md](log-simulator.md) | The fake-log generator: how to use it and why it reproduces the format's quirks. |
 | [test-bench.md](test-bench.md) | `bench.ps1`: the app against a fake install and fake telemetry, driven from one page, with the game closed. |
@@ -27,6 +28,8 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [credits.md](credits.md) | Every external resource this app uses, and what was taken from each. |
 | [naming.md](naming.md) | Why the project is called Quantum Wake, and what the name had to survive. |
 | [landscape.md](landscape.md) | Who else builds on Game.log, what overlaps, and what is still ours. |
+| [plan-1.3.md](plan-1.3.md) | Plan, unbuilt: the 1.3 line for Star Citizen 5.0. Two fixes before 5.0 reaches LIVE (Wikelo special names, loot themes), the new systems the app does not read (guilds, mission boards, crafting quality, item recovery), and the local telemetry API to investigate. |
+| [plan-streamdeck.md](plan-streamdeck.md) | Plan, unbuilt: our Stream Deck plugin brought level with CIG's StarDeck (game actions, live keys, pages that follow the pilot, every deck, dials) while keeping what only Quantum Wake does, plus a helper for pilots who choose StarDeck. |
 | [org-network.md](org-network.md) | Plan, unbuilt: pooling blueprints, stashes and prices across an org. |
 | [player-market.md](player-market.md) | Plan, unbuilt: what a pilot will pay rather than what a shop pays, from UEX's marketplace feed. |
 | [precise-poi.md](precise-poi.md) | Marking a place by the coordinates the game hands over, and the line that keeps it out of macro territory. Written as a plan; built in 0.10.28-0.10.45 as the Points page under Flight, with distances from your last copied location and sharing. |

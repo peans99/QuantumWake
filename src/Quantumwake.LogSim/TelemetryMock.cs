@@ -56,6 +56,25 @@ public sealed class TelemetryMock : IAsyncDisposable
     private bool? _worldHeld;
     private WebApplication? _app;
 
+    /// <summary>
+    /// The game's side of the action calls (1.3.52; played properly since
+    /// 1.3.57, see <see cref="GameSdk"/>). It starts with a handful of our own
+    /// presets, enough for the tests; the bench adds every action it can show
+    /// the effect of. The game's real list comes from the game, and is never
+    /// copied in here.
+    /// </summary>
+    public GameSdk Sdk { get; } = new(
+    [
+        new("v_toggle_landing_system", "spaceship_movement", false),
+        new("v_vtol_toggle", "spaceship_movement", false),
+        new("v_flightready", "spaceship_general", false),
+        new("v_toggle_all_doors", "spaceship_general", false),
+        new("v_power_toggle", "spaceship_power", false),
+        new("v_lights", "lights_controller", false),
+        new("mobiglas", "spaceship_hud", false),
+        new("v_invoke_ping", "spaceship_radar", true),
+    ]);
+
     public TelemetryMock(ITelemetryScript script, TimeSpan? interval = null)
     {
         _script = script;
@@ -100,6 +119,28 @@ public sealed class TelemetryMock : IAsyncDisposable
         var app = builder.Build();
 
         app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetrySchema.StreamMethod}", Stream);
+        app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetryActions.ListMethod}", async context =>
+        {
+            await context.Request.Body.CopyToAsync(System.IO.Stream.Null);
+            await Unary(context, TelemetryActions.EncodeList(Sdk.Offered()));
+        });
+        app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetryActions.TriggerMethod}", async context =>
+        {
+            using var body = new MemoryStream();
+            await context.Request.Body.CopyToAsync(body);
+            var bytes = body.ToArray();
+            var length = bytes.Length >= 5 ? (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(1)) : 0;
+            var (action, hold) = TelemetryActions.DecodeTriggerRequest(bytes.AsMemory(5, Math.Min(length, Math.Max(0, bytes.Length - 5))));
+            var answer = Sdk.Trigger(action, hold, World());
+            try
+            {
+                if (answer.DelayMs > 0) await Task.Delay(answer.DelayMs, context.RequestAborted);
+                // No answer at all: hold the call open until the app gives up on it.
+                if (answer.Status is not { } status) { await Task.Delay(Timeout.Infinite, context.RequestAborted); return; }
+                await Unary(context, TelemetryActions.EncodeTriggerResult(status, status == TriggerStatus.Ok ? "" : answer.Why));
+            }
+            catch (OperationCanceledException) { }
+        });
         app.MapGet("/", () => Results.Content(ControlPage, "text/html; charset=utf-8"));
         app.MapGet("/state", () => Results.Ok(State()));
         app.MapPost("/set", async (HttpRequest request) =>
@@ -183,7 +224,8 @@ public sealed class TelemetryMock : IAsyncDisposable
     }
 
     /// <summary>The frame a client would get now, or null in the menu.</summary>
-    public byte[]? FrameNow(ref double previous)
+    /// <param name="consume">False for a look that is not a send: the control page's own state (1.2.141).</param>
+    public byte[]? FrameNow(ref double previous, bool consume = true)
     {
         var now = Now;
         var moment = Script.At(previous, now);
@@ -196,7 +238,10 @@ public sealed class TelemetryMock : IAsyncDisposable
             foreach (var (k, v) in _held)
                 values[k] = v;
             var events = moment.Events.Concat(_pendingEvents).ToList();
-            _pendingEvents.Clear();
+            // A posted event goes to the next frame a client is sent. Until
+            // 1.2.141 the control page's reply took it - /event answers with
+            // State(), which builds a frame - so no client ever saw one.
+            if (consume) _pendingEvents.Clear();
             for (var i = 0; i < events.Count; i++)
                 values[$"events.events[{i}].type"] = events[i];
             return TelemetryEncoder.Encode(values, moment.Sections);
@@ -210,6 +255,13 @@ public sealed class TelemetryMock : IAsyncDisposable
     /// The values a frame sent now would carry, held ones over the script's,
     /// without taking the pending events a real frame would send (1.2.108).
     /// </summary>
+    /// <summary>The frame's values while the game is in the world; null in the menu, as the game's action calls see it.</summary>
+    public IReadOnlyDictionary<string, object>? World()
+    {
+        var previous = Now;
+        return FrameNow(ref previous, consume: false) is null ? null : CurrentValues();
+    }
+
     public IReadOnlyDictionary<string, object> CurrentValues()
     {
         var now = Now;
@@ -226,7 +278,7 @@ public sealed class TelemetryMock : IAsyncDisposable
     private object State()
     {
         var previous = Now;
-        var bytes = FrameNow(ref previous);
+        var bytes = FrameNow(ref previous, consume: false);
         var frame = bytes is null ? null : TelemetryFrame.Decode(bytes);
         lock (_gate)
             return new
@@ -238,7 +290,19 @@ public sealed class TelemetryMock : IAsyncDisposable
                 inWorld = frame is not null,
                 held = _held,
                 values = frame?.Values,
+                // What has been triggered through the action call, newest last (1.3.52).
+                triggered = Sdk.Triggered(),
             };
+    }
+
+    private static async Task Unary(HttpContext context, byte[] message)
+    {
+        context.Response.ContentType = "application/grpc";
+        var prefix = new byte[5];
+        BinaryPrimitives.WriteUInt32BigEndian(prefix.AsSpan(1), (uint)message.Length);
+        await context.Response.Body.WriteAsync(prefix);
+        await context.Response.Body.WriteAsync(message);
+        context.Response.AppendTrailer("grpc-status", "0");
     }
 
     private async Task Stream(HttpContext context)
