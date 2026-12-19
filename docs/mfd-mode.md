@@ -1186,6 +1186,20 @@ app.css by hand**. The instrument sits on the same cyan HUD palette as
 everything else. A phosphor green is what a real F-16 MFD does, and beside this
 app's own screens it read as a different program.
 
+### Crisp, not hazy (1.3.72)
+
+"are our mfd live now bit hazy did we give it a glow" (Nicolas, 2026-12-19).
+We had: 1.3.59 put a cyan drop-shadow or text-shadow under the big figures,
+the gauge arcs and fills, the needles, the status words, the bezel legends and
+their icons, the menu icons and the title, and a 4cqmin halo round the screen.
+Each blur was the colour of what it sat under, so the whole frame read as soft
+focus. Those are gone. What still glows means something: a switch that is on
+(green), a caution (amber), danger and a hostile target (red), lit caution
+lamps, the live dot and the game's answer on a pressed legend. The stores
+page's ship keeps its 1px outline, which is drawn with drop-shadows but is the
+outline, not a haze. Rendered on the bench before and after: the same page,
+sharper figures, needle and arc, nothing moved.
+
 ### Depth, and the game's answer on the legend (1.3.59)
 
 A layer at the end of `mfd.css` gives the frame depth without moving

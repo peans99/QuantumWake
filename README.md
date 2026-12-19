@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.71
+### 1.3.72
 
+- **The MFD is sharp again.** The last restyle put a soft cyan glow under
+  almost every number, gauge, needle, word and icon, which made the screens
+  look slightly out of focus. Those glows are gone. A glow now means
+  something: a switch that is on, a caution, danger or a hostile target.
 - **Stream Deck keys that follow you.** Tick *Follow Me folder* on the
   Stream Deck page and your deck gets a folder whose keys change with what
   you are doing in the game. The keys cover flying, guns and turrets, mining,
