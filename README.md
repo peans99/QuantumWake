@@ -450,8 +450,25 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.75
+### 1.3.76
 
+- **An Actions page for a tablet or touch screen.** *Actions*, next to
+  *Now*, shows your Stream Deck's folders as big touch keys: Flight, Combat,
+  Ship Systems (with Power, Shields, Scan, Tractor Beam and Doors), Mining,
+  Salvage, Ground Vehicle, Utilities, Extended and On foot. A key lights when
+  the game's telemetry says its switch is on. A key the game wants held has
+  a dashed edge, and one press holds it for you. *Follow the game* switches
+  to the folder for what you are doing, the way the deck's Follow Me folder
+  does; pick a folder yourself and it stays.
+- **Presses work the way the Stream Deck's do.** The game runs an action
+  itself when it can; otherwise Quantum Wake presses your key, but only
+  while Star Citizen is the window in front. If you tap a key on this PC and
+  the browser takes the focus, the page tells you the press did not go
+  rather than typing into the browser. A key with no binding is greyed out.
+  The Stream Deck page can give it a free key.
+- **From another device the page shows but does not press yet.** A tablet
+  that opens Quantum Wake over your network sees the keys and lamps, but
+  pressing from another device stays off until it can be paired safely.
 - **A cleaner Now page that works as a second screen.** The top of Now is
   now a console. On the left is where you are, the ship you are in, its
   modes (flying, SCM, gear) and any quantum jump with its distance and time
@@ -477,9 +494,6 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   the overlay's menu now starts with the console instead of the separate
   location, ship and session cards. If you would rather not have the
   console, untick *Console* in Settings → Overlay.
-
-### 1.3.73
-
 - **A tape style for Stream Deck readings.** A reading such as speed,
   altitude or heading can show as a sliding scale under its number, like an
   aircraft's tape. Heading now uses it, and wraps through north like a

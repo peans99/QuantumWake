@@ -181,3 +181,32 @@ them. Tick labels and side notes are dropped at that size; a tile's colour
 still marks a low reading. When both the console and the old status parts
 are ticked, the status card stands down so the two never repeat each other.
 
+## The Actions page (1.3.76)
+
+*Actions*, beside *Now*, is the Stream Deck's command catalogue as touch
+keys, for a second screen or a tablet. It reads the same `/api/streamdeck`
+list the deck page builds profiles from. There is one deck per top-level
+folder, with the folders that open from it (`parents`) as panels of their
+own, plus On foot from the Follow Me situation's default keys. Live readings
+are left out; they are the console's.
+
+- **Lamps** come from `/api/streamdeck/state`'s `lit`, keyed by game
+  action, polled once a second while the page is on screen. They are the
+  same lamps the deck keys show.
+- **Following** opens the deck for the situation that state reports, using
+  the same mapping as Follow Me (1.3.71). Picking a deck by hand turns
+  following off and is remembered.
+- **A press** is `POST /api/game/press` with the command's game action.
+  The game runs it if it can; otherwise the pilot's key is pressed with
+  the hold the binding asks for. The key is only sent while Star Citizen is
+  the window in front (`WindowsGameKeyboard`), so a tap on this PC that
+  moves the focus to the browser is refused, and the page shows the reason
+  under the deck instead of failing silently. A command without a binding
+  is drawn greyed out and cannot be pressed.
+- **From another device** the LAN guard keeps the API read-only, so a
+  tablet sees the keys and lamps but a press is answered 403. The page says
+  so. Pairing a device to allow presses is the next step.
+- **Not in the overlay yet.** An overlay that accepts clicks takes the
+  focus from the game, so its key presses would be refused like a browser's.
+  It needs the game brought back to the front before the key goes down.
+

@@ -30,7 +30,7 @@ const isSnapshot = params.has('snapshot');
    index makes a long cockpit menu scannable without turning it into a set of
    branded game-style icons. */
 const PAGE_GLYPHS = Object.freeze({
-  now: '◉', map: '◎', itinerary: '◇', log: '▤',
+  now: '◉', actions: '⊕', map: '◎', itinerary: '◇', log: '▤',
   jobs: '◆', routes: '↝', contracts: '◈', reputation: '▲', checklists: '☑', blueprints: '▧', wikelo: '✦', events: '✧',
   telemetry: '∿', logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
   spending: '¤', ledger: '▥', commodities: '▰', market: '◫',
@@ -514,6 +514,7 @@ function showView(name) {
   // read on entry so the page is never a stale copy of it.
   if (name === 'controls') loadControls().catch(() => {});
   if (name === 'streamdeck') loadStreamDeck();
+  if (name === 'actions') loadActions().catch(() => {});
   if (name === 'jobs' || name === 'blueprints') loadJobs().catch(() => {});
   if (name === 'checklists') loadChecklists().catch(() => {});
   if (name === 'imports') loadImports().catch(() => {});
@@ -42037,6 +42038,206 @@ function consoleTileNode(t) {
   }
   return tile;
 }
+
+/* ---------- the Actions page (1.3.76) ----------
+   The Stream Deck's folders as touch keys, for a second screen or a tablet:
+   the same curated commands, the same lamps from the game's telemetry, and
+   the same press - through the game first, the key when it cannot. The
+   page asked for by Nicolas on 2026-12-19 for "people with tablet or touch
+   screen".
+
+   A key press is only ever sent while Star Citizen is the window in front
+   (WindowsGameKeyboard), so a tap on this PC that takes the focus is
+   refused rather than typed into the browser, and the page says so. A
+   tablet leaves the game in front; the game's own route needs no focus. */
+const ACTIONS_FOLLOW_KEY = 'qw-actions-follow';
+const ACTIONS_DECK_KEY = 'qw-actions-deck';
+/* Which deck each Follow Me situation (1.3.71) opens. On foot has no folder
+   of its own; it is the situation's own row of player actions. */
+const ACTIONS_FOR_SITUATION = { flight: 'Flight', combat: 'Combat', mining: 'Mining', salvage: 'Salvage', scan: 'Ship Systems', ground: 'Ground Vehicle', foot: 'foot' };
+let actionsData = null;
+let actionsState = null;
+let actionsDeck = null;
+let actionsFollow = true;
+let actionsNote = null;
+let actionsPressing = new Set();
+try {
+  actionsFollow = localStorage.getItem(ACTIONS_FOLLOW_KEY) !== 'off';
+  actionsDeck = localStorage.getItem(ACTIONS_DECK_KEY);
+} catch { /* optional */ }
+
+/**
+ * The decks the page offers, from /api/streamdeck: each top-level folder
+ * with the folders that open from it as panels of their own, then On foot
+ * from its situation. Live readings are the console's, not keys to press.
+ */
+function actionDecks(data) {
+  if (!data?.commands) return [];
+  const parents = data.parents || {};
+  const titles = new Map((data.groups || []).map((g) => [g.name, g.title || g.name]));
+  const keys = (group) => data.commands.filter((c) => c.preset && c.group === group && !c.live);
+  const groups = [...new Set(data.commands.filter((c) => c.preset && !c.live).map((c) => c.group))];
+  const decks = [];
+  for (const group of groups.filter((g) => !parents[g])) {
+    const panels = [{ title: titles.get(group) || group, commands: keys(group) }];
+    for (const child of groups.filter((g) => parents[g] === group)) panels.push({ title: titles.get(child) || child, commands: keys(child) });
+    const live = panels.filter((p) => p.commands.length);
+    if (live.length) decks.push({ id: group, title: titles.get(group) || group, panels: live });
+  }
+  const foot = (data.situations || []).find((s) => s.id === 'foot');
+  const byId = new Map(data.commands.map((c) => [c.id, c]));
+  const footKeys = (foot?.defaults || []).map((id) => byId.get(id)).filter(Boolean);
+  if (footKeys.length) decks.push({ id: 'foot', title: tx('On foot'), panels: [{ title: tx('On foot'), commands: footKeys }] });
+  return decks;
+}
+
+/** The deck on screen: the game's situation while following, else the pilot's pick, else the first. */
+function actionDeckShown(decks, state = actionsState) {
+  const ids = decks.map((d) => d.id);
+  const followed = actionsFollow && state?.situation ? ACTIONS_FOR_SITUATION[state.situation] : null;
+  if (followed && ids.includes(followed)) return followed;
+  if (actionsDeck && ids.includes(actionsDeck)) return actionsDeck;
+  return ids[0] || null;
+}
+
+/** A key's lamp: on, off or moving from the stream, or null where the game says nothing of it. */
+function actionLamp(command, state = actionsState) {
+  return (command.action && state?.lit?.[command.action]) || null;
+}
+
+async function loadActions() {
+  try {
+    actionsData = await getJson('/api/streamdeck');
+  } catch {
+    actionsData = null;
+    actionsNote = { tone: 'warn', text: tx('The key bindings could not be read. Open the game once so it writes them, then come back.') };
+  }
+  await refreshActionsState();
+  renderActions();
+}
+
+async function refreshActionsState() {
+  try {
+    actionsState = await getJson('/api/streamdeck/state');
+  } catch {
+    actionsState = null;
+  }
+}
+
+function renderActions() {
+  const board = $('#actions-board');
+  if (!board) return;
+  const decks = actionDecks(actionsData);
+  const shown = actionDeckShown(decks);
+  $('#actions-follow').checked = actionsFollow;
+
+  const chips = $('#actions-decks');
+  chips.replaceChildren(...decks.map((deck) => {
+    const chip = el('button', 'actions-deck', deck.title);
+    chip.type = 'button';
+    chip.dataset.deck = deck.id;
+    chip.setAttribute('aria-pressed', String(deck.id === shown));
+    return chip;
+  }));
+
+  const live = actionsState?.status === 'live';
+  $('#actions-link').textContent = live ? tx('Lamps live from the game') : tx('Lamps need game telemetry');
+  $('#actions-link').className = `actions-link ${live ? 'live' : ''}`;
+
+  const note = $('#actions-note');
+  note.hidden = !actionsNote;
+  note.textContent = actionsNote?.text || '';
+  note.className = `actions-note ${actionsNote?.tone || ''}`;
+
+  const deck = decks.find((d) => d.id === shown);
+  board.replaceChildren(...(deck?.panels || []).map((panel) => {
+    const box = el('section', 'actions-panel');
+    const head = el('header', 'console-tile-head');
+    head.append(el('span', null, panel.title));
+    const usable = panel.commands.filter((c) => !c.problem).length;
+    if (usable < panel.commands.length) head.append(el('em', null, tx('{count} without a key', { count: panel.commands.length - usable })));
+    box.append(head);
+    const keys = el('div', 'actions-keys');
+    for (const command of panel.commands) keys.append(actionKeyNode(command));
+    box.append(keys);
+    return box;
+  }));
+  if (!deck) board.append(el('p', 'actions-empty', actionsData ? tx('No deck commands are bound yet. The Stream Deck page can give them free keys.') : tx('Reading your key bindings…')));
+}
+
+function actionKeyNode(command) {
+  const lamp = actionLamp(command);
+  const key = el('button', `actions-key${lamp ? ` lamp-${lamp}` : ''}${command.problem ? ' unbound' : ''}${actionsPressing.has(command.id) ? ' pressing' : ''}`);
+  key.type = 'button';
+  key.dataset.command = command.id;
+  key.disabled = Boolean(command.problem) || !command.action;
+  key.title = command.problem ? tx(command.problem) : command.key ? tx('Key {key}', { key: QWDeckArt.prettyKey(command.key) }) : tx('Run by the game');
+  const look = command.appearance || { icon: 'command', color: '#a6bad0' };
+  key.append(deckIcon(look), el('b', null, command.label.replace(/\s+/g, ' ')));
+  const held = command.hold > 0 || command.holdFor > 0 || command.activation === 'delayed_press';
+  if (lamp || held) key.append(el('small', null, lamp ? tx(lamp === 'moving' ? 'moving' : lamp) : tx('hold')));
+  if (held) key.classList.add('held');
+  return key;
+}
+
+/**
+ * One tap, one press. The answer is said only when it is not a plain yes:
+ * a refused key is the thing a pilot needs to know about, a press that went
+ * through shows on the game's own screen and on the lamp.
+ */
+async function pressAction(command) {
+  if (!command?.action || actionsPressing.has(command.id)) return;
+  actionsPressing.add(command.id);
+  renderActions();
+  try {
+    const response = await fetch('/api/game/press', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: command.action }),
+    });
+    if (response.status === 403) {
+      actionsNote = { tone: 'warn', text: tx('Pressing from another device is not on: this page presses only on the PC running Quantum Wake for now.') };
+      return;
+    }
+    const answer = await response.json().catch(() => ({}));
+    actionsNote = answer.sent ? null : { tone: 'warn', text: actionRefusal(command, answer) };
+  } catch {
+    actionsNote = { tone: 'warn', text: tx('Quantum Wake did not answer.') };
+  } finally {
+    actionsPressing.delete(command.id);
+    await refreshActionsState();
+    renderActions();
+  }
+}
+
+/** Why a press did not go, in the page's words where it can say more than the server. */
+function actionRefusal(command, answer) {
+  const why = serverText(answer?.why || answer?.message || '') || tx('the game did not take it');
+  return tx('{label} was not pressed: {why}', { label: command.label.replace(/\s+/g, ' '), why });
+}
+
+$('#actions-decks')?.addEventListener('click', (event) => {
+  const id = event.target?.closest?.('[data-deck]')?.dataset.deck;
+  if (!id) return;
+  actionsDeck = id;
+  // A deck picked by hand stays: following would move it on the next frame.
+  actionsFollow = false;
+  try { localStorage.setItem(ACTIONS_DECK_KEY, id); localStorage.setItem(ACTIONS_FOLLOW_KEY, 'off'); } catch { /* optional */ }
+  renderActions();
+});
+$('#actions-follow')?.addEventListener('change', (event) => {
+  actionsFollow = Boolean(event.target.checked);
+  try { localStorage.setItem(ACTIONS_FOLLOW_KEY, actionsFollow ? 'on' : 'off'); } catch { /* optional */ }
+  renderActions();
+});
+$('#actions-board')?.addEventListener('click', (event) => {
+  const id = event.target?.closest?.('[data-command]')?.dataset.command;
+  const command = actionsData?.commands?.find((c) => c.id === id);
+  if (command) pressAction(command).catch(() => {});
+});
+// The lamps, once a second while the page is on screen.
+setInterval(() => {
+  if (shownView !== 'actions' || document.visibilityState === 'hidden') return;
+  refreshActionsState().then(renderActions).catch(() => {});
+}, 1000);
 
 /* ---------- the Telemetry view (1.2.118) ----------
    The Instruments card shows one picture at a time on Now; this is the whole
