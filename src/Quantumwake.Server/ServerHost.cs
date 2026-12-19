@@ -235,6 +235,7 @@ public static partial class ServerHost
         // The game's telemetry stream (1.2.71): its own switch, off until turned
         // on, reading only from this machine. docs/telemetry.md.
         builder.Services.AddSingleton<TelemetryStore>();
+        builder.Services.AddSingleton(_ => new TelemetryRecorder());
         builder.Services.AddSingleton<TelemetryService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
         // 5.0's game actions (1.3.52): the list the game will run for us and

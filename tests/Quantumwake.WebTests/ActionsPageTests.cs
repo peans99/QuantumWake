@@ -313,3 +313,35 @@ public sealed class ActionsPhoneTests
         Assert.Equal("Flight,Combat", page.Text("__scrolled.join()"));
     }
 }
+
+/// <summary>The telemetry recorder's line in Settings (1.3.81).</summary>
+public sealed class TelemetryRecordingCardTests
+{
+    [Fact]
+    public void The_line_says_what_the_recorder_is_doing()
+    {
+        var page = new Page();
+
+        Assert.Equal("Off.", page.Text("telemetryRecordingLine({ on: false, files: [] })"));
+        Assert.Contains("switched off above", page.Text("telemetryRecordingLine({ on: true, files: [], folder: 'C:\\\\qw' }, { enabled: false })"));
+        Assert.Contains("a file starts with the first frame", page.Text("telemetryRecordingLine({ on: true, files: [], folder: 'C:\\\\qw' }, { enabled: true })"));
+        Assert.Contains("telemetry-20261219-200000.qwtel", page.Text("telemetryRecordingLine({ on: true, file: 'telemetry-20261219-200000.qwtel', since: '2026-12-19T20:00:00Z', frames: 1234, bytes: 2202009 }, { enabled: true })"));
+        Assert.Contains("2.1 MB", page.Text("telemetryRecordingLine({ on: true, file: 'x.qwtel', since: '2026-12-19T20:00:00Z', frames: 1, bytes: 2202009 }, { enabled: true })"));
+        Assert.Contains("512 MB", page.Text("telemetryRecordingLine({ on: false, stopped: 'Stopped at 512 MB so a switch left on cannot fill the disk.' })"));
+    }
+
+    [Fact]
+    public void The_file_being_written_cannot_be_deleted_from_the_list()
+    {
+        var page = new Page();
+        page.Do("""
+            telemetryRecording = { on: true, file: 'b.qwtel', since: '2026-12-19T20:00:00Z', frames: 3, bytes: 900, folder: 'C:\\qw',
+              files: [{ name: 'b.qwtel', bytes: 900, modified: '2026-12-19T20:01:00Z' }, { name: 'a.qwtel', bytes: 5000000, modified: '2026-12-18T22:00:00Z' }] };
+            renderTelemetryRecording();
+            """);
+
+        Assert.True(page.Truth("__dom.node('#telemetry-record-on').checked"));
+        Assert.Equal("a.qwtel", page.Text("[...__dom.node('#telemetry-record-files').querySelectorAll('button')].map((b) => b.dataset.recording).join()"));
+        Assert.Contains("recording", page.NodeText("#telemetry-record-files"));
+    }
+}

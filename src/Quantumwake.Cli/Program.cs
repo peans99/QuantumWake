@@ -1407,15 +1407,14 @@ static string? GetOption(string[] args, string name)
 /// </remarks>
 static int TelemetryReplay(string file, string? only)
 {
-    var bytes = File.ReadAllBytes(file);
-    var frames = new List<Quantumwake.Core.Telemetry.TelemetryFrame>();
-    for (var at = 0; at + 4 <= bytes.Length;)
-    {
-        var length = BitConverter.ToInt32(bytes, at);
-        frames.Add(Quantumwake.Core.Telemetry.TelemetryFrame.Decode(bytes.AsMemory(at + 4, length)));
-        at += 4 + length;
-    }
-    Console.WriteLine($"{file}: {frames.Count} frames");
+    // The CLI's raw files and the app's timed ones (1.3.81) alike; a timed
+    // one labels each change with its UTC time, which is Game.log's clock.
+    var entries = Quantumwake.Core.Telemetry.TelemetryRecording.Read(File.ReadAllBytes(file));
+    var frames = entries.Select(e => Quantumwake.Core.Telemetry.TelemetryFrame.Decode(e.Message)).ToList();
+    string Label(int i) => entries[i].At is { } when ? when.UtcDateTime.ToString("HH:mm:ss.f", CultureInfo.InvariantCulture) : $"#{i}";
+    Console.WriteLine(entries.Count > 0 && entries[0].At is { } from
+        ? $"{file}: {frames.Count} frames, {from.UtcDateTime:yyyy-MM-dd HH:mm:ss} to {entries[^1].At!.Value.UtcDateTime:HH:mm:ss} UTC"
+        : $"{file}: {frames.Count} frames");
 
     var paths = frames.SelectMany(f => f.Values.Keys).Distinct().Where(p => only is null || p.Contains(only, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal);
     foreach (var path in paths)
@@ -1428,7 +1427,7 @@ static int TelemetryReplay(string file, string? only)
             var value = frames[i].Values.GetValueOrDefault(path);
             if (!first && Equals(value, last))
                 continue;
-            steps.Add($"#{i}={Shown(value)}");
+            steps.Add($"{Label(i)}={Shown(value)}");
             last = value;
             first = false;
         }

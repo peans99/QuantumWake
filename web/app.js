@@ -23678,6 +23678,7 @@ async function loadTelemetry() {
     telemetryState = null;
   }
   renderTelemetry();
+  loadTelemetryRecording().catch(() => {});
   if (telemetryState?.enabled && !gameActionsState) loadGameActions();
 }
 
@@ -23873,6 +23874,88 @@ async function postTelemetry(path, change, box, method = 'POST') {
   }
   renderTelemetry();
 }
+
+/* ---------- recording the stream (1.3.81) ----------
+   Asked for after the telemetry review found no 5.0 frame had ever been
+   looked at: the app kept the balance and nothing else. */
+let telemetryRecording = null;
+
+async function loadTelemetryRecording() {
+  try {
+    telemetryRecording = await getJson('/api/telemetry/recording');
+  } catch {
+    telemetryRecording = null;
+  }
+  renderTelemetryRecording();
+}
+
+function recordingSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What the recorder is doing, in one line. */
+function telemetryRecordingLine(state, telemetry = telemetryState) {
+  if (!state) return tx('The recorder did not answer.');
+  if (state.stopped) return tx(state.stopped);
+  if (!state.on) return state.files?.length ? tx('Off. Recordings are kept in {folder}.', { folder: state.folder }) : tx('Off.');
+  if (!state.file) {
+    return telemetry?.enabled
+      ? tx('On: a file starts with the first frame from the game, in {folder}.', { folder: state.folder })
+      : tx('On, but the game\'s telemetry is switched off above, so nothing arrives to record.');
+  }
+  return tx('Recording to {file} since {time}: {frames} frames, {size}.', {
+    file: state.file, time: shortTimeOf(state.since), frames: (state.frames || 0).toLocaleString(QW_DATE_LOCALES), size: recordingSize(state.bytes),
+  });
+}
+
+function renderTelemetryRecording() {
+  const box = $('#telemetry-record-on');
+  if (!box) return;
+  const state = telemetryRecording;
+  box.checked = Boolean(state?.on);
+  box.disabled = !state;
+  $('#telemetry-record-state').textContent = telemetryRecordingLine(state);
+  const list = $('#telemetry-record-files');
+  list.replaceChildren(...(state?.files || []).map((file) => {
+    const row = el('li');
+    row.append(el('code', null, file.name), el('span', 'muted', `${recordingSize(file.bytes)} · ${dateOf(file.modified)} ${shortTimeOf(file.modified)}`));
+    if (file.name !== state.file) {
+      const drop = el('button', 'ghost tiny', tx('Delete'));
+      drop.type = 'button';
+      drop.dataset.recording = file.name;
+      row.append(drop);
+    } else {
+      row.append(el('em', 'muted', tx('recording')));
+    }
+    return row;
+  }));
+}
+
+$('#telemetry-record-on')?.addEventListener('change', async (event) => {
+  const on = Boolean(event.target.checked);
+  try {
+    const response = await fetch('/api/telemetry/recording', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+    if (!response.ok) throw new Error(String(response.status));
+    telemetryRecording = await response.json();
+  } catch {
+    event.target.checked = !on;
+    $('#telemetry-record-state').textContent = tx('The change did not save.');
+    return;
+  }
+  renderTelemetryRecording();
+});
+$('#telemetry-record-files')?.addEventListener('click', async (event) => {
+  const name = event.target?.closest?.('[data-recording]')?.dataset.recording;
+  if (!name) return;
+  const response = await fetch(`/api/telemetry/recordings/${encodeURIComponent(name)}`, { method: 'DELETE' }).catch(() => null);
+  if (response?.ok) telemetryRecording = await response.json();
+  renderTelemetryRecording();
+});
+// The count grows while Settings is open and a recording runs.
+setInterval(() => {
+  if (shownView === 'settings' && telemetryRecording?.on && document.visibilityState !== 'hidden') loadTelemetryRecording().catch(() => {});
+}, 5000);
 
 $('#telemetry-enabled')?.addEventListener('change', (event) => postTelemetry('/api/telemetry', { enabled: event.target.checked }, event.target));
 $('#telemetry-cfg-add')?.addEventListener('click', () => postTelemetry('/api/telemetry/user-cfg'));

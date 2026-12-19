@@ -57,6 +57,7 @@ public sealed class TelemetryService : BackgroundService
     private static readonly TimeSpan RetryAfterEnd = TimeSpan.FromSeconds(1);
 
     private readonly TelemetryStore _store;
+    private readonly TelemetryRecorder? _recorder;
     private readonly ILogger<TelemetryService> _logger;
     private readonly GameInstall? _install;
     private readonly Func<bool> _gameRunning;
@@ -78,8 +79,10 @@ public sealed class TelemetryService : BackgroundService
     private double _rate;
 
     public TelemetryService(TelemetryStore store, ILogger<TelemetryService> logger, GameInstall? install = null,
-        Func<bool>? gameRunning = null, TimeProvider? clock = null, TimeSpan? stallAfter = null)
+        Func<bool>? gameRunning = null, TimeProvider? clock = null, TimeSpan? stallAfter = null,
+        TelemetryRecorder? recorder = null)
     {
+        _recorder = recorder;
         _stallAfter = stallAfter ?? TimeSpan.FromSeconds(10);
         _store = store;
         _logger = logger;
@@ -170,6 +173,8 @@ public sealed class TelemetryService : BackgroundService
             {
                 var frame = TelemetryFrame.Decode(message);
                 Take(frame);
+                // The message as the game sent it (1.3.81), when the pilot asked for a recording.
+                _recorder?.Offer(message, frame, _clock.GetUtcNow());
                 if (first)
                 {
                     Set(TelemetryLink.Streaming, null);
@@ -381,6 +386,13 @@ public static class TelemetryEndpoints
     {
         app.MapGet("/api/telemetry", (TelemetryService service, LogLibrary lib) => Results.Ok(service.Describe(lib.ItemName)));
 
+        // The recorder (1.3.81): its state, its switch, and taking a file away.
+        app.MapGet("/api/telemetry/recording", (TelemetryRecorder recorder) => Results.Ok(recorder.State()));
+        app.MapPost("/api/telemetry/recording", (TelemetryRecordingBody body, TelemetryRecorder recorder) =>
+            Results.Ok(recorder.Switch(body.On)));
+        app.MapDelete("/api/telemetry/recordings/{name}", (string name, TelemetryRecorder recorder) =>
+            recorder.Delete(name) ? Results.Ok(recorder.State()) : Results.NotFound(new { message = "No such recording, or it is the one being written." }));
+
         // The switch, and the address for pointing it at a mock. An address off
         // this machine is refused rather than stored.
         app.MapPost("/api/telemetry", (TelemetrySettingsBody body, TelemetryStore store, TelemetryService service) =>
@@ -448,3 +460,5 @@ public static class TelemetryEndpoints
         });
     }
 }
+
+public sealed record TelemetryRecordingBody(bool On);

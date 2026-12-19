@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.80
+### 1.3.81
 
+- **Record the game's telemetry to a file.** *Settings → Game telemetry →
+  Record the stream to a file* keeps what Star Citizen sends while you play:
+  every change of a state, warning light, name or event the moment it
+  happens, and the gauges once a second, each with its time. About 5 MB an
+  hour, in a folder on this PC that the card names; it stops by itself at
+  512 MB. The recordings are listed with their size, and finished ones can
+  be deleted. This is how the next features get checked against what 5.0
+  really sends before they are built: location, quantum travel, the tracked
+  contract and deaths. The file holds your location, balance and handle and
+  never leaves your PC unless you send it.
 - **The Actions page fits a phone.** A phone pairs the same way a tablet
   does, and on its screen the folders are one row you swipe sideways, the
   keys go three to a row, and the code box and *Pair* button run the full

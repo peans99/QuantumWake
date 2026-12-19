@@ -737,6 +737,31 @@ The stand-in game (below) offers eight actions taken from our own presets,
 not the game's list. It answers UNKNOWN_ACTION and HOLD_NOT_ALLOWED as the
 docs describe.
 
+## Recording it (1.3.81)
+
+*Settings → Game telemetry → Record the stream to a file* keeps the
+stream in `telemetry-recordings/telemetry-<local time>.qwtel` in the app's
+folder, so an evening of 5.0 can be read afterwards. It exists because the
+feature review ([telemetry-review.md](telemetry-review.md)) found that no 5.0
+frame had been looked at, and the CLI probe needs a console open beside the
+game.
+
+- **The file** starts `QWTEL1\n`, then per frame the Unix milliseconds
+  (8 bytes), the length (4) and the message as the game sent it, all
+  little-endian (`TelemetryRecording`). Undecoded, so a field this build's
+  table lacks is still in the file. `--telemetry-replay` reads it and the
+  CLI's untimed files alike, and labels each change with its UTC time,
+  Game.log's clock.
+- **Thinned** (`TelemetryThinning`): kept are the first frame, any frame
+  with an event, any whose sections or non-float values changed, and one a
+  second otherwise. Against the mock's flight, 74 of about 1,150 frames in
+  72 s, 30,627 bytes, with every gear and lamp change at its own time.
+- **Its own switch** in `telemetry-recording.json`, not in the telemetry
+  settings, whose changes remake the connection. One file per recording,
+  opened at the first frame, closed when switched off; it stops itself at
+  512 MB. The file being written cannot be deleted from the card; nothing
+  outside the folder can be named.
+
 ## The mock
 
 For when Star Citizen is not running. The [test bench](test-bench.md) starts it
