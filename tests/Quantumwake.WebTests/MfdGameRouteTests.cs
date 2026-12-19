@@ -51,4 +51,35 @@ public class MfdGameRouteTests
         Assert.False((bool)panel.Eval("noKey.has('" + GSafe + "')")!);
         Assert.False((bool)panel.Eval("face[20].button.classList.contains('no-key')")!);
     }
+
+    /// <summary>
+    /// 1.3.59: the answer also lands on the legend that was pressed, where the
+    /// pilot is looking - GAME when it ran, the game's reason in a word when
+    /// it said no - and nothing at all when the press went by key.
+    /// </summary>
+    [Theory]
+    [InlineData("{ sent: true, route: 'game', key: 'the game' }", "answer-ok", "GAME")]
+    [InlineData("{ sent: false, route: 'game', why: 'Not available where you are now.', word: 'not here' }", "answer-no", "NOT HERE")]
+    [InlineData("{ sent: false, route: 'game', why: 'Older app' }", "answer-no", "REFUSED")]
+    public void The_game_s_answer_lands_on_the_pressed_legend(string answer, string kind, string word)
+    {
+        var panel = Fly();
+        panel.Do($"__fetch.routes['/api/game/press'] = {answer};");
+
+        panel.Press(6);
+
+        Assert.True((bool)panel.Eval($"face[6].button.classList.contains('{kind}')")!);
+        Assert.Equal(word, panel.Eval("face[6].button.dataset.answer")?.ToString());
+    }
+
+    [Fact]
+    public void A_press_that_went_by_key_leaves_no_answer_on_the_legend()
+    {
+        var panel = Fly();
+        panel.Do("__fetch.routes['/api/game/press'] = { sent: true, key: 'N' };");
+
+        panel.Press(6);
+
+        Assert.False((bool)panel.Eval("face[6].button.classList.contains('answer-ok') || face[6].button.classList.contains('answer-no')")!);
+    }
 }

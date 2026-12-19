@@ -108,7 +108,7 @@ public static class GameActions
             var hold = VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action);
             var game = await route.RunAsync(command.ActionMap, command.Action, hold);
             if (!game.UseKey)
-                return Results.Ok(new { sent = game.Ran, route = "game", key = "the game", why = game.Ran ? null : game.Message });
+                return Results.Ok(new { sent = game.Ran, route = "game", key = "the game", why = game.Ran ? null : game.Message, word = game.Word });
             var plan = voice.PlanFor(command);
             if (!plan.CanPress)
                 return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice, lib, route) });

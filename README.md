@@ -450,7 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.58
+### 1.3.59
+
+- **A better-looking MFD.** The cockpit screens have more depth: a glass
+  panel lit from above with corner brackets, legends drawn as keys, switches
+  that are on lit green, gauges that glow, and warning lights that look lit.
+  Nothing has moved, so your button layout is as it was. Warning lights the
+  game flashes now flash on the MFD too, and when you press a button the game
+  runs, its legend shows the answer for a moment: green **GAME**, or amber
+  with the game's reason (**NOT HERE**, **BLOCKED**, **TOO SOON**). The line at
+  the bottom of the screen still says it in full.
 
 - **Stream Deck keys that move and answer back.** Every key has a new look:
   lit from above in its own colour, a pressed key sinks and its border lights

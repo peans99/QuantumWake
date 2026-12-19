@@ -1063,6 +1063,29 @@ app.css by hand**. The instrument sits on the same cyan HUD palette as
 everything else. A phosphor green is what a real F-16 MFD does, and beside this
 app's own screens it read as a different program.
 
+### Depth, and the game's answer on the legend (1.3.59)
+
+A layer at the end of `mfd.css` gives the frame depth without moving
+anything: a glass panel lit from above with corner brackets, legends drawn as
+keycaps, a switch that is on lit green instead of a bare outline, gauges with a
+gradient (`#qw-arc` in `mfd.html`) and a glow, and caution lamps that look
+lit. The layout, class names and sizes are the ones above, so every placement
+test still holds. It is scoped to the frame; the dashboard's Instruments card
+keeps its own look. Colours keep their meaning: cyan a reading, green on,
+amber a caution, red now. Danger readings beat once a second.
+
+Two behaviours came with it:
+
+- **A lamp the game flashes flashes** (`MAJOR_FLASHING`, `MINOR_FLASHING`),
+  once a second. Before, it was drawn the same as a steady one.
+- **The legend that was pressed shows the game's answer** for 1.4 s: green
+  GAME when it ran the action, amber with the reason in a word (NOT HERE,
+  BLOCKED, TOO SOON, from `word` in the answer to `/api/game/press`) when it
+  said no. The line at the foot of the screen still says it in full. A press
+  that went by key shows nothing on the legend; the key's flash is the answer.
+
+Reduced motion turns all of the movement off, as before.
+
 ## Verification
 
 Verified on 2026-09-09:

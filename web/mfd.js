@@ -898,6 +898,21 @@ async function refreshGameButtons() {
     drawLabels();
   } catch { /* without the list, every button is treated as Quantum Wake's */ }
 }
+/* What the game made of a press, on the legend that was pressed (1.3.59):
+   green with GAME when it ran, amber with its reason in a word when it said
+   no. The line at the foot of the screen still says it in full; this is the
+   answer where the pilot's eyes already are. */
+const ANSWER_MS = 1400;
+function answerOn(number, kind, word) {
+  const button = face[number]?.button;
+  if (!button) return;
+  clearTimeout(button.answerTimer);
+  button.classList.remove('answer-ok', 'answer-no');
+  void button.offsetWidth; // restart the animation on a second press
+  button.dataset.answer = word;
+  button.classList.add('answer-' + kind);
+  button.answerTimer = setTimeout(() => { button.classList.remove('answer-ok', 'answer-no'); delete button.dataset.answer; }, ANSWER_MS);
+}
 async function pressGame(id, number) {
   const owned = gameOwned.get(number);
   if (owned) { note(say('Button {number} is Star Citizen’s own: {action}. Free it in MFD setup.', { number, action: owned.label })); return; }
@@ -907,8 +922,12 @@ async function pressGame(id, number) {
       body: JSON.stringify({ id }), signal: AbortSignal.timeout(8000) });
     const result = await response.json();
     if (!response.ok) { note(result.message || say('The game has no such action.')); return; }
-    if (result.route === 'game' && !result.sent) { note(say('{caption}: the game said no. {why}', { caption, why: result.why || '' })); return; }
+    if (result.route === 'game' && !result.sent) {
+      answerOn(number, 'no', (result.word || say('refused')).toUpperCase());
+      note(say('{caption}: the game said no. {why}', { caption, why: result.why || '' })); return;
+    }
     if (result.sent) {
+      if (result.route === 'game') answerOn(number, 'ok', say('GAME'));
       note(result.route === 'game' ? say('{caption}: done in the game', { caption }) : say('{caption}: sent {key}', { caption, key: result.key }));
       // The faces as pressed (QwMfd.shieldStep): what SHIELDS draws.
       const faces = QwMfd.shieldStep(shieldFaces, id);
@@ -1032,7 +1051,7 @@ function drawInstrument(showing, visibleExtra) {
   drawPipLine(figure, model.pips);
   drawHullLine(figure, model);
   const lamps = add(figure, 'div', 'lamps');
-  for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state, l.label);
+  for (const l of model.lamps) add(lamps, 'span', 'lamp ' + l.state + (l.flash ? ' flash' : ''), l.label);
   // No gun row on POWER in 1.3 (1.3.43): the WEAPONS page lists every gun.
   if (model.off) add(figure, 'p', 'instrument-off', model.off);
 }

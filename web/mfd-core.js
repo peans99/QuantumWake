@@ -1156,7 +1156,9 @@ window.QwMfd = (() => {
     return {
       kind: 'power',
       hull: hullShare && { ...hullShare, level: hullShare.ratio === null ? 'plain' : hullShare.ratio < .25 ? 'danger' : hullShare.ratio < .5 ? 'warn' : 'ok' },
-      lamps: LAMPS.map(k => ({ label: k.toUpperCase(), state: lampState(v['vehicle.state.annunciators.' + k]) })),
+      // A lamp the game flashes flashes here too (1.3.59), as on the deck.
+      lamps: LAMPS.map(k => ({ label: k.toUpperCase(), state: lampState(v['vehicle.state.annunciators.' + k]),
+        flash: /_FLASHING$/.test(v['vehicle.state.annunciators.' + k] || '') })),
       bars: [bar(say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', .2),
         bar(say('QUANTUM'), 'vehicle.state.flight.instruments.quantum_fuel', .2),
         bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2)].filter(Boolean),

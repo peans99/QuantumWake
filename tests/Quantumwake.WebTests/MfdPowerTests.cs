@@ -164,6 +164,21 @@ public class MfdPowerTests
         Assert.Equal(28, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
     }
 
+    /// <summary>A lamp the game flashes flashes on the MFD too (1.3.59), as on the deck.</summary>
+    [Fact]
+    public void A_lamp_the_game_flashes_is_marked_to_flash()
+    {
+        var e = Core();
+        e.Execute("""
+            var m = QwMfd.instrument('power', { enabled: true, link: 'streaming', values: {
+              'vehicle.state.class_name': 'MISC_Hull_B',
+              'vehicle.state.annunciators.misl': 'MAJOR_FLASHING', 'vehicle.state.annunciators.shld': 'MINOR_FLASHING',
+              'vehicle.state.annunciators.hit': 'MAJOR_ON' } });
+            """);
+
+        Assert.Equal("SHLD:minor,MISL:major", e.Evaluate("m.lamps.filter(l => l.flash).map(l => l.label + ':' + l.state).join(',')").AsString());
+    }
+
     [Fact]
     public void Power_centre_is_a_caution_panel_gauges_and_counts()
     {
@@ -181,6 +196,8 @@ public class MfdPowerTests
 
         Assert.Equal("PWR:nominal,WPN:major,THR:off,SHLD:minor,COOL:off,QDRV:off,RADR:off,PROX:off,HIT:off,MISL:off",
             e.Evaluate("m.lamps.map(l => l.label + ':' + l.state).join(',')").AsString());
+        // Steady lamps are not flagged; the flashing one is in the test below.
+        Assert.False(e.Evaluate("m.lamps.some(l => l.flash)").AsBoolean());
         // No quantum fuel in the frame: no gauge for it, rather than an empty one.
         Assert.Equal("HYDROGEN 99%,BOOST 10%!", e.Evaluate("m.bars.map(b => b.label + ' ' + b.text + (b.warn ? '!' : '')).join(',')").AsString());
         // proto3 leaves a zero out: noise missing its amount has none left.
