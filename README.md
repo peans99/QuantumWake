@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.83
+### 1.4.0
 
 - **Money from the game's own balance.** With *Game telemetry* on, the app
   now counts the hours the game was sending your balance, and from that:
