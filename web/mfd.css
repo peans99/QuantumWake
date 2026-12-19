@@ -532,3 +532,44 @@ h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-backgrou
 #instrument .lamp.flash { animation: qw-lamp-flash 1s steps(1, end) infinite; }
 @keyframes qw-lamp-flash { 50% { background: #0b161c; color: var(--dim); box-shadow: none; } }
 
+
+/* LOADOUT (1.3.60): the F/A-18 stores page. The ship is a flat planform with
+   its outline glowing (the drop-shadows draw the outline: the canvas is
+   transparent round the silhouette); stations are boxes round it with a
+   line to the hardpoint. Green ready, amber powered and not ready, dim off,
+   a dashed box for a station the stream does not list; the weapon group's
+   stations boxed bright. Missiles are the fit, so their boxes stay quiet. */
+#instrument.loadout { gap: 1cqh; }
+/* The drawing takes what the page has left rather than a height of its own,
+   so the stores pages never scroll when they could fit: the station boxes are
+   laid out in whatever box this turns out to be. */
+#mfd[data-screen="loadout"] #content, #mfd[data-screen="missiles"] #content { display: flex; flex-direction: column; }
+#mfd[data-screen="loadout"] #instrument, #mfd[data-screen="missiles"] #instrument { flex: 1 1 0; min-height: 0; }
+.loadout { position: relative; flex: 1 1 0; min-height: 24cqh; }
+#mfd[data-screen="loadout"] #title, #mfd[data-screen="missiles"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
+.loadout-model { position: absolute; left: 27%; width: 46%; top: 0; bottom: 0; }
+.loadout-model canvas { filter: drop-shadow(0 0 1px #8fe6f2) drop-shadow(0 0 1px #59cee0) drop-shadow(0 0 6px rgb(89 206 224 / .45)); }
+.loadout-stations { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; font-family: inherit; }
+.loadout.empty { display: flex; align-items: center; justify-content: center; height: auto; min-height: 16cqh; }
+.loadout-note { color: var(--muted); text-align: center; font-size: clamp(9px, 2.6cqmin, 18px); margin: 0 6%; }
+.loadout-stations .station { fill: rgb(6 16 22 / .88); stroke: #2a5568; stroke-width: 1.2; }
+.loadout-stations .station.ready { stroke: #4fd48a; }
+.loadout-stations .station.held { stroke: #ffb054; }
+.loadout-stations .station.mixed { stroke: #ffb054; stroke-dasharray: 5 3; }
+.loadout-stations .station.unlisted { stroke-dasharray: 3 4; opacity: .7; }
+.loadout-stations .station.rack { stroke: #4b7d93; }
+.loadout-stations .station.group { stroke-width: 2.6; filter: drop-shadow(0 0 4px rgb(79 212 138 / .7)); }
+.loadout-stations .leader { fill: none; stroke: #3f6b7d; stroke-width: 1; }
+.loadout-stations .leader.ready { stroke: rgb(79 212 138 / .7); }
+.loadout-stations .leader.held, .loadout-stations .leader.mixed { stroke: rgb(255 176 84 / .7); }
+.loadout-stations .hardpoint { fill: #0d1c22; stroke: #6f9fb3; stroke-width: 1.2; }
+.loadout-stations .hardpoint.ready { fill: #4fd48a; stroke: none; filter: drop-shadow(0 0 3px #4fd48a); }
+.loadout-stations .hardpoint.held, .loadout-stations .hardpoint.mixed { fill: #ffb054; stroke: none; }
+.loadout-stations .hardpoint.rack { fill: #12313d; stroke: var(--glow); }
+.loadout-stations text { stroke: none; fill: var(--ink); font-weight: 700; letter-spacing: .04em; }
+.loadout-stations text.sta-number { fill: var(--muted); }
+.loadout-stations text.sta-state { fill: var(--muted); letter-spacing: .1em; }
+.loadout-stations text.sta-state.ready { fill: #4fd48a; }
+.loadout-stations text.sta-state.held, .loadout-stations text.sta-state.mixed { fill: #ffb054; }
+p.read-line.loadout-foot { justify-content: center; }
+.loadout-stations .missile-dot { fill: #c9f7fb; stroke: #0a1a20; stroke-width: 1; filter: drop-shadow(0 0 2px rgb(89 206 224 / .8)); }

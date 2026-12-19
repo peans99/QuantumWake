@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'WEAPONS'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'WEAPONS', 'LOADOUT', 'MISSILES'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -136,6 +136,10 @@ window.QwMfd = (() => {
       icon: 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6z' },
     { id: 'weapons', label: 'Page · Weapons', caption: 'WEAPONS', short: 'WPN',
       icon: 'M2.5 10.5h13l2-2h4v5h-4l-2-2h-7l-1.5 5h-2.5l1.5-5h-3.5zM15.5 13.5v3' },
+    { id: 'loadout', label: 'Page · Loadout', caption: 'LOADOUT', short: 'LOAD',
+      icon: 'M12 2.5c.9 0 1.4 1.2 1.4 2.6V9l6.6 4v1.8l-6.6-2v3.6l2.1 1.6V20L12 19l-3.5 1v-2l2.1-1.6v-3.6l-6.6 2V13l6.6-4V5.1c0-1.4.5-2.6 1.4-2.6zM5 9.5v3M19 9.5v3' },
+    { id: 'missiles', label: 'Page · Missiles', caption: 'MSL', short: 'MSL',
+      icon: 'M4 20 15.5 8.5M15.5 8.5l2-5 3 3-5 2zM6.5 17.5l-3-1M6.5 17.5l1 3M10 14l-2.5-.8M10 14l.8 2.5' },
     { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
       icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
@@ -221,12 +225,12 @@ window.QwMfd = (() => {
     /* WEAPONS (1.3.14) is the sixth, so it is on the menu's side column and
        on POWER's, which it grew out of; the top row holds five. */
     { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Target, landing, power, shields, weapons, callouts and your body, as they happen',
-      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons'] }
+      children: ['target', 'calls', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'] }
   ];
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Checklist',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons', loadout: 'Loadout', missiles: 'Missiles' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -370,6 +374,11 @@ window.QwMfd = (() => {
     // doors and their locks (1.3.20), boxed while open / locked.
     weapons: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
       g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+    // LOADOUT and MSL (1.3.60) are WEAPONS drawn on the ship, so they keep its buttons.
+    missiles: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+    loadout: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
     // Each face on the side it raises, front over back: left and right sit level.
     shields: [g('spaceship_defensive/v_shield_raise_level_forward'), g('spaceship_defensive/v_shield_raise_level_left'),
       g('spaceship_defensive/v_shield_raise_level_back'), null, null],
@@ -381,8 +390,14 @@ window.QwMfd = (() => {
       g('spaceship_general/v_flightready'), null],
     shields: [g('spaceship_defensive/v_shield_raise_level_up'), g('spaceship_defensive/v_shield_raise_level_right'),
       g('spaceship_defensive/v_shield_raise_level_down'), g('spaceship_defensive/v_shield_reset_level'), null],
+    // The fifth steps WEAPONS, LOADOUT (the guns on the ship), MSL (the
+    // missiles on it) and round again (1.3.60), as the jet's stores pages do.
     weapons: [g('spaceship_power/v_power_toggle_weapons'), g('spaceship_weapons/v_weapon_preset_next'), g('spaceship_weapons/v_weapon_preset_prev'),
-      g('spaceship_weapons/v_weapon_staggered_fire_toggle'), null],
+      g('spaceship_weapons/v_weapon_staggered_fire_toggle'), 'loadout'],
+    loadout: [g('spaceship_power/v_power_toggle_weapons'), g('spaceship_weapons/v_weapon_preset_next'), g('spaceship_weapons/v_weapon_preset_prev'),
+      g('spaceship_weapons/v_weapon_staggered_fire_toggle'), 'missiles'],
+    missiles: [g('spaceship_power/v_power_toggle_weapons'), g('spaceship_weapons/v_weapon_preset_next'), g('spaceship_weapons/v_weapon_preset_prev'),
+      g('spaceship_weapons/v_weapon_staggered_fire_toggle'), 'weapons'],
   };
   /* The game actions the two pages press, for setup to find the ones with
      no key and offer them free ones in one go. */
@@ -834,7 +849,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -987,7 +1002,7 @@ window.QwMfd = (() => {
       const known = names?.[raw] || null;
       const ready = v[`weapons.weapons[${i}].ready_to_fire`] === true;
       const powered = ready || v[`weapons.weapons[${i}].is_powered`] === true;
-      guns.push({ raw, name: known?.name ? String(known.name).toUpperCase() : weaponLabel(cls),
+      guns.push({ raw, cls, name: known?.name ? String(known.name).toUpperCase() : weaponLabel(cls),
         size: Number.isFinite(known?.size) && known.size > 0 ? known.size : weaponSize(cls),
         state: ready ? 'ready' : powered ? 'held' : 'off', group: v[`weapons.weapons[${i}].contained_in_preset`] === true });
     }
@@ -1006,6 +1021,76 @@ window.QwMfd = (() => {
       stagger: v['weapons.settings.staggered_fire'] === true,
       counts,
     };
+  }
+  /* LOADOUT (1.3.60): the telemetry's guns put where the ship model has
+     them. The stream names each gun but not the port it sits on, so:
+     - a gun goes to the model's guns of its own class;
+     - a gun of a class the model does not carry (the pilot changed it from
+       the game's fit) goes to a leftover gun port of its size, and says so;
+     - guns of one class share one state when the stream cannot say which
+       is which: alike, each is drawn as that state; differing, each shows
+       the count ("2/4") rather than a position the stream never gave;
+     - a model gun no stream gun reaches is drawn dim - most often a manned
+       turret's, which is not the pilot's to fire;
+     - a stream gun with no port left is listed under the picture.
+     Racks carry the missiles fitted in the game files: the stream sends no
+     missiles at all, so their count is the fit, never what is left. */
+  /* A station's short name, the way the jet's stores page says 9X or 120C:
+     the game's name without the word for what kind of weapon it is, which
+     the box already says - Revenant Gatling is REVENANT, M4A Cannon is M4A,
+     Marksman I Missile is MARKSMAN I. */
+  const KIND_WORDS = /\s+(cannon|repeater|gatling|scattergun|missile|torpedo|bomb|rifle|laser|ballistic|distortion|mass driver|neutron|tachyon|launcher)\b.*$/i;
+  const stationWord = name => {
+    const short = String(name || '').replace(KIND_WORDS, '').trim() || String(name || '');
+    return (short.length > 13 ? short.slice(0, 12) + '…' : short).toUpperCase();
+  };
+  function loadoutPlan(guns, points) {
+    const key = cls => String(cls || '').toLowerCase();
+    const gunPoints = (points || []).filter(p => p.kind === 'gun');
+    const buckets = new Map();
+    const bucket = k => { if (!buckets.has(k)) buckets.set(k, { points: [], guns: [], swapped: false }); return buckets.get(k); };
+    for (const p of gunPoints) bucket(key(p.cls)).points.push(p);
+    const left = [];
+    for (const gun of guns || []) {
+      const b = buckets.get(key(gun.cls));
+      if (b && b.points.length) b.guns.push(gun); else left.push(gun);
+    }
+    // Swapped guns: by size, onto ports no gun of their own class reached.
+    const free = [...buckets.values()].filter(b => b.guns.length === 0);
+    const unplaced = [];
+    for (const gun of left) {
+      const size = gun.size;
+      const b = free.find(f => f.guns.length < f.points.length && f.points.every(p => weaponSize(p.cls) === size) && (f.guns.length === 0 || key(f.guns[0].cls) === key(gun.cls)));
+      if (b) { b.guns.push(gun); b.swapped = true; } else unplaced.push(gun);
+    }
+    const out = [];
+    for (const b of buckets.values()) {
+      const states = new Set(b.guns.map(g => g.state + (g.group ? '+' : '')));
+      const ready = b.guns.filter(g => g.state === 'ready').length;
+      b.points.forEach((p, i) => {
+        const gun = b.guns[Math.min(i, b.guns.length - 1)];
+        const listed = i < b.guns.length;
+        out.push({ kind: 'gun', x: p.x, y: p.y, port: p.port,
+          name: gun ? gun.name : (p.name ? String(p.name).toUpperCase() : weaponLabel(weaponClass(p.cls))),
+          size: gun ? gun.size : weaponSize(p.cls),
+          state: !listed ? 'unlisted' : states.size === 1 ? gun.state : 'mixed',
+          group: listed && states.size === 1 && gun.group,
+          count: listed && states.size > 1 ? `${ready}/${b.guns.length}` : null,
+          swapped: listed && b.swapped });
+      });
+    }
+    const racks = (points || []).filter(p => p.kind === 'rack').map(p => {
+      const by = new Map();
+      for (const m of p.missiles || []) { const n = m.name || weaponLabel(weaponClass(m.cls)); by.set(n, (by.get(n) || 0) + 1); }
+      // The missiles' size, not the rack's: an S3 rack of four carries S1s,
+      // and the S1 is what the pilot is firing.
+      const sizes = [...new Set((p.missiles || []).map(m => weaponSize(weaponClass(m.cls))).filter(Boolean))];
+      return { kind: 'rack', x: p.x, y: p.y, port: p.port, name: p.name, size: sizes.length === 1 ? sizes[0] : null, rackSize: weaponSize(p.cls),
+        at: (p.missiles || []).filter(m => Number.isFinite(m.x)).map(m => ({ x: m.x, y: m.y })),
+        missiles: [...by].map(([name, n]) => ({ name, count: n })), total: (p.missiles || []).length };
+    });
+    return { guns: out, racks, unplaced,
+      missiles: racks.reduce((n, r) => n + r.total, 0) };
   }
   /* The guns the page needs names for: the telemetry's own entity names, so
      the server is asked once per loadout rather than once a frame. */
@@ -1063,7 +1148,7 @@ window.QwMfd = (() => {
         level: v && v['vehicle.state.shields.level'] !== undefined ? asShare(Number(v['vehicle.state.shields.level'])) : null,
         faces: faces.filter(Boolean) };
     }
-    if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons') return null;
+    if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons' && screen !== 'loadout' && screen !== 'missiles') return null;
     // A build without telemetry (1.2.112) is a page of switches: no
     // instrument to wait for, and no Settings switch to send the pilot to.
     if (t?.available === false) return { message: say('The buttons around this page press these switches in the game.') };
@@ -1077,6 +1162,8 @@ window.QwMfd = (() => {
     if (!v) return { message: say('Not in a ship.') };
     const has = k => v[k] !== undefined;
     if (screen === 'weapons') return weaponsModel(v, weaponNames);
+    if (screen === 'loadout' || screen === 'missiles')
+      return { ...weaponsModel(v, weaponNames), kind: 'loadout', show: screen === 'missiles' ? 'missiles' : 'guns', ship: String(v['vehicle.state.class_name']) };
     if (screen === 'fly') {
       const l = landing(t);
       const gearUpLow = !l.landed && l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
@@ -1674,7 +1761,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons'];
+  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -1795,7 +1882,7 @@ window.QwMfd = (() => {
       : !briefing ? [['FLIGHT PLAN', say('Loading your tracked plan…')]] : null;
     switch (pageIds[page]) {
       // Drawn as an instrument instead (instrument() above).
-      case 'fly': case 'power': case 'shields': case 'weapons': return [];
+      case 'fly': case 'power': case 'shields': case 'weapons': case 'loadout': case 'missiles': return [];
       /* Where you are going, then where you are. A nav page exists for the
          first of those and it had been sitting third - below the plan, under
          the map, off the bottom of a 480 px panel that left 53 pixels of
@@ -2370,7 +2457,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { powerPips, PIPS_STALE, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { powerPips, PIPS_STALE, loadoutPlan, stationWord, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

@@ -172,7 +172,7 @@ public class MfdFlightTests
         Assert.Equal(22, e.Evaluate("QwMfd.pageIds.indexOf('fly')").AsNumber());
         Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-5','home')").AsString());
-        Assert.Equal("target,calls,fly,power,shields,weapons", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal("target,calls,fly,power,shields,weapons,loadout,missiles", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
         Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
         // BODY is FLIGHT out of the seat since 1.2.124; a frame left on it opens FLIGHT.
         Assert.Equal(-1, e.Evaluate("QwMfd.pageIds.indexOf('body')").AsNumber());

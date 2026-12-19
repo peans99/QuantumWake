@@ -56,7 +56,7 @@ const feedPolls = {
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
 const screenPages = ['target', 'calls', 'charge'];
-const telemetryPages = ['fly', 'power', 'shields', 'weapons'];
+const telemetryPages = ['fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 // No badge for a feed the build leaves out (1.2.112): it could only ever read OFF.
 const showsTelemetryFeed = () => extra.telemetry?.available !== false && (screen === 'combat' || telemetryPages.includes(screen));
@@ -740,6 +740,160 @@ function drawModel(cls) {
   });
 }
 const failedModels = new Set();
+
+/* LOADOUT (1.3.60), drawn the way an F/A-18's stores page is: the ship from
+   above as a planform, a numbered box per station round it with a line to
+   where the station really is, what is on it and its state, the stations
+   the weapon group fires boxed bright, and the master state along the foot.
+   The planform and the station positions come from the install's own model
+   through the 3D view (viewer3d.js mountLoadout); the states from the
+   telemetry, paired up by QwMfd.loadoutPlan. The model is kept in one box
+   that survives the figure being redrawn - a canvas thrown away with every
+   frame would be a GPU context per second. */
+let loadout = null;
+const failedLoadouts = new Set();
+let loadoutBox = null;
+function loadoutHost() {
+  if (!loadoutBox) {
+    loadoutBox = document.createElement('div'); loadoutBox.className = 'loadout';
+    const host = document.createElement('div'); host.className = 'loadout-model'; loadoutBox.append(host);
+  }
+  return loadoutBox;
+}
+function dropLoadout() {
+  if (!loadout) return;
+  loadout.view?.dispose();
+  loadout = null;
+  loadoutBox?.querySelector('.loadout-model')?.replaceChildren();
+}
+function mountLoadoutFor(cls) {
+  if (loadout?.cls === cls) return;
+  dropLoadout();
+  const mine = loadout = { cls, view: null, points: null, failed: false, version: 0 };
+  const done = () => { mine.version++; if (loadout === mine) render(); };
+  if (!cls || !window.WebGL2RenderingContext || failedLoadouts.has(cls)) { mine.failed = true; mine.version++; return; }
+  const host = loadoutHost().querySelector('.loadout-model');
+  loadTargetViewer().then(viewer => viewer.mountLoadout(host, cls)).then(view => {
+    if (loadout !== mine) { view.dispose(); return; }
+    mine.view = view;
+    mine.points = window.QW3D.loadoutPoints(view);
+    mine.size = host.clientWidth + 'x' + host.clientHeight;
+    done();
+  }).catch(() => {
+    failedLoadouts.add(cls);
+    if (loadout === mine) { mine.failed = true; done(); }
+  });
+}
+/* A frame resized or moved between monitors: framed again, points read again. */
+function refitLoadout() {
+  const host = loadoutBox?.querySelector('.loadout-model');
+  if (!loadout?.view || !host) return;
+  const size = host.clientWidth + 'x' + host.clientHeight;
+  if (size === loadout.size) return;
+  loadout.size = size;
+  loadout.view.resize(); loadout.view.frameTop();
+  loadout.points = window.QW3D.loadoutPoints(loadout.view);
+  loadout.version++;
+  lastInstrument = ''; render();
+}
+window.addEventListener?.('resize', () => setTimeout(refitLoadout, 50));
+const LOADOUT_STATE = { ready: 'RDY', held: 'PWR', off: 'OFF', unlisted: 'NOT LISTED' };
+const loadoutAdd = (parent, tag, cls, text) => {
+  const el = document.createElement(tag);
+  el.className = cls;
+  if (text) el.textContent = text;
+  parent.append(el);
+  return el;
+};
+function drawLoadout(figure, model) {
+  const head = loadoutAdd(figure, 'div', 'instrument-status');
+  loadoutAdd(head, 'span', model.powered ? 'state' : 'warning', model.powered ? say('WPN ON') : say('WPN OFF'));
+  if (model.group) loadoutAdd(head, 'span', 'mode', model.group);
+  const box = loadoutHost();
+  figure.append(box);
+  box.querySelector('svg')?.remove();
+  if (!loadout || loadout.failed || !loadout.points) {
+    box.classList.add('empty');
+    const why = !loadout || loadout.failed
+      ? say('No model of this ship in the install to place the stations on. WEAPONS lists the same guns.')
+      : say('Reading the ship…');
+    let note = box.querySelector('.loadout-note');
+    if (!note) note = loadoutAdd(box, 'p', 'loadout-note', '');
+    note.textContent = why;
+    return;
+  }
+  box.classList.remove('empty');
+  box.querySelector('.loadout-note')?.remove();
+  const plan = QwMfd.loadoutPlan(model.guns, loadout.points);
+  const missiles = model.show === 'missiles';
+  drawLoadoutStations(box, missiles ? { ...plan, guns: [] } : { ...plan, racks: [] });
+  const foot = loadoutAdd(figure, 'p', 'read-line loadout-foot', '');
+  const part = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; foot.append(s); };
+  if (missiles) {
+    // The stream sends no missiles: the count is the fit, and it says so.
+    part('lit', say('MSL {n} FIT', { n: plan.missiles }));
+    part('', say('NOT A LIVE COUNT'));
+    if (!plan.racks.length) part('warn', say('NO RACKS ON THIS SHIP'));
+  } else {
+    part('lit', say('{ready}/{n} RDY', { ready: model.ready, n: model.guns.length }));
+    if (model.gimbalsLocked) part('', say('GIMBAL LOCK'));
+    if (model.stagger) part('', say('STAGGER'));
+    if (plan.unplaced.length) part('warn', say('NOT ON MODEL: {names}', { names: plan.unplaced.map(g => g.name).join(', ') }));
+  }
+  for (const c of model.counts || []) part(c.warn ? 'warn' : '', c.label + ' ' + c.value);
+}
+/* The station boxes: left of the ship for stations left of its centre line,
+   right for the rest, each column spread so no two boxes overlap, numbered
+   left to right across the ship as the jet numbers its stations. Laid out in
+   the box's own pixels so the text keeps its size. */
+function drawLoadoutStations(box, plan) {
+  const W = Math.max(240, box.clientWidth || 480), H = Math.max(180, box.clientHeight || 360);
+  const model = { x: W * .27, w: W * .46, y: 0, h: H };
+  const stations = [...plan.guns, ...plan.racks].map(s => ({ ...s, hx: model.x + s.x * model.w, hy: model.y + s.y * model.h }))
+    .sort((a, b) => a.hx - b.hx || a.hy - b.hy);
+  stations.forEach((s, i) => { s.number = i + 1; });
+  const svg = svgPart(box, 'svg', { class: 'loadout-stations', viewBox: `0 0 ${W} ${H}`, role: 'img',
+    'aria-label': stations.map(s => `${s.number} ${s.name} ${s.kind === 'rack' ? s.total + ' missiles' : LOADOUT_STATE[s.state] || s.count}`).join(', ') });
+  const bw = W * .25, gap = Math.max(8, H * .03);
+  const columns = [stations.filter(s => s.x < .5), stations.filter(s => s.x >= .5)];
+  columns.forEach((list, side) => {
+    if (!list.length) return;
+    const bh = Math.min(52, (H - gap * (list.length - 1)) / list.length);
+    list.sort((a, b) => a.hy - b.hy);
+    // Each box as near its station's height as the ones above it allow,
+    // then the column pushed back up if it ran off the foot.
+    let y = 0;
+    for (const s of list) { s.by = Math.max(y, Math.min(H - bh, s.hy - bh / 2)); y = s.by + bh + gap; }
+    const over = list.at(-1).by + bh - H;
+    if (over > 0) for (let i = list.length - 1, floor = H; i >= 0; i--) { list[i].by = Math.min(list[i].by, floor - bh); floor = list[i].by - gap; }
+    const bx = side ? W - bw - 2 : 2;
+    for (const s of list) {
+      const edge = side ? bx : bx + bw, mid = s.by + bh / 2;
+      const cls = s.kind === 'rack' ? 'rack' : s.state;
+      svgPart(svg, 'path', { class: 'leader ' + cls, d: `M${edge} ${mid}H${edge + (side ? -10 : 10)}L${s.hx} ${s.hy}` });
+      svgPart(svg, 'path', { class: 'hardpoint ' + cls, d: `M${s.hx} ${s.hy - 5}l5 5-5 5-5-5z` });
+      // MSL marks every missile where it hangs, not only its rack.
+      for (const m of s.at || []) svgPart(svg, 'circle', { class: 'missile-dot', cx: model.x + m.x * model.w, cy: model.y + m.y * model.h, r: 2.6 });
+      svgPart(svg, 'rect', { class: 'station ' + cls + (s.group ? ' group' : ''), x: bx, y: s.by, width: bw, height: bh, rx: 4 });
+      const size = Math.min(15, bh * .34);
+      // Sized to the box: Bahnschrift's capitals average about .6 em, so a
+      // label longer than the box gets a smaller size before it gets cut.
+      const text = (x, y, words, c, anchor = 'start', small = 1, room = Infinity) => {
+        const at = Math.max(7, Math.min(size * small, room / Math.max(1, words.length * .6)));
+        const t = svgPart(svg, 'text', { x, y, class: c, 'text-anchor': anchor, 'font-size': at.toFixed(1) }); t.textContent = words; };
+      // The station's number sits over its box's corner, as the jet's do.
+      text(side ? bx + bw - 2 : bx + 2, s.by - 2, String(s.number), 'sta-number', side ? 'end' : 'start', .75);
+      const first = s.kind === 'rack'
+        ? (s.missiles.length ? s.missiles.map(m => QwMfd.stationWord(m.name)).join('+') : say('EMPTY'))
+        : QwMfd.stationWord(s.name);
+      const second = s.kind === 'rack'
+        ? (s.total ? s.total + '× ' : '') + (s.missiles.length ? 'S' + (s.size ?? '?') + ' · ' : '') + say('FIT')
+        : [s.size ? 'S' + s.size : null, s.count ? s.count + ' ' + say('RDY') : say(LOADOUT_STATE[s.state] || ''), s.swapped ? say('BY SIZE') : null].filter(Boolean).join(' · ');
+      text(bx + bw / 2, s.by + bh * .45, first, 'sta-name', 'middle', 1.05, bw - 10);
+      if (bh > size * 2) text(bx + bw / 2, s.by + bh - size * .4, second, 'sta-state ' + cls, 'middle', .78, bw - 10);
+    }
+  });
+}
 function drawTarget(visible, live) {
   const figure = byId('target-view');
   const picture = visible ? QwMfd.targetPicture(live) : null;
@@ -977,7 +1131,9 @@ function drawInstrument(showing, visibleExtra) {
   noteRange(visibleExtra.live);
   const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
   if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
-  if (showing === 'weapons') askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
+  if (['weapons', 'loadout', 'missiles'].includes(showing)) askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
+  // One model for the two stores pages, so stepping between them is instant.
+  if (showing !== 'loadout' && showing !== 'missiles') dropLoadout();
   const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
   // The power screen's pips (1.3.53) ride on POWER with or without
@@ -986,12 +1142,13 @@ function drawInstrument(showing, visibleExtra) {
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
-  pictured = !!model && !['flight', 'power', 'shields', 'weapons', 'body'].includes(model.kind) && !model.message;
+  pictured = !!model && !['flight', 'power', 'shields', 'weapons', 'loadout', 'body'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   // BODY's switches are blank, so none of them is the game's to mention (1.2.125).
   const owned = model && model.kind !== 'body' ? osbs.filter(n => String(QwMfd.resolveCommand(bindings[n], showing) || '').startsWith('game:') && gameOwned.get(n)).length : 0;
-  const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null]);
+  if (model?.kind === 'loadout') mountLoadoutFor(model.ship);
+  const key = JSON.stringify([model, owned, model?.kind === 'shields' ? shieldFaces : null, model?.kind === 'loadout' ? loadout?.version : null]);
   if (key === lastInstrument) return;
   lastInstrument = key;
   figure.replaceChildren();
@@ -1028,6 +1185,7 @@ function drawInstrument(showing, visibleExtra) {
   }
   if (model.kind === 'shields') { drawShieldInstruments(figure, model, shieldFaces); drawShieldLine(figure, model); return; }
   if (model.kind === 'weapons') { drawWeaponInstruments(figure, model); return; }
+  if (model.kind === 'loadout') { drawLoadout(figure, model); return; }
   if (model.kind === 'body') {
     const head = add(figure, 'div', 'instrument-status');
     add(head, 'span', 'state', model.status);

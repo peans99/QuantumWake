@@ -1047,6 +1047,56 @@ Rendered on the MFD page against a stubbed feed: fresh under the ship
 picture, greyed at 7 s, and "waiting for the power screen" against a server
 with a mark and no game.
 
+### LOADOUT and MSL, the stores pages (1.3.60)
+
+WEAPONS lists the guns; LOADOUT draws them on the ship and MSL draws the
+missile racks, the way an F/A-18's stores page draws its stations. They are
+two pages rather than one so neither crowds the other: a Hornet's two guns and
+two racks fit one page, but a gunship's eight guns and six racks would not. The ship is your own hull from straight above,
+drawn as a flat planform with a glowing outline, read from the install's model
+by the 3D view (`viewer3d.js` `mountLoadout`). Each station is a numbered box
+round it, numbered left to right as the jet's are, with a line to where the
+station actually sits. The positions come from the model's own hardpoint
+nodes, projected through the same camera the planform was drawn with. Checked
+on the Hornet F7C Mk II: its two wing gimbals and two quad racks land on the
+wing roots and under the fuselage.
+
+Each gun box gives a short name (REVENANT, M4A, MARKSMAN I: the game's name
+without the kind word), its size and its state: RDY green, PWR amber, OFF dim.
+The weapon group's stations are boxed bright. On MSL a rack gives its
+missiles and their size (4× S1), not the rack's (S3), and each missile is
+marked as a dot where it hangs.
+
+What it will not make up:
+
+- **The stream names guns, never ports.** A gun goes to the model's ports of
+  its own class. Guns of one class share a state: alike, each box shows it;
+  differing, each shows the count (1/2 RDY), because the stream never says
+  which gun is which.
+- **A gun you swapped** goes to a leftover port of its size and says BY SIZE.
+  One with no port of its class or size is listed under the picture as NOT ON
+  MODEL.
+- **A model gun the stream does not list** is drawn dashed, NOT LISTED. Most
+  often that is a manned turret's gun, which is not yours to fire.
+- **Missiles are the fit, never a count.** The stream sends nothing about
+  missiles, so rack boxes say FIT, and the foot says MSL n FIT.
+- **No model** (no install, or no WebGL) leaves the page saying so and
+  pointing to WEAPONS, which lists the same guns.
+
+The planform is still once drawn: the view only renders again when the frame
+is resized. A redraw of the page keeps the same canvas, so a telemetry frame
+never costs a new GPU context.
+
+The fifth right button steps WEAPONS → LOADOUT → MSL → WEAPONS, and both
+stores pages keep WEAPONS' switches down the left. Both use one model, so
+stepping between them is instant.
+
+The drawing takes whatever height the page has left rather than a height of
+its own, so neither page scrolls at any panel size: checked at 560, 480 and
+360 px. The station boxes are laid out in that space. Across every MFD page at
+those three sizes, only FEED and CREW scroll, and both are lists longer than
+any panel, paged with UP and DOWN.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds

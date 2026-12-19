@@ -2009,5 +2009,89 @@ export async function mountTarget(host, cls) {
   return view;
 }
 
-window.QW3D = { openModel, closeModel, mountTarget, textureLog };
+/*
+ * The pilot's own ship from straight above, nose up, for the MFD's LOADOUT
+ * page (1.3.60). Still - no turntable, nothing to handle - so after its last
+ * texture it draws nothing at all beside the game. Framed on every part's
+ * box, as the Target page is, so a long nose or wide wings fill the panel.
+ */
+export async function mountLoadout(host, cls) {
+  host.innerHTML = '<div class="v3d-stage"><canvas></canvas></div>';
+  const view = new ModelView(host, { quality: false, maxFps: 24 });
+  view.renderer.setPixelRatio(1);
+  view.renderer.shadowMap.enabled = false;
+  view.key.castShadow = false;
+  view.scene.background = null;
+  view.floor.visible = false;
+  view.grid.visible = false;
+  view.textureMax = 1024;
+  view.controls.enabled = false;
+  view.setLighting('hangar');
+  view.setBrightness(1.7);
+  try {
+    await view.load(cls);
+  } catch (err) {
+    view.dispose();
+    host.replaceChildren();
+    throw err;
+  }
+  if (view.disposed) throw new Error('dropped');
+  // A planform, the way an F/A-18's stores page draws the jet: one flat
+  // shade, the outline glowing round it from the page's CSS. Paint and
+  // lighting would only be noise under the station boxes.
+  view.scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x12313d });
+  view.resize();
+  view.frameTop = () => frameTop(view);
+  view.frameTop();
+  return view;
+}
+
+/* Straight down, nose towards the top of the panel. The camera sits a hair
+   behind the centre rather than exactly over it: looking straight down
+   leaves "up" undefined, and the hair is what turns -Z (the nose) up. */
+function frameTop(view) {
+  const box = new THREE.Box3();
+  view.root.updateMatrixWorld(true);
+  view.root.traverseVisible(o => {
+    if (o.isMesh && o.geometry.boundingBox) box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  });
+  if (box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const half = Math.tan(THREE.MathUtils.degToRad(view.camera.fov / 2));
+  const distance = Math.max(size.z / 2 / half, size.x / 2 / (half * view.camera.aspect)) * 1.06 + size.y / 2;
+  view.controls.target.copy(centre);
+  view.camera.position.set(centre.x, centre.y + distance, centre.z + distance * 0.001);
+  view.camera.near = Math.max(0.01, distance / 200);
+  view.camera.far = distance * 4;
+  view.camera.updateProjectionMatrix();
+  view.controls.update();
+  view.invalidate();
+}
+
+/* Where the guns and missile racks sit on the panel, as fractions of the
+   canvas, read through the same camera the picture was drawn with - so a
+   label points at the gun it names, not at where a drawing guessed it was.
+   A rack carries the missiles fitted to it; a gun inside a turret or a
+   gimbal mount is its own point. */
+const LOADOUT_KINDS = { WeaponGun: 'gun', MissileLauncher: 'rack', BombLauncher: 'rack' };
+export function loadoutPoints(view) {
+  if (!view?.parts) return [];
+  view.root.updateMatrixWorld(true);
+  view.camera.updateMatrixWorld();
+  const v = new THREE.Vector3();
+  const placed = view.parts.filter(p => p.object && p.placed);
+  const inside = (child, parent) => { for (let o = child.parent; o; o = o.parent) if (o === parent) return true; return false; };
+  return placed.filter(p => LOADOUT_KINDS[String(p.type || '').split('/')[0]]).map(p => {
+    p.object.getWorldPosition(v);
+    v.project(view.camera);
+    const kind = LOADOUT_KINDS[String(p.type).split('/')[0]];
+    const missiles = kind !== 'rack' ? undefined : placed
+      .filter(m => /^(Missile|Bomb)(\/|$)/.test(String(m.type || '')) && inside(m.object, p.object))
+      .map(m => { m.object.getWorldPosition(v); v.project(view.camera); return { cls: m.cls, name: m.name, x: (v.x + 1) / 2, y: (1 - v.y) / 2 }; });
+    p.object.getWorldPosition(v); v.project(view.camera);
+    return { kind, port: p.port, cls: p.cls, name: p.name, x: (v.x + 1) / 2, y: (1 - v.y) / 2, missiles };
+  });
+}
+
+window.QW3D = { openModel, closeModel, mountTarget, mountLoadout, loadoutPoints, textureLog };
 window.dispatchEvent(new Event('qw3d-ready'));

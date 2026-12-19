@@ -98,7 +98,8 @@ public class MfdWeaponsTests
         Assert.Equal("game:" + WeaponPower, e.Evaluate("QwMfd.resolveCommand('right-1', 'weapons')").AsString());
         Assert.Equal("game:" + GroupNext, e.Evaluate("QwMfd.resolveCommand('right-2', 'weapons')").AsString());
         Assert.Equal("game:" + Stagger, e.Evaluate("QwMfd.resolveCommand('right-4', 'weapons')").AsString());
-        Assert.Equal("details", e.Evaluate("QwMfd.resolveCommand('right-5', 'weapons')").AsString());
+        // The fifth goes to LOADOUT (1.3.60); "details" had nothing to show on this page.
+        Assert.Equal("loadout", e.Evaluate("QwMfd.resolveCommand('right-5', 'weapons')").AsString());
         Assert.Contains(Stagger, e.Evaluate("QwMfd.pageGameActions().join(',')").AsString());
         // The page's title and place in the stable list.
         Assert.Equal("Weapons", e.Evaluate("QwMfd.title('weapons')").AsString());
