@@ -52,9 +52,25 @@ function liveImage(entry, settings, pressed = false) {
   }));
 }
 
-/** The picture for a key on screen, of either kind. */
+/*
+ * Follow Me (1.3.71): a key that is a different command in each situation -
+ * flying, guns, mining, salvage, scanning, driving, on foot. The app says
+ * which situation the game's telemetry describes; the key draws and presses
+ * that situation's command. A plugin may switch only to profiles it ships
+ * itself, and ours is built per pilot, so the keys change instead of the page.
+ */
+const situationOf = (entry) => entry?.situation || entry?.settings?.fallback || "flight";
+const situationNow = (entry) => entry?.settings?.situations?.[situationOf(entry)] ?? null;
+function situationImage(entry, pressed = false) {
+  const now = situationNow(entry), tag = entry?.settings?.tags?.[situationOf(entry)] || "";
+  if (!now) return svgDataUrl(renderKey({ empty: true, tag, pressed }));
+  return face(now, pressed, false, entry.lit, entry.value, { flash: entry.flash, progress: entry.progress, blink: beat, tag });
+}
+
+/** The picture for a key on screen, of any kind. */
 function image(entry, settings, pressed = false) {
   if (entry?.kind === "live") return liveImage(entry, settings, pressed);
+  if (entry?.kind === "situation") return situationImage(entry, pressed);
   return face(settings, pressed, false, entry?.lit, entry?.value, { flash: entry?.flash, progress: entry?.progress, blink: beat });
 }
 
@@ -121,7 +137,8 @@ let polling = false;
 const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost):\d+\//;
 const wantsLight = (settings) => typeof settings?.action === "string" && LOCAL.test(settings?.stateUrl || "");
 const wantsLive = (settings) => typeof settings?.live === "string" && LOCAL.test(settings?.stateUrl || "");
-const polled = (entry) => entry.kind === "live" ? wantsLive(entry.settings) : wantsLight(entry.settings);
+const polled = (entry) => entry.kind === "live" ? wantsLive(entry.settings)
+  : entry.kind === "situation" ? LOCAL.test(entry.settings?.stateUrl || "") : wantsLight(entry.settings);
 
 /* A figure counts as changed by its text and its warning, so a count that
    holds steady is not redrawn 2 times a second (1.2.82). */
@@ -156,6 +173,33 @@ async function redrawLive(entry, answer, held) {
   if (!held) await entry.action.setImage(image(entry, entry.settings)).catch(() => {});
 }
 
+/*
+ * A Follow Me key moves to a new situation once two readings in a row agree,
+ * about a second: a frame caught between leaving one seat and taking the
+ * next does not flick every key over and back. Never while the key is held,
+ * so the key that is let go is the key that was pressed. No answer, or one
+ * with no situation, is Flying.
+ */
+const SWITCH_READINGS = 2;
+async function redrawSituation(entry, answer, held) {
+  const known = entry.settings?.situations || {};
+  const seen = answer?.situation && answer.situation in known ? answer.situation : (entry.settings?.fallback || "flight");
+  if (seen === situationOf(entry) || held) entry.pending = undefined;
+  else if (!entry.settled) entry.situation = seen;
+  else if (entry.pending === seen && ++entry.pendingSeen >= SWITCH_READINGS) { entry.situation = seen; entry.pending = undefined; }
+  else if (entry.pending !== seen) { entry.pending = seen; entry.pendingSeen = 1; }
+  entry.settled = true;
+  const action = situationNow(entry)?.action;
+  const lit = answer?.fresh && action ? answer.lit?.[action] : undefined;
+  const value = action ? answer?.values?.[action] : undefined;
+  const shown = JSON.stringify([situationOf(entry), lit ?? null, value?.text ?? null, !!value?.warn]);
+  if (shown === entry.shown) return;
+  entry.shown = shown;
+  entry.lit = lit;
+  entry.value = value;
+  if (!held) await entry.action.setImage(image(entry, entry.settings)).catch(() => {});
+}
+
 async function pollOnce(heldKeys) {
   const urls = new Set([...visible.values()].filter(polled).map((e) => e.settings.stateUrl));
   if (!urls.size) return false;
@@ -172,6 +216,7 @@ async function pollOnce(heldKeys) {
     for (const [context, entry] of visible) {
       if (entry.settings.stateUrl !== url || !polled(entry)) continue;
       if (entry.kind === "live") { await redrawLive(entry, answer, heldKeys.has(context)); continue; }
+      if (entry.kind === "situation") { await redrawSituation(entry, answer, heldKeys.has(context) || !!entry.down); continue; }
       const lit = answer?.fresh ? answer.lit?.[entry.settings.action] : undefined;
       // Not gated on fresh since 1.3.56: the app sends only values it stands
       // behind, and the pip counts come off the screen with telemetry off.
@@ -449,6 +494,40 @@ class ScLive extends ScCommand {
   }
 }
 
+/*
+ * SC Situation (1.3.71): a Follow Me key. Built by the app, one per slot,
+ * with each situation's command settings; pressed as the command it shows.
+ */
+class ScSituation extends ScCommand {
+  manifestId = "com.nlebel.starcitizen.situation";
+  kind = "situation";
+
+  async onWillAppear(ev) {
+    const settings = ev.payload.settings;
+    visible.set(ev.action.id, { action: ev.action, settings, kind: this.kind });
+    await ev.action.setImage(this.draw(ev, false, settings));
+    if (polled(visible.get(ev.action.id))) startPolling(this.held);
+  }
+
+  async onKeyDown(ev) {
+    const entry = visible.get(ev.action.id);
+    const now = situationNow(entry);
+    if (!entry || !now) {
+      await ev.action.setImage(this.draw(ev, true));
+      await sleep(80);
+      await ev.action.setImage(this.draw(ev));
+      return;
+    }
+    entry.down = true;
+    return super.onKeyDown({ action: ev.action, payload: { ...ev.payload, settings: now } });
+  }
+
+  async onKeyUp(ev) {
+    try { await super.onKeyUp(ev); }
+    finally { const entry = visible.get(ev.action.id); if (entry) entry.down = false; }
+  }
+}
+
 streamDeck.settings.onDidReceiveGlobalSettings((ev) => {
   globals = { ...globals, ...ev.settings };
   log.info(`Global settings: ${JSON.stringify(globals)}`);
@@ -456,6 +535,7 @@ streamDeck.settings.onDidReceiveGlobalSettings((ev) => {
 
 streamDeck.actions.registerAction(new ScCommand());
 streamDeck.actions.registerAction(new ScLive());
+streamDeck.actions.registerAction(new ScSituation());
 await streamDeck.connect();
 const g = await streamDeck.settings.getGlobalSettings();
 globals = { ...globals, ...g };

@@ -4671,6 +4671,18 @@
           <em class="muted">Lamps on gear, lights, power and the flight assists, decoys and noise left, and OFF on pips and shield faces while that system has no power. The keys press the same either way.</em></span></label>
         <p class="muted deck-lamps-setup" id="deck-lamps-setup" hidden><span id="deck-lamps-state"></span> <button type="button" class="ghost tiny" id="deck-lamps-fix">Set it up</button></p>
       </div>
+      <!-- Follow Me (1.3.71): keys that change with what the pilot is doing.
+           A plugin can switch only to profiles it ships, so the keys change
+           instead of the page; they learn the situation from telemetry. -->
+      <div class="deck-follow deck-lamps" id="deck-follow-row" hidden>
+        <label class="toggle"><input type="checkbox" id="deck-follow"><span>Follow Me folder
+          <em class="muted" id="deck-follow-note">A folder of keys that change with what you are doing: flying, guns, mining, salvage, scanning, driving or on foot. Open it once and leave it open. Each key shows a tag for the situation it is following.</em></span></label>
+        <div class="deck-follow-edit" id="deck-follow-edit" hidden>
+          <label class="field">Keys while <select id="deck-follow-situation"></select></label>
+          <ol class="deck-follow-slots" id="deck-follow-slots"></ol>
+          <button type="button" class="ghost tiny" id="deck-follow-reset">Back to the defaults</button>
+        </div>
+      </div>
       <div class="controls"><button id="deck-open" disabled>Open in Stream Deck</button><button class="ghost" id="deck-download" disabled>Download profile</button></div><p class="muted">Open in Stream Deck sends the profile to the app on this PC. On first use it opens the plugin installer; finish installing, then click again to import your profile.</p>
       <details class="deck-install"><summary>Install in Stream Deck</summary><ol><li><a href="/api/streamdeck/plugin" download>Download Star Citizen Commands plugin</a> and open it once.</li><li>Open the downloaded profile and select the matching device in Stream Deck.</li><li>Focus Star Citizen to use the buttons. Start with Landing Gear to check your setup.</li></ol>
       <p class="muted">The plugin requires Stream Deck 7.1 or later on Windows x64. It sends physical keyboard positions and mouse input. Star Citizen and Stream Deck need the same privilege level.</p></details>

@@ -45,8 +45,12 @@ public sealed record DeckAppearance(string Icon, string Color);
 /// that never asks: the pilot who wants nothing to do with telemetry gets keys that only press.</param>
 /// <param name="Pages">The pages the preview showed (1.2.127), by folder, "" for the deck's first: what the
 /// pilot dragged into place is what is built. Absent, or not a fit for the keys picked, and the folder is laid out as before.</param>
+/// <param name="Follow">Whether the deck gets the Follow Me folder (1.3.71), whose keys change with what the
+/// pilot is doing. Needs <paramref name="Lamps"/>: the keys learn the situation from the same telemetry.</param>
+/// <param name="Situations">What the pilot put in each Follow Me slot, by situation; null in a slot for none.
+/// A situation not sent gets its defaults.</param>
 public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false, bool Lamps = true,
-    Dictionary<string, string[][]>? Pages = null);
+    Dictionary<string, string[][]>? Pages = null, bool Follow = false, Dictionary<string, string?[]>? Situations = null);
 
 public static class StreamDeckProfiles
 {
@@ -55,7 +59,13 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.8.0";
+    public const string PluginVersion = "1.2.9.0";
+
+    /// <summary>The folder of keys that follow the pilot (1.3.71); see <see cref="StreamDeckSituation"/>.</summary>
+    public const string FollowFolder = "Follow Me";
+
+    /// <summary>The Follow Me keys a deck has room for: its page, less Back.</summary>
+    public static int FollowSlots(string model) => model switch { "15" => 14, "xl" => 31, _ => throw new ArgumentException("model") };
 
     private sealed record AppearanceRule(string Icon, string? Color, string[] Match);
     private sealed record DeckPalette(DeckAppearance Fallback, AppearanceRule[] Groups, AppearanceRule[] Actions);
@@ -426,6 +436,9 @@ public static class StreamDeckProfiles
                 return Results.Ok(new { ready = !lib.GameCommodities.Controls.Catalogue.IsEmpty, profileFound = profile is not null,
                     version = typeof(StreamDeckProfiles).Assembly.GetName().Version?.ToString(3),
                     commands, layouts = Layouts, parents = Parents,
+                    // The Follow Me situations (1.3.71), each with the keys it gets until the pilot chooses.
+                    situations = StreamDeckSituation.All.Select(s => new { s.Id, s.Title, s.Tag, defaults = StreamDeckSituation.Defaults(s, commands) }),
+                    followSlots = new { fifteen = FollowSlots("15"), xl = FollowSlots("xl") },
                     groups = commands.SelectMany(c => new[] { c.Group, c.InFolder }).Concat(Parents.Values).Distinct()
                         .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
             }
@@ -441,7 +454,8 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http)),
+                return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http),
+                    Follow(request, commands)),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
@@ -458,7 +472,8 @@ public static class StreamDeckProfiles
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
-                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http));
+                var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http),
+                    Follow(request, commands));
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -508,6 +523,8 @@ public static class StreamDeckProfiles
                 status,
                 live = faces,
                 dead = status == "live" && (telemetry.DownedSince() is not null || Dead(last)),
+                // What the Follow Me keys show (1.3.71); null, and they show Flying, without a fresh frame.
+                situation = StreamDeckSituation.Of(frame),
             });
         });
         // The live keys there are, with what each looks like on a made-up
@@ -535,6 +552,27 @@ public static class StreamDeckProfiles
 
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));
     }
+
+    /// <summary>
+    /// The Follow Me row for an export, or null for none: not asked for, or
+    /// asked for on a deck that never reads telemetry, where the keys would
+    /// stay on Flying for ever and say nothing about why.
+    /// </summary>
+    private static Dictionary<string, DeckCommand?[]>? Follow(DeckExport request, List<DeckCommand> commands) =>
+        request.Follow && request.Lamps ? StreamDeckSituation.Row(request.Situations, commands, FollowSlots(request.Model)) : null;
+
+    /// <summary>
+    /// A Follow Me key's settings (1.3.71): for each situation, the settings
+    /// its command key would have, or null where the slot is empty; and the
+    /// state address, where the plugin learns the situation.
+    /// </summary>
+    internal static Dictionary<string, object?> SituationSettings(IReadOnlyDictionary<string, DeckCommand?[]> row, int slot,
+        string? stateUrl, string? pressUrl, string liveUrl) => new()
+    {
+        ["stateUrl"] = liveUrl, ["fallback"] = StreamDeckSituation.Fallback,
+        ["tags"] = StreamDeckSituation.All.ToDictionary(s => s.Id, s => s.Tag),
+        ["situations"] = row.ToDictionary(r => r.Key, r => r.Value[slot] is { } c ? KeySettings(c, stateUrl, pressUrl) : null),
+    };
 
     private static byte[] Resource(string name)
     {
@@ -665,8 +703,10 @@ public static class StreamDeckProfiles
     }
 
     /// <param name="liveUrl">Where live keys read their faces (1.3.55): the state address, whether or not switch keys light.</param>
+    /// <param name="follow">The Follow Me keys by situation and slot (1.3.71); null builds no Follow Me folder.</param>
     public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
-        IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null, string? liveUrl = null)
+        IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null, string? liveUrl = null,
+        IReadOnlyDictionary<string, DeckCommand?[]>? follow = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
         // Presets first (1.2.144): the catalogue comes ahead of them in the list,
@@ -774,6 +814,21 @@ public static class StreamDeckProfiles
                 else Page(page, name, own.Select(Command).Concat(children.Select(child => Folder(folderPage[child], child))).ToList(), true);
             }
             var top = tree.Where(f => parentOf[f] == HomePages).ToList();
+            // Follow Me leads the first page: it is the folder a pilot opens
+            // once and leaves open, so it sits where the hand finds it.
+            if (follow is not null && liveUrl is not null)
+            {
+                var followPage = folderPage[FollowFolder] = Id();
+                var slots = FollowSlots(model);
+                var actions = new Dictionary<string, object> { ["0,0"] = Folder("", "Back", true) };
+                for (var slot = 0; slot < slots; slot++)
+                    actions[$"{(slot + 1) % columns},{(slot + 1) / columns}"] = new { ActionID = Id(), LinkedTitle = true, Name = "SC Situation",
+                        Plugin = new { Name = "Star Citizen Commands", UUID = "com.nlebel.starcitizen", Version = PluginVersion },
+                        Settings = SituationSettings(follow, slot, stateUrl, pressUrl, liveUrl),
+                        State = 0, States = new[] { new { ShowTitle = false } }, UUID = "com.nlebel.starcitizen.situation" };
+                Write(followPage, FollowFolder, actions);
+                top.Insert(0, FollowFolder);
+            }
             var names = top.ToHashSet(StringComparer.Ordinal);
             if (pages is not null && pages.TryGetValue(HomePages, out var front)
                 && Arranged(front, top, names, capacity, false) is { } shelf)

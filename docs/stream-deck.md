@@ -475,6 +475,71 @@ Everything the MFD page cannot tell (docs/mfd-mode.md), the keys cannot
 either: an unpowered system at either end of the screen is not placed, so a
 ship with weapons off reads its thrusters as WPN.
 
+## Follow Me (1.3.71)
+
+A folder whose keys change with what the pilot is doing. It is StarDeck's
+self-switching pages, built the only way a generated profile allows.
+
+**Why keys and not pages.** The Stream Deck SDK's `switchToProfile` reaches
+only profiles shipped inside the plugin. Its own note: "cannot access
+user-defined profiles". StarDeck ships fixed profiles, so it can switch.
+Ours is built per pilot, and to the Stream Deck that is a user profile. A
+second way was weighed and dropped: repacking the plugin with each pilot's
+profiles inside it. Every deck change would mean reinstalling the plugin.
+So Follow Me is a folder of *SC Situation* keys (plugin 1.2.9.0), one per
+cell but Back: 14 on a 15-key deck, 31 on an XL. It leads the first page.
+The pilot opens it once and leaves it open.
+
+**The situation**, read from the frame in this order
+(`StreamDeckSituation.Of`):
+
+| Reading | Situation | Tag |
+|---|---|---|
+| `actor.state.locomotion` ON_FOOT or EVA | On foot | FOOT |
+| `operator_mode` MINING / SALVAGE / SCANNING | Mining / Salvage / Scanning | MINE / SALV / SCAN |
+| `operator_mode` COMBAT, MISSILE or TURRET, or `crew_role` GUNNER | Guns, missiles or turret | WPN |
+| `vehicle.state.type` GROUND, GRAVLEV or BOAT | Driving | DRIVE |
+| seated, or a spaceship | Flying | FLY |
+
+On foot comes first because the stream can keep describing the last ship
+after the pilot has left it. No fresh frame, or one that describes none of
+these, gives no situation, and the keys show Flying. None of these fields
+has been seen in a 5.0 frame yet (see *Not yet measured*).
+
+**The keys.** Each situation starts from its preset folders, in their own
+order: Flight (plus Doors toggle), Combat, Mining, Salvage, Scan and Ground
+Vehicle. On foot has no preset folder, so it names thirteen `player`
+actions: mobiGlas, map, flashlight, helmet, visor wipe, third person, the
+four weapon slots, holster, fire mode and rescue request. All thirteen are
+in this install's catalogue. Defaults close up over a key with no binding.
+A pilot's change keeps its place, since a key that moved would press the
+wrong thing from habit. Only the situations the pilot changed are stored,
+so defaults follow the presets as they change. The page sets the keys under
+*Follow Me folder*: a situation picker and one list per key. The preview
+opens the folder on the situation being edited.
+
+**Telemetry, and only telemetry, changes the face.**
+- **Reading the situation:** the plugin reads it from `/api/streamdeck/state`
+  (`situation`) at the lit keys' pace.
+- **Switching:** a key moves once two readings in a row agree, about a
+  second, so a frame caught between seats does not flick the keys over and
+  back. The first reading after a key appears applies at once. A key never
+  switches while held, so the key let go is the key that was pressed.
+- **Pressing:** a press is the command shown, through the game's route or
+  the key, like any command key. An empty slot is drawn dim with "Nothing
+  here" and presses nothing.
+- **The tag:** each key carries its situation's tag top left. A figure such
+  as decoys left takes that corner when there is one.
+- **Needs lit keys:** Follow Me needs *Light keys from the game's telemetry*.
+  A deck that never asks would stay on Flying and not say why, so the
+  server builds no folder without it.
+
+**Packing.** Elgato's manifest schema, fetched when packing, now accepts
+only `Nodejs.Version` 24 or 26. The plugin runs on 20 on this PC today, so
+1.2.9.0 was packed with `--ignore-validation`. That was the only error, and
+the new action validated. Moving to 24 is a separate change, to be tried on
+a real deck.
+
 ## Lit keys (1.2.73)
 
 With Settings → Game telemetry on, keys for switches the game reports show a
@@ -674,6 +739,10 @@ The keys need plugin 1.2.8.0. Folder, Back and More pictures are in the
 profile, so they change when the profile is installed again.
 
 ## Not yet measured
+
+- Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,
+  `operator_mode`, `crew_role` and `vehicle.state.type` as the table above
+  reads them. Checked against frames built by the encoder, not the game.
 
 - **The hardware.** Profiles have been built, unpacked and checked against the
   format, and the art rendered; a press on a physical deck going into the game

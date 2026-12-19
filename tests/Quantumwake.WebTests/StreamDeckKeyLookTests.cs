@@ -27,6 +27,23 @@ public class StreamDeckKeyLookTests
         Assert.True(page.Truth($"QWDeckArt.renderKey({{...{Gear}, flash:{{kind:'odd',text:'x'}}}}) === QWDeckArt.renderKey({Gear})"));
     }
 
+    /// <summary>
+    /// A Follow Me key (1.3.71) carries the situation it is following where a
+    /// figure would go, and a slot with nothing in it for that situation says
+    /// so rather than going blank. A figure, when there is one, wins the corner.
+    /// </summary>
+    [Fact]
+    public void A_follow_me_key_names_its_situation_and_an_empty_slot_says_so()
+    {
+        var page = new Page();
+        Assert.Contains(">MINE<", page.Text($"QWDeckArt.renderKey({{...{Gear}, tag:'MINE'}})"));
+        Assert.DoesNotContain(">MINE<", page.Text($"QWDeckArt.renderKey({{...{Gear}, tag:'MINE', value:{{text:'24'}}}})"));
+        var empty = page.Text("QWDeckArt.renderKey({empty:true, tag:'FOOT'})");
+        Assert.Contains(">FOOT<", empty);
+        Assert.Contains("Nothing here", empty);
+        Assert.Contains("<title>FOOT · Nothing here</title>", empty);
+    }
+
     [Fact]
     public void Only_what_the_game_blinks_changes_between_beats()
     {

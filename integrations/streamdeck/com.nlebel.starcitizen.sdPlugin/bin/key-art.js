@@ -197,15 +197,28 @@
   // a key that has to be held (self destruct's half second, a pip held to max).
   const holding = (progress, color) => progress == null ? ''
     : `<rect x="10" y="137" width="124" height="4" rx="2" fill="#1c2733"/><rect x="10" y="137" width="${(124 * Math.max(0, Math.min(1, progress))).toFixed(1)}" height="4" rx="2" fill="${progress >= 1 ? '#5ef08a' : color}"/>`;
+  // Which situation a Follow Me key is showing (1.3.71), where a figure
+  // would go: a key that changed under the finger says why.
+  const tagPill = tag => {
+    if (!tag) return '';
+    const text = String(tag), w = width(text, 11) + 12;
+    return `<rect x="8" y="12" width="${w.toFixed(1)}" height="18" rx="9" fill="#06090e" fill-opacity=".85" stroke="#90a8c0" stroke-opacity=".35"/>`
+      + `<text x="${(8 + w / 2).toFixed(1)}" y="25" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#a9bccf">${esc(text)}</text>`;
+  };
   const svg = (body, title) => `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144" style="letter-spacing:0"><title>${esc(title)}</title>${body}</svg>`;
   function renderKey(options) {
+    // A Follow Me slot with nothing in it for this situation: a dim key that
+    // says so, rather than a blank one that looks broken.
+    if (options.empty) return svg(frame('#3a4a5c', options.pressed, false) + tagPill(options.tag)
+      + `<text x="72" y="84" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#6d8296">${esc(options.label || 'Nothing here')}</text>`,
+      (options.tag ? options.tag + ' · ' : '') + (options.label || 'Nothing here'));
     const color = colorOf(options.color), key = options.keyText || '', label = String(options.label || '');
     let keySize = width(key, 18) <= 124 ? 18 : 14;
     let hints = key ? wrap(key, keySize, 124) : [];
     if (hints.length > 2) { keySize = 12; hints = wrap(key, keySize, 124); }
     const center = hints.length > 1 ? 78 : 81, iconSize = hints.length > 1 ? 28 : 32;
     const flash = options.flash && FLASH[options.flash.kind] ? options.flash : null;
-    return svg(frame(color, options.pressed, options.warn, flash ? FLASH[flash.kind] : null) + sink(options.pressed, lamp(options.lit, options.blink) + figure(options.value)
+    return svg(frame(color, options.pressed, options.warn, flash ? FLASH[flash.kind] : null) + sink(options.pressed, lamp(options.lit, options.blink) + (options.value?.text ? figure(options.value) : tagPill(options.tag))
       + glyph(options.warn ? 'warning' : options.icon, options.warn ? '#ffa08b' : color, 72 - iconSize / 2, 12, iconSize)
       + `<g fill="#f5f8fc" font-weight="650" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif">${textBlock(label, center, 122, 36, hints.length > 1 ? 24 : 28)}</g>`
       + (key && !flash ? `<path d="M16 115h112" stroke="#90a8c0" stroke-opacity=".24"/><g fill="#c9d6e5" text-anchor="middle" font-size="${keySize}" font-weight="600" font-family="Segoe UI, Arial, sans-serif">${hints.map((line, index) => `<text x="72" y="${hints.length > 1 ? 126 + index * 13 : 133}">${esc(line)}</text>`).join('')}</g>` : '')

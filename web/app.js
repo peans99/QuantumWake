@@ -43062,7 +43062,7 @@ function deckSettle(stored, ids, capacity, backFirst) {
 /** What a folder holds: its own keys, one from another folder its layout stands in it (Shield Power), then the folders that open from it. */
 function deckFolderIds(folder, chosen, model) {
   const tree = deckTree(chosen), children = tree.children(folder);
-  if (folder === DECK_HOME) return children;
+  if (folder === DECK_HOME) return deckFollowOn() ? [DECK_FOLLOW, ...children] : children;
   const own = chosen.filter(c => deckFolderOf(c) === folder).map(c => c.id);
   const laid = children.length ? null : deckLayoutCells(folder, model, chosen);
   return laid ? [...new Set([...own, ...laid.filter(c => c && c !== 'back').map(c => c.id)])] : [...own, ...children];
@@ -43070,6 +43070,9 @@ function deckFolderIds(folder, chosen, model) {
 /** The pages a folder shows and is built from. */
 function deckFolderPages(folder, chosen, model) {
   const { capacity } = deckGrid(model), backFirst = folder !== DECK_HOME;
+  // Follow Me's keys stand where the pilot chose them, Back first; they are
+  // arranged in the list beside the toggle, not by dragging.
+  if (folder === DECK_FOLLOW) return [['<', ...deckSituationKeys(deckFollowSituation, model).map((_, i) => DECK_FOLLOW + '#' + i)].slice(0, capacity)];
   const ids = deckFolderIds(folder, chosen, model);
   const stored = deckArrangement[model]?.[folder];
   if (Array.isArray(stored)) return deckSettle(stored, ids, capacity, backFirst);
@@ -43186,6 +43189,64 @@ function deckArrangeForMe() {
 /* Whether the keys ask about telemetry (1.2.116): null until the pilot
    chooses, which follows the app's own telemetry switch. */
 let deckLamps = null, deckTelemetry = null;
+/* Follow Me (1.3.71): a folder of keys that change with the situation the
+   game's telemetry describes. deckSituations holds only what the pilot
+   changed, by situation, a command id or null per slot; the rest are the
+   app's defaults, which follow the preset folders as they change. */
+const DECK_FOLLOW = 'Follow Me';
+let deckFollow = false, deckSituations = {}, deckSituationList = [], deckFollowSituation = 'flight', deckFollowSlots = { fifteen: 14, xl: 31 };
+const deckFollowOn = () => deckFollow && deckLampsOn();
+const deckFollowSlotCount = (model) => deckFollowSlots[model === 'xl' ? 'xl' : 'fifteen'] || 14;
+const deckUsable = (c) => c && !c.problem && !c.live;
+/** A situation's keys as the profile will be built: the pilot's choice in place, or the usable defaults closed up. */
+function deckSituationKeys(id, model) {
+  const slots = deckFollowSlotCount(model), byId = new Map(deckCommands.map(c => [c.id, c]));
+  const mine = deckSituations[id], situation = deckSituationList.find(s => s.id === id);
+  const ids = Array.isArray(mine) ? mine : (situation?.defaults || []).filter(x => deckUsable(byId.get(x)));
+  return Array.from({ length: slots }, (_, i) => (ids[i] && deckUsable(byId.get(ids[i])) ? ids[i] : null));
+}
+function renderDeckFollow() {
+  const row = $('#deck-follow-row');
+  if (!row) return;
+  row.hidden = !deckTelemetry || deckTelemetry.available === false || !deckSituationList.length;
+  const lamps = deckLampsOn();
+  $('#deck-follow').checked = deckFollowOn();
+  $('#deck-follow').disabled = !lamps;
+  $('#deck-follow').title = lamps ? '' : tx('Follow Me needs the keys to read the game’s telemetry: tick Light keys from the game’s telemetry first.');
+  $('#deck-follow-edit').hidden = !deckFollowOn();
+  if (!deckFollowOn()) return;
+  if (!deckSituationList.some(s => s.id === deckFollowSituation)) deckFollowSituation = deckSituationList[0].id;
+  const pick = $('#deck-follow-situation');
+  pick.replaceChildren(...deckSituationList.map(s => { const o = el('option', '', s.title); o.value = s.id; o.selected = s.id === deckFollowSituation; return o; }));
+  pick.value = deckFollowSituation;
+  const model = $('#deck-model')?.value || '15', keys = deckSituationKeys(deckFollowSituation, model);
+  // What a slot can hold: the presets, what the pilot picked, and every
+  // situation's defaults - not the whole catalogue in every slot.
+  const offered = new Set([...deckCommands.filter(c => c.preset).map(c => c.id), ...deckSelection, ...deckSituationList.flatMap(s => s.defaults || [])]);
+  const choices = deckCommands.filter(c => offered.has(c.id) && deckUsable(c));
+  const groups = [...new Set(choices.map(c => c.group))];
+  $('#deck-follow-slots').replaceChildren(...keys.map((id, slot) => {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', tx('Key {n}', { n: slot + 2 }));
+    const none = el('option', '', tx('Nothing')); none.value = ''; select.append(none);
+    for (const group of groups) {
+      const optgroup = document.createElement('optgroup'); optgroup.label = group;
+      for (const c of choices.filter(x => x.group === group)) { const o = el('option', '', c.label.replace(/\s+/g, ' ')); o.value = c.id; optgroup.append(o); }
+      select.append(optgroup);
+    }
+    select.value = id || '';
+    select.addEventListener('change', () => {
+      const now = deckSituationKeys(deckFollowSituation, model);
+      const kept = Array.isArray(deckSituations[deckFollowSituation]) ? deckSituations[deckFollowSituation] : [];
+      const next = Array.from({ length: Math.max(now.length, kept.length) }, (_, i) => i < now.length ? now[i] : kept[i] ?? null);
+      next[slot] = select.value || null;
+      deckSituations = { ...deckSituations, [deckFollowSituation]: next };
+      renderStreamDeck();
+    });
+    const item = el('li'); item.append(select); return item;
+  }));
+  $('#deck-follow-reset').disabled = !Array.isArray(deckSituations[deckFollowSituation]);
+}
 /* Keys for commands the game has no key for (1.2.117). The deck presses a
    key, so an action with none is a dead button; MFD setup already offers
    free chords for its pages, and this asks the same endpoint for the deck's.
@@ -43371,6 +43432,8 @@ let deckVersion = null, deckRestoredFrom = null;
 function deckChoice() {
   const choice = { model: $('#deck-model')?.value || '15', source: $('#deck-source')?.value || 'current', actions: [...deckSelection] };
   if (deckLamps !== null) choice.lamps = deckLamps;
+  if (deckFollow) choice.follow = true;
+  if (Object.keys(deckSituations).length) choice.situations = deckSituations;
   if (Object.values(deckArrangement).some(folders => Object.keys(folders || {}).length)) choice.arrangement = deckArrangement;
   if (deckVersion) choice.version = deckVersion;
   return choice;
@@ -43428,6 +43491,8 @@ function applyDeckChoice(data) {
   deckSelection = new Set(Array.isArray(data.actions) ? data.actions : []);
   deckLamps = typeof data.lamps === 'boolean' ? data.lamps : null;
   deckArrangement = data.arrangement && typeof data.arrangement === 'object' ? data.arrangement : {};
+  deckFollow = data.follow === true;
+  deckSituations = data.situations && typeof data.situations === 'object' ? data.situations : {};
   deckRestoredFrom = typeof data.version === 'string' ? data.version : '0';
   deckInitialised = true;
 }
@@ -43474,6 +43539,8 @@ async function loadStreamDeck() {
     deckGroups = new Map((data.groups || []).map(group => [group.name, group]));
     deckLayouts = data.layouts || {};
     deckParents = data.parents || {};
+    deckSituationList = data.situations || [];
+    deckFollowSlots = data.followSlots || deckFollowSlots;
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && !deckOptIn(c.group) && !c.problem).map(c => c.id)); deckInitialised = true; }
     for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
@@ -43502,6 +43569,7 @@ function deckIcon(appearance) {
 function renderStreamDeck() {
   rememberDeckChoice();
   renderDeckLamps();
+  renderDeckFollow();
   const categories = $('#deck-categories'); categories.textContent = '';
   for (const group of [...new Set(deckCommands.filter(c => c.preset).map(c => c.group))]) {
     const bound = deckCommands.filter(c => c.preset && c.group === group && !c.problem);
@@ -43611,7 +43679,7 @@ function renderDeckPreview() {
   $('#deck-download').disabled = !chosen.length;
   $('#deck-open').disabled = !chosen.length;
   const preview = $('#deck-preview'); preview.textContent = ''; preview.style.setProperty('--deck-columns', columns);
-  if (deckPreviewGroup && !groups.includes(deckPreviewGroup)) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
+  if (deckPreviewGroup && !groups.includes(deckPreviewGroup) && !(deckPreviewGroup === DECK_FOLLOW && deckFollowOn())) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
   const above = deckPreviewGroup ? tree.parent[deckPreviewGroup] : '';
   $('#deck-preview-location').textContent = above ? above + ' › ' + deckPreviewGroup : deckPreviewGroup || 'Star Citizen';
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
@@ -43627,6 +43695,13 @@ function renderDeckPreview() {
     if (cell === '<') return { text: tx('Back'), art: { icon: 'back', color: '#a6bad0', label: tx('Back') }, click: deckPreviewBack, mark: '<' };
     if (cell === '>') return { text: tx('More'), art: { icon: 'next', color: '#a6bad0', label: tx('More') }, click: () => deckPreviewGo(deckPreviewGroup, page + 1), mark: '>' };
     if (!cell) return null;
+    if (cell === DECK_FOLLOW) return { text: cell, group: cell, art: { icon: 'command', color: '#a6bad0', label: tx('Follow Me') }, click: () => deckPreviewGo(cell, 0) };
+    if (cell.startsWith(DECK_FOLLOW + '#')) {
+      const id = deckSituationKeys(deckFollowSituation, model)[Number(cell.slice(DECK_FOLLOW.length + 1))];
+      const command = deckCommands.find(c => c.id === id), tag = deckSituationList.find(s => s.id === deckFollowSituation)?.tag || '';
+      return command ? { text: command.label, command, art: { ...deckArt(command), tag }, click: () => deckPreviewDetail(command), follow: true }
+        : { text: tx('Nothing here'), art: { empty: true, tag }, click: () => {}, follow: true };
+    }
     const command = byId.get(cell);
     if (!command && groups.includes(cell)) return { text: cell, group: cell, art: deckArt({ group: cell }, true), click: () => deckPreviewGo(cell, 0) };
     return command && { text: command.label, command, art: deckArt(command), click: () => deckPreviewDetail(command) };
@@ -43646,8 +43721,8 @@ function renderDeckPreview() {
   for (let i = 0; i < capacity; i++) {
     const cell = cells[i], key = el(cell ? 'button' : 'div', cell ? 'deck-key' : 'deck-key deck-key-empty');
     const index = page * capacity + i;
-    dropOn(key, index, cell?.mark);
-    if (cell && !cell.mark) {
+    if (folder !== DECK_FOLLOW) dropOn(key, index, cell?.mark);
+    if (cell && !cell.mark && !cell.follow) {
       key.draggable = true;
       key.addEventListener('dragstart', (event) => {
         deckDragging = { folder, from: index };
@@ -43664,7 +43739,7 @@ function renderDeckPreview() {
       const picture = document.createElement('img'); picture.alt = ''; picture.setAttribute('aria-hidden', 'true'); picture.draggable = false;
       picture.src = QWDeckArt.svgDataUrl(cell.command?.live && QWDeckArt.renderLive
         ? QWDeckArt.renderLive({ face: deckLiveSamples[cell.command.live], status: 'live', style: cell.command.style })
-        : cell.command ? QWDeckArt.renderKey(cell.art) : QWDeckArt.renderFolder(cell.art));
+        : cell.command || cell.follow ? QWDeckArt.renderKey(cell.art) : QWDeckArt.renderFolder(cell.art));
       key.append(picture);
       key.addEventListener('click', cell.click);
       if (cell.command) key.addEventListener('focus', () => deckPreviewDetail(cell.command));
@@ -43699,6 +43774,12 @@ $('#deck-saved')?.addEventListener('change', async () => {
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
 $('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });
+$('#deck-follow')?.addEventListener('change', (event) => { deckFollow = event.target.checked; renderStreamDeck(); });
+$('#deck-follow-situation')?.addEventListener('change', (event) => {
+  deckFollowSituation = event.target.value;
+  renderStreamDeck();
+});
+$('#deck-follow-reset')?.addEventListener('click', () => { const { [deckFollowSituation]: _, ...rest } = deckSituations; deckSituations = rest; renderStreamDeck(); });
 $('#deck-lamps-fix')?.addEventListener('click', () => setUpDeckLamps());
 $('#deck-keys-go')?.addEventListener('click', () => giveDeckKeys());
 $('#deck-refresh')?.addEventListener('click', loadStreamDeck);
@@ -43707,7 +43788,7 @@ $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); rende
 $('#deck-download')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages() }) });
+    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations }) });
     if (!response.ok) { const problem = await response.json(); throw new Error(problem.message || tx('Could not generate the profile.')); }
     const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
     link.href = url; link.download = 'QuantumWake-StarCitizen-' + $('#deck-model').value + '.streamDeckProfile'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -43719,7 +43800,7 @@ $('#deck-download')?.addEventListener('click', async event => {
 $('#deck-open')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages() }) });
+    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations }) });
     const result = await response.json(); $('#deck-status').textContent = tx(result.message);
   } catch (error) { $('#deck-status').textContent = error.message; }
   finally { button.disabled = !deckSelected().length; }

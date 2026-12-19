@@ -123,7 +123,17 @@ extended `/api/streamdeck/state`:
 Common states: OFFLINE, STALE after 5 s, and a dead tint. Every live key can
 also press an action, so a shields gauge can still be the shield power key.
 
-### S4. Pages that follow the pilot
+### S4. Pages that follow the pilot: built as Follow Me keys, 1.3.71
+
+Built differently from the plan below. A plugin may switch only to profiles
+it ships, and ours is generated per pilot. So the Follow Me folder's keys
+change with the situation, and the page stays put. Details in
+[stream-deck.md](stream-deck.md#follow-me-1371). Nicolas chose this over
+repacking the plugin with his profiles inside it (2026-12-19). His deck is
+the regular 15-key.
+
+The plan as first written:
+
 
 Profiles get situation pages: Pilot, Crew, Gunner, On foot, Mining, Salvage
 and Scan. The plugin switches page from telemetry: seat, crew role, operator

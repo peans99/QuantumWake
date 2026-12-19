@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.70
+### 1.3.71
 
+- **Stream Deck keys that follow you.** Tick *Follow Me folder* on the
+  Stream Deck page and your deck gets a folder whose keys change with what
+  you are doing in the game. The keys cover flying, guns and turrets, mining,
+  salvage, scanning, driving and walking around. Open it once and leave it
+  open. Each key carries a small tag for the situation it is showing, and
+  you choose the keys for each situation on the page. It reads the game's
+  telemetry, so it needs *Light keys from the game's telemetry*. The plugin
+  updates to 1.2.9.0, so install it again with the profile.
 - **Door keys can be mapped on Star Citizen 5.0.** 5.0 moved the door
   commands, so the keys you had for them no longer count, and the Stream
   Deck page could not tick a folder where no key had a binding. That meant

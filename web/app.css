@@ -9179,6 +9179,10 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 #telemetry-cfg-path { margin-top: 4px; word-break: break-all; }
 /* The deck's telemetry choice (1.2.116), above the export buttons. */
 .deck-lamps { margin: 12px 0 4px; }
+.deck-follow-edit { margin: 8px 0 0 26px; }
+.deck-follow-slots { margin: 8px 0; padding-left: 22px; columns: 2; column-gap: 18px; }
+.deck-follow-slots li { break-inside: avoid; margin: 0 0 4px; }
+.deck-follow-slots select { width: 100%; max-width: 260px; }
 .deck-lamps .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; }
 .deck-lamps .toggle input { margin-top: 3px; }
 .deck-lamps-setup { margin: 6px 0 0 26px; font-size: 12px; }
