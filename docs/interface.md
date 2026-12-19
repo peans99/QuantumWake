@@ -335,7 +335,8 @@ record's brass: they are the pilot's own record, not a reading.
   counted ("24 earlier lines in the logbook"), with a link to the logbook on
   the Telemetry page. With telemetry, the logbook
   (`/api/telemetry/logbook?days=1`) gives the ship, seat, places, jumps,
-  contracts, crime stat and the game's events, said as sentences; the live
+  contracts, crime stat and the game's events, said as sentences, a ship and a seat written at one moment as one ("Into
+the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   feed adds what the logbook has no topic for: purchases and sales with their
   amounts, payouts, completed contracts, deaths and downs. Where both say the
   same thing (a death, a completed contract) the log's line is kept, since it
@@ -356,6 +357,50 @@ record's brass: they are the pilot's own record, not a reading.
 
 Both cards load on entering Now and at most twice a minute after; they are
 redrawn only when what they say changes.
+
+### Layouts (1.4.13)
+
+"Give a layout but let the user build his own and save the layout"
+(Nicolas, December 2026).
+
+- **Quantum Wake's layout** is the page as it ships: the headline, the
+  contract, the panel, the evening and the money, the cards that show only
+  when they have something, and the flight record. Every other card waits
+  under *Add a card*.
+- **Edit layout** frames every card with its name, a handle to drag, up and
+  down buttons (a tablet has no drag and no arrow keys), Hide, and the fold.
+  The handle also takes the arrow keys. A card that hides itself when it has
+  nothing to say still shows while editing, as a frame saying so, so it can
+  be put where it should appear. *Add a card* opens under the grid with
+  everything hidden. Outside editing only the fold is on the cards.
+- **Saved layouts** have a name and *Use it while*: any time, flying, in
+  combat, mining, salvaging, scanning, driving or on foot. *Save layout*
+  keeps the page as arranged under that name; renaming the one being edited
+  replaces it. *Cancel* puts the page back as it was, *Back to Quantum
+  Wake's* starts again from the shipped layout, and *Delete this layout*
+  removes a saved one. The picker in the headline switches between them.
+- **Following the game.** With *Follow the game* on, a saved layout made
+  for what the game says the pilot is doing is worn while that lasts, and the
+  picked one comes back after; the picker says *wearing ... while ...*. With
+  no layout for the situation, the situation's cards lead as in 1.4.4, now
+  after the contract, the panel, the evening and the money rather than
+  above them. Nothing moves while the layout is being edited.
+- **Where they are kept.** The layouts are the app's
+  (`now-layouts.json` in the data folder, `GET`/`POST /api/now/layouts`),
+  not one browser's, because Nicolas runs the page on a second screen and on
+  tablets: a layout built at the desk is there on the tablet. Which layout a
+  screen shows is that browser's own choice, since a tablet by the stick and
+  a monitor across the desk want different things. Saving happens on the PC:
+  the app takes no writes from the network except a paired tablet's presses
+  (`LanGuard`), so a tablet can wear any layout but not change one, and the
+  editor says so when a save is refused. Each layout
+  also has room for a card's chosen look (`variants`), unused in 1.4.13.
+- **A page arranged before 1.4.13** keeps its arrangement as its first saved
+  layout, *My layout* (or *My layout 2* when another screen already brought
+  one), picked, once. A fresh browser gets Quantum Wake's and no layout of
+  its own. The status card, drawn hidden on the dashboard since 1.3.74
+  whatever the tray said, can now be added; a page arranged before keeps it
+  hidden, as it looked.
 
 ## The Actions page (1.3.76)
 

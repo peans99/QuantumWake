@@ -9589,9 +9589,8 @@ body:not(.overlay) #view-now > * { min-width: 0; }
 /* The flight record is history, not a reading: it moves below the cards. */
 body:not(.overlay) #view-now .wake-record { order: 10; margin-top: var(--gap); }
 body.overlay .now-console.layout-off { display: none; }
-/* The headline carries location, ship, session and pilot; the status card
-   that held them would only say them twice. Its settings stay for the overlay. */
-body:not(.overlay) #view-now #now-status-card { display: none; }
+/* The status card says what the headline says; Quantum Wake's layout keeps
+   it under "Add a card" (1.4.13) rather than drawing it hidden whatever. */
 
 #view-now {
   --n-line: #16212e; --n-line-hot: #23344a; --n-panel: #0c141e; --n-panel-2: #0a1119; --n-ink: #e8eef5; --n-muted: #9fb2c6; --n-dim: #64788c;
@@ -9659,10 +9658,6 @@ body:not(.overlay) #view-now #now-status-card { display: none; }
 .now-follow input { width: 18px; height: 18px; margin: 0; accent-color: var(--n-live); }
 .now-follow em { font-style: normal; margin-left: 4px; }
 .console-note { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border: 1px dashed var(--n-line-hot); border-radius: 8px; color: var(--n-muted); font-size: 13px; }
-.now-card-visibility { margin: 0 0 12px; font-size: 13px; }
-.now-card-visibility[hidden] { display: none; }
-.now-card-visibility summary { cursor: pointer; min-height: 32px; }
-.now-card-visibility #now-hidden-card-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
 /* The grid: twelve columns on a wide screen, so the panel can take three
    fifths and the evening and the money the rest, and a gauge card a third. */
@@ -9744,7 +9739,7 @@ body:not(.overlay) #view-now .now-focus { border-radius: 10px; clip-path: none; 
 .now-panel-head .title { min-width: 0; overflow-wrap: anywhere; }
 .now-panel-head .aside { margin-left: auto; color: var(--n-muted); }
 /* Room for the card's own grip, hide and fold buttons in the corner. */
-.now-panel-head, .now-contract { padding-right: 64px; }
+.now-panel-head, .now-contract { padding-right: 36px; }
 .now-panel-scene { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) minmax(0, 1fr); align-items: center; gap: 22px; }
 .now-panel-centre { position: relative; width: 100%; aspect-ratio: 1; }
 .now-panel-ring, .now-panel-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -9805,7 +9800,7 @@ body:not(.overlay) #view-now .now-focus { border-radius: 10px; clip-path: none; 
 /* The pilot's own record (1.4.12): brass on a warm dark ground, the flight
    record's colours, with its serif for the headings. */
 body:not(.overlay) #view-now .card.now-own { background: #100f0b; border-color: #2a2417; }
-.now-own-head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding-right: 64px; color: var(--n-own); }
+.now-own-head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding-right: 36px; color: var(--n-own); }
 #view-now .now-own-head h2 { margin: 0; padding: 0; font: 500 26px/1.1 var(--n-serif); color: #f1dcae; letter-spacing: 0; text-transform: none; }
 #view-now .now-own-head h2::before { display: none; }
 #view-now .now-own-link {
@@ -9846,6 +9841,91 @@ body:not(.overlay) #view-now .card.now-own { background: #100f0b; border-color: 
 .now-perf-list[hidden] { display: none; }
 /* The cash pill stands down on the dashboard while the money card shows the balance. */
 body:not(.overlay) #view-now:has(#now-money-card:not(.user-hidden)) #now-cash-pill { display: none; }
+
+
+/* ---------- layouts (1.4.13) ---------- */
+.now-layout-pill select {
+  min-height: 30px; border: 0; background: transparent; color: var(--n-ink); font: 600 14px var(--display); cursor: pointer;
+}
+.now-layout-pill select option { background: #0c141e; color: var(--n-ink); }
+.now-layout-pill em { font-style: normal; font-size: 13px; }
+.now-layout-pill em[hidden] { display: none; }
+#view-now button.now-pill {
+  clip-path: none; background: var(--n-panel); color: var(--n-ink); font: 14px var(--display); letter-spacing: 0; text-transform: none; cursor: pointer;
+}
+#view-now button.now-pill[aria-pressed="true"] { border-color: var(--n-live); background: #0d1a26; }
+.now-layout-editor {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 18px; margin: 0 0 18px; padding: 16px 20px;
+  border: 1px solid var(--n-live); border-radius: 10px; background: #0a1622;
+}
+.now-layout-editor[hidden] { display: none; }
+.now-layout-editor-text { flex: 1 1 300px; min-width: 0; }
+.now-layout-editor h3 { margin: 0 0 4px; font: 600 17px var(--display); color: var(--n-ink); letter-spacing: 0; text-transform: none; }
+.now-layout-editor p { margin: 0; color: var(--n-muted); font-size: 13.5px; }
+.now-layout-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--n-muted); }
+.now-layout-field input, .now-layout-field select {
+  min-height: 44px; min-width: 190px; padding: 0 12px; border: 1px solid var(--n-line-hot); border-radius: 8px;
+  background: #0c141e; color: var(--n-ink); font: 14px var(--display);
+}
+.now-layout-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+#view-now .now-layout-buttons button {
+  min-height: 44px; padding: 0 18px; border: 1px solid var(--n-line-hot); border-radius: 999px; clip-path: none;
+  background: #0c141e; color: var(--n-ink); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-layout-buttons .now-layout-save { border-color: var(--n-live); background: var(--n-live); color: #04121b; font-weight: 600; }
+#view-now .now-layout-buttons .now-layout-delete { color: #ffb0a8; }
+#view-now .now-layout-buttons button[hidden] { display: none; }
+.now-layout-note { flex-basis: 100%; }
+.now-layout-note[hidden] { display: none; }
+
+/* The card controls belong to editing: on the page itself only the fold
+   stays, so a glance-only screen is not covered in handles. */
+body:not(.overlay) #view-now:not(.now-editing) :is(.now-grip, .now-hide, .now-move) { display: none; }
+.now-move { font-size: 14px; }
+#view-now.now-editing .now-grid > .card,
+#view-now.now-editing > .card.wake-record { outline: 1px dashed #2b4a5e; outline-offset: 5px; }
+#view-now.now-editing .now-card-actions { gap: 6px; }
+#view-now.now-editing .now-card-action { width: 32px; height: 32px; border: 1px solid var(--n-line-hot); border-radius: 6px; background: #0c141e; color: var(--n-ink); }
+#view-now.now-editing .now-hide { color: #ffb0a8; }
+/* While editing each card gets a band on top: its name at the left, the
+   controls at the right, so nothing in the card sits under a button. */
+body:not(.overlay) #view-now.now-editing .now-grid > .card,
+body:not(.overlay) #view-now.now-editing > .card.wake-record { position: relative; padding-top: 60px; }
+body:not(.overlay) #view-now.now-editing .now-grid > .card::before,
+body:not(.overlay) #view-now.now-editing > .card.wake-record::before {
+  content: "⠿  " attr(data-title); display: block; position: absolute; top: 18px; left: 20px; right: 230px; width: auto; height: auto;
+  background: none; color: var(--n-ink); font: 600 14px var(--display); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#view-now.now-editing .now-card-actions { top: 12px; right: 14px; }
+/* A card with nothing to show still hides itself, but while editing it is a
+   frame with its name, so it can be put where it should appear. */
+#view-now.now-editing .now-grid > .card[hidden]:not(.user-hidden) { display: block; min-height: 0; opacity: .75; align-self: start; }
+#view-now.now-editing .now-grid > .card[hidden]:not(.user-hidden) > :not(.now-card-actions) { display: none; }
+#view-now.now-editing .now-grid > .card[hidden]:not(.user-hidden)::after {
+  content: "Nothing to show right now: it appears here when it has."; display: block; color: var(--n-muted); font-size: 13.5px;
+}
+.wake-record .now-grip, .wake-record .now-move, .wake-record .now-collapse { display: none; }
+body:not(.overlay) #view-now .card.wake-record {
+  padding: clamp(16px, 2.1vw, 26px); border: 0; border-block: 1px solid #5a5144; border-radius: 0;
+  background: linear-gradient(108deg, #23221e, #111b22 65%);
+}
+.now-add { display: block; order: 9; margin: 18px 0 0; padding: 18px 20px; border: 1px solid var(--n-line); border-radius: 10px; background: var(--n-panel); }
+#view-now .now-add h3 { display: inline; margin: 0 12px 0 0; font: 600 17px var(--display); color: var(--n-ink); letter-spacing: 0; text-transform: none; }
+.now-add > p { display: inline; color: var(--n-muted); font-size: 13.5px; }
+.now-add #now-hidden-card-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.now-add #now-add-empty { margin: 12px 0 0; }
+.now-add #now-add-empty[hidden] { display: none; }
+.now-add[hidden] { display: none; }
+#view-now button.now-add-card {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--n-line-hot); border-radius: 8px;
+  clip-path: none; background: #0c141e; color: var(--n-ink); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now button.now-add-card .plus { color: var(--n-live); font-size: 17px; }
+@media (max-width: 700px) {
+  body:not(.overlay) #view-now.now-editing .now-grid > .card { padding-top: 104px; }
+  body:not(.overlay) #view-now.now-editing .now-grid > .card::before { right: 20px; top: 66px; }
+  .now-layout-field { flex: 1 1 100%; }
+}
 
 /* A tablet: the panel takes the width, the cards under it in pairs. */
 @media (max-width: 1100px) {

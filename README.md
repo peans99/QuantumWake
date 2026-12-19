@@ -450,8 +450,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.12
+### 1.4.13
 
+- **Build your own Now page and save it.** *Edit layout* lets you drag
+  cards by their handle (or move them with the arrows, which works on a
+  tablet too), hide what you do not need and add any card from the list.
+  Save the result under a name and pick it from the *Layout* menu; *Back to
+  Quantum Wake's* is always there. A layout can be for a situation, for
+  example mining: with *Follow the game* on, the page switches to it while
+  you mine and back afterwards. Layouts are kept by the app, so one made on
+  your PC can be worn on your second screen and tablets too. If you had
+  already arranged your Now cards, that arrangement becomes your first
+  layout, *My layout*.
 - **Tonight so far and Money tonight on the Now page.** Beside the ship
   panel, your evening as it happened: waking up, ships, jumps, contracts,
   purchases and sales with their amounts, deaths. Under it, your balance,

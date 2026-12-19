@@ -330,10 +330,30 @@
         <!-- Now follows the game (1.4.4): the cards for what the pilot is doing
              lead the grid, as telemetry tells it. -->
         <label class="now-pill now-follow" id="now-follow-row" hidden><input type="checkbox" id="now-follow"> <span>Follow the game <em class="muted" id="now-follow-state"></em></span></label>
+        <!-- Layouts (1.4.13): Quantum Wake's, or one the pilot saved. -->
+        <label class="now-pill now-layout-pill"><span>Layout:</span> <select id="now-layout-pick" aria-label="Layout"></select> <em class="muted" id="now-layout-worn" hidden></em></label>
+        <button type="button" class="now-pill now-layout-edit" id="now-layout-edit" aria-pressed="false" aria-controls="now-layout-editor">Edit layout</button>
       </div>
       <p class="console-note" id="console-note" hidden></p>
     </section>
-    <section class="wake-record" aria-labelledby="wake-record-title">
+    <!-- Editing the layout (1.4.13): the cards get a frame with a handle,
+         up and down buttons and Hide; "Add a card" opens under the grid. -->
+    <section class="now-layout-editor" id="now-layout-editor" aria-label="Editing the layout" hidden>
+      <div class="now-layout-editor-text">
+        <h3>Editing the layout</h3>
+        <p>Drag a card by its handle, or move it with the arrows, hide what you do not need, and add more from the list at the bottom.</p>
+      </div>
+      <label class="now-layout-field"><span>Name</span><input type="text" id="now-layout-name" maxlength="40" autocomplete="off"></label>
+      <label class="now-layout-field"><span>Use it while</span><select id="now-layout-use"></select></label>
+      <div class="now-layout-buttons">
+        <button type="button" class="now-layout-save" id="now-layout-save">Save layout</button>
+        <button type="button" id="now-layout-cancel">Cancel</button>
+        <button type="button" id="now-layout-default">Back to Quantum Wake’s</button>
+        <button type="button" class="now-layout-delete" id="now-layout-delete" hidden>Delete this layout</button>
+      </div>
+      <p class="now-layout-note" id="now-layout-note" role="status" hidden></p>
+    </section>
+    <section class="card wake-record" data-card="record" data-title="Flight record" aria-labelledby="wake-record-title">
       <div class="wake-record-intro">
         <h1 id="wake-record-title">Flight record</h1>
         <p id="wake-record-summary">Reading your session history…</p>
@@ -363,10 +383,12 @@
       </div>
       <button class="ghost tiny" id="now-focus-open" hidden></button>
     </section>
-    <details class="now-card-visibility" id="now-card-visibility" hidden>
-      <summary class="muted">Hidden cards</summary>
+    <section class="now-card-visibility now-add" id="now-card-visibility" aria-labelledby="now-add-title" hidden>
+      <h3 id="now-add-title">Add a card</h3>
+      <p>Everything the Now page has is here. A card with nothing to show hides itself until it has.</p>
       <div id="now-hidden-card-list"></div>
-    </details>
+      <p class="muted" id="now-add-empty" hidden>Every card is on the page.</p>
+    </section>
     <div class="now-grid">
 
       <!-- The tracked contract (1.4.11), as the game states it: giver, title,
@@ -459,7 +481,7 @@
       <!-- A rock being cracked: the charge against the laser's optimal window,
            read off the fracture HUD's pixels, the crack's progress and the
            rocks cracked so far. Hidden until live reading has seen a window. -->
-      <article class="card span2" id="now-fracture-card" data-card="fracture" hidden>
+      <article class="card span2" id="now-fracture-card" data-card="fracture" data-title="Fracture" hidden>
         <div class="card-label" id="now-fracture-label">Fracture</div>
         <div class="value" id="now-fracture">&mdash;</div>
         <div class="fracture-meter" id="now-fracture-meter" hidden><span id="now-fracture-fill"></span></div>
@@ -467,7 +489,7 @@
         <ol class="fracture-pings" id="now-fracture-pings" hidden></ol>
       </article>
 
-      <article class="card span2" id="now-target-card" data-card="target" hidden>
+      <article class="card span2" id="now-target-card" data-card="target" data-title="Target" hidden>
         <div class="card-label" id="now-target-label">Target</div>
         <div class="value" id="now-target">&mdash;</div>
         <div class="muted now-target-detail" id="now-target-detail"></div>
@@ -478,7 +500,7 @@
       <!-- The MFD's FLIGHT and POWER pictures, for a pilot with no Cougar to
            put them on (1.2.113): the same drawings from the game's telemetry.
            Hidden unless a ship is streaming. -->
-      <article class="card span2 now-instruments" id="now-instruments-card" data-card="instruments" hidden>
+      <article class="card span2 now-instruments" id="now-instruments-card" data-card="instruments" data-title="Instruments" hidden>
         <div class="card-label">Instruments</div>
         <div class="now-instruments-pick" role="group" aria-label="Instrument">
           <button type="button" class="ghost" id="now-instruments-fly" data-instruments-page="fly" aria-pressed="true">Flight</button>
@@ -488,7 +510,7 @@
         <div class="now-instruments-figure" id="now-instruments-figure"></div>
       </article>
 
-      <article class="card now-status-card" id="now-status-card" data-card="status">
+      <article class="card now-status-card" id="now-status-card" data-card="status" data-title="Current status">
         <div class="card-label">Current status</div>
         <button class="now-status-config now-card-action" id="now-status-config" type="button"
                 title="Configure current status" aria-label="Configure current status"
@@ -560,7 +582,7 @@
         <div class="note" id="now-status-empty" hidden>Choose at least one reading to show in this card.</div>
       </article>
 
-      <article class="card span2 now-briefing" id="now-briefing-card" data-card="briefing" hidden>
+      <article class="card span2 now-briefing" id="now-briefing-card" data-card="briefing" data-title="What to do next" hidden>
         <div class="card-label">What to do next</div>
         <div class="briefing-head">
           <div>
@@ -618,7 +640,7 @@
       <!-- The hangar loading what a kiosk sold, timed from the screen: the log
            writes the purchase and nothing after it. Hidden until a kiosk's
            confirmation or the Fleet Manager has shown a clock. -->
-      <article class="card span2" id="now-transfer-card" data-card="transfer" hidden>
+      <article class="card span2" id="now-transfer-card" data-card="transfer" data-title="Cargo transfer" hidden>
         <div class="card-label">Cargo transfer</div>
         <div class="card-source source-slot" data-sources="screenshot logs"></div>
         <div class="value now-transfer-clock" id="now-transfer">&mdash;</div>
@@ -626,7 +648,7 @@
         <div class="note" id="now-transfer-note"></div>
       </article>
 
-      <article class="card span2" data-card="feed">
+      <article class="card span2" data-card="feed" data-title="Live feed">
         <div class="card-label" id="now-feed-label">Live feed</div>
         <div class="card-source source-slot" id="now-feed-source" data-sources="logs"></div>
         <ul class="feed" id="now-feed">
@@ -634,7 +656,7 @@
         </ul>
       </article>
 
-      <article class="card" id="now-server-card" data-card="server" hidden>
+      <article class="card" id="now-server-card" data-card="server" data-title="Server" hidden>
         <div class="card-label">Server</div>
         <div class="card-source source-slot" id="now-server-source" data-sources="logs"></div>
         <div class="value" id="now-server">—</div>
@@ -645,13 +667,13 @@
           <button type="button" class="ghost tiny" id="now-server-open">Servers…</button>
         </div>
       </article>
-      <article class="card" id="now-party-card" data-card="party" hidden>
+      <article class="card" id="now-party-card" data-card="party" data-title="Party" hidden>
         <div class="card-label">Party</div>
         <ul class="feed" id="now-party-list"></ul>
         <div class="note" id="now-party-note"></div>
       </article>
 
-      <article class="card span2" id="now-screen-card" data-card="screen" hidden>
+      <article class="card span2" id="now-screen-card" data-card="screen" data-title="Last screenshot" hidden>
         <div class="card-label">Last screenshot</div>
         <div class="card-source source-slot" id="now-screen-source" data-sources="screenshot"></div>
         <div class="value" id="now-screen-summary">&mdash;</div>
@@ -660,7 +682,7 @@
         <div class="note" id="now-screen-note"></div>
       </article>
 
-      <article class="card span2" id="now-earning-card" data-card="earning" hidden>
+      <article class="card span2" id="now-earning-card" data-card="earning" data-title="Earning rate" hidden>
         <div class="card-label" id="now-earning-label">Trading rate</div>
         <div class="card-source source-slot" id="now-earning-source" data-sources="logs screenshot"></div>
         <!-- The one figure the logs cannot make, from the last screenshot that
@@ -695,7 +717,7 @@
       <!-- Where your ore is waiting. The game toasts once when an order
            finishes and never again, and logs no collection, so this card
            stays until you say you picked it up. -->
-      <article class="card span2" id="now-refinery-card" data-card="refinery" hidden>
+      <article class="card span2" id="now-refinery-card" data-card="refinery" data-title="Refinery" hidden>
         <div class="card-label">Refinery</div>
         <div class="card-source source-slot" data-sources="logs screenshot"></div>
         <div class="value" id="now-refinery">&mdash;</div>
@@ -708,7 +730,7 @@
       <!-- The event being played: each bar's points against its next tier, and
            what the contracts open right now are worth. Hidden when no event
            contract has been seen lately. -->
-      <article class="card span2" id="now-event-card" data-card="event" hidden>
+      <article class="card span2" id="now-event-card" data-card="event" data-title="Event" hidden>
         <div class="card-label" id="now-event-label">Event</div>
         <div class="card-source source-slot" data-sources="logs"></div>
         <div class="value" id="now-event">&mdash;</div>
@@ -718,14 +740,14 @@
         </div>
       </article>
 
-      <article class="card span2" id="now-job-card" data-card="job" hidden>
+      <article class="card span2" id="now-job-card" data-card="job" data-title="Job in hand" hidden>
         <div class="card-label">Job in hand</div>
         <div class="now-job-title" id="now-job-title"></div>
         <div id="now-job-progress"></div>
         <ul class="now-job-items" id="now-job-items"></ul>
       </article>
 
-      <article class="card span2" id="now-checklist-card" data-card="checklist" hidden>
+      <article class="card span2" id="now-checklist-card" data-card="checklist" data-title="Checklist" hidden>
         <div class="card-label">Checklist</div>
         <div class="now-checklist-head">
           <div class="now-job-title" id="now-checklist-title"></div>
@@ -735,7 +757,7 @@
         <ul class="now-checklist-items" id="now-checklist-items"></ul>
       </article>
 
-      <article class="card span2" id="now-trip-card" data-card="trip" hidden>
+      <article class="card span2" id="now-trip-card" data-card="trip" data-title="Trip" hidden>
         <div class="card-label">Flight plan</div>
         <div class="now-trip-head">
           <div class="now-trip-title" id="now-trip-title"></div>
@@ -745,7 +767,7 @@
         <div class="now-trip-stops" id="now-trip-stops"></div>
       </article>
 
-      <article class="card span2" id="trade-advice-card" data-card="trade" hidden>
+      <article class="card span2" id="trade-advice-card" data-card="trade" data-title="Trade from here" hidden>
         <div class="card-label">Trade from here</div>
         <div class="muted" id="trade-advice-sub"></div>
         <ul class="advice" id="trade-advice"></ul>

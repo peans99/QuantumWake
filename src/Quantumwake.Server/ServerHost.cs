@@ -298,6 +298,7 @@ public static partial class ServerHost
 
 
         builder.Services.AddSingleton<OverlayLayoutStore>();
+        builder.Services.AddSingleton<NowLayoutStore>();
 
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
@@ -611,6 +612,14 @@ public static partial class ServerHost
 
         app.MapPost("/api/overlay/layout", (OverlayLayoutStore store, OverlayLayout body) =>
             Results.Ok(store.Save(body)));
+
+        // The Now page's saved layouts (1.4.13): kept here so one made at the
+        // desk is there on a second screen or a tablet. The page posts the
+        // whole list; which one a screen shows stays in that screen's browser.
+        app.MapGet("/api/now/layouts", (NowLayoutStore store) => new { layouts = store.Layouts, situations = NowLayoutStore.Situations });
+
+        app.MapPost("/api/now/layouts", (NowLayoutStore store, NowLayoutsBody? body) =>
+            Results.Ok(new { layouts = store.Save(body?.Layouts) }));
 
         app.MapPost("/api/overlay/reload", (OverlayLayoutStore store) =>
             Results.Ok(new { reloadToken = store.RequestReload() }));

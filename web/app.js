@@ -812,6 +812,7 @@ const NOW_STATUS_FIELDS_KEY = 'qw-now-status-fields';
    arrives as Quantum Wake's own layout has it - shown or waiting to be
    added - rather than as one the pilot hid or one forced on them. */
 const NOW_KNOWN_KEY = 'qw-now-known-cards';
+const NOW_STATUS_ONCE_KEY = 'qw-now-status-card-shown';
 /* The cards 1.4.9 offered. A pilot who arranged the page before the list was
    kept saw every one of these, so only cards outside it are new to them. */
 const NOW_CARDS_BEFORE_KNOWN = ['fracture', 'target', 'instruments', 'status', 'briefing', 'transfer', 'feed', 'server', 'party', 'screen', 'earning', 'refinery', 'event', 'job', 'checklist', 'trip', 'trade'];
@@ -1064,11 +1065,21 @@ let nowSituation = null;
 // holds until the situation changes, then following takes over again.
 let instrumentsPickedIn = null;
 
-/** The order to draw: the situation's cards first, in their own order, then the rest as the pilot left them. */
+/**
+ * The order to draw: the situation's cards first, in their own order, then
+ * the rest as the pilot left them. Since 1.4.13 "first" means after the
+ * strip, the panel and the evening and money beside it, which are what the
+ * page is; and not at all while the pilot is arranging the page, or while a
+ * layout made for this situation is worn - that layout already says.
+ */
 function nowFollowedOrder(order, situation, follow = nowFollow) {
-  const leads = (follow && NOW_SITUATION_LEADS[situation]) || [];
+  const leads = (follow && !nowEditing && !nowSituationLayoutWorn() && NOW_SITUATION_LEADS[situation]) || [];
   const first = leads.filter((name) => order.includes(name));
-  return [...first, ...order.filter((name) => !first.includes(name))];
+  if (!first.length) return [...order];
+  const rest = order.filter((name) => !first.includes(name));
+  let at = 0;
+  while (at < rest.length && NOW_ANCHOR_CARDS.includes(rest[at])) at++;
+  return [...rest.slice(0, at), ...first, ...rest.slice(at)];
 }
 
 function followNowSituation(situation) {
@@ -1078,6 +1089,7 @@ function followNowSituation(situation) {
   nowSituation = next;
   instrumentsPickedIn = null;
   applyNowCardOrder();
+  followNowLayout();
 }
 
 function renderNowFollow(situation = nowSituation) {
@@ -1094,6 +1106,7 @@ $('#now-follow')?.addEventListener('change', (event) => {
   try { localStorage.setItem(NOW_FOLLOW_KEY, nowFollow ? 'on' : 'off'); } catch { /* lasts this visit */ }
   instrumentsPickedIn = null;
   applyNowCardOrder();
+  followNowLayout();
   renderNowFollow();
   if (typeof renderNowInstruments === 'function') renderNowInstruments();
 });
@@ -1109,8 +1122,11 @@ function renderHiddenNowCards() {
     if (!hiddenNowCards.has(name)) continue;
 
     const label = card.dataset.title ? tx(card.dataset.title) : card.querySelector('.card-label')?.textContent.trim() || name;
-    const show = el('button', 'ghost tiny', tx('Show {card}', { card: label }));
+    // "Add a card" (1.4.13): the hidden cards are the ones a layout can take.
+    const show = el('button', 'now-add-card');
     show.type = 'button';
+    show.append(el('span', 'plus', '+'), el('span', null, label));
+    show.setAttribute('aria-label', tx('Add {card}', { card: label }));
     show.addEventListener('click', () => {
       hiddenNowCards.delete(name);
       card.classList.remove('user-hidden');
@@ -1119,7 +1135,10 @@ function renderHiddenNowCards() {
     });
     list.append(show);
   }
-  tray.hidden = !list.children.length;
+  // Offered while the layout is being edited; the page itself stays the page.
+  tray.hidden = isOverlay || !nowEditing;
+  const empty = $('#now-add-empty');
+  if (empty) empty.hidden = Boolean(list.children.length);
 }
 
 /**
@@ -1137,6 +1156,14 @@ function offerNewNowCards(names, arrangedBefore = nowArrangedBefore) {
     if (offered.has(name) || !NOW_DEFAULT_HIDDEN.includes(name) || hiddenNowCards.has(name)) continue;
     hiddenNowCards.add(name);
     changed = true;
+  }
+  // The status card was drawn hidden on the dashboard from 1.3.74 whatever
+  // the tray said; 1.4.13 lets it be added, so a page arranged before keeps
+  // it as it looked - hidden - instead of having it reappear.
+  if (arrangedBefore && names.includes('status')) {
+    let once = false;
+    try { once = localStorage.getItem(NOW_STATUS_ONCE_KEY) === '1'; localStorage.setItem(NOW_STATUS_ONCE_KEY, '1'); } catch { once = true; }
+    if (!once && !hiddenNowCards.has('status')) { hiddenNowCards.add('status'); changed = true; }
   }
   if (changed) saveHiddenNowCards();
   try { localStorage.setItem(NOW_KNOWN_KEY, JSON.stringify([...new Set([...offered, ...names])])); } catch { /* asked again next visit */ }
@@ -1245,7 +1272,19 @@ function initNowCardCollapsers() {
       event.preventDefault();
     });
 
-    actions.append(grip, hide, button);
+    // Up and down for a finger: a tablet has no drag and no arrow keys (1.4.13).
+    const up = el('button', 'now-move now-card-action', '↑');
+    up.type = 'button';
+    up.title = tx('Move this card earlier');
+    up.setAttribute('aria-label', up.title);
+    up.addEventListener('click', () => nudgeNowCard(name, -1));
+    const down = el('button', 'now-move now-card-action', '↓');
+    down.type = 'button';
+    down.title = tx('Move this card later');
+    down.setAttribute('aria-label', down.title);
+    down.addEventListener('click', () => nudgeNowCard(name, 1));
+
+    actions.append(grip, up, down, hide, button);
     card.append(actions);
 
     card.classList.toggle('user-hidden', !isOverlay && hiddenNowCards.has(name));
@@ -43417,6 +43456,318 @@ function renderNowContract(c) {
   $('#now-contract-left').textContent = c.left || '';
 }
 
+/* ---------- layouts (1.4.13) ----------
+   "I want us to be able to give a layout but let the user build his own and
+   save the layout." Quantum Wake's layout is the page as it ships; the pilot
+   edits it - drag by the handle, the arrow keys or the up and down buttons,
+   hide, add from the list - and saves it under a name. Saved layouts are the
+   app's (NowLayoutStore), so a second screen or a tablet has them; which one a
+   screen shows is that browser's choice. A layout can be for a situation:
+   with Follow the game on, the page wears it while the game says that is
+   what the pilot is doing, and goes back to the picked one after. */
+
+const NOW_LAYOUT_PICK_KEY = 'qw-now-layout';
+const NOW_LAYOUT_MIGRATED_KEY = 'qw-now-layout-migrated';
+const NOW_LAYOUT_USES = [
+  ['', 'Any time'], ['flight', 'Flying'], ['combat', 'In combat'], ['mining', 'Mining'], ['salvage', 'Salvaging'],
+  ['scan', 'Scanning'], ['ground', 'Driving'], ['foot', 'On foot'],
+];
+/* The cards that stay at the head of the grid when the page follows the
+   game: the strip and the panel are what the page is, the evening and the
+   money sit beside the panel. The situation's cards come after them. */
+const NOW_ANCHOR_CARDS = ['contract', 'panel', 'tonight', 'money'];
+
+let nowLayouts = [];
+let nowLayoutsLoaded = false;
+let nowLayoutPick = (() => { try { return localStorage.getItem(NOW_LAYOUT_PICK_KEY) || ''; } catch { return ''; } })();
+// The layout the page is wearing now: the pick, or the one for the situation.
+let nowLayoutWorn = null;
+// While editing: what to go back to on Cancel.
+// A screen whose old arrangement the app would not take (a tablet) keeps it until a layout is picked.
+let nowKeptOwn = false;
+const NOW_OWN_PICK = '\u0000own';
+let nowEditing = null;
+
+/** The cards the page has, in the markup's order: what Quantum Wake's layout is. */
+function nowNaturalCards() {
+  return $$('#view-now .now-grid .card[data-card]').map((card) => card.dataset.card).filter(Boolean);
+}
+
+/** Quantum Wake's own layout, for the cards this page has. */
+function nowDefaultLayout(natural) {
+  return { name: '', cards: [...natural, 'record'], hidden: NOW_DEFAULT_HIDDEN.filter((n) => natural.includes(n) || n === 'record'), use: '', variants: {} };
+}
+
+/**
+ * Which layout to wear: with Follow on, the first saved one for what the
+ * game says the pilot is doing; otherwise the picked one, if it still exists;
+ * otherwise Quantum Wake's (the empty name).
+ */
+function nowLayoutFor(layouts, pick, situation, follow) {
+  if (follow && situation) {
+    const forIt = layouts.find((l) => l.use === situation);
+    if (forIt) return forIt.name;
+  }
+  return layouts.some((l) => l.name === pick) ? pick : '';
+}
+
+/**
+ * A layout as the page will draw it: its order reconciled with the cards the
+ * page has now, and a card it never saw arriving as Quantum Wake's layout has
+ * it, shown or waiting under "Add a card".
+ */
+function nowLayoutArrangement(layout, natural) {
+  const seen = new Set(layout.cards || []);
+  const order = resolveNowOrder(natural, (layout.cards || []).filter((n) => natural.includes(n)));
+  const hidden = new Set((layout.hidden || []).filter((n) => natural.includes(n) || n === 'record'));
+  for (const name of natural) if (!seen.has(name) && NOW_DEFAULT_HIDDEN.includes(name)) hidden.add(name);
+  return { order, hidden };
+}
+
+/** The page's arrangement now, as a layout to save. */
+function nowLayoutFromPage(name, use) {
+  return {
+    name,
+    // The flight record is not in the grid's order but can be hidden: it is listed so its hiding is kept.
+    cards: [...resolveNowOrder(nowNaturalCards(), nowCardOrder), 'record'],
+    hidden: [...hiddenNowCards],
+    use: use || '',
+    variants: {},
+  };
+}
+
+/** Puts a layout on the page: order, hidden cards, and what the picker says. */
+function wearNowLayout(name, persist = true) {
+  const natural = nowNaturalCards();
+  const layout = nowLayouts.find((l) => l.name === name) || nowDefaultLayout(natural);
+  const { order, hidden } = nowLayoutArrangement(layout, natural);
+  nowLayoutWorn = layout.name;
+  nowCardOrder = order;
+  hiddenNowCards = hidden;
+  if (persist) { saveNowCardOrder(); saveHiddenNowCards(); }
+  for (const card of $$('#view-now .card[data-card]')) card.classList.toggle('user-hidden', hiddenNowCards.has(card.dataset.card));
+  applyNowCardOrder();
+  renderHiddenNowCards();
+  renderNowLayoutPicker();
+}
+
+/** Follow the game's half of layouts: the situation changed, so maybe the layout does. */
+function followNowLayout() {
+  if (isOverlay || !nowLayoutsLoaded || nowEditing || nowKeptOwn) return;
+  const wanted = nowLayoutFor(nowLayouts, nowLayoutPick, nowSituation, nowFollow);
+  if (wanted !== nowLayoutWorn) wearNowLayout(wanted, wanted === nowLayoutPick);
+}
+
+/** True while a layout made for this situation is worn: the situation's leads are then that layout's business. */
+function nowSituationLayoutWorn() {
+  return Boolean(nowFollow && nowSituation && nowLayoutWorn && nowLayouts.some((l) => l.name === nowLayoutWorn && l.use === nowSituation));
+}
+
+async function loadNowLayouts() {
+  if (isOverlay) return;
+  let answer = null;
+  try { answer = await getJson('/api/now/layouts'); } catch { answer = null; }
+  if (!answer) return;
+  nowLayouts = Array.isArray(answer.layouts) ? answer.layouts : [];
+  nowLayoutsLoaded = true;
+  if (await migrateNowArrangement()) {
+    wearNowLayout(nowLayoutFor(nowLayouts, nowLayoutPick, nowSituation, nowFollow));
+  } else {
+    // Carrying the arrangement over was refused (a tablet cannot save): the
+    // page stays as this screen arranged it rather than lose it, and says so.
+    nowKeptOwn = true;
+    renderNowLayoutPicker();
+  }
+}
+
+/**
+ * A browser that arranged the page before layouts existed keeps its
+ * arrangement as its first saved layout, "My layout", picked. Once only: the
+ * flag is this browser's, so a second screen that also arranged its page
+ * brings its own as "My layout 2" rather than overwriting the first.
+ */
+async function migrateNowArrangement() {
+  let migrated = false;
+  try { migrated = localStorage.getItem(NOW_LAYOUT_MIGRATED_KEY) === '1'; } catch { migrated = true; }
+  const done = () => { try { localStorage.setItem(NOW_LAYOUT_MIGRATED_KEY, '1'); } catch { /* asked again next visit */ } return true; };
+  if (migrated) return true;
+  if (!nowArrangedBefore) return done();
+  const natural = nowNaturalCards();
+  const mine = nowLayoutFromPage('', '');
+  const same = nowDefaultLayout(natural);
+  if (mine.cards.join() === same.cards.join() && [...mine.hidden].sort().join() === [...same.hidden].sort().join()) return done();
+  let name = tx('My layout');
+  for (let n = 2; nowLayouts.some((l) => l.name.toLowerCase() === name.toLowerCase()); n++) name = tx('My layout {n}', { n });
+  mine.name = name;
+  // Marked done only once the app has it, so a refusal is asked again next
+  // visit rather than taking the arrangement with it.
+  if (!(await saveNowLayouts([mine, ...nowLayouts], false))) return false;
+  pickNowLayout(name, false);
+  return done();
+}
+
+/** Posts the whole list; true when the app kept it. */
+async function saveNowLayouts(layouts, say = true) {
+  try {
+    const response = await fetch('/api/now/layouts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ layouts }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const answer = await response.json();
+    nowLayouts = Array.isArray(answer.layouts) ? answer.layouts : layouts;
+    return true;
+  } catch {
+    const note = say ? $('#now-layout-note') : null;
+    if (note) {
+      note.hidden = false;
+      note.textContent = tx('The layout did not save. Layouts are saved on the PC running Quantum Wake; another device can wear them but not change them.');
+    }
+    return false;
+  }
+}
+
+function pickNowLayout(name, wear = true) {
+  if (name === NOW_OWN_PICK) return;
+  nowKeptOwn = false;
+  nowLayoutPick = name || '';
+  try { localStorage.setItem(NOW_LAYOUT_PICK_KEY, nowLayoutPick); } catch { /* lasts this visit */ }
+  if (wear) wearNowLayout(nowLayoutFor(nowLayouts, nowLayoutPick, nowSituation, nowFollow));
+  else renderNowLayoutPicker();
+}
+
+function renderNowLayoutPicker() {
+  const select = $('#now-layout-pick');
+  if (!select) return;
+  const options = [['', tx('Quantum Wake’s')], ...nowLayouts.map((l) => [l.name, l.name])];
+  if (nowKeptOwn) options.unshift([NOW_OWN_PICK, tx('This screen’s own')]);
+  select.replaceChildren(...options.map(([value, label]) => {
+    const option = el('option', null, label);
+    option.value = value;
+    return option;
+  }));
+  select.value = nowEditing ? nowEditing.name : nowKeptOwn ? NOW_OWN_PICK : nowLayoutPick;
+  const worn = $('#now-layout-worn');
+  if (worn) {
+    // Following can put another layout on than the one picked; say so.
+    const other = nowLayoutWorn !== null && nowLayoutWorn !== nowLayoutPick;
+    worn.hidden = !other;
+    worn.textContent = other ? tx('wearing {name} while {what}', { name: nowLayoutWorn || tx('Quantum Wake’s'), what: tx(NOW_SITUATION_WORDS[nowSituation] || '').toLowerCase() }) : '';
+  }
+}
+
+/* ---------- editing ---------- */
+
+function startNowEdit() {
+  if (nowEditing) return;
+  const name = nowLayoutWorn || '';
+  const layout = nowLayouts.find((l) => l.name === name);
+  nowEditing = { name, order: [...nowCardOrder], hidden: [...hiddenNowCards] };
+  $('#view-now').classList.add('now-editing');
+  $('#now-layout-editor').hidden = false;
+  $('#now-layout-edit').setAttribute('aria-pressed', 'true');
+  $('#now-layout-edit').textContent = tx('Editing…');
+  $('#now-layout-name').value = name || tx('My layout');
+  $('#now-layout-use').value = layout?.use || '';
+  $('#now-layout-delete').hidden = !layout;
+  $('#now-layout-note').hidden = true;
+  // Following would move cards under the pilot's hands while arranging them.
+  applyNowCardOrder();
+  renderHiddenNowCards();
+  renderNowLayoutPicker();
+  $('#now-layout-name').focus?.();
+}
+
+function endNowEdit() {
+  nowEditing = null;
+  $('#view-now').classList.remove('now-editing');
+  $('#now-layout-editor').hidden = true;
+  $('#now-layout-edit').setAttribute('aria-pressed', 'false');
+  $('#now-layout-edit').textContent = tx('Edit layout');
+  renderHiddenNowCards();
+  renderNowLayoutPicker();
+}
+
+function cancelNowEdit() {
+  if (!nowEditing) return;
+  nowCardOrder = nowEditing.order;
+  hiddenNowCards = new Set(nowEditing.hidden);
+  saveNowCardOrder();
+  saveHiddenNowCards();
+  for (const card of $$('#view-now .card[data-card]')) card.classList.toggle('user-hidden', hiddenNowCards.has(card.dataset.card));
+  endNowEdit();
+  applyNowCardOrder();
+}
+
+/** The layout list with this one saved under its name, first, replacing any of that name. */
+function nowLayoutsWith(layouts, layout, replacing = '') {
+  const lower = (s) => String(s || '').toLowerCase();
+  return [layout, ...layouts.filter((l) => lower(l.name) !== lower(layout.name) && lower(l.name) !== lower(replacing))];
+}
+
+async function saveNowEdit() {
+  if (!nowEditing) return;
+  const name = $('#now-layout-name').value.trim();
+  const note = $('#now-layout-note');
+  if (!name) { note.hidden = false; note.textContent = tx('Give the layout a name to save it.'); return; }
+  if (name.toLowerCase() === tx('Quantum Wake’s').toLowerCase() || name.toLowerCase() === 'quantum wake\'s') {
+    note.hidden = false;
+    note.textContent = tx('Quantum Wake’s layout is the one that ships; save yours under another name.');
+    return;
+  }
+  const layout = nowLayoutFromPage(name, $('#now-layout-use').value);
+  // Renaming the layout being edited replaces it rather than leaving a copy.
+  const list = nowLayoutsWith(nowLayouts, layout, nowEditing.name);
+  if (!await saveNowLayouts(list)) return;
+  endNowEdit();
+  pickNowLayout(name);
+}
+
+async function deleteNowLayout() {
+  if (!nowEditing?.name) return;
+  const gone = nowEditing.name;
+  if (!await saveNowLayouts(nowLayouts.filter((l) => l.name !== gone))) return;
+  endNowEdit();
+  pickNowLayout('');
+}
+
+function backToQuantumWakes() {
+  const natural = nowNaturalCards();
+  const { order, hidden } = nowLayoutArrangement(nowDefaultLayout(natural), natural);
+  nowCardOrder = order;
+  hiddenNowCards = hidden;
+  for (const card of $$('#view-now .card[data-card]')) card.classList.toggle('user-hidden', hiddenNowCards.has(card.dataset.card));
+  if (nowEditing) {
+    // While editing it is a starting point, not a save: the pilot may build from it.
+    applyNowCardOrder();
+    renderHiddenNowCards();
+    return;
+  }
+  pickNowLayout('');
+}
+
+function initNowLayouts() {
+  if (isOverlay) return;
+  $('#now-layout-pick')?.addEventListener('change', (event) => {
+    if (nowEditing) cancelNowEdit();
+    pickNowLayout(event.target.value);
+  });
+  $('#now-layout-edit')?.addEventListener('click', () => (nowEditing ? cancelNowEdit() : startNowEdit()));
+  $('#now-layout-save')?.addEventListener('click', () => { saveNowEdit().catch(() => {}); });
+  $('#now-layout-cancel')?.addEventListener('click', cancelNowEdit);
+  $('#now-layout-default')?.addEventListener('click', backToQuantumWakes);
+  $('#now-layout-delete')?.addEventListener('click', () => { deleteNowLayout().catch(() => {}); });
+  const use = $('#now-layout-use');
+  if (use) {
+    use.replaceChildren(...NOW_LAYOUT_USES.map(([value, label]) => {
+      const option = el('option', null, tx(label));
+      option.value = value;
+      return option;
+    }));
+  }
+  renderNowLayoutPicker();
+  loadNowLayouts().catch(() => {});
+}
+
 /* ---------- tonight so far and money tonight (1.4.12) ----------
    The right-hand side of the page: what the pilot did this session and what
    it earned. Brass, the flight record's colour, because both are the pilot's
@@ -43511,16 +43862,33 @@ function tonightLogbookText(entry, shipNames = null) {
  * no logbook the feed alone tells it from the game log. A line is only ever
  * something that was written down; nothing is filled in.
  */
+const nowShipNamesSeen = {};
+
 function nowTonightModel(state, book, now = Date.now(), keep = 8) {
   const startedAt = state?.sessionStarted ? Date.parse(state.sessionStarted) : NaN;
   const since = Number.isFinite(startedAt) ? startedAt : now - 12 * 3600 * 1000;
   const lines = [];
   const logbook = logbookShown(book?.entries || []).filter((e) => Date.parse(e.at) >= since);
-  // The logbook keeps the record name; the ship the page knows is said as the headline says it.
+  // The logbook keeps the record name; a ship the page has known is said as
+  // the headline said it, still after the pilot has walked away from it.
   const words = nowShipWords(state);
-  const shipNames = words?.cls ? { [words.cls]: words.name } : null;
+  if (words?.cls && words.name) nowShipNamesSeen[words.cls] = words.name;
+  const shipNames = nowShipNamesSeen;
+  // Getting into a ship writes the ship and the seat as two topics at one
+  // moment; to a reader it is one thing that happened, so it is one line:
+  // "Into the Hornet, pilot seat", "Left the ship, on foot".
+  const shipAt = new Map(logbook.filter((e) => e.topic === 'ship').map((e) => [e.at, e]));
+  const seatWith = new Map();
+  for (const e of logbook) {
+    if (e.topic !== 'seat' || !shipAt.has(e.at)) continue;
+    const [where, role] = String(e.value || '').split(' · ');
+    const words = where === 'ON_FOOT' ? tx('on foot') : where === 'EVA' ? tx('out on EVA') : role ? tx('{seat} seat', { seat: role.toLowerCase().replace(/_/g, ' ') }) : null;
+    if (words) seatWith.set(e.at, words);
+  }
   for (const entry of logbook) {
-    const text = tonightLogbookText(entry, shipNames);
+    if (entry.topic === 'seat' && seatWith.has(entry.at)) continue;
+    let text = tonightLogbookText(entry, shipNames);
+    if (text && entry.topic === 'ship' && seatWith.has(entry.at)) text = `${text}, ${seatWith.get(entry.at)}`;
     if (text) lines.push({ at: Date.parse(entry.at), icon: TONIGHT_EVENT_ICONS[entry.value] || TONIGHT_ICONS[entry.topic] || 'dot', text, amount: null, from: 'telemetry', twin: entry.topic === 'event' ? TONIGHT_TWINS[entry.value] || null : null });
   }
   const withLogbook = lines.length > 0;
@@ -45367,6 +45735,7 @@ async function boot() {
   decorateNavigationGlyphs();
   initNavigationMenuBounds();
   initNowCardCollapsers();
+  initNowLayouts();
   initCurrentStatusConfiguration();
   initPageStatsCollapsers();
 

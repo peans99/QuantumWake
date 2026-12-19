@@ -48,7 +48,7 @@ public sealed class NowTonightTests
 
         Assert.Equal("telemetry", page.Text("__t.source"));
         Assert.Equal(
-            "Woke up|In the pilot seat|Into the F7C Hornet Mk II|Quantum to Hurston|Bought ammunition|Sold 12 SCU of Agricium|Tracking Deliver 12 SCU of medical supplies|Killed by a Vanduul",
+            "Woke up|Into the F7C Hornet Mk II, pilot seat|Quantum to Hurston|Bought ammunition|Sold 12 SCU of Agricium|Tracking Deliver 12 SCU of medical supplies|Killed by a Vanduul",
             page.Text("__t.lines.map((l) => l.text).join('|')"));
         Assert.Equal("-9619,41200", page.Text("__t.lines.filter((l) => l.amount != null).map((l) => l.amount).join()"));
     }
@@ -71,7 +71,7 @@ public sealed class NowTonightTests
 
         Assert.Equal("Sold 12 SCU of Agricium|Tracking Deliver 12 SCU of medical supplies|Killed by a Vanduul",
             page.Text("__t.lines.map((l) => l.text).join('|')"));
-        Assert.Equal("5", page.Text("__t.more"));
+        Assert.Equal("4", page.Text("__t.more"));
         Assert.DoesNotContain("earlier", page.Text("__t.lines.map((l) => l.text).join('|')"));
     }
 
@@ -129,5 +129,36 @@ public sealed class NowTonightTests
         Assert.Contains("floor", page.Text("__m.rate.words"));
         Assert.Equal("0", page.Text("String(__m.sources.length)"));
         Assert.NotEqual("", page.Text("__m.note || ''"));
+    }
+
+    [Fact]
+    public void A_ship_and_a_seat_written_at_one_moment_are_one_line()
+    {
+        var page = new Page();
+        page.Do("""
+            globalThis.__t = nowTonightModel({ sessionStarted: '2026-12-19T20:00:00Z', recentEvents: [] }, { entries: [
+              { at: '2026-12-19T20:30:00Z', topic: 'seat', value: 'ON_FOOT' },
+              { at: '2026-12-19T20:30:00Z', topic: 'ship' },
+              { at: '2026-12-19T20:20:00Z', topic: 'seat', value: 'SEATED · CO_PILOT' },
+              { at: '2026-12-19T20:20:00Z', topic: 'ship', value: 'DRAK_Cutlass_Black' },
+              { at: '2026-12-19T20:25:00Z', topic: 'seat', value: 'SEATED · TURRET' } ] }, Date.parse('2026-12-19T21:00:00Z'));
+            """);
+
+        Assert.Equal("Into the DRAK Cutlass Black, co pilot seat|In the turret seat|Left the ship, on foot",
+            page.Text("__t.lines.map((l) => l.text).join('|')"));
+    }
+
+    [Fact]
+    public void A_ship_flown_earlier_keeps_its_name_after_the_pilot_walks_away()
+    {
+        var page = new Page();
+        page.Do("""
+            globalThis.__book = { entries: [{ at: '2026-12-19T20:20:00Z', topic: 'ship', value: 'ANVL_Hornet_F7C_Mk2' }] };
+            nowTonightModel({ sessionStarted: '2026-12-19T20:00:00Z', ship: 'ANVL_Hornet_F7C_Mk2', shipFacts: { class: 'ANVL_Hornet_F7C_Mk2', name: 'Anvil F7C Hornet Mk II', kind: 'Spaceship' }, recentEvents: [] }, __book, Date.parse('2026-12-19T21:00:00Z'));
+            globalThis.__t = nowTonightModel({ sessionStarted: '2026-12-19T20:00:00Z', recentEvents: [] }, __book, Date.parse('2026-12-19T21:00:00Z'));
+            """);
+
+        Assert.DoesNotContain("ANVL", page.Text("__t.lines[0].text"));
+        Assert.Contains("Hornet", page.Text("__t.lines[0].text"));
     }
 }

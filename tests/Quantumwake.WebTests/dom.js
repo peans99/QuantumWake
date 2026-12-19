@@ -289,6 +289,11 @@ const GROUPS = {
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
   ],
+  // The grid's own cards, which the layouts (1.4.13) arrange.
+  '#view-now .now-grid .card[data-card]': [
+    '#now-status-card', '#now-briefing-card', '#now-feed-card',
+    '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
+  ],
   // The overlay layout sweeps the same cards by a looser selector.
   '#view-now [data-card]': [
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
