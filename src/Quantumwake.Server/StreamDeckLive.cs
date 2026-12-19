@@ -29,7 +29,7 @@ public sealed record LiveFace(string Title, string? Text = null, string? Sub = n
 /// <summary>
 /// A live key the deck can carry.
 /// </summary>
-/// <param name="Kind">gauge (number, bar, ring or graph), status (bars), annunciator (lamps), text, or pips (read off the power screen).</param>
+/// <param name="Kind">gauge (number, bar, ring, graph or tape), status (bars), annunciator (lamps), text, or pips (read off the power screen).</param>
 /// <param name="Style">The style it is built with; a gauge's can be changed in the key's settings.</param>
 /// <param name="Action">The action its press sends, when one belongs with it: a shields gauge is the shield power key.</param>
 public sealed record LiveItem(string Id, string Title, string Kind, string Style, string? Action, string Icon, string Description);
@@ -273,7 +273,7 @@ public sealed class StreamDeckLive
         new(new("vertical-speed", "Vertical speed", "gauge", "number", null, "flight", "Climb or sink in m/s."),
             r => Gauge(r, "Vertical speed", Instruments + ".vertical_speed_indicator", v => new LiveFace("VERT SPEED",
                 (v > 0 ? "+" : "") + v.ToString("0.0", CultureInfo.InvariantCulture) + " m/s", Number: v))),
-        new(new("heading", "Heading", "gauge", "ring", null, "navigation", "Compass heading in degrees."),
+        new(new("heading", "Heading", "gauge", "tape", null, "navigation", "Compass heading in degrees, on a tape that slides as you turn."),
             r => Gauge(r, "Heading", Instruments + ".heading", v => new LiveFace("HEADING", Whole((v % 360 + 360) % 360).PadLeft(3, '0') + "°",
                 Ratio: (v % 360 + 360) % 360 / 360, Number: v))),
         new(new("g-force", "G force", "gauge", "ring", null, "flight", "G now, the ring to 10 G; red past 7."),

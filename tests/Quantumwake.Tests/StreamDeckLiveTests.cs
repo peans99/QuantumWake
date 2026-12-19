@@ -168,7 +168,7 @@ public class StreamDeckLiveTests
         {
             Assert.True(samples.ContainsKey(item.Id), item.Id);
             Assert.Contains(item.Kind, new[] { "gauge", "status", "annunciator", "text", "pips" });
-            Assert.Contains(item.Style, new[] { "number", "bar", "ring", "graph", "bars", "lamps", "text", "pips", "columns" });
+            Assert.Contains(item.Style, new[] { "number", "bar", "ring", "graph", "tape", "bars", "lamps", "text", "pips", "columns" });
         }
         Assert.Equal(StreamDeckLive.Items.Count(), StreamDeckLive.Items.Select(i => i.Id).Distinct().Count());
     }

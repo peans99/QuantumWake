@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.72
+### 1.3.73
 
+- **A tape style for Stream Deck readings.** A reading such as speed,
+  altitude or heading can show as a sliding scale under its number, like an
+  aircraft's tape. Heading now uses it, and wraps through north like a
+  compass. Pick it for any other reading in the key's settings.
+- **The Stream Deck plugin runs on Node.js 24.** Elgato's tools no longer
+  accept the old Node.js 20. Stream Deck 7.1 or later already includes
+  Node.js 24, so nothing changes for you beyond installing plugin 1.2.10.0
+  with your next profile.
 - **The MFD is sharp again.** The last restyle put a soft cyan glow under
   almost every number, gauge, needle, word and icon, which made the screens
   look slightly out of focus. Those glows are gone. A glow now means

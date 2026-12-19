@@ -377,6 +377,20 @@ uninvited. The preview draws each with the same code as the key, on a
 made-up ship (`GET /api/streamdeck/live`). A key dragged in by hand from the
 Stream Deck app's list picks its reading in the key's settings.
 
+**Tape (1.3.73).** The fifth style for a numeric reading, after number, bar,
+ring and graph. The reading is drawn large, with a scale under it that
+slides beneath a fixed caret, like an aircraft's speed or heading tape.
+- **Scale:** majors fall on a 1-2-5 step near half the value, with five
+  minors to each.
+- **Degrees:** a reading ending in a degree sign is a compass. Its majors
+  are 30 degrees apart, and it wraps through north (330, 0, 30), never
+  showing 360.
+- **Defaults:** Heading is built as a tape. A ring around a compass heading
+  said little, since north and south both looked half full. Any other gauge
+  can be set to tape in the key's settings.
+- **Without a number:** a reading with no number falls back to the number
+  style.
+
 **Six folders under Live (1.3.65).** One folder of 33 keys was three pages
 of More on a 15-key deck, "a mess of button" (Nicolas, 2026-12-18). Each key
 now has a folder (`StreamDeckLive.Folders`; a test holds every key to having
@@ -535,10 +549,16 @@ opens the folder on the situation being edited.
   server builds no folder without it.
 
 **Packing.** Elgato's manifest schema, fetched when packing, now accepts
-only `Nodejs.Version` 24 or 26. The plugin runs on 20 on this PC today, so
-1.2.9.0 was packed with `--ignore-validation`. That was the only error, and
-the new action validated. Moving to 24 is a separate change, to be tried on
-a real deck.
+only `Nodejs.Version` 24 or 26. Schemas 0.6.0 allowed 20, 24 and 26; 0.7.0
+dropped 20. 1.2.9.0 still ran on 20 and was packed with
+`--ignore-validation`, which was its only error. Plugin 1.2.10.0 (1.3.73)
+moves to Node 24 and packs with validation on. The SDK's own note reads:
+"requires Node.js 24 or higher, and Stream Deck 7.1 or higher". 7.1 was
+already the manifest's minimum. On this PC Stream Deck 8.0.0 had already
+downloaded Node 24.22.1 next to 20.20.2. Under that exact `node.exe`, the
+plugin's keyboard sender (Koffi, native) loads and parses a chord, and
+`plugin.js` passes `--check`. A press on the deck itself is still to be
+seen.
 
 ## Lit keys (1.2.73)
 

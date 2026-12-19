@@ -44,6 +44,30 @@ public class StreamDeckKeyLookTests
         Assert.Contains("<title>FOOT · Nothing here</title>", empty);
     }
 
+    /// <summary>
+    /// Tape (1.3.73): the scale slides under a fixed caret, so the same
+    /// reading always sits at the caret and a change moves the marks, not the
+    /// caret. A reading in degrees is a compass and wraps past 360.
+    /// </summary>
+    [Fact]
+    public void A_tape_slides_its_marks_under_a_fixed_caret_and_a_compass_wraps()
+    {
+        var page = new Page();
+        string Tape(string face) => page.Text($"QWDeckArt.renderLive({{face:{face},style:'tape',status:'live'}})");
+        var speed = Tape("{title:'SPEED',text:'212 m/s',number:212}");
+        Assert.Contains("M64 86h16l-8 9z", speed);
+        Assert.Contains(">200<", speed);
+        Assert.Contains(">212 m/s<", speed);
+        Assert.NotEqual(speed, Tape("{title:'SPEED',text:'212 m/s',number:230}"));
+        // Through north: 350 and 0 either side of the caret, never 360.
+        var north = Tape("{title:'HEADING',text:'358°',number:358}");
+        Assert.Contains(">0<", north);
+        Assert.Contains(">330<", north);
+        Assert.DoesNotContain(">360<", north);
+        // Nothing to slide: the number alone, as before.
+        Assert.DoesNotContain("M64 86h16l-8 9z", Tape("{title:'MODE',text:'SCM'}"));
+    }
+
     [Fact]
     public void Only_what_the_game_blinks_changes_between_beats()
     {

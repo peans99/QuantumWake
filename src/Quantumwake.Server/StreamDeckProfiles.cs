@@ -59,7 +59,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.9.0";
+    public const string PluginVersion = "1.2.10.0";
 
     /// <summary>The folder of keys that follow the pilot (1.3.71); see <see cref="StreamDeckSituation"/>.</summary>
     public const string FollowFolder = "Follow Me";

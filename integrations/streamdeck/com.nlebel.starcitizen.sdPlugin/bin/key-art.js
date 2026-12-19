@@ -248,6 +248,30 @@
     const a = Math.max(0, Math.min(1, ratio)) * 2 * Math.PI, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
     return ratio >= .999 ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>` : `<path d="M${cx} ${cy - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}"/>`;
   };
+  /* Tape (1.3.73): the reading on a scale that slides under a fixed caret,
+     as an aircraft's speed or heading tape - the number above it, so the
+     tape adds where it is heading rather than replacing what it is. Majors
+     on a 1-2-5 step near half the value, five minors to each; a reading in
+     degrees is a compass, 30 degrees a major, wrapping past 360. */
+  const niceStep = x => {
+    const p = 10 ** Math.floor(Math.log10(x)), m = x / p;
+    return p * (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10);
+  };
+  function tape(value, degrees, accent) {
+    const major = degrees ? 30 : niceStep(Math.max(Math.abs(value), 1) / 2), minor = major / 5, px = 46 / major;
+    const lo = value - 64 / px, hi = value + 64 / px;
+    let marks = `<rect x="8" y="86" width="128" height="40" rx="5" fill="#0f1720" stroke="#3a4a5c"/>`;
+    for (let k = Math.ceil(lo / minor); k <= Math.floor(hi / minor); k++) {
+      const t = k * minor, x = 72 + (t - value) * px, big = k % 5 === 0;
+      if (x < 10 || x > 134) continue;
+      marks += `<path d="M${x.toFixed(1)} 126v-${big ? 12 : 6}" stroke="#90a8c0" stroke-width="${big ? 2 : 1}"/>`;
+      if (big && x > 22 && x < 122) {
+        const shown = degrees ? ((Math.round(t) % 360) + 360) % 360 : +t.toFixed(major < 1 ? 1 : 0);
+        marks += `<text x="${x.toFixed(1)}" y="106" text-anchor="middle" ${font} font-size="13" font-weight="600" fill="#a9bccf" stroke="#0f1720" stroke-width="3" paint-order="stroke">${esc(String(shown))}</text>`;
+      }
+    }
+    return marks + `<path d="M64 86h16l-8 9z" fill="${accent}"/><path d="M72 112v14" stroke="${accent}" stroke-width="2"/>`;
+  }
   function liveBody(face, style, accent, history, base, status_ = 'live', blink) {
     const text = face.text ?? '—', sub = face.sub || '';
     const main = (size, y) => line(text, y, fit(text, 124, size), face.level ? accent : '#f5f8fc');
@@ -299,6 +323,9 @@
     if (style === 'bar' && face.ratio != null) {
       return main(30, 76) + second(97)
         + `<rect x="12" y="${sub ? 106 : 96}" width="120" height="16" rx="4" fill="#1c2733"/><rect x="12" y="${sub ? 106 : 96}" width="${(120 * Math.max(0, Math.min(1, face.ratio))).toFixed(1)}" height="16" rx="4" fill="${accent}"/>`;
+    }
+    if (style === 'tape' && Number.isFinite(face.number)) {
+      return main(28, 72) + tape(face.number, /°$/.test(String(face.text ?? '')), accent);
     }
     if (style === 'graph' && history && history.length > 1) {
       const low = Math.min(...history), high = Math.max(...history), span = high - low || 1;
