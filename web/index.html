@@ -306,6 +306,25 @@
 
   <!-- NOW -->
   <section id="view-now" class="view active">
+    <!-- The console (1.3.74): where you are and what you are in, the
+         readings as tiles, the warning lights along the foot - the top of
+         the page a second screen or a tablet holds at a glance. Drawn by
+         renderNowConsole from the live state and the telemetry frame. -->
+    <section class="now-console" id="now-console" aria-label="Console">
+      <article class="console-ship" id="console-ship">
+        <header class="console-head"><span>Ship</span><em id="console-seat"></em></header>
+        <div class="console-where" id="console-where">—</div>
+        <div class="console-confidence" id="console-confidence"></div>
+        <div class="console-ship-name" id="console-ship-name">—</div>
+        <ul class="console-states" id="console-states" hidden></ul>
+        <div class="console-quantum" id="console-quantum" hidden></div>
+        <dl class="console-facts" id="console-facts"></dl>
+      </article>
+      <div class="console-board">
+        <div class="console-tiles" id="console-tiles"></div>
+        <p class="console-note" id="console-note" hidden></p>
+      </div>
+    </section>
     <section class="wake-record" aria-labelledby="wake-record-title">
       <div class="wake-record-intro">
         <h1 id="wake-record-title">Flight record</h1>
@@ -641,6 +660,11 @@
       </article>
 
     </div>
+    <!-- The ship's ten warning lights and a word for them, from telemetry. -->
+    <footer class="console-status" id="console-status" hidden>
+      <span class="console-nominal" id="console-nominal"></span>
+      <span class="console-lamps" id="console-lamps"></span>
+    </footer>
   </section>
 
   <!-- MAP -->

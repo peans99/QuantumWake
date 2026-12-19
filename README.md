@@ -450,6 +450,27 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.3.74
+
+- **A cleaner Now page that works as a second screen.** The top of Now is
+  now a console. On the left is where you are, the ship you are in, its
+  modes (flying, SCM, gear) and any quantum jump with its distance and time
+  left. Beside it, the readings are tiles you can take in at a glance:
+  speed, altitude, vertical speed, shields, hull, hydrogen, quantum fuel,
+  boost and countermeasures in a ship; health, oxygen, food, water and heart
+  rate on foot. The session clock, your cash and deaths are always there. A
+  reading turns amber when the ship's own displays call it low. The ship's
+  ten warning lights sit in a strip pinned to the bottom of the screen.
+- **Readings come only from the game's telemetry.** Anything the game did
+  not send has no tile, so nothing shows a false zero. When telemetry is off,
+  the console says so and how to turn it on.
+- **The cards below fill the width of the screen.** They used to leave an
+  empty column beside them. The flight record chart moves to the bottom of
+  the page. The location, ship and session that the Current status card
+  showed are now in the console, so that card only appears in the overlay.
+- **It fits a tablet.** On a narrow screen the tiles reflow under the ship
+  panel, so a tablet or a small window next to the game works too.
+
 ### 1.3.73
 
 - **A tape style for Stream Deck readings.** A reading such as speed,

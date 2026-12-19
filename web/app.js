@@ -1534,6 +1534,7 @@ function renderNow(state) {
   }
   renderNowScreenCard(state.screen);
   renderNowFocus(state);
+  renderNowConsole();
 
   raiseToasts(state.recentEvents);
   noticeRefineryChanges(state);
@@ -2471,7 +2472,7 @@ function renderPilotBriefing(briefing) {
   renderNowFocus(nowState, briefing);
 }
 
-setInterval(() => { $('#now-clock').textContent = nowClock(nowState); }, 1000);
+setInterval(() => { $('#now-clock').textContent = nowClock(nowState); renderNowConsole(); }, 1000);
 
 /**
  * True only when the server says the game is closed. An older server, or one
@@ -22907,6 +22908,8 @@ async function loadRespawn() {
   const bedIsNewer = data.bed && (!data.at || new Date(data.bed.at) > new Date(data.at));
 
   $('#now-respawn').textContent = bedIsNewer ? data.bed.place : (data.place ?? data.bed?.place ?? '—');
+  nowRespawnPlace = $('#now-respawn').textContent === '—' ? null : $('#now-respawn').textContent;
+  renderNowConsole();
 
   // Each line names its own place. The headline is only the more recent of
   // the two, and saying "woke there" under a different place read as though
@@ -41656,6 +41659,8 @@ async function askInstrumentWeaponNames(wanted) {
   } catch { /* the classes read as words will do */ }
 }
 let instrumentsReading = null;
+// The console's "Wake up at" line, kept from the status card's own reading of /api/respawn.
+let nowRespawnPlace = null;
 let instrumentsReadAt = null;
 let instrumentsBusy = false;
 let instrumentsDrawn = null;
@@ -41714,6 +41719,7 @@ function renderNowInstruments(now = Date.now()) {
     button.classList.toggle('active', page === name);
     button.setAttribute('aria-pressed', String(page === name));
   }
+  renderNowConsole(now);
   if (!model) {
     instrumentsDrawn = null;
     return;
@@ -41752,6 +41758,283 @@ function renderNowInstruments(now = Date.now()) {
  * was once the ship is down. The dashboard only reorders: a second screen
  * someone is reading is not taken anywhere.
  */
+/* ---------- the Now console (1.3.74) ----------
+   The top of the Now page as an instrument panel a second screen can hold
+   at a glance: where you are and what you are in on the left, the readings
+   as tiles beside it, the ship's warning lights along the foot. The look is
+   the one Nicolas asked for from the community's Xeneon Edge companions -
+   labelled tiles, a big figure, a scale under it - drawn for any screen,
+   a tablet included, not for the Edge's strip.
+
+   Every tile is either the game's telemetry or a log figure, and says
+   which; nothing is estimated for the ship (docs/mfd-mode.md), so a reading
+   the stream did not send is no tile at all rather than a zero. */
+const CONSOLE_CONFIDENCE = { none: 'no fix', low: 'low confidence', medium: 'medium confidence', high: 'high confidence' };
+
+/** The MFD's own models of the current frame, or null while nothing live streams. */
+function consoleReadings(reading, readAt, now = Date.now()) {
+  if (!reading || typeof QwMfd === 'undefined') return null;
+  if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
+  const ok = (m) => (m && !m.message ? m : null);
+  const fly = ok(QwMfd.instrument('fly', reading));
+  return {
+    fly: fly?.kind === 'flight' ? fly : null,
+    power: ok(QwMfd.instrument('power', reading)),
+    shields: ok(QwMfd.instrument('shields', reading)),
+  };
+}
+
+const consoleTone = (ratio, warn = .5, danger = .25) =>
+  ratio == null ? null : ratio < danger ? 'danger' : ratio < warn ? 'warn' : 'ok';
+
+/** A share 0..1 as a tile: the figure, its scale and a tone where the MFD gives one. */
+function consoleShareTile(id, label, ratio, tone, source = 'telemetry') {
+  const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+  return { id, label, value: String(Math.round(r * 100)), unit: '%', ratio: r, ticks: ['0', '50', '100'], tone, source };
+}
+
+/**
+ * What the console shows, from the live state and the last telemetry frame.
+ * Pure, so the page tests drive it without a DOM: the renderer only draws it.
+ */
+function nowConsoleModel(state, reading = null, readAt = null, now = Date.now()) {
+  const s = state || {};
+  const closed = gameClosed(s);
+  const live = closed ? null : consoleReadings(reading, readAt, now);
+  const seat = closed ? null : s.seat || null;
+  const inShip = seat?.where === 'ship';
+
+  const where = [s.locationSystem, s.locationBody, s.location].filter((p, i, all) => p && all.indexOf(p) === i);
+  const level = String(s.confidence || '').toLowerCase();
+  const model = {
+    where: where.length ? where : [closed ? tx('Game closed') : s.inGame ? tx('Unknown') : tx('In menus')],
+    confidence: s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
+    confidenceLevel: s.location ? level : '',
+    ship: s.ship || null,
+    seat: seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
+    states: [],
+    quantum: null,
+    facts: [],
+    tiles: [],
+    lamps: [],
+    nominal: null,
+    note: null,
+    closed,
+  };
+
+  // The ship's state as chips: flying or down, its modes, what it warns of.
+  const fly = live?.fly;
+  if (fly) {
+    model.states.push({ text: fly.status, tone: 'on' });
+    for (const m of fly.modes || []) model.states.push({ text: m, tone: 'on' });
+    if (fly.gauge?.gear) model.states.push({ text: fly.gauge.gear === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
+    for (const w of fly.warnings || []) model.states.push({ text: w, tone: 'warn' });
+    if (fly.quantum) model.quantum = fly.quantum;
+  } else if (inShip) {
+    if (seat.landed != null) model.states.push({ text: seat.landed ? tx('LANDED') : tx('FLYING'), tone: 'on' });
+    if (seat.coupled === false) model.states.push({ text: tx('DECOUPLED'), tone: 'on' });
+    if (seat.gear) model.states.push({ text: String(seat.gear).toUpperCase() === 'DEPLOYED' ? tx('GEAR DOWN') : tx('GEAR UP'), tone: null });
+  }
+  // The log's word for a jump when the stream has none of its own.
+  if (!model.quantum && s.travelling && !closed && s.travellingTo) model.quantum = { state: tx('QUANTUM'), destination: s.travellingTo, eta: null, distance: null, fromLog: true };
+
+  // Tiles. The ship's from the stream; the body's on foot; the log's always.
+  const tiles = model.tiles;
+  if (fly) {
+    const speed = Number(fly.gauge.speed) || 0;
+    const top = QwMfd.speedScale(speed);
+    tiles.push({ id: 'speed', label: tx('Speed'), value: fmtInt(Math.round(speed)), unit: 'm/s', ratio: Math.min(1, Math.abs(speed) / top),
+      ticks: ['0', fmtInt(top / 2), fmtInt(top)], tone: null, note: (fly.modes || [])[0] || null, source: 'telemetry' });
+    const radar = fly.gauge.radar;
+    const high = fly.gauge.high;
+    if (radar !== null || high) {
+      const metres = radar !== null ? radar : high.metres;
+      tiles.push({ id: 'altitude', label: tx('Altitude'), value: QwMfd.heightText(metres), unit: metres >= 1000 ? 'km' : 'm',
+        ratio: metres <= QwMfd.ALT_TOP ? QwMfd.altitudeAt(metres) : Math.min(1, metres / (high.scale * 1000)),
+        ticks: metres <= QwMfd.ALT_TOP ? ['0', '30', '1 km'] : ['0', '', `${fmtInt(high.scale)} km`],
+        tone: fly.gauge.gearUpLow ? 'warn' : null, note: radar !== null ? tx('RADAR') : tx('SEA LEVEL'), source: 'telemetry' });
+    }
+    if (radar !== null) {
+      const climb = Number(fly.gauge.climb) || 0;
+      tiles.push({ id: 'vertical', label: tx('Vertical'), value: `${climb > 0 ? '+' : climb < 0 ? '−' : ''}${Math.abs(climb).toFixed(1)}`, unit: 'm/s',
+        ratio: .5 + Math.max(-1, Math.min(1, climb / 50)) / 2, ticks: ['−50', '0', '+50'], centred: true, tone: null, source: 'telemetry' });
+    }
+  } else if (inShip && seat.speed != null) {
+    tiles.push({ id: 'speed', label: tx('Speed'), value: fmtInt(Math.round(seat.speed)), unit: 'm/s', ratio: null, tone: null, source: 'telemetry' });
+  }
+  if (live?.shields?.level?.ratio != null) {
+    const r = live.shields.level.ratio;
+    tiles.push({ ...consoleShareTile('shields', tx('Shields'), r, consoleTone(r)), note: live.shields.powered === false ? tx('OFF') : null });
+  } else if (live?.shields?.powered != null && inShip) {
+    tiles.push({ id: 'shields', label: tx('Shields'), value: live.shields.powered ? tx('On') : tx('Off'), unit: '', ratio: null,
+      tone: live.shields.powered ? 'ok' : 'warn', note: tx('NO LEVEL SENT'), source: 'telemetry' });
+  }
+  const power = live?.power;
+  if (power?.hull && power.hull.ratio != null)
+    tiles.push(consoleShareTile('hull', tx('Hull'), power.hull.ratio, power.hull.level === 'plain' ? null : power.hull.level));
+  for (const bar of power?.bars || []) {
+    const id = bar.label === QwMfd.say('HYDROGEN') ? 'hydrogen' : bar.label === QwMfd.say('QUANTUM') ? 'quantum' : 'boost';
+    const label = id === 'hydrogen' ? tx('Hydrogen') : id === 'quantum' ? tx('QT fuel') : tx('Boost');
+    tiles.push({ ...consoleShareTile(id, label, bar.ratio, bar.warn ? 'warn' : null), note: bar.warn ? tx('LOW') : null });
+  }
+  if (!power && inShip) {
+    if (seat.hydrogen != null) tiles.push(consoleShareTile('hydrogen', tx('Hydrogen'), seat.hydrogen, seat.hydrogen < .2 ? 'warn' : null));
+    if (seat.boost != null) tiles.push(consoleShareTile('boost', tx('Boost'), seat.boost, null));
+  }
+  if (power?.counts?.length) {
+    // One tile for both kinds, named in its label: a note beside a long label is cut off on a tablet.
+    const low = power.counts.some((c) => c.warn);
+    tiles.push({ id: 'countermeasures', label: power.counts.map((c) => c.label).join(' · '), value: power.counts.map((c) => c.value).join(' · '), unit: '',
+      ratio: null, tone: low ? 'warn' : null, note: low ? tx('LOW') : null, source: 'telemetry' });
+  }
+  if (seat && !inShip) {
+    const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
+    for (const [id, label] of [['health', tx('Health')], ['oxygen', tx('Oxygen')], ['nutrition', tx('Food')], ['hydration', tx('Water')]])
+      if (seat[id] != null) tiles.push(consoleShareTile(id, label, seat[id], tone[id] || null));
+    if (seat.heartRate) tiles.push({ id: 'heart', label: tx('Heart rate'), value: fmtInt(seat.heartRate), unit: 'bpm', ratio: null, tone: null, source: 'telemetry' });
+  }
+
+  tiles.push({ id: 'session', label: closed ? tx('Last session') : tx('Session'), value: nowClock(s), unit: '', ratio: null, tone: null, source: 'logs' });
+  const cash = nowCashRead;
+  if (cash) {
+    const moved = Number(cash.movementsSince) || 0;
+    const amount = Math.round(moved ? cash.estimate : cash.balance);
+    // Millions as millions: seven digits and their commas do not fit a tile on a tablet.
+    tiles.push({ id: 'cash', label: tx('Cash'), value: Math.abs(amount) >= 1e6 ? `${(amount / 1e6).toFixed(2)}M` : fmtInt(amount), unit: 'aUEC', ratio: null, tone: null,
+      note: moved ? tx('ESTIMATE') : cash.source === 'telemetry' && cash.live ? tx('LIVE') : null, source: cash.source === 'telemetry' ? 'telemetry' : 'logs' });
+  }
+  // Inferred, as the status card always said: the unit says it here.
+  tiles.push({ id: 'downs', label: tx('Deaths · downs'), value: `${s.deaths ?? 0} · ${s.incapacitations ?? 0}`, unit: tx('inferred'), ratio: null,
+    tone: null, source: 'logs' });
+
+  // The left panel's lines, each only when known.
+  const fact = (label, value) => { if (value) model.facts.push([label, value]); };
+  fact(tx('Pilot'), s.handle);
+  fact(tx('Server'), s.shardSeenName || s.shardShort || s.shard);
+  fact(tx('Wake up at'), nowRespawnPlace);
+  fact(tx('Outside'), consoleEnvironment(s.environment));
+
+  // The ten lights along the foot, as the MFD's POWER page draws them.
+  if (power?.lamps?.length) {
+    model.lamps = power.lamps;
+    const lit = power.lamps.filter((l) => l.state === 'major' || l.state === 'minor');
+    model.nominal = lit.length ? { text: txn(lit.length, '{count} warning light lit', '{count} warning lights lit'), tone: lit.some((l) => l.state === 'major') ? 'danger' : 'warn' }
+      : { text: tx('All systems nominal'), tone: 'ok' };
+  } else if (inShip && seat.warnings) {
+    model.nominal = seat.warnings.length
+      ? { text: tx('Warning lights: {lamps}', { lamps: seat.warnings.map((l) => l.name).join(', ') }), tone: seat.warnings.some((l) => l.level === 'major') ? 'danger' : 'warn' }
+      : { text: tx('All systems nominal'), tone: 'ok' };
+  }
+
+  // What the tiles cannot show, said rather than left as a gap.
+  if (!closed && s.inGame && !live && !seat) {
+    model.note = !telemetryOffered() ? tx('This build of the game sends no telemetry, so the tiles are what the logs record.')
+      : telemetryState?.enabled === false ? tx('Turn on game telemetry in Settings for speed, shields, fuel and the warning lights.')
+        : tx('Waiting for the game’s telemetry: speed, shields and fuel appear as it streams.');
+  }
+  return model;
+}
+
+/** The air outside in one line, or null: the full sentence stays in the status card. */
+function consoleEnvironment(env) {
+  if (!env || env.outside == null) return null;
+  const parts = [`${Number(env.outside).toLocaleString('en-US', { maximumFractionDigits: 1 })} °C`];
+  if (env.breathable === false) parts.push(tx('not breathable'));
+  if (env.verdict === 'cold') parts.push(tx('too cold for your suit'));
+  if (env.verdict === 'hot') parts.push(tx('too hot for your suit'));
+  return parts.join(' · ');
+}
+
+let nowConsoleDrawn = null;
+
+function renderNowConsole(now = Date.now()) {
+  const box = $('#now-console');
+  if (!box || !nowState) return;
+  const model = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt, now);
+  // Fifteen frames a second of the same figures are not fifteen redraws.
+  const key = JSON.stringify(model);
+  if (key === nowConsoleDrawn) return;
+  nowConsoleDrawn = key;
+
+  const crumb = $('#console-where');
+  crumb.replaceChildren();
+  model.where.forEach((part, i) => {
+    if (i) crumb.append(el('i', null, '›'));
+    crumb.append(i === model.where.length - 1 ? el('b', null, part) : document.createTextNode(part));
+  });
+  const confidence = $('#console-confidence');
+  confidence.textContent = model.confidence;
+  confidence.className = `console-confidence ${model.confidenceLevel}`;
+  const ship = $('#console-ship-name');
+  ship.replaceChildren(model.ship ? refLink('ship', model.ship, model.ship) : document.createTextNode(tx('No ship')));
+  $('#console-seat').textContent = model.seat;
+
+  const states = $('#console-states');
+  states.replaceChildren(...model.states.map((c) => el('li', c.tone ? `console-chip ${c.tone}` : 'console-chip', c.text)));
+  states.hidden = !model.states.length;
+
+  const q = $('#console-quantum');
+  q.hidden = !model.quantum;
+  if (model.quantum) {
+    q.replaceChildren(el('b', null, model.quantum.state));
+    if (model.quantum.destination) q.append(el('span', null, model.quantum.destination));
+    const eta = [model.quantum.distance, model.quantum.eta].filter(Boolean).join(' · ');
+    if (eta) q.append(el('em', null, eta));
+  }
+
+  const facts = $('#console-facts');
+  facts.replaceChildren(...model.facts.map(([label, value]) => {
+    const row = el('div', 'console-fact');
+    row.append(el('dt', null, label), el('dd', null, value));
+    return row;
+  }));
+
+  const tiles = $('#console-tiles');
+  tiles.replaceChildren(...model.tiles.map(consoleTileNode));
+
+  const note = $('#console-note');
+  note.hidden = !model.note;
+  note.textContent = model.note || '';
+
+  const strip = $('#console-status');
+  strip.hidden = !model.nominal && !model.lamps.length;
+  const nominal = $('#console-nominal');
+  nominal.textContent = model.nominal?.text || '';
+  nominal.className = `console-nominal ${model.nominal?.tone || ''}`;
+  $('#console-lamps').replaceChildren(...model.lamps.map((l) =>
+    el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}`, l.label)));
+}
+
+function consoleTileNode(t) {
+  const tile = el('section', `console-tile${t.tone ? ` ${t.tone}` : ''}`);
+  tile.dataset.tile = t.id;
+  tile.dataset.source = t.source;
+  const head = el('header', 'console-tile-head');
+  head.append(el('span', null, t.label));
+  if (t.note) head.append(el('em', null, t.note));
+  const figure = el('div', 'console-figure');
+  figure.append(el('b', null, t.value));
+  if (t.unit) figure.append(el('small', null, t.unit));
+  tile.append(head, figure);
+  if (t.ratio != null) {
+    const scale = el('div', `console-scale${t.centred ? ' centred' : ''}`);
+    const fill = el('i', 'fill');
+    fill.style.width = `${Math.round(t.ratio * 100)}%`;
+    const mark = el('i', 'mark');
+    mark.style.left = `${Math.round(t.ratio * 100)}%`;
+    scale.append(el('i', 'track'));
+    if (!t.centred) scale.append(fill);
+    scale.append(mark);
+    if (t.ticks) {
+      const ticks = el('div', 'ticks');
+      for (const tick of t.ticks) ticks.append(el('span', null, tick));
+      scale.append(ticks);
+    }
+    tile.append(scale);
+  }
+  return tile;
+}
+
 /* ---------- the Telemetry view (1.2.118) ----------
    The Instruments card shows one picture at a time on Now; this is the whole
    reading on a page of its own, asked for in the overlay as a tab: FLIGHT and

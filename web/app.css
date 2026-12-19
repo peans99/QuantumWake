@@ -9568,3 +9568,143 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 /* A deck command the game runs through its own action call (1.3.54). */
 .deck-command-binding kbd.deck-route-game { color: var(--accent, #6fd3e8); border-color: currentColor; text-transform: uppercase; letter-spacing: 0.04em; }
 .deck-command-binding kbd + kbd { margin-left: 4px; }
+
+/* ---------- the Now console (1.3.74) ----------
+   The look Nicolas picked from the community's Xeneon Edge companions:
+   square-cornered panels on near-black, a caps label in tracked letters,
+   one big figure, a thin scale with a cursor under it. Crisp on purpose -
+   no glow on the figures (1.3.72 took the MFD's off for the same reason).
+   Sized for any screen, a tablet included; nothing here assumes the Edge's
+   2560 x 720 strip, which he does not want. */
+body:not(.overlay) #view-now.active { display: flex; flex-direction: column; }
+body:not(.overlay) #view-now > * { min-width: 0; }
+/* The flight record is history, not a reading: it moves below the cards. */
+body:not(.overlay) #view-now .wake-record { order: 10; margin-top: var(--gap); }
+body.overlay .now-console, body.overlay .console-status { display: none; }
+/* The console carries location, ship, session and pilot; the status card
+   that held them would only say them twice. Its settings stay for the overlay. */
+body:not(.overlay) #view-now #now-status-card { display: none; }
+
+.now-console {
+  --c-line: #1b2d35; --c-line-hot: #2f4a56; --c-ink: #e3eef0; --c-muted: #9ab5bf; --c-dim: #5f7b86;
+  --c-glow: #59cee0; --c-ok: #4fd48a; --c-warn: #ffab3d; --c-danger: #ff5a4d;
+  --c-face: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  display: grid;
+  grid-template-columns: minmax(280px, 25%) minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 var(--gap);
+  font-family: var(--c-face);
+}
+.console-ship, .console-tile, body:not(.overlay) #view-now .card {
+  border: 1px solid #1b2d35;
+  border-radius: 4px;
+  clip-path: none;
+  background: linear-gradient(180deg, #08141a, #050b0f);
+  box-shadow: none;
+}
+.console-ship { padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.console-head, .console-tile-head {
+  display: flex; align-items: baseline; gap: 8px;
+  font: 700 11px var(--c-face); letter-spacing: .2em; text-transform: uppercase; color: var(--c-muted);
+  white-space: nowrap;
+}
+.console-head::before, .console-tile-head span::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px;
+  border: 1.5px solid var(--c-glow); transform: rotate(45deg);
+}
+.console-tile-head span::before { width: 5px; height: 5px; }
+.console-head em, .console-tile-head em { margin-left: auto; font-style: normal; letter-spacing: .14em; font-size: 10.5px; color: var(--c-dim); overflow: hidden; text-overflow: ellipsis; }
+.console-tile-head span { overflow: hidden; text-overflow: ellipsis; }
+.console-where { font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+.console-where i { font-style: normal; color: var(--c-dim); margin: 0 6px; }
+.console-where b { color: var(--c-ink); font-weight: 600; }
+.console-confidence { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-dim); }
+.console-confidence.low, .console-confidence.none { color: var(--c-warn); }
+.console-ship-name { font-size: 24px; font-weight: 600; color: var(--c-ink); line-height: 1.15; margin-top: 6px; overflow-wrap: anywhere; }
+.console-ship-name a { color: inherit; text-decoration: none; }
+.console-states { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.console-chip { font: 700 10.5px var(--c-face); letter-spacing: .14em; padding: 4px 8px; border: 1px solid var(--c-line); border-left: 2px solid var(--c-line-hot); color: var(--c-muted); background: rgba(10, 30, 40, .35); }
+.console-chip.on { border-left-color: var(--c-ok); color: var(--c-ink); }
+.console-chip.warn { border-color: rgba(255, 171, 61, .55); border-left-color: var(--c-warn); color: #ffd9a3; }
+.console-quantum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 9px; border: 1px solid var(--c-glow); border-radius: 3px; background: rgba(89, 206, 224, .07); color: var(--c-ink); font-size: 13px; }
+.console-quantum b { font-size: 10.5px; letter-spacing: .16em; color: var(--c-glow); }
+.console-quantum em { margin-left: auto; font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--c-muted); }
+.console-facts { margin: auto 0 0; padding-top: 8px; display: grid; gap: 5px; }
+.console-fact { display: flex; gap: 12px; align-items: baseline; font-size: 13px; min-width: 0; }
+.console-fact dt { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-dim); font-weight: 700; flex: none; }
+.console-fact dd { margin: 0 0 0 auto; color: var(--c-ink); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.console-board { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.console-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
+.console-tile { padding: 11px 13px 10px; display: flex; flex-direction: column; min-height: 122px; min-width: 0; }
+.console-tile[data-source="logs"] .console-tile-head span::before { border-color: var(--c-dim); }
+.console-figure { display: flex; align-items: baseline; gap: 6px; margin-top: auto; padding-top: 10px; min-width: 0; }
+.console-figure b { font: 600 34px/1 var(--c-face); color: var(--c-ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console-figure small { font-size: 13px; color: var(--c-muted); }
+.console-tile.ok .console-tile-head em { color: var(--c-ok); }
+.console-tile.warn { border-color: rgba(255, 171, 61, .5); }
+.console-tile.warn .console-figure b, .console-tile.warn .console-tile-head em { color: #ffcf8a; }
+.console-tile.danger { border-color: rgba(255, 90, 77, .6); }
+.console-tile.danger .console-figure b, .console-tile.danger .console-tile-head em { color: #ffaaa2; }
+.console-scale { position: relative; height: 22px; margin-top: 8px; }
+.console-scale i { position: absolute; display: block; }
+.console-scale .track { left: 0; right: 0; top: 4px; height: 4px; border-radius: 2px; background: #11232b; }
+.console-scale .fill { left: 0; top: 4px; height: 4px; border-radius: 2px; background: var(--c-glow); }
+.console-tile.ok .console-scale .fill { background: var(--c-ok); }
+.console-tile.warn .console-scale .fill { background: var(--c-warn); }
+.console-tile.danger .console-scale .fill { background: var(--c-danger); }
+.console-scale .mark { top: 0; width: 2px; height: 12px; margin-left: -1px; background: #d9f6fa; transform: skewX(-20deg); }
+.console-scale.centred .track { background: linear-gradient(90deg, #2c6fd8, #3ec27e 50%, #e2473a); opacity: .45; }
+.console-scale .ticks { position: absolute; left: 0; right: 0; top: 13px; display: flex; justify-content: space-between; font: 9.5px var(--mono); color: var(--c-dim); }
+.console-quantum[hidden], .console-states[hidden], .console-note[hidden] { display: none; }
+.console-note { margin: 0; padding: 8px 12px; border: 1px dashed #2f4a56; border-radius: 4px; color: #9ab5bf; font-size: 12.5px; }
+
+/* The lights along the foot of the screen while it scrolls. */
+.console-status {
+  position: sticky; bottom: 0; z-index: 5; order: 20;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  margin-top: var(--gap); padding: 7px 12px;
+  border: 1px solid #1b2d35; border-radius: 4px; background: rgba(4, 8, 12, .94);
+  font: 700 10.5px "Bahnschrift", var(--display); letter-spacing: .16em; text-transform: uppercase; color: #5f7b86;
+}
+.console-status[hidden] { display: none; }
+/* An older rule positions every child of the view; the strip has to say sticky louder. */
+body:not(.overlay) #view-now > .console-status { position: sticky; }
+.console-nominal::before { content: "●"; margin-right: 7px; }
+.console-nominal.ok { color: #4fd48a; }
+.console-nominal.warn { color: #ffab3d; }
+.console-nominal.danger { color: #ff5a4d; }
+.console-lamps { display: flex; flex-wrap: wrap; gap: 3px; }
+.console-lamp { font-size: 9.5px; padding: 3px 6px; border: 1px solid #1b2d35; border-radius: 2px; color: #5f7b86; }
+.console-lamp.nominal { color: #84ebb0; border-color: rgba(79, 212, 138, .4); background: rgba(79, 212, 138, .08); }
+.console-lamp.minor { color: #2a1700; background: #f2b54a; border-color: #ffc777; }
+.console-lamp.major { color: #fff; background: #d8382b; border-color: #ff6b5e; }
+.console-lamp.flash { animation: console-flash 1s steps(2, start) infinite; }
+@keyframes console-flash { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .console-lamp.flash { animation: none; } }
+
+/* The cards below take the same panel look and fill the width: a card two
+   columns wide in a three-column grid left the third empty beside it, which
+   is most of why the page read as crowded and long at once. */
+body:not(.overlay) #view-now .now-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  grid-auto-flow: row dense;
+  align-items: stretch;
+  gap: 8px;
+}
+body:not(.overlay) #view-now .card.span2 { grid-column: auto; }
+body:not(.overlay) #view-now .card.now-briefing,
+body:not(.overlay) #view-now .card.now-instruments { grid-column: 1 / -1; }
+body:not(.overlay) #view-now .card { padding: 12px 14px; min-height: 0; }
+body:not(.overlay) #view-now .card::before { display: none; }
+body:not(.overlay) #view-now .card > .card-label {
+  font: 700 11px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #9ab5bf;
+}
+body:not(.overlay) #view-now .card.now-briefing .card-label { color: #f0c587; }
+body:not(.overlay) #view-now .now-focus { border-radius: 4px; clip-path: none; }
+
+@media (max-width: 900px) {
+  .now-console { grid-template-columns: 1fr; }
+  .console-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .console-figure b { font-size: 28px; }
+}

@@ -139,3 +139,36 @@ and not in the overlay, where a header is a small label over a glance.
 - **Title face.** Big Shoulders Display (SIL OFL 1.1), bundled in
   `web/assets/fonts/` and credited in `docs/credits.md`. It is used for page
   titles only; mono stays for numbers.
+
+## The Now console (1.3.74)
+
+The top of the Now page is a console for a second screen: the ship panel on
+the left (place, ship, modes, a quantum jump, pilot and wake-up place), the
+readings as tiles beside it, and the ship's ten warning lights in a strip
+pinned to the bottom of the window. The look comes from the community's
+Star Citizen companions for the Corsair Xeneon Edge, which Nicolas pointed
+at in December 2026: square panels, a caps label, one big figure and a thin
+scale with a cursor. The Edge's 2560 x 720 strip is deliberately not the
+target. The console is laid out for an ordinary monitor and reflows for a
+tablet under 900 px.
+
+What a tile may show:
+
+- **Telemetry tiles** come from the same models the MFD draws
+  (`QwMfd.instrument('fly' | 'power' | 'shields')`) and only while the frame
+  is live. A reading the game did not send has no tile, never a zero
+  (docs/mfd-mode.md: the MFD shows telemetry only).
+- **Body tiles** on foot come from the server's seat reading, which the
+  overlay strip already uses, so the two cannot disagree about what is low.
+- **Log tiles** (session, cash, deaths and downs) are always there. Each
+  is marked as the log's, and deaths and downs carry the word *inferred*, as
+  the old status card's note did.
+
+When nothing streams, the console says why in a line under the tiles: the
+build sends no telemetry, telemetry is off in Settings, or the stream has
+not started.
+
+The Current status card is hidden on the dashboard because the console
+says the same things. It stays in the overlay, which keeps its own layout
+until the overlay gets the console's tiles.
+
