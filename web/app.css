@@ -9972,3 +9972,18 @@ body.overlay .console-tile-head em { display: none; }
 }
 #now-earning-rate.negative { color: var(--amber, #ffbf3c); }
 
+/* The telemetry logbook (1.4.2). */
+.telemetry-logbook { margin-top: var(--gap); }
+.telemetry-logbook-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.telemetry-logbook-head h3 { margin: 0; }
+.telemetry-logbook-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 520px; overflow-y: auto; font-size: 12px; }
+.telemetry-logbook-list li { display: grid; grid-template-columns: 9.5em 10em minmax(0, 1fr); gap: 4px 12px; padding: 3px 0; border-top: 1px solid var(--rule); font-size: 12px; line-height: 1.45; }
+.telemetry-logbook-list time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.telemetry-logbook-list .value { font-size: 12.5px; }
+#telemetry-logbook-state { font-size: 12px; line-height: 1.5; margin: 6px 0 0; }
+.telemetry-logbook-list .topic { color: var(--dim); text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; align-self: center; }
+.telemetry-logbook-list .value { overflow-wrap: anywhere; }
+.telemetry-logbook-list .logbook-event .value, .telemetry-logbook-list .logbook-lights .value { color: var(--amber); }
+.telemetry-logbook-list .logbook-stream .value { color: var(--cyan); }
+@media (max-width: 560px) { .telemetry-logbook-list li { grid-template-columns: 1fr; gap: 0; } }
+

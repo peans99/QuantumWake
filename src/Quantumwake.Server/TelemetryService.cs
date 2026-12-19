@@ -58,6 +58,7 @@ public sealed class TelemetryService : BackgroundService
 
     private readonly TelemetryStore _store;
     private readonly TelemetryRecorder? _recorder;
+    private readonly TelemetryLogbook? _logbook;
     private readonly ILogger<TelemetryService> _logger;
     private readonly GameInstall? _install;
     private readonly Func<bool> _gameRunning;
@@ -80,9 +81,10 @@ public sealed class TelemetryService : BackgroundService
 
     public TelemetryService(TelemetryStore store, ILogger<TelemetryService> logger, GameInstall? install = null,
         Func<bool>? gameRunning = null, TimeProvider? clock = null, TimeSpan? stallAfter = null,
-        TelemetryRecorder? recorder = null)
+        TelemetryRecorder? recorder = null, TelemetryLogbook? logbook = null)
     {
         _recorder = recorder;
+        _logbook = logbook;
         _stallAfter = stallAfter ?? TimeSpan.FromSeconds(10);
         _store = store;
         _logger = logger;
@@ -175,6 +177,15 @@ public sealed class TelemetryService : BackgroundService
                 Take(frame);
                 // The message as the game sent it (1.3.81), when the pilot asked for a recording.
                 _recorder?.Offer(message, frame, _clock.GetUtcNow());
+                // What changed, kept for looking back (1.4.2). A logbook fault must never cost the stream.
+                try
+                {
+                    _logbook?.Take(frame, _clock.GetUtcNow());
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Telemetry logbook skipped a frame.");
+                }
                 if (first)
                 {
                     Set(TelemetryLink.Streaming, null);
@@ -388,6 +399,24 @@ public static class TelemetryEndpoints
 
         // The recorder (1.3.81): its state, its switch, and taking a file away.
         app.MapGet("/api/telemetry/recording", (TelemetryRecorder recorder) => Results.Ok(recorder.State()));
+
+        // The logbook (1.4.2): what changed over the last days, newest first,
+        // with where it is kept and since when.
+        app.MapGet("/api/telemetry/logbook", (TelemetryLogbook logbook, int? days) =>
+        {
+            var span = Math.Clamp(days ?? 1, 1, 90);
+            var entries = logbook.Read(DateTimeOffset.UtcNow.AddDays(-span));
+            var (since, bytes) = logbook.Size();
+            return Results.Ok(new
+            {
+                days = span,
+                count = entries.Count,
+                entries = entries.AsEnumerable().Reverse().Take(1000).ToArray(),
+                folder = logbook.Folder,
+                since,
+                bytes,
+            });
+        });
         app.MapPost("/api/telemetry/recording", (TelemetryRecordingBody body, TelemetryRecorder recorder) =>
             Results.Ok(recorder.Switch(body.On)));
         app.MapDelete("/api/telemetry/recordings/{name}", (string name, TelemetryRecorder recorder) =>

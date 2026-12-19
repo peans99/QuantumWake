@@ -535,7 +535,7 @@ function showView(name) {
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
-  if (name === 'telemetry') refreshTelemetryPane();
+  if (name === 'telemetry') { refreshTelemetryPane(); loadTelemetryLogbook().catch(() => {}); }
   if (name === 'servers') loadServers().catch(() => {});
   if (name === 'garage') loadGarage().catch(() => {});
   if (name === 'armoury') loadArmoury().catch(() => {});
@@ -24260,6 +24260,67 @@ async function postTelemetry(path, change, box, method = 'POST') {
   }
   renderTelemetry();
 }
+
+/* ---------- the telemetry logbook (1.4.2) ----------
+   Every change of ship, seat, activity, place, law, quantum travel, tracked
+   contract, crime stat, warning lights and countermeasures, and every
+   event, as the server kept it. History, so it shows with the stream off. */
+const LOGBOOK_TOPICS = {
+  stream: 'Telemetry', ship: 'Ship', seat: 'Seat', mode: 'Activity', place: 'Place', law: 'Law',
+  quantum: 'Quantum', contract: 'Contract', crime: 'Crime stat', lights: 'Warning lights',
+  countermeasures: 'Countermeasures', event: 'Event',
+};
+
+/** One entry as the list shows it: when, what and the value said plainly. */
+function logbookLine(entry) {
+  const topic = tx(LOGBOOK_TOPICS[entry.topic] || entry.topic);
+  let value = entry.value;
+  if (entry.topic === 'stream') value = value === 'on' ? tx('started') : tx('stopped');
+  else if (value == null) value = tx('no longer sent');
+  else if (entry.topic === 'lights' && value === 'none') value = tx('all clear');
+  return { when: new Date(entry.at), topic, value, kind: entry.topic };
+}
+
+function telemetryLogbookState(book) {
+  if (!book) return tx('The logbook did not answer.');
+  if (!book.since) return tx('Nothing kept yet. With the game’s telemetry on, every change of ship, seat, place, activity, contract, warning lights and countermeasures is written here as it happens, and every event, so evenings can be looked back on. It stays on this PC, in {folder}.', { folder: book.folder });
+  return tx('{count} entries in this period, newest first. Kept since {date} in {folder}; {size} in all.', {
+    count: (book.count || 0).toLocaleString(QW_DATE_LOCALES), date: new Date(`${book.since}T12:00:00`).toLocaleDateString(QW_DATE_LOCALES), folder: book.folder, size: recordingSize(book.bytes),
+  });
+}
+
+async function loadTelemetryLogbook() {
+  const days = Number($('#telemetry-logbook-days')?.value) || 1;
+  let book = null;
+  try { book = await getJson(`/api/telemetry/logbook?days=${days}`); } catch { book = null; }
+  renderTelemetryLogbook(book);
+}
+
+/**
+ * The entries worth a line. Leaving a ship stops the lights and the
+ * countermeasures with it; "ship no longer sent" says all three, so the
+ * other two are not repeated.
+ */
+function logbookShown(entries) {
+  const shipGone = new Set(entries.filter((e) => e.topic === 'ship' && e.value == null).map((e) => e.at));
+  return entries.filter((e) => !(e.value == null && (e.topic === 'lights' || e.topic === 'countermeasures') && shipGone.has(e.at)));
+}
+
+function renderTelemetryLogbook(book) {
+  const list = $('#telemetry-logbook-list');
+  if (!list) return;
+  $('#telemetry-logbook-state').textContent = telemetryLogbookState(book);
+  list.replaceChildren(...logbookShown(book?.entries || []).slice(0, 300).map((entry) => {
+    const line = logbookLine(entry);
+    const row = el('li', `logbook-${line.kind}`);
+    row.append(
+      el('time', 'muted', `${line.when.toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' })} ${line.when.toLocaleTimeString(QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`),
+      el('span', 'topic', line.topic),
+      el('span', 'value', line.value));
+    return row;
+  }));
+}
+$('#telemetry-logbook-days')?.addEventListener('change', () => loadTelemetryLogbook().catch(() => {}));
 
 /* ---------- recording the stream (1.3.81) ----------
    Asked for after the telemetry review found no 5.0 frame had ever been

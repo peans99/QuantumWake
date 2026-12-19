@@ -450,8 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.1
+### 1.4.2
 
+- **A telemetry logbook.** With *Game telemetry* on, the app now keeps a
+  line for every change the game reports: the ship you are in, your seat,
+  your activity, where you are and whose law applies, quantum jumps, the
+  contract you are tracking, your crime stat, warning lights and
+  countermeasures, and events such as being downed. Until now all of that
+  was shown live and forgotten. It is small, a few kilobytes an evening,
+  and stays on your PC. *Flight → Telemetry → Logbook* lists it for the last
+  day, 7 days or 30 days. This is the history that upcoming features read
+  back, such as money per activity and naming the contracts that paid.
 - **A Money section on the Ledger, from the game's balance.** Under *Cash on
   hand*, over the period the Ledger is set to:
   - **Net, in, out, per hour played and your best day**, at a glance.

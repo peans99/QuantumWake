@@ -1294,6 +1294,21 @@
       <article class="card telemetry-pane-card" id="telemetry-pane-ship-card"><h3>Ship</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-ship"></dl></article>
       <article class="card telemetry-pane-card" id="telemetry-pane-you-card"><h3>You</h3><div class="telemetry-you" id="telemetry-pane-you"></div></article>
     </div>
+    <!-- The logbook (1.4.2): what changed, kept for looking back. Shown
+         whether or not the stream is up, since it is history. Drawn by
+         renderTelemetryLogbook. -->
+    <article class="card telemetry-logbook" id="telemetry-logbook">
+      <div class="telemetry-logbook-head">
+        <h3>Logbook</h3>
+        <select id="telemetry-logbook-days" class="select" aria-label="How far back">
+          <option value="1">Last day</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </select>
+      </div>
+      <p class="muted" id="telemetry-logbook-state" aria-live="polite"></p>
+      <ol class="telemetry-logbook-list" id="telemetry-logbook-list"></ol>
+    </article>
   </section>
 
   <section id="view-crew" class="view" data-voice="own">

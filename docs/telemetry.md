@@ -798,6 +798,48 @@ The stand-in game (below) offers eight actions taken from our own presets,
 not the game's list. It answers UNKNOWN_ACTION and HOLD_NOT_ALLOWED as the
 docs describe.
 
+## The logbook (1.4.2)
+
+Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
+shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
+
+| Topic | From | Example |
+|---|---|---|
+| `ship` | `vehicle.state.class_name` | `ANVL_Hornet_F7C_Mk2` |
+| `seat` | `actor.state.locomotion`, `crew_role` | `SEATED · PILOT` |
+| `mode` | `actor.state.operator_mode` (5.0) | `MINING` |
+| `place` | `actor.state.location.hierarchy` (5.0), outermost first | `Stanton > ArcCorp > Area18` |
+| `law` | jurisdiction and `armistice_zone` (5.0) | `ArcCorp · armistice` |
+| `quantum` | `vehicle.state.quantum_travel` state and destination (5.0) | `TRAVELING to Hurston` |
+| `contract` | `actor.state.tracked_contract` (5.0) | title, giver, n/m, objective, end |
+| `crime` | `actor.state.crime_stat` (5.0) | `2` |
+| `lights` | the ten annunciators, those not off or nominal | `misl MAJOR_FLASHING` |
+| `countermeasures` | `weapons.countermeasures` amounts | `DECOY 46 · NOISE 5` |
+
+and every event (`ACTOR_DEAD`, `ACTOR_DOWNED`, ...). Gauges that move every
+frame are left out. The 5.0 rows are written as soon as the game sends them;
+nothing gates them, so tonight's recording only confirms what will already
+be in the logbook.
+
+- **Where:** `telemetry-logbook/logbook-<local day>.jsonl` in the app's
+  folder, one JSON line per entry `{at, topic, value}`, appended and flushed
+  as it goes. A line cut short by a crash is skipped on reading.
+- **Stretches:** a silence over two minutes (the wallet's span gap) writes
+  `stream off` at the last frame; the next frame writes `stream on` and says
+  every topic afresh. A topic never sent since the stream opened is not
+  written; a topic the game stops sending is written as null ("no longer
+  sent").
+- **Size:** against the mock's 130 s flight, 19 lines and 1,641 bytes in the
+  first 100 s: spawn, into the Hornet, gear and thruster warnings, the
+  missile warning, two decoys (48 to 46), the hits with shields down.
+- **Read back:** `/api/telemetry/logbook?days=N` (1 to 90), newest first, at
+  most 1,000; *Flight → Telemetry → Logbook* lists them. Leaving a ship
+  shows as one line: lights and countermeasures going with it are folded
+  into "ship no longer sent".
+
+It is the history the next features read: money by activity, contracts
+named against balance jumps, hours by ship and place.
+
 ## Recording it (1.3.81)
 
 *Settings → Game telemetry → Record the stream to a file* keeps the
