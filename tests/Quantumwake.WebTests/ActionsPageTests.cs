@@ -175,7 +175,7 @@ public sealed class ActionsPairingTests
         Assert.Contains("482913", panel);
         Assert.Contains("http://192.168.1.20:31337/", panel);
         Assert.Contains("iPad · Safari", panel);
-        Assert.Contains("Tablets · 1 paired", panel);
+        Assert.Contains("Tablets and phones · 1 paired", panel);
     }
 
     [Fact]
@@ -285,5 +285,31 @@ public sealed class ActionsPipsAndMineTests
         page.Do("__dom.node('#actions-board').fire('click', { target: { closest: (s) => s === '[data-command]' ? { dataset: { command: 'player/mobiglas' } } : null } });");
         Assert.Equal("[]", page.Text("localStorage.getItem('qw-actions-mine')"));
         Assert.False(page.Truth("actionsEditing"));
+    }
+}
+
+/// <summary>Phones (1.3.79): the folder chips scroll sideways, so the one the game moved to is brought in.</summary>
+public sealed class ActionsPhoneTests
+{
+    [Fact]
+    public void Following_the_game_to_another_deck_brings_its_chip_into_view_once()
+    {
+        var page = new Page();
+        page.Serve("/api/streamdeck", """{"ready":true,"commands":[{"id":"a","group":"Flight","label":"A","key":"a","preset":true,"action":"x/a","appearance":{"icon":"gear","color":"#fff"}},{"id":"b","group":"Combat","label":"B","key":"b","preset":true,"action":"x/b","appearance":{"icon":"gear","color":"#fff"}}],"parents":{},"groups":[],"situations":[]}""");
+        page.Serve("/api/streamdeck/state", """{"status":"live","situation":"flight","lit":{}}""");
+        page.Serve("/api/tablets", """{"here":true,"listening":false,"network":false,"tablets":[]}""");
+        page.Do("""
+            localStorage.store = {}; actionsFollow = true; actionsDeck = null; actionsShownLast = null;
+            globalThis.__scrolled = [];
+            const chips = __dom.node('#actions-decks');
+            chips.querySelector = () => ({ scrollIntoView: () => __scrolled.push(actionsShownLast) });
+            await loadActions();
+            renderActions();
+            actionsState = { status: 'live', situation: 'combat', lit: {} };
+            renderActions();
+            renderActions();
+            """);
+
+        Assert.Equal("Flight,Combat", page.Text("__scrolled.join()"));
     }
 }

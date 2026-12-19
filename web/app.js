@@ -42061,6 +42061,7 @@ let actionsDeck = null;
 let actionsFollow = true;
 let actionsNote = null;
 let actionsPressing = new Set();
+let actionsShownLast = null;
 try {
   actionsFollow = localStorage.getItem(ACTIONS_FOLLOW_KEY) !== 'off';
   actionsDeck = localStorage.getItem(ACTIONS_DECK_KEY);
@@ -42219,6 +42220,12 @@ function renderActions() {
     chip.setAttribute('aria-pressed', String(deck.id === shown));
     return chip;
   }));
+  // On a phone the chips are one row that scrolls sideways (1.3.79), so a
+  // deck the game moved to can be off the edge: bring its chip in, once.
+  if (shown !== actionsShownLast) {
+    actionsShownLast = shown;
+    chips.querySelector?.('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
 
   const live = actionsState?.status === 'live';
   $('#actions-link').textContent = live ? tx('Lamps live from the game') : tx('Lamps need game telemetry');
@@ -42496,7 +42503,7 @@ function renderActionsTablets() {
     const go = el('button', 'primary', tx('Pair'));
     go.type = 'submit';
     form.append(
-      el('p', null, tx('To press from this device, pair it: on the PC open Actions → Tablets → Pair a device, and type the six digits it shows.')),
+      el('p', null, tx('To press from this device, pair it: on the PC open Actions → Tablets and phones → Pair a device, and type the six digits it shows.')),
       input, go);
     box.replaceChildren(form);
     return;
@@ -42505,7 +42512,7 @@ function renderActionsTablets() {
   const details = el('details', 'actions-tablets-panel');
   details.open = Boolean(t.code) || box.querySelector?.('details')?.open || false;
   const count = (t.tablets || []).length;
-  details.append(el('summary', null, count ? tx('Tablets · {count} paired', { count }) : tx('Tablets')));
+  details.append(el('summary', null, count ? tx('Tablets and phones · {count} paired', { count }) : tx('Tablets and phones')));
 
   const network = el('label', 'toggle');
   const tick = el('input');

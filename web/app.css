@@ -2512,6 +2512,12 @@ body.overlay
   box-shadow: 0 0 22px rgba(53, 200, 240, .18);
 }
 body.overlay .foot { display: none; }
+/* On a phone the two marks take the row and the credits go under them at
+   full width, rather than a column four words wide (1.3.79). */
+@media (max-width: 560px) {
+  .foot { flex-wrap: wrap; }
+  .foot > span { flex: 1 1 100%; }
+}
 
 /* ---------- about ---------- */
 
@@ -9878,4 +9884,28 @@ body.overlay .console-tile-head em { display: none; }
 .actions-found-item em { grid-column: 2 / span 2; font-size: 11px; color: #5f7b86; font-style: normal; }
 .actions-found-item:hover { border-color: #59cee0; }
 .actions-found-item.unbound { opacity: .5; }
+
+/* Phones (1.3.79): the folders become one row that scrolls sideways, the
+   keys go three to a row, and the follow switch shares its line with the
+   lamps - on a 390 px screen the wrapped chips alone took four rows. */
+@media (max-width: 560px) {
+  .actions-bar { gap: 8px 14px; }
+  .actions-decks {
+    flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  }
+  .actions-decks::-webkit-scrollbar { display: none; }
+  .actions-deck { flex: none; padding: 9px 11px; }
+  .actions-follow { margin-left: 0; }
+  .actions-board { gap: 6px; }
+  .actions-panel { padding: 10px 8px; }
+  .actions-panel .console-tile-head { margin-bottom: 8px; }
+  .actions-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .actions-key { min-height: 78px; padding: 8px 4px 6px; gap: 4px; font-size: 10px; letter-spacing: .06em; }
+  .actions-key .deck-command-icon svg { width: 22px; height: 22px; }
+  .actions-pip-cols { gap: 8px; }
+  .actions-pip-step { min-height: 54px; }
+  .actions-pair input { width: 100%; }
+  .actions-pair button { flex: 1; min-height: 44px; }
+}
 

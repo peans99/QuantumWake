@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.78
+### 1.3.79
 
+- **The Actions page fits a phone.** A phone pairs the same way a tablet
+  does, and on its screen the folders are one row you swipe sideways, the
+  keys go three to a row, and the code box and *Pair* button run the full
+  width. A whole folder such as Flight fits on one screen. When *Follow the
+  game* moves to another folder, its name scrolls into view. The pairing
+  panel on the PC is now called *Tablets and phones*.
+- **The page footer reads properly on a phone**, with the credits under the
+  two marks instead of in a column four words wide.
 - **Power pips on the Actions page.** Ship Systems and Combat open on
   three columns, weapons, thrusters and shields, with a big ▲ and ▼ for
   each. A column fills with the pips read off your ship's power screen,
@@ -464,7 +472,7 @@ Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
   by name and adds it. *Remove keys* takes them off again. They are kept
   in the browser you picked them in, so a tablet keeps its own set.
 - **Press from a tablet.** Pair a tablet or phone once and the Actions page
-  presses keys from it too. On the PC, open *Actions → Tablets* and tick
+  presses keys from it too. On the PC, open *Actions → Tablets and phones* and tick
   *Let devices on this network open Quantum Wake*, then start the app
   again. The panel shows the address to open on the tablet and a *Pair a
   device* button. That makes a six-digit code that works once, for five

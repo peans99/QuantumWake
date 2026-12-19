@@ -55,7 +55,7 @@ public class HelpPageTests
             "What can I send to a friend?",
             "What happens to a file someone sends me?",
             "What is in a backup, and what is not?",
-            "Can I see it on a tablet or a second screen?",
+            "Can I see it on a tablet, a phone or a second screen?",
         })
         {
             Assert.Contains(question, markup);

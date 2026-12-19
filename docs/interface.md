@@ -254,3 +254,13 @@ device that proved it was in front of the PC.
   one entry per game action, at most 40. It stays in the browser because
   a tablet cannot write to the server, and it is usually someone's own.
 
+### On a phone (1.3.79)
+
+Under 560 px the deck chips are one row that scrolls sideways rather than
+wrapping; at 390 px, wrapping took four rows before the first key. When
+following moves the deck, its chip is scrolled into view once per change,
+not on every one-second redraw, so a pilot's own swipe is not undone. Keys
+go three to a row at 78 px tall, and the pairing box and button run the
+full width. Pairing is the same for a phone as for a tablet;
+`actionsDeviceName` already tells an Android phone from an Android tablet.
+
