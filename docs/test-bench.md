@@ -169,6 +169,57 @@ for the page.
 
 The variable is only honoured for an `http` address on this machine.
 
+## The game's action calls (1.3.57)
+
+Since 1.3.54 every press the app makes asks the game to run it first
+(`TriggerGameAction`, docs/telemetry.md) and presses the key only when the
+game cannot. On the bench the game is the telemetry stand-in, and until
+1.3.57 it answered OK to anything on its list and did nothing with it: a
+gear press through the game left the gear where it was, and none of the
+refusals could be reached. `GameSdk` (src/Quantumwake.LogSim/GameSdk.cs)
+now plays the game's side of both calls.
+
+- **The list** is every action the bench can show the effect of
+  (`BenchPresses.Modelled`, 28 with the stand-in's own), each offered unless
+  unticked on the page. Taking one off is how the app is seen getting
+  UNKNOWN_ACTION and reading the list again. The names are our own presets',
+  never the game's list.
+- **An OK moves the ship** exactly as the same key press does, through
+  `BenchPresses`, and shows in *Presses from the app* marked *through the
+  game*.
+- **The answer comes from where the bench is**, in this order: a forced
+  answer; Game Telemetry Actions off (answering FAILED unless set otherwise);
+  not offered (UNKNOWN_ACTION); a hold on an action that cannot be held
+  (HOLD_NOT_ALLOWED); the menu or a load, an open menu, or a downed pilot
+  (FILTERED); a ship's action out of a ship (MAP_INACTIVE); the same action
+  again inside the debounce, 150 ms unless set, or while its own hold runs
+  (RATE_LIMITED); else OK. A refusal carries the reason as the game's
+  message, so the app's "the game said no" line says what happened. The
+  order is our reading of api.proto's descriptions, not something seen from
+  the game; what the game answers with actions off has not been seen at all.
+- **The page** sets all of it while the app is connected: actions on or off
+  and what off answers, an answer forced on every trigger (any status, or
+  none at all, which the app waits a second for), a delay before answering,
+  and the debounce. The panel logs the last 40 triggers with the answer and
+  what it did.
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /sdk` | The setup, the actions with which are offered, and the last 40 triggers, newest first. |
+| `POST /sdk` | `{actionsOn, offAnswer, force, delayMs, debounceMs}`; `force` is a status name, `NoAnswer`, or null to play the game. |
+| `POST /sdk/offer?action=<map/name>&on=` | Offers or withdraws one action. |
+
+Checked 2026-12-18 on ports 31378/31379/3952 with the game closed, pressing
+through the app's own `/api/game/press`:
+
+- the first gear press went by key while the app read the list in the
+  background, as 1.3.54 does; the next two went through the game and the
+  gear went DEPLOYING → DEPLOYED and back;
+- with a menu open the press stopped with "a menu is open"; forced
+  RATE_LIMITED stopped with "forced";
+- forced FAILED, actions off and a withdrawn action each pressed L instead,
+  in 3-4 ms; no answer pressed L after 1.01 s.
+
 ## Why stories are written twice
 
 The app's "now" for a live session is its newest line, so a story must not
@@ -249,8 +300,14 @@ stopping the first, and an unknown run refused with its name.
 
 - **Screen reading is not simulated.** The OCR path reads the pilot's screen;
   nothing here draws one.
-- **The Stream Deck still presses real keys.** Its plugin sends keys itself,
-  so with no game they reach whatever window is in front and the sortie does
-  not react. The MFD and voice go through the bench (below).
+- **The Stream Deck still presses real keys when the game will not.** A key
+  the game runs goes through the app and reaches the bench's game (1.3.57);
+  one that falls back to a key is pressed by the plugin itself, so with no
+  game it reaches whatever window is in front and the sortie does not react.
+  The MFD and voice go through the bench either way.
+- **The page was dead from 1.2.108 to 1.3.57.** A line break inside a string
+  in its script was a syntax error, so the page drew and none of its buttons
+  or panels did anything; everything here was driven over HTTP. A WebTest now
+  parses the script.
 - **The sortie is made up.** A Hornet F7C Mk II with plausible numbers; a
   recording is the way to test against what a ship really sent.

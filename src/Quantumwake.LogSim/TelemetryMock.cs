@@ -57,11 +57,13 @@ public sealed class TelemetryMock : IAsyncDisposable
     private WebApplication? _app;
 
     /// <summary>
-    /// The actions this stand-in will run (1.3.52). A handful from our own
-    /// presets, enough for the bench and the tests: the game's real list comes
-    /// from the game, and is never copied in here.
+    /// The game's side of the action calls (1.3.52; played properly since
+    /// 1.3.57, see <see cref="GameSdk"/>). It starts with a handful of our own
+    /// presets, enough for the tests; the bench adds every action it can show
+    /// the effect of. The game's real list comes from the game, and is never
+    /// copied in here.
     /// </summary>
-    private readonly List<TriggerableAction> _actions =
+    public GameSdk Sdk { get; } = new(
     [
         new("v_toggle_landing_system", "spaceship_movement", false),
         new("v_vtol_toggle", "spaceship_movement", false),
@@ -71,9 +73,7 @@ public sealed class TelemetryMock : IAsyncDisposable
         new("v_lights", "lights_controller", false),
         new("mobiglas", "spaceship_hud", false),
         new("v_invoke_ping", "spaceship_radar", true),
-    ];
-
-    private readonly List<object> _triggered = [];
+    ]);
 
     public TelemetryMock(ITelemetryScript script, TimeSpan? interval = null)
     {
@@ -122,9 +122,7 @@ public sealed class TelemetryMock : IAsyncDisposable
         app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetryActions.ListMethod}", async context =>
         {
             await context.Request.Body.CopyToAsync(System.IO.Stream.Null);
-            byte[] list;
-            lock (_gate) list = TelemetryActions.EncodeList(_actions);
-            await Unary(context, list);
+            await Unary(context, TelemetryActions.EncodeList(Sdk.Offered()));
         });
         app.MapPost($"/{TelemetrySchema.Package}.{TelemetrySchema.Service}/{TelemetryActions.TriggerMethod}", async context =>
         {
@@ -133,17 +131,15 @@ public sealed class TelemetryMock : IAsyncDisposable
             var bytes = body.ToArray();
             var length = bytes.Length >= 5 ? (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(1)) : 0;
             var (action, hold) = TelemetryActions.DecodeTriggerRequest(bytes.AsMemory(5, Math.Min(length, Math.Max(0, bytes.Length - 5))));
-            TriggerStatus status;
-            lock (_gate)
+            var answer = Sdk.Trigger(action, hold, World());
+            try
             {
-                var known = _actions.Find(a => a.Name == action);
-                status = known is null ? TriggerStatus.UnknownAction
-                    : hold is > 0 && !known.Holdable ? TriggerStatus.HoldNotAllowed
-                    : TriggerStatus.Ok;
-                _triggered.Add(new { action, holdMs = hold, status = status.ToString(), at = Math.Round(Now, 2) });
-                if (_triggered.Count > 50) _triggered.RemoveAt(0);
+                if (answer.DelayMs > 0) await Task.Delay(answer.DelayMs, context.RequestAborted);
+                // No answer at all: hold the call open until the app gives up on it.
+                if (answer.Status is not { } status) { await Task.Delay(Timeout.Infinite, context.RequestAborted); return; }
+                await Unary(context, TelemetryActions.EncodeTriggerResult(status, status == TriggerStatus.Ok ? "" : answer.Why));
             }
-            await Unary(context, TelemetryActions.EncodeTriggerResult(status));
+            catch (OperationCanceledException) { }
         });
         app.MapGet("/", () => Results.Content(ControlPage, "text/html; charset=utf-8"));
         app.MapGet("/state", () => Results.Ok(State()));
@@ -259,6 +255,13 @@ public sealed class TelemetryMock : IAsyncDisposable
     /// The values a frame sent now would carry, held ones over the script's,
     /// without taking the pending events a real frame would send (1.2.108).
     /// </summary>
+    /// <summary>The frame's values while the game is in the world; null in the menu, as the game's action calls see it.</summary>
+    public IReadOnlyDictionary<string, object>? World()
+    {
+        var previous = Now;
+        return FrameNow(ref previous, consume: false) is null ? null : CurrentValues();
+    }
+
     public IReadOnlyDictionary<string, object> CurrentValues()
     {
         var now = Now;
@@ -288,7 +291,7 @@ public sealed class TelemetryMock : IAsyncDisposable
                 held = _held,
                 values = frame?.Values,
                 // What has been triggered through the action call, newest last (1.3.52).
-                triggered = _triggered.ToArray(),
+                triggered = Sdk.Triggered(),
             };
     }
 

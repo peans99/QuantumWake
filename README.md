@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.56
+### 1.3.57
 
 - **Power pips on the Stream Deck.** Your Weapons, Engines and Shields
   Increase, Decrease and Max keys now show how many pips the system has,

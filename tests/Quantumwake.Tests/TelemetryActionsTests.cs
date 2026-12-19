@@ -283,6 +283,9 @@ public class TelemetryActionServiceTests : IDisposable
     {
         await using var mock = new TelemetryMock(new TelemetryFlight(), TimeSpan.FromMilliseconds(20));
         await mock.StartAsync();
+        // In a ship in space: since 1.3.57 the stand-in answers by where the
+        // sortie is, and its first seconds are the game's menu (FILTERED).
+        mock.Seek(70);
         var store = new TelemetryStore(_dir, available: true);
         store.Change(s => s with { Enabled = true, Endpoint = mock.Endpoint });
         var service = new TelemetryActionService(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<TelemetryActionService>.Instance, directory: _dir);

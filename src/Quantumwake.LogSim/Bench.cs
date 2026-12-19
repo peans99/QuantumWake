@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Quantumwake.Core.GameData;
+using Quantumwake.Core.Telemetry;
 using Quantumwake.Core.Logging;
 
 namespace Quantumwake.LogSim;
@@ -529,6 +530,10 @@ public sealed class Bench : IAsyncDisposable
         var mock = _mock!;
         var runs = _runs!;
         var presses = new BenchPresses(mock);
+        // The game's action calls (1.3.57): offer every action the bench can
+        // show, and let an OK move the ship exactly as the same key would.
+        mock.Sdk.Know(BenchPresses.Modelled.Select(a => a.Split('/')).Select(p => new TriggerableAction(p[1], p[0], false)));
+        mock.Sdk.Effect = (action, holdMs) => presses.Apply(new BenchPress(action, null, "through the game", (holdMs ?? 0) / 1000.0));
 
         app.MapGet("/", () => Results.Content(PageHtml(), "text/html; charset=utf-8"));
         app.MapGet("/status", () => Results.Ok(new
@@ -544,6 +549,16 @@ public sealed class Bench : IAsyncDisposable
             run = runs.State(),
             presses = presses.Recent(),
         }));
+        app.MapGet("/sdk", () => Results.Ok(mock.Sdk.Snapshot()));
+        app.MapPost("/sdk", (SdkSetup setup) =>
+        {
+            if (setup.Force is { } f && f != GameSdk.NoAnswer && !Enum.TryParse<TriggerStatus>(f, out _))
+                return Results.BadRequest(new { error = $"{f} is not an answer the game gives" });
+            mock.Sdk.Setup = setup with { DelayMs = Math.Clamp(setup.DelayMs, 0, 10_000), DebounceMs = Math.Clamp(setup.DebounceMs, 0, 10_000) };
+            return Results.Ok(mock.Sdk.Snapshot());
+        });
+        app.MapPost("/sdk/offer", (string action, bool on) =>
+            mock.Sdk.Withdraw(action, !on) ? Results.Ok(mock.Sdk.Snapshot()) : Results.NotFound(new { error = $"{action} is not an action the bench knows" }));
         // Key presses from the app, which the bench takes in the game's place.
         app.MapPost("/game/press", (BenchPress press) => Results.Ok(new { effect = presses.Apply(press) }));
         app.MapGet("/catalogue", () => Results.Ok(new
