@@ -450,6 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.3.66
+
+- **Library updates.** The screen reader's image library (SkiaSharp 4.159)
+  and the overlay's browser control (WebView2 1.0.4370) are up to date.
+  Nothing you use should look or behave differently.
+
 ### 1.3.65
 
 **The first Quantum Wake for Star Citizen 5.0.** This version is built on
