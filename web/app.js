@@ -42071,7 +42071,7 @@ try {
  * with the folders that open from it as panels of their own, then On foot
  * from its situation. Live readings are the console's, not keys to press.
  */
-function actionDecks(data) {
+function actionDecks(data, mine = actionsMine) {
   if (!data?.commands) return [];
   const parents = data.parents || {};
   const titles = new Map((data.groups || []).map((g) => [g.name, g.title || g.name]));
@@ -42088,7 +42088,86 @@ function actionDecks(data) {
   const byId = new Map(data.commands.map((c) => [c.id, c]));
   const footKeys = (foot?.defaults || []).map((id) => byId.get(id)).filter(Boolean);
   if (footKeys.length) decks.push({ id: 'foot', title: tx('On foot'), panels: [{ title: tx('On foot'), commands: footKeys }] });
+  // Power pips (1.3.78) lead the decks a pilot moves them from: the one the
+  // Power folder lives in, and Combat. Only where the +/− keys exist.
+  if (ACTIONS_PIPS.some((p) => byId.has(p.up))) {
+    for (const deck of decks) {
+      const power = deck.panels.some((p) => p.commands.some((c) => c.group === 'Power'));
+      if (power || deck.id === 'Combat') deck.panels.unshift({ title: tx('Power pips'), pips: true, commands: [] });
+    }
+  }
+  // The pilot's own pick (1.3.78), kept in this browser: a tablet is often
+  // somebody's own, and the server is read-only from it.
+  decks.push({ id: 'mine', title: tx('Your keys'), panels: [{ title: tx('Your keys'), mine: true, commands: mine.map((id) => byId.get(id)).filter(Boolean) }] });
   return decks;
+}
+
+/* The three columns the game's power screen shows, as the deck reads them
+   (StreamDeckPips): the count off the pilot's marked screen, and the keys
+   that move it. */
+const ACTIONS_PIPS = [
+  { live: 'pips-weapons', label: 'WPN', up: 'preset/Power/pip_wpn_up', down: 'preset/Power/pip_wpn_down', color: '#ffa08b' },
+  { live: 'pips-thrusters', label: 'THR', up: 'preset/Power/pip_eng_up', down: 'preset/Power/pip_eng_down', color: '#f4cd65' },
+  { live: 'pips-shields', label: 'SHD', up: 'preset/Power/pip_shd_up', down: 'preset/Power/pip_shd_down', color: '#7fe3d8' },
+];
+
+/** Each pip column: what was read, and the keys either side of it. */
+function actionPipColumns(data = actionsData, state = actionsState) {
+  const byId = new Map((data?.commands || []).map((c) => [c.id, c]));
+  return ACTIONS_PIPS.map((p) => {
+    const face = state?.live?.[p.live] || null;
+    const read = face?.status === 'live' || face?.status === 'stale';
+    return {
+      ...p,
+      up: byId.get(p.up) || null,
+      down: byId.get(p.down) || null,
+      status: face?.status || 'offline',
+      number: read && Number.isFinite(face.number) ? face.number : null,
+      of: read && Number.isFinite(face.of) ? face.of : null,
+      why: face?.sub || null,
+    };
+  });
+}
+
+/** What the pips panel says about where its counts come from. */
+function actionPipsLine(columns) {
+  if (columns.some((c) => c.status === 'live')) return tx('Read off the ship\'s power screen');
+  if (columns.some((c) => c.status === 'stale')) return tx('Last read a few seconds ago: open the power screen to update');
+  if (columns.some((c) => c.why === 'MARK SCREEN')) return tx('Mark the power screen in Log → Read from the game to see the pips here. The buttons work either way.');
+  return tx('The power screen has not been read lately. The game sends no pip counts, so they come from that screen. The buttons work either way.');
+}
+
+function actionPipsNode() {
+  const columns = actionPipColumns();
+  const box = el('section', 'actions-panel actions-pips');
+  const head = el('header', 'console-tile-head');
+  head.append(el('span', null, tx('Power pips')));
+  box.append(head, el('p', 'actions-pips-line', actionPipsLine(columns)));
+  const row = el('div', 'actions-pip-cols');
+  for (const column of columns) {
+    const col = el('div', `actions-pip-col status-${column.status}`);
+    col.style.setProperty?.('--pip', column.color);
+    const step = (command, glyph, word) => {
+      const button = el('button', 'actions-pip-step', glyph);
+      button.type = 'button';
+      button.setAttribute('aria-label', tx('{system} {word}', { system: column.label, word }));
+      if (command && !command.problem) button.dataset.command = command.id;
+      else button.disabled = true;
+      return button;
+    };
+    const stack = el('div', 'actions-pip-stack');
+    const room = column.of ?? 0;
+    for (let i = 0; i < room; i += 1) stack.append(el('i', i < (column.number ?? 0) ? 'on' : null));
+    col.append(
+      step(column.up, '▲', tx('up')),
+      stack,
+      step(column.down, '▼', tx('down')),
+      el('b', null, column.label),
+      el('small', null, column.number === null ? '—' : column.of ? `${column.number}/${column.of}` : String(column.number)));
+    row.append(col);
+  }
+  box.append(row);
+  return box;
 }
 
 /** The deck on screen: the game's situation while following, else the pilot's pick, else the first. */
@@ -42151,7 +42230,10 @@ function renderActions() {
   note.className = `actions-note ${actionsNote?.tone || ''}`;
 
   const deck = decks.find((d) => d.id === shown);
+  if (shown !== 'mine') actionsEditing = false;
   board.replaceChildren(...(deck?.panels || []).map((panel) => {
+    if (panel.pips) return actionPipsNode();
+    if (panel.mine) return actionMineNode(panel);
     const box = el('section', 'actions-panel');
     const head = el('header', 'console-tile-head');
     head.append(el('span', null, panel.title));
@@ -42165,6 +42247,125 @@ function renderActions() {
   }));
   if (!deck) board.append(el('p', 'actions-empty', actionsData ? tx('No deck commands are bound yet. The Stream Deck page can give them free keys.') : tx('Reading your key bindings…')));
 }
+
+/* ---------- Your keys (1.3.78) ----------
+   Any action the game has, picked by the pilot, kept in this browser. */
+const ACTIONS_MINE_KEY = 'qw-actions-mine';
+let actionsMine = [];
+let actionsEditing = false;
+try {
+  const kept = JSON.parse(localStorage.getItem(ACTIONS_MINE_KEY) || '[]');
+  if (Array.isArray(kept)) actionsMine = kept.filter((id) => typeof id === 'string');
+} catch { /* optional */ }
+
+function saveActionsMine() {
+  try { localStorage.setItem(ACTIONS_MINE_KEY, JSON.stringify(actionsMine)); } catch { /* optional */ }
+}
+
+function actionMineNode(panel) {
+  const box = el('section', 'actions-panel actions-mine');
+  const head = el('header', 'console-tile-head');
+  head.append(el('span', null, panel.title));
+  if (panel.commands.length) {
+    const edit = el('button', 'ghost actions-mine-edit', actionsEditing ? tx('Done') : tx('Remove keys'));
+    edit.type = 'button';
+    edit.dataset.mine = 'edit';
+    head.append(edit);
+  }
+  box.append(head);
+  if (actionsEditing) box.append(el('p', 'actions-pips-line', tx('Tap a key to take it off. Nothing is pressed while removing.')));
+  const keys = el('div', 'actions-keys');
+  for (const command of panel.commands) {
+    const key = actionKeyNode(command);
+    if (actionsEditing) {
+      key.classList.add('removing');
+      key.disabled = false;
+    }
+    keys.append(key);
+  }
+  if (!actionsEditing) {
+    const add = el('button', 'actions-key actions-add');
+    add.type = 'button';
+    add.dataset.mine = 'add';
+    add.append(el('b', null, '+'), el('small', null, tx('Add a key')));
+    keys.append(add);
+  }
+  box.append(keys);
+  if (!panel.commands.length) box.append(el('p', 'actions-pips-line', tx('Any action Star Citizen has can go here: the ones you reach for that no folder holds. They are kept in this browser, so a tablet keeps its own.')));
+  return box;
+}
+
+/**
+ * The actions the picker offers for a search: every game action but the
+ * live readings, the ones with a key or the game's own route first.
+ */
+function actionsFound(query, data = actionsData, mine = actionsMine) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || !data?.commands) return [];
+  const seen = new Set();
+  return data.commands
+    .filter((c) => c.action && !c.live && !mine.includes(c.id))
+    // Each word starts a word of the name: "light" is lights, not Flight.
+    .filter((c) => {
+      const names = `${c.label} ${c.group} ${c.action}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      return words.every((w) => names.some((n) => n.startsWith(w)));
+    })
+    // One entry per game action: a preset and the catalogue name the same one.
+    .filter((c) => !seen.has(c.action) && seen.add(c.action))
+    .sort((a, b) => Number(Boolean(a.problem)) - Number(Boolean(b.problem)) || a.label.localeCompare(b.label))
+    .slice(0, 40);
+}
+
+function openActionsPicker(open = true) {
+  const picker = $('#actions-picker');
+  if (!picker) return;
+  picker.hidden = !open;
+  if (!open) return;
+  if (!$('#actions-find')) {
+    const input = el('input');
+    input.id = 'actions-find';
+    input.type = 'search';
+    input.placeholder = tx('Search actions: gear, lights, mobiGlas, ping…');
+    input.setAttribute('aria-label', tx('Search actions'));
+    const close = el('button', 'ghost', tx('Close'));
+    close.type = 'button';
+    close.dataset.picker = 'close';
+    const bar = el('div', 'actions-picker-bar');
+    bar.append(input, close);
+    const list = el('div', 'actions-found');
+    list.id = 'actions-found';
+    picker.replaceChildren(bar, list);
+  }
+  renderActionsFound();
+  $('#actions-find')?.focus?.();
+}
+
+function renderActionsFound() {
+  const list = $('#actions-found');
+  if (!list) return;
+  const query = $('#actions-find')?.value || '';
+  const found = actionsFound(query);
+  list.replaceChildren(...found.map((c) => {
+    const item = el('button', `actions-found-item${c.problem ? ' unbound' : ''}`);
+    item.type = 'button';
+    item.dataset.add = c.id;
+    item.append(deckIcon(c.appearance || { icon: 'command', color: '#a6bad0' }), el('b', null, c.label.replace(/\s+/g, ' ')),
+      el('span', null, c.problem ? tx('no key') : c.key ? QWDeckArt.prettyKey(c.key) : tx('the game runs it')), el('em', null, c.group));
+    return item;
+  }));
+  if (!found.length) list.append(el('p', 'actions-pips-line', query.trim() ? tx('Nothing matches. Try a word from the game\'s own name for it.') : tx('Type to find an action.')));
+}
+
+$('#actions-picker')?.addEventListener('input', () => renderActionsFound());
+$('#actions-picker')?.addEventListener('click', (event) => {
+  if (event.target?.closest?.('[data-picker]')) return openActionsPicker(false);
+  const id = event.target?.closest?.('[data-add]')?.dataset.add;
+  if (!id || actionsMine.includes(id)) return;
+  actionsMine = [...actionsMine, id];
+  saveActionsMine();
+  renderActionsFound();
+  renderActions();
+});
 
 function actionKeyNode(command) {
   const lamp = actionLamp(command);
@@ -42411,7 +42612,19 @@ $('#actions-follow')?.addEventListener('change', (event) => {
   renderActions();
 });
 $('#actions-board')?.addEventListener('click', (event) => {
+  const mine = event.target?.closest?.('[data-mine]')?.dataset.mine;
+  if (mine === 'add') return openActionsPicker(true);
+  if (mine === 'edit') {
+    actionsEditing = !actionsEditing;
+    return renderActions();
+  }
   const id = event.target?.closest?.('[data-command]')?.dataset.command;
+  if (actionsEditing && id) {
+    actionsMine = actionsMine.filter((m) => m !== id);
+    saveActionsMine();
+    if (!actionsMine.length) actionsEditing = false;
+    return renderActions();
+  }
   const command = actionsData?.commands?.find((c) => c.id === id);
   if (command) pressAction(command).catch(() => {});
 });

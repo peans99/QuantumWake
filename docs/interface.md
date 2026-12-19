@@ -238,3 +238,19 @@ device that proved it was in front of the PC.
   answers only whether that device is paired. The code and the list of
   devices are the PC's.
 
+### Power pips and Your keys (1.3.78)
+
+- **Pips** are a panel at the head of the deck that holds the Power folder,
+  and of Combat. Each column is `/api/streamdeck/state`'s `live.pips-*`
+  face. That is the power screen's last reading from `LiveScreenService`;
+  telemetry has no pip counts, on LIVE or 5.0. The ▲ and ▼ are the Power
+  folder's own `pip_*_up` / `pip_*_down` presets, so they press, and are
+  greyed out, exactly as those keys do. A stale reading is dimmed. With no
+  reading the panel says whether the screen is unmarked or just unread.
+- **Your keys** is a deck of command ids kept in `localStorage`
+  (`qw-actions-mine`). The picker searches the whole catalogue: each word
+  has to start a word of the label, group or action, so "light" finds
+  Lights and not Flight. Keys with a binding or a game route come first,
+  one entry per game action, at most 40. It stays in the browser because
+  a tablet cannot write to the server, and it is usually someone's own.
+

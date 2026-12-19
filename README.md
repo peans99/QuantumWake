@@ -450,8 +450,19 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.77
+### 1.3.78
 
+- **Power pips on the Actions page.** Ship Systems and Combat open on
+  three columns, weapons, thrusters and shields, with a big ▲ and ▼ for
+  each. A column fills with the pips read off your ship's power screen,
+  the same reading the MFD's POWER page and the deck's pip keys use; the
+  game's telemetry sends no pip counts. Until that screen is marked in
+  *Log → Read from the game*, the panel says so, and the buttons still
+  press.
+- **Your keys.** A last folder on the Actions page for whatever you reach
+  for that no folder holds. *Add a key* searches every action the game has
+  by name and adds it. *Remove keys* takes them off again. They are kept
+  in the browser you picked them in, so a tablet keeps its own set.
 - **Press from a tablet.** Pair a tablet or phone once and the Actions page
   presses keys from it too. On the PC, open *Actions → Tablets* and tick
   *Let devices on this network open Quantum Wake*, then start the app
