@@ -166,7 +166,7 @@ buttons, so the level it replaced was never needed to fit them.
 
 | Home button | Menu | Pages |
 | --- | --- | --- |
-| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target, Callouts |
+| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target |
 | 2 | Travel | Navigation, System map, Nearest services, Ship, Local intel |
 | 3 | Operations | Mission, Plan, Event progress |
 | 4 | Resources | Cargo & trade, Ledger, Mining, Earnings |
@@ -216,7 +216,12 @@ the page loads.
 (Nicolas, 2026-12-18). Live now has two submenus and two pages: Ship systems
 (Flight, Power, Shields), Stores (Weapons, Loadout, MSL), then Target and
 Callouts. Those two stay one press from Live because a fight needs them, and
-Follow turns to Target on its own. The ship and stores pages are three
+Follow turns to Target on its own. **Callouts left in 1.3.68** ("callout not
+needed", Nicolas, 2026-12-19). Target, Mining and every ship and stores page
+already show each line on their callout strip as it is said (up to three, for
+6 s). What goes is the page's longer memory, the last eight; the pilot
+judged the strip enough. A button, deck key or
+frame left on it opens Target (`pageAlias`). The ship and stores pages are three
 presses from Home, the only pages that are. Each page's top row is its own
 submenu's. A submenu's line on Live quotes the page it opens on. On foot,
 SHIP reads BODY as FLIGHT does, so the on-foot cue never lights the name of a
@@ -722,9 +727,13 @@ after that stops being true, like Charge. A lock or a rock still comes first.
 
 Only one frame does this: the right one unless setup's *Follow the action*
 says left or off. The other frame changes page only when pressed. From 1.2.107
-a lit MISL or HIT light in the game's telemetry turns it to Target too, so a
-fight is followed without screen reading; it goes back 6 s after the lights go
-dark, as a lost lock does.
+to 1.3.67 a lit MISL or HIT light in the game's telemetry, or a "Missile
+inbound" callout, turned it to Target too. Since the stream says nothing about
+what is locked, Target then read NOTHING LOCKED through the fight. **Since
+1.3.68 only a lock opens Target** ("we should only go to that page if we
+target something", Nicolas, 2026-12-19). The warnings are still said and
+still on the strip of whatever page is up. Without screen reading, Follow
+therefore never opens Target.
 
 **BODY (1.2.122)** is the pilot on the glass, the overlay's You card for the
 MFD. Since 1.2.124 it is not a page of its own but what FLIGHT shows out of
@@ -915,7 +924,7 @@ Request Jump has no keyboard key, and its default mouse binding is the left
 button, so the plan kept it "on" left mouse. It now counts as needing a key
 of its own, and gets RAlt + F3 here.
 
-**Target** and **Callouts** say something only with live reading on: the
+**Target** says something only with live reading on (Callouts did too until it was retired in 1.3.68): the
 target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
 draws the locked ship the way the dashboard's Garage pictures it, tried in the
 Garage's order: the paint picked for that hull in the Garage, else the game's

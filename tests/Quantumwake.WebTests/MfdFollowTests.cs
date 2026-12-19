@@ -112,13 +112,12 @@ public class MfdFollowTests
     }
 
     [Fact]
-    public void A_lock_or_a_missile_wants_the_target_page()
+    public void Only_a_lock_wants_the_target_page()
     {
         var e = Engine();
         Assert.Equal("target", Want(e, "{ combat: { target: { name: 'Vanduul Blade' }, callouts: [] } }"));
-        Assert.Equal("target", Want(e, "{ combat: { callouts: [{ kind: 'missile', at: new Date(t0 - 3000).toISOString() }] } }"));
-        // A missile called a minute ago is over.
-        Assert.Null(Want(e, "{ combat: { callouts: [{ kind: 'missile', at: new Date(t0 - 60000).toISOString() }] } }"));
+        // A missile with nothing locked would open Target on NOTHING LOCKED (1.3.68).
+        Assert.Null(Want(e, "{ combat: { callouts: [{ kind: 'missile', at: new Date(t0 - 3000).toISOString() }] } }"));
     }
 
     [Fact]
@@ -252,13 +251,6 @@ public class MfdFollowTests
     }
 
     [Fact]
-    public void The_callouts_page_counts_as_the_fight()
-    {
-        var e = Engine();
-        Assert.True(True(e, "step('target', 'calls', t0) === null"));
-    }
-
-    [Fact]
     public void A_fight_at_the_rock_goes_to_target_then_charge_then_home()
     {
         var e = Engine();
@@ -285,7 +277,7 @@ public class MfdFollowTests
     public void Live_pages_take_the_strip_and_the_rest_the_card()
     {
         var e = Engine();
-        Assert.True(True(e, "['target', 'calls', 'mine'].every(QwMfd.calloutStrip)"));
+        Assert.True(True(e, "['target', 'mine', 'fly'].every(QwMfd.calloutStrip)"));
         Assert.False(True(e, "['nav', 'task', 'map', 'home', 'ship'].some(QwMfd.calloutStrip)"));
     }
 

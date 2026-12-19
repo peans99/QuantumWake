@@ -53,19 +53,18 @@ public class MfdFlightTests
     }
 
     [Fact]
-    public void A_lit_missile_or_hit_light_turns_the_frame_to_target_without_screen_reading()
+    public void A_lit_missile_or_hit_light_alone_does_not_open_target()
     {
+        // 1.2.107 to 1.3.67 it did, and Target then said NOTHING LOCKED: the
+        // stream has no target, so only a lock read off the screen opens it.
         var e = Engine();
         string? Want(string values) =>
             e.Evaluate($"QwMfd.followWant(null, 1000, tel(ship({values})))") is var v && v.IsNull() ? null : v.AsString();
 
-        Assert.Equal("target", Want("{ 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING' }"));
-        Assert.Equal("target", Want("{ 'vehicle.state.annunciators.hit': 'MAJOR_ON' }"));
-        // A fight on the approach is still a fight.
-        Assert.Equal("target", Want("{ 'vehicle.state.annunciators.hit': 'MINOR_ON', 'vehicle.state.flight.instruments.radar_altitude': 150, 'vehicle.state.flight.instruments.vertical_speed_indicator': -5 }"));
-        Assert.Null(Want("{ 'vehicle.state.annunciators.misl': 'NOMINAL', 'vehicle.state.annunciators.hit': 'OFF' }"));
-        // On foot there is no ship's light to read.
-        Assert.True(e.Evaluate("QwMfd.followWant(null, 1000, tel({ 'vehicle.state.annunciators.misl': 'MAJOR_ON' })) === null").AsBoolean());
+        Assert.Null(Want("{ 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING' }"));
+        Assert.Null(Want("{ 'vehicle.state.annunciators.hit': 'MAJOR_ON' }"));
+        // A fight on the approach is a landing as far as the page goes.
+        Assert.Equal("fly", Want("{ 'vehicle.state.annunciators.hit': 'MINOR_ON', 'vehicle.state.flight.instruments.radar_altitude': 150, 'vehicle.state.flight.instruments.vertical_speed_indicator': -5 }"));
     }
 
     [Fact]
@@ -174,7 +173,7 @@ public class MfdFlightTests
         // Live leads Home since 1.3.62: the menu used in the seat.
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-1','home')").AsString());
         // Two submenus and the two pages a fight needs (1.3.64).
-        Assert.Equal("vessel,stores,target,calls", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        Assert.Equal("vessel,stores,target", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
         Assert.Equal("fly,power,shields", e.Evaluate("QwMfd.menuItems('vessel').join(',')").AsString());
         Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
         // BODY is FLIGHT out of the seat since 1.2.124; a frame left on it opens FLIGHT.

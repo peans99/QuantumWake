@@ -450,8 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.3.67
+### 1.3.68
 
+- **The MFD's Live menu is Ship systems, Stores and Target.** The Callouts
+  page is gone: Target, Mining and every ship page already show each line
+  along their bottom edge as it is said. A button you had set to Callouts
+  now opens Target.
+- **Follow the action opens Target only for a lock.** A missile warning or
+  the game's HIT and MISL lights used to turn the frame to Target as well,
+  where it said NOTHING LOCKED through the fight. Now it waits for something
+  you have targeted. The warnings are still said.
 - **"Decoys low" and "Noise low".** With game telemetry on, the voice now
   tells you when you are down to three decoys or three noise charges, the
   count where the MFD and the Stream Deck already turn amber. Each is said

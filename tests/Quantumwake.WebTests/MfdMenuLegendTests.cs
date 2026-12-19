@@ -24,17 +24,18 @@ public class MfdMenuLegendTests
     }
 
     [Fact]
-    public void Live_is_two_submenus_and_the_two_pages_a_fight_needs()
+    public void Live_is_two_submenus_and_the_target()
     {
         // Eight on one row was "a mess of button" (1.3.64): the ship's
-        // systems and its stores are menus, Target and Callouts stay a press away.
+        // systems and its stores are menus, Target stays a press away.
+        // Callouts left in 1.3.68: every live page's strip shows each line as it is said.
         var panel = new Panel();
         panel.Do("navigate('combat');");
 
-        Assert.Equal(4d, Keys(panel, "keys.length"));
-        Assert.Equal("SHIP,STORES,TARGET,CALLS", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
+        Assert.Equal(3d, Keys(panel, "keys.length"));
+        Assert.Equal("SHIP,STORES,TARGET", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
         Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
-        Assert.Equal("01,02,03,04", Keys(panel, "keys.map(k => k.children[0].textContent).join(',')"));
+        Assert.Equal("01,02,03", Keys(panel, "keys.map(k => k.children[0].textContent).join(',')"));
 
         panel.Do("navigate('home');");
         Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));

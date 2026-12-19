@@ -132,8 +132,6 @@ window.QwMfd = (() => {
       icon: 'M12 2.5c.9 0 1.4 1.2 1.4 2.6V9l6.6 4v1.8l-6.6-2v3.6l2.1 1.6V20L12 19l-3.5 1v-2l2.1-1.6v-3.6l-6.6 2V13l6.6-4V5.1c0-1.4.5-2.6 1.4-2.6zM5 9.5v3M19 9.5v3' },
     { id: 'missiles', label: 'Page · Missiles', caption: 'MSL', short: 'MSL',
       icon: 'M4 20 15.5 8.5M15.5 8.5l2-5 3 3-5 2zM6.5 17.5l-3-1M6.5 17.5l1 3M10 14l-2.5-.8M10 14l.8 2.5' },
-    { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
-      icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
       icon: 'M12 3a9 9 0 1 0 .1 0M12 7.5v.5M12 11v6' },
     { id: 'feed', label: 'Page · Feed', caption: 'FEED', short: 'FEED',
@@ -219,13 +217,17 @@ window.QwMfd = (() => {
        was "a mess of button" (Nicolas, 2026-12-18), so the ship's own
        systems and its stores each get a menu, and the two read in a fight -
        the target and the callouts - stay one press from Live. */
-    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Ship systems, stores, target and callouts, as they happen',
+    /* Callouts left Live in 1.3.68 ("callout not needed", Nicolas,
+       2026-12-19): every page a fight uses already shows each line on its
+       callout strip as it is said. What goes is the page's list of the last
+       eight, which he judged not worth a button. */
+    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Ship systems, stores and the target, as they happen',
       children: [
         { id: 'vessel', title: 'Ship systems', short: 'SHIP', icon: 'power', hint: 'Flight, power and shields',
           children: ['fly', 'power', 'shields'] },
         { id: 'stores', title: 'Stores', caption: 'STORES', short: 'STRS', icon: 'weapons', hint: 'Guns, where they sit, and the missiles',
           children: ['weapons', 'loadout', 'missiles'] },
-        'target', 'calls'] },
+        'target'] },
     // The map, since Live's crosshair beside it would make two of a kind.
     { id: 'flight', title: 'Travel', short: 'TRVL', icon: 'map', hint: 'Where you are, where to go, and what you fly',
       children: ['nav', 'map', 'services', 'ship', 'here'] },
@@ -420,9 +422,10 @@ window.QwMfd = (() => {
      what FLIGHT shows out of the seat, so a frame left on it opens FLIGHT. */
   /* The four folded in 1.3.62 (see groups): a button, a deck key or a frame
      left on one opens the page it joined. */
-  const pageAlias = { land: 'fly', systems: 'power', body: 'fly', contract: 'task', list: 'act', charge: 'mine', server: 'status' };
+  /* calls: Callouts, retired in 1.3.68; Target shows each line on its strip as it is said. */
+  const pageAlias = { land: 'fly', systems: 'power', body: 'fly', contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target' };
   const retired = id => !!pageAlias[id];
-  const commandAlias = { contract: 'task', list: 'act', charge: 'mine', server: 'status', 'mission-contract': 'task', 'mission-list': 'act' };
+  const commandAlias = { contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target', 'mission-contract': 'task', 'mission-list': 'act' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
@@ -465,7 +468,7 @@ window.QwMfd = (() => {
     if (Number.isInteger(preferences?.page) && pageIds[preferences.page]) return pageAlias[pageIds[preferences.page]] || pageIds[preferences.page];
     return validScreen(fallback) ? fallback : 'home';
   }
-  const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'calls', 'status', 'task'];
+  const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'status', 'task'];
   /* Pages whose picture is the whole of what the rows list - a bar per
      place, a bar per list - so the overview is the picture alone. */
   const pictureOnly = ['mine'];
@@ -820,19 +823,20 @@ window.QwMfd = (() => {
      Now an empty Target goes back a few seconds after the lock does, on any
      frame that saw the lock: to the page the fight took it from, the page
      the pilot came from, or the frame's own default page. */
-  const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, FOLLOW_MISSILE = 15000, TARGET_GONE = 6000;
+  /* 1.3.68: only a lock. A missile warning (1.1.17) and the stream's MISL
+     and HIT lights (1.2.107) used to turn the frame to Target too, which then
+     said NOTHING LOCKED in the middle of a fight - "we should only go to that
+     page if we target something" (Nicolas, 2026-12-19). The warning is still
+     said and still on the strip; the page waits for something to show. */
+  const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, TARGET_GONE = 6000;
   const followWant = (live, now, telemetry = null) => {
     // Down (1.2.141): nothing on the ship pages helps a pilot who cannot fly;
     // the bleed-out is on the body's.
     if (downedWanted(telemetry)) return 'downed';
     if (live?.available && live.enabled) {
-      const combat = live.status?.combat;
-      // A missile can come from a ship nobody locked.
-      const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
-      if (combat?.target || missile) return 'target';
+      if (live.status?.combat?.target) return 'target';
       if (live.status?.fracture?.active) return 'mine';
     }
-    if (targetedWanted(telemetry)) return 'target';
     // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
     if (landingWanted(telemetry)) return 'fly';
     // Out of the seat (1.2.122): the ship pages have nothing to say, the body does.
@@ -866,7 +870,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', target: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -925,14 +929,6 @@ window.QwMfd = (() => {
     if (!l || l.landed || l.radar === null || l.radar > LAND_BELOW) return false;
     if (l.climb > 0.5) return false;
     return l.climb < -0.5 || l.gear === 'DEPLOYED' || l.gear === 'DEPLOYING';
-  };
-  /* Being targeted, from the game's own warning lights (1.2.107): a missile
-     lock lights MISL and taking fire lights HIT. That is the stream saying a
-     fight has started, so the frame turns to Target without screen reading,
-     which the bench and a pilot who never ticked it do not have. */
-  const targetedWanted = t => {
-    const v = inShip(t);
-    return !!v && (lit(v['vehicle.state.annunciators.misl']) || lit(v['vehicle.state.annunciators.hit']));
   };
   const lit = state => typeof state === 'string' && /^(MINOR|MAJOR)/.test(state);
   const inShip = t => telemetryValues(t)?.['vehicle.state.class_name'] ? telemetryValues(t) : null;
@@ -1701,8 +1697,7 @@ window.QwMfd = (() => {
     m = { ...m, on: screen };
     let cue = null;
     if (want && want !== m.declined) {
-      // Callouts is a combat page too; a pilot reading it is not moved off it.
-      if (screen === reasonPage(want) || (want === 'target' && screen === 'calls'))
+      if (screen === reasonPage(want))
         return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null, cue: null };
       const reason = FOLLOW_REASONS[want] || { tick: want, arm: 0, gone: 0 };
       if (switches.includes(reason.tick)) {
@@ -1808,7 +1803,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
+  const CALLOUT_STRIP_PAGES = ['target', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -2397,16 +2392,6 @@ window.QwMfd = (() => {
           ['CRACKED', String(fracture.cracked || 0)],
         ];
       }
-      case 'calls': {
-        const live = view.extra?.live;
-        const calls = live?.status?.combat?.callouts || [];
-        if (!live?.enabled) return [['CALLOUTS', say('Live reading is off. Turn it on under Settings → Voice & callouts.')]];
-        if (!calls.length) return [['NOTHING CALLED', say('Identified, hostile and disabled targets are listed here as they are called.')]];
-        return calls.slice(0, 8).map(call => [
-          String(call.kind || 'call').toUpperCase(),
-          call.text,
-          call.at]);
-      }
       case 'map': {
         const plan = view.map;
         if (!plan?.bodies) return [['MAP', plan?.note || say('No system to draw yet')]];
@@ -2528,7 +2513,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

@@ -55,7 +55,7 @@ const feedPolls = {
   live: { url: '/api/live', timeout: 4000, every: 1500, everyOff: 12000, askedAt: 0, receivedAt: null, busy: false },
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
-const screenPages = ['target', 'calls', 'charge'];
+const screenPages = ['target', 'charge'];
 // Mining shows the fracture charge while a rock cracks (1.3.62), so it asks
 // for the screen feed without wearing its badge: it works without one.
 const screenPolled = [...screenPages, 'mine'];
@@ -526,12 +526,6 @@ function render() {
   drawMaker();
   const allRows = isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
     { selected, armed, map: plan, extra: { ...visibleExtra, nearestServices: nearestServices() }, offset, now });
-  if (showing === 'calls' && spoken) {
-    // Speech and the history record the same event at slightly different times.
-    const duplicate = allRows.findIndex(([, value, at]) => value === spoken.text
-      && Math.abs(Date.parse(at) - Date.parse(spoken.at)) < QwMfd.CALLOUT_SHOW);
-    if (duplicate !== -1) allRows.splice(duplicate, 1);
-  }
   const view = QwMfd.readingView(screen, allRows, details, pictured);
   hasDetails = view.more;
   const rows = view.rows;
@@ -1685,8 +1679,7 @@ function press(number) {
   // The press goes to the page as well: a callout is news, not a dialog.
   if (QwMfd.calloutShowing(callout, lastPress)) {
     callout = { ...callout, until: 0 };
-    if (screen === 'calls') render();
-    else drawCallout();
+    drawCallout();
   }
   // Each press starts clean, so a message only ever describes this one.
   notice = '';

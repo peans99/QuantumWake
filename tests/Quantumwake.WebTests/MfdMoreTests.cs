@@ -191,8 +191,9 @@ public class MfdMoreTests
             follow = panelId;
             navigate('task');
             lastPress = Date.now() - 60000;
-            followTheAction(Date.now(), { screenHealth: 'off', live: null,
-              telemetry: { enabled: true, link: 'streaming', values: { 'vehicle.state.class_name': 'X', 'vehicle.state.annunciators.misl': 'MAJOR_ON' } } });
+            followTheAction(Date.now(), { screenHealth: 'live',
+              live: { available: true, enabled: true, status: { combat: { target: { name: 'Vanduul Blade' }, callouts: [] } } },
+              telemetry: { enabled: true, link: 'streaming', values: { 'vehicle.state.class_name': 'X' } } });
             """);
         Assert.Equal("target", panel.Eval("screen"));
         var posted = panel.Text("__fetch.calls.filter(c => c.url === '/api/mfd/follow-log').map(c => c.body).join('|')");
