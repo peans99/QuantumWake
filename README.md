@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.9
+### 1.4.10
 
 - **Five new callouts, with jokes.** With game telemetry and the voice on,
   Quantum Wake can now tell you when your crime stat goes up (with a line

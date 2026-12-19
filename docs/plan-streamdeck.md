@@ -143,19 +143,103 @@ situation page is a starting point rather than a cage.
 
 ### S5. Every deck
 
-Profiles and layouts for the Mini (3 × 2), Neo (4 × 2), MK.2 and Mobile
-(5 × 3), XL (8 × 4), + (4 × 2 and 4 dials), + XL (9 × 4 and dials) and
-Galleon 100 SD (3 × 4). The device model strings come from Elgato's
-published manifest schema and from profiles exported by the Stream Deck app,
-not from StarDeck.
+Not built. What it would take, read off the code and Elgato's own SDK on
+2026-12-19 (1.4.10). Nothing here has been tried on a deck other than the
+15-key.
+
+**What the code does today, checked:**
+
+- `StreamDeckProfiles.Build` knows two models and refuses the rest:
+  `"15"` is 5 × 3 with device model `20GAA9902`, `"xl"` is 8 × 4 with
+  `20GAT9901`. Anything else is an `ArgumentException`, which the export
+  answers with "Choose a 15-key or XL Stream Deck." `FollowSlots` has the
+  same two-way switch (14 and 31 Follow Me keys).
+- The deck page has the same two: `#deck-model` offers 15 and XL, and
+  `deckGrid()` in `web/app.js` treats anything that is not `xl` as 5 × 3.
+- Paging is general already. `Page()` puts Back in the first slot and More
+  in the last when a folder overflows, so any grid works; a page holds
+  capacity − 2 keys when it overflows. On a 3 × 2 Mini that is four keys a
+  page, on a 4 × 2 Neo or + six.
+- `layouts.json` lays out three folders by where the keys act: Shields,
+  Doors and Power, each drawn for `15` and `xl` only. `LayoutFor` returns
+  null for a model it has no grid for, and the folder falls back to a paged
+  list. So a new model works without new grids, it just loses the shapes.
+  With Back, Shields needs nine cells and Power fourteen, so neither shape
+  fits a Mini's six.
+- The plugin (`integrations/streamdeck/com.nlebel.starcitizen.sdPlugin`) has
+  three actions, SC Command, SC Live and SC Situation, all
+  `"Controllers": ["Keypad"]`. There is no dial code: nothing in `bin/`
+  handles a dial turn or draws a touch strip. Key faces are drawn as
+  144 × 144 SVG (`key-art.js`) and scaled by the Stream Deck app.
+- Nicolas's own profiles: all 11 in `%APPDATA%\Elgato\StreamDeck\ProfilesV2`
+  carry `"Model":"20GAA9902"` (read, not written). His deck is the 15-key,
+  so nothing below can be tried on his hardware.
+
+**From Elgato's SDK** (`@elgato/schemas`, the version `@elgato/streamdeck`
+3.0.4 pulls in, read from an installed copy): the `DeviceType` list gives
+Mini 3 × 2, Neo 4 × 2 with an info bar and two touch points for paging,
++ 4 × 2 with a touch strip and 4 dials, + XL 9 × 4 with a strip and 6
+dials, Galleon 100 SD 3 × 4 with an LCD and 2 dials, Studio 16 × 2 with 2
+dials. Controllers are `Keypad`, `Encoder` and `Neo`.
+
+**Unknown, and each one blocks something:**
+
+- **The device model strings** a `.streamDeckProfile` manifest needs for the
+  Mini, Neo, +, + XL and Galleon. The SDK carries the device *type* numbers,
+  not these strings, and the only ones on this machine are the 15-key's.
+  They have to come from a profile exported by the Stream Deck app with that
+  deck attached (StarDeck's are not ours to copy). Without them no profile
+  can be generated for those decks at all.
+- Whether the Stream Deck app imports a profile built for one model onto
+  another, and what it does with keys that do not fit.
+- How a profile manifest places actions on dials: our builder writes one
+  `Keypad` controller per page; the shape of an `Encoder` controller entry
+  and its coordinates is unseen.
+- Whether a 144 px face reads well on the smaller keys of a Mini or a +.
+
+**What the work would be, once the strings are known:** one model table
+(columns, rows, device string, Follow Me slots) read by `Build`,
+`FollowSlots`, the export's two error answers and `deckGrid()`, in place of
+the two-way switches; options on `#deck-model`; and a test per model that the
+profile's manifest carries the right device and every page fits its grid.
+Grids for the laid-out folders are optional per model: without one the
+folder is a paged list.
 
 ### S6. Dials
 
-Encoder actions for the + and + XL. Turning a dial changes the tab and
+Not built. Encoder actions for the + and + XL. Turning a dial changes the tab and
 pushing it changes the style, for: instruments, ship, navigation, mission and
 pilot. Ours on top of that: power pips on a dial (turn for +/−, push for MAX),
 mining laser power, speed limiter, scan angle and the ship tractor's distance.
 These run on keys, so the API's combat exclusion does not stop them.
+
+What it would take, from the SDK above and our plugin:
+
+- A fourth action with `"Controllers": ["Encoder"]` and an `Encoder` block
+  in the manifest (icon at 72 and 144 px, `TriggerDescription` for turn,
+  push and touch). The SDK's `DialAction` gives `setFeedback`,
+  `setFeedbackLayout` and `setTriggerDescription`; the + strip is 200 × 100 px
+  per dial.
+- A turn is a press: one tick, one press of the up or down action, through
+  the same route as SC Command (game action where it can, key otherwise). A
+  dial turned on purpose is a deliberate press under the Developer Terms;
+  the strip redrawing from telemetry is only drawing.
+- The strip shows a reading from `/api/streamdeck/state`, as live keys do,
+  with the same OFFLINE and STALE states.
+- **Unmeasured:** how the game's debounce and `RATE_LIMITED` answer a fast
+  spin. A dial gives many ticks a second; whether those arrive as presses or
+  need gathering into one is the first thing to find out on a real +.
+
+### S5 and S6: recommended order
+
+1. **Get the device strings** (an exported empty profile per deck, from
+   Nicolas or a tester). Cheap, and everything else waits on it.
+2. **The model table** and the Mini, Neo and + keys as plain keypads. Paging
+   already copes, so this is mostly the table, the picker and tests.
+3. **+ XL and Galleon** on the same table.
+4. **Dials on the +**, only with someone who owns one to turn them: the
+   debounce question cannot be answered from here.
+5. **The Neo info bar**, last: a nicety, and it needs its own layout.
 
 ### S7. StarDeck helper
 
@@ -171,8 +255,9 @@ Settings → Stream Deck gets a *Use StarDeck instead* section:
 
 ## Open
 
-- Nicolas's hardware: which decks he owns decides what gets tried on a real
-  deck first. StarDeck itself is tested only on the +.
+- Nicolas's hardware: the 15-key, going by his eleven installed profiles
+  (2026-12-19). Nothing beyond it can be tried on a real deck here. StarDeck
+  itself is tested only on the +.
 - The real triggerable list for this build needs one game session with
   *Game Telemetry Actions* on. Until then S2 cannot say which of our presets
   route through the game.
