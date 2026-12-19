@@ -81,6 +81,39 @@ it. Rendered at 1700 px and inside a 360 px frame (headless Chrome will not
 make a window narrower than 500 px, so a 380 px window shot is a crop of a
 500 px layout, not the overlay).
 
+### Performance (1.4.7)
+
+A sixth part of the page, *Performance*, shows `game.debug`: the game's own
+frame rate and frame time, main and render thread times, GPU time, video
+memory used of its budget, ping and packet loss, the server's frame rate and
+hitches, and the shard. 5.0 sends the block only while *Game Telemetry Debug
+Info* is on (Options → Comms, FOIP, VR & Head Tracking, or
+`server.game.telemetry.debug.displayinfo = 1`; default off), refreshed "about
+once per second" (SDK 5.0.4, types.proto and docs/telemetry-service.md).
+
+- **Not sent, not shown.** Without a `game.debug.` path in the frame the card
+  lists nothing and says how to turn the setting on. Each part is a line of
+  its own, because the SDK leaves several out on their own terms: `gpu_ms`
+  "when the renderer reports none", `vram` likewise, `network` "while not
+  connected to a game server", `server` "until the game server has reported
+  its statistics", and the shard while there is none.
+- **Packet loss is the one zero shown.** It sits inside `network` and a zero
+  is never sent, so with a ping in the frame and no loss the loss is 0%,
+  which is what protobuf means by leaving it out. Without the ping there is
+  no loss line either. This is the decoding of the wire, not an estimate,
+  but it has not been seen on a real frame.
+- **No thresholds.** The figures are the game's to read; nothing is coloured
+  or called out, and there is no console tile, which would crowd the Now page
+  for a reading most pilots look at only when something stutters. The
+  Stream Deck's GAME key (1.3.55) already shows the frame rate.
+- The setting is not one of the lines *Add the lines* writes: it is a debug
+  switch with a cost the SDK does not state, so it stays the pilot's choice.
+
+**Unverified:** no 5.0 frame with debug info on has been seen. The decoding
+is the schema's, checked field for field against the SDK's protos by
+`--telemetry-schema` (0 differences, 1.3.52). Checked against the stand-in
+game with `game.debug.*` held on its control port.
+
 ## Builds without it (1.2.112, back on in 1.2.116)
 
 **On again from 1.2.116.** Nicolas, 2026-12-04: "lets push telemetry but I

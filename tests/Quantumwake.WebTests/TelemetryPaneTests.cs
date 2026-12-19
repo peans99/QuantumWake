@@ -95,7 +95,8 @@ public class TelemetryPaneTests
     public void The_pilot_picks_what_the_page_shows_and_it_is_remembered()
     {
         var page = Shown(Telemetry(Ship));
-        Assert.Equal(5, page.Count("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').length"));
+        // Flight, Power, Weapons, Ship, You and, since 1.4.7, Performance.
+        Assert.Equal(6, page.Count("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').length"));
 
         // Untick Flight and Ship: their cards go, the others stay.
         page.Do("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').find(b => b.dataset.part === 'fly').click();");
@@ -117,6 +118,22 @@ public class TelemetryPaneTests
         // Ticked back on, it comes back.
         page.Do("__dom.node('#telemetry-pane-pick').byClass('telemetry-pane-pick-part').find(b => b.dataset.part === 'fly').click();");
         Assert.False(page.Truth("__dom.node('#telemetry-pane-fly-card').hidden"));
+    }
+
+    [Fact]
+    public void Performance_says_how_to_turn_it_on_until_the_game_sends_it()
+    {
+        var page = Shown(Telemetry(Ship));
+
+        Assert.False(page.Truth("__dom.node('#telemetry-pane-perf-off').hidden"));
+        Assert.Contains("Game Telemetry Debug Info", page.NodeText("#telemetry-pane-perf-off"));
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-perf').hidden"));
+
+        page.Serve("/api/telemetry", Telemetry(Ship.TrimEnd()[..^1] + ""","game.debug.fps":58.2,"game.debug.frame_time_ms":17.2}"""));
+        page.Do("await refreshTelemetryPane();");
+
+        Assert.True(page.Truth("__dom.node('#telemetry-pane-perf-off').hidden"));
+        Assert.Contains("58 fps", page.NodeText("#telemetry-pane-perf"));
     }
 
     [Fact]

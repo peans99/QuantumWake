@@ -43326,7 +43326,7 @@ let telemetryPaneInShip = false;
    remember their own - a narrow overlay may want only You while the
    dashboard shows everything. What is hidden is stored, not what is shown,
    so a part added later arrives switched on. */
-const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['weapons', 'Weapons'], ['ship', 'Ship'], ['you', 'You']];
+const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['weapons', 'Weapons'], ['ship', 'Ship'], ['you', 'You'], ['perf', 'Performance']];
 const TELEMETRY_PANE_HIDDEN_KEY = 'qw-telemetry-pane-hidden';
 let telemetryPaneHidden = new Set();
 try { telemetryPaneHidden = new Set(JSON.parse(localStorage.getItem(TELEMETRY_PANE_HIDDEN_KEY) || '[]')); } catch { /* optional */ }
@@ -43411,6 +43411,42 @@ function telemetryPaneRows(v) {
     }
   }
   return { ship, you: telemetryPaneYou(v) };
+}
+
+/**
+ * The game's performance as it reports it (1.4.7): `game.debug`, which 5.0
+ * sends only while *Game Telemetry Debug Info* is on and refreshes once a
+ * second. Null when none of it came, so the card says how to turn it on
+ * rather than showing zeros. Each part is optional on its own - the SDK
+ * leaves the GPU time, video memory, network and server out when the game
+ * has none to give - so each line is too. No thresholds: these are the
+ * game's figures to read, not ours to judge.
+ */
+function telemetryPerfRows(v) {
+  const n = (path) => (v[path] === undefined || v[path] === null || !Number.isFinite(Number(v[path])) ? null : Number(v[path]));
+  if (!Object.keys(v).some((k) => k.startsWith('game.debug.'))) return null;
+  const ms = (x) => `${x.toFixed(1)} ms`;
+  const rows = [];
+  const fps = n('game.debug.fps'), frame = n('game.debug.frame_time_ms');
+  if (fps !== null || frame !== null)
+    rows.push([tx('Frame rate'), [fps !== null ? `${Math.round(fps)} fps` : null, frame !== null ? ms(frame) : null].filter(Boolean).join(' · ')]);
+  const main = n('game.debug.main_thread_ms'), render = n('game.debug.render_thread_ms'), gpu = n('game.debug.gpu_ms');
+  if (main !== null) rows.push([tx('Main thread'), ms(main)]);
+  if (render !== null) rows.push([tx('Render thread'), ms(render)]);
+  if (gpu !== null) rows.push([tx('GPU'), ms(gpu)]);
+  const used = n('game.debug.vram.used_mb'), budget = n('game.debug.vram.budget_mb');
+  if (used !== null)
+    rows.push([tx('Video memory'), budget ? tx('{used} of {budget} MB', { used: fmtInt(used), budget: fmtInt(budget) }) : `${fmtInt(used)} MB`]);
+  const ping = n('game.debug.network.ping_ms'), loss = n('game.debug.network.packet_loss_percent');
+  if (ping !== null) rows.push([tx('Ping'), `${Math.round(ping)} ms`]);
+  // Packet loss is a zero most of the time, and a zero is never sent: with the ping there, its absence is 0%.
+  if (loss !== null || ping !== null) rows.push([tx('Packet loss'), `${(loss || 0).toFixed(1)}%`]);
+  const serverFps = n('game.debug.server.fps'), hitches = n('game.debug.server.hitch_count');
+  if (serverFps !== null)
+    rows.push([tx('Server'), [`${serverFps.toFixed(1)} fps`, hitches ? txn(hitches, '{count} hitch', '{count} hitches') : null].filter(Boolean).join(' · ')]);
+  const shard = v['game.debug.shard_name'] || v['game.debug.shard_id'];
+  if (shard) rows.push([tx('Shard'), String(shard)]);
+  return rows;
 }
 
 /** The pilot, laid out as a suit readout (1.2.119): where and what as tags,
@@ -43534,8 +43570,9 @@ function renderTelemetryPane(now = Date.now()) {
   askInstrumentWeaponNames(QwMfd.weaponNamesWanted(r)).catch(() => {});
   const weapons = QwMfd.instrument('weapons', r, instrumentsWeaponNames);
   const rows = telemetryPaneRows(v);
+  const perf = telemetryPerfRows(v);
   // Fifteen frames a second of the same reading are not fifteen redraws.
-  const key = JSON.stringify([fly, power, weapons, rows]);
+  const key = JSON.stringify([fly, power, weapons, rows, perf]);
   if (key === telemetryPaneDrawn) return;
   telemetryPaneDrawn = key;
 
@@ -43576,7 +43613,18 @@ function renderTelemetryPane(now = Date.now()) {
   };
   list('#telemetry-pane-ship', rows.ship, tx('Not in a ship.'));
   drawTelemetryYou($('#telemetry-pane-you'), rows.you);
+  const perfList = $('#telemetry-pane-perf'), perfOff = $('#telemetry-pane-perf-off');
+  if (perfList && perfOff) {
+    perfList.hidden = !perf?.length;
+    if (perf?.length) list('#telemetry-pane-perf', perf, '');
+    else perfList.replaceChildren();
+    perfOff.hidden = Boolean(perf?.length);
+    perfOff.textContent = perf?.length ? '' : TELEMETRY_PERF_OFF();
+  }
 }
+
+/** How to get the performance figures, said where they would be (1.4.7). */
+const TELEMETRY_PERF_OFF = () => tx('The game sends its frame rate, frame times, video memory, ping and server rate only while its debug info is on: in Star Citizen, Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Debug Info → Yes, or the line server.game.telemetry.debug.displayinfo = 1 in user.cfg. Star Citizen 5.0 or later.');
 
 setInterval(() => { if (telemetryPaneWanted()) refreshTelemetryPane(); }, 500);
 

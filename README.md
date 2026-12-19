@@ -450,8 +450,13 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.6
+### 1.4.7
 
+- **A Performance card on the Telemetry page.** With Star Citizen 5.0's
+  *Game Telemetry Debug Info* turned on, Flight → Telemetry shows the
+  game's own frame rate and frame times, GPU time, video memory, ping and
+  packet loss, the server's frame rate and the shard. Until you turn it on,
+  the card says where the setting is. It is one of the parts you can hide.
 - **Menus and loading screens are said, not frozen through.** On Star
   Citizen 5.0, when the game reports it is in the main menu or on a loading
   screen, the Now page, the top bar and the overlay say *Main menu* or
