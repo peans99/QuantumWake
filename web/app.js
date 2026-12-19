@@ -4199,6 +4199,7 @@ async function loadLedger() {
 
   // After the table, so a balance that will not load never costs the ledger.
   await loadLedgerWallet();
+  await loadLedgerMoney(days).catch(() => { const box = $('#ledger-money'); if (box) box.hidden = true; });
 }
 
 /** The screenshot the cash card was last drawn from, so the stream can say when there is a newer one. */
@@ -4225,7 +4226,6 @@ async function loadLedgerWallet() {
   }
 
   renderLedgerWallet(got.read, got.unlogged);
-  renderMoneyByDay(got.days || [], got.spansSince);
 }
 
 function renderLedgerWallet(read, unlogged = []) {
@@ -4332,16 +4332,18 @@ function moneyByDayRows(days) {
   });
 }
 
-function renderMoneyByDay(days, spansSince) {
-  const card = $('#ledger-wallet');
-  if (!card || !days.length) return;
-  const block = el('div', 'money-days');
-  block.append(el('div', 'l', tx('Money by day, from the game’s balance')));
+function renderMoneyByDay(box, days, spansSince) {
+  const host = $('#ledger-money-days-body');
+  host.textContent = '';
+  box.hidden = !days.length;
+  if (!days.length) return;
+  $('#ledger-money-days-title').textContent = tx('Money by day ({count})', { count: days.length });
   const table = el('table', 'money-days-table');
   const head = el('tr');
   for (const [name, cls] of [[tx('Day')], [tx('Net'), 'num'], [''], [tx('In and out')], [tx('Streamed'), 'num'], [tx('Per hour'), 'num']]) head.append(el('th', cls || null, name));
-  table.append(el('thead'));
-  table.tHead.append(head);
+  const thead = el('thead');
+  thead.append(head);
+  table.append(thead);
   const body = el('tbody');
   for (const row of moneyByDayRows(days)) {
     const tr = el('tr', row.out ? 'out' : 'in');
@@ -4354,11 +4356,286 @@ function renderMoneyByDay(days, spansSince) {
     body.append(tr);
   }
   table.append(body);
-  block.append(table);
-  block.append(el('div', 'muted', spansSince
-    ? tx('Everything the balance did while the game streamed telemetry, contracts, fines and repairs included; money that moved while it was off is left out. Cargo bought and not yet sold counts as spent. A day with no hours is from before {date}, when the streamed time was not yet kept.', { date: new Date(spansSince).toLocaleDateString(QW_DATE_LOCALES) })
-    : tx('Everything the balance did while the game streamed telemetry, contracts, fines and repairs included. The hours it streamed are kept from this version on, so the per-hour column fills from your next session.')));
-  card.append(block);
+  host.append(table);
+  host.append(el('div', 'muted', spansSince
+    ? tx('A day with no hours is from before {date}, when the time the game streamed was not yet kept.', { date: new Date(spansSince).toLocaleDateString(QW_DATE_LOCALES) })
+    : tx('The hours the game streamed are kept from 1.3.83 on, so the hours and per-hour columns fill from your next session.')));
+}
+
+/* ---------- the Ledger's money section (1.4.1) ----------
+   Every aUEC the game's balance moved, put down to the ledger lines that
+   explain it, over the Ledger's own period. */
+
+/** A figure short enough for a tile or an axis: 4.53 M, 950 k, 820. */
+function moneyShort(n) {
+  const value = Number(n) || 0;
+  const size = Math.abs(value);
+  const sign = value < 0 ? '−' : '';
+  // Trailing zeros go: an axis step reads 5 M, not 5.00 M.
+  const trim = (text) => text.replace(/\.0+$|(\.\d*?)0+$/, '$1');
+  if (size >= 1e9) return `${sign}${trim((size / 1e9).toFixed(2))} B`;
+  if (size >= 1e6) return `${sign}${trim((size / 1e6).toFixed(size >= 1e8 ? 0 : size >= 1e7 ? 1 : 2))} M`;
+  if (size >= 1e4) return `${sign}${Math.round(size / 1e3)} k`;
+  return `${sign}${Math.round(size).toLocaleString(QW_DATE_LOCALES)}`;
+}
+
+const signedMoney = (n) => {
+  const value = Number(n) || 0;
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`;
+};
+
+/** The headline tiles, in order. */
+function moneyTiles(pic) {
+  const tiles = [
+    { label: tx('Net'), value: signedMoney(pic.net), out: pic.net < 0 },
+    { label: tx('Came in'), value: money(pic.gained) },
+    { label: tx('Went out'), value: money(pic.spent) },
+    pic.perHour != null
+      ? { label: tx('Per streamed hour'), value: `${signedMoney(pic.perHour)}/h`, note: tx('{hours} streamed', { hours: hoursOf(pic.hours) }), out: pic.perHour < 0 }
+      : { label: tx('Per streamed hour'), value: '—', note: tx('no streamed hours yet') },
+  ];
+  if (pic.bestDay) {
+    tiles.push({
+      label: tx('Best day'), value: signedMoney(pic.bestDay.net),
+      note: new Date(`${pic.bestDay.day}T12:00:00`).toLocaleDateString(QW_DATE_LOCALES, { weekday: 'short', month: 'short', day: 'numeric' }),
+    });
+  }
+  return tiles;
+}
+
+/** What a source is called on the page. */
+function moneySourceName(kind, income) {
+  if (kind !== 'Not in the log') return tx(kind);
+  return income ? tx('Not in the log: contracts, bounties, refunds') : tx('Not in the log: repairs, fines, fees, unknown buys');
+}
+
+/** Bars for where the money came from or went, widest first, shares of the side's total. */
+function moneyBarRows(sources, income) {
+  const total = sources.reduce((sum, x) => sum + (Number(x.amount) || 0), 0) || 1;
+  const widest = Math.max(1, ...sources.map((x) => Number(x.amount) || 0));
+  return sources.map((x) => ({
+    name: moneySourceName(x.kind, income),
+    amount: money(x.amount),
+    share: Math.round((100 * (Number(x.amount) || 0)) / total),
+    width: Math.max(1, Math.round((100 * (Number(x.amount) || 0)) / widest)),
+    moves: x.moves,
+  }));
+}
+
+/**
+ * The balance as a stepped line: it holds until the next change. Returns the
+ * path, the axis ticks and the points with their positions for the hover.
+ */
+function moneyChartModel(series, width = 800, height = 180, pad = { left: 64, right: 12, top: 10, bottom: 24 }) {
+  const points = (series || []).map((p) => ({ at: new Date(p.at).getTime(), balance: Number(p.balance) || 0 })).filter((p) => Number.isFinite(p.at));
+  if (points.length < 2) return null;
+  const t0 = points[0].at;
+  const t1 = points[points.length - 1].at;
+  let lo = Math.min(...points.map((p) => p.balance));
+  let hi = Math.max(...points.map((p) => p.balance));
+  if (hi === lo) { hi += 1; lo -= 1; }
+  // Round steps - 2 M, 5 M, 10 M - so the axis reads as numbers, not as the data's extremes.
+  const raw = (hi - lo) / 3;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / magnitude;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * magnitude;
+  lo = Math.max(0, Math.floor(lo / step) * step);
+  hi = Math.ceil(hi / step) * step;
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const x = (t) => pad.left + (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * plotW);
+  const y = (b) => pad.top + plotH - ((b - lo) / (hi - lo)) * plotH;
+  let d = `M${x(points[0].at).toFixed(1)},${y(points[0].balance).toFixed(1)}`;
+  for (let i = 1; i < points.length; i++) d += `H${x(points[i].at).toFixed(1)}V${y(points[i].balance).toFixed(1)}`;
+  const yTicks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) yTicks.push({ y: y(v), label: moneyShort(v) });
+  const spanDays = (t1 - t0) / 86400000;
+  const xTicks = [];
+  const count = Math.min(6, Math.max(2, Math.round(spanDays) + 1), Math.max(2, Math.floor(plotW / 110)));
+  for (let i = 0; i < count; i++) {
+    const t = t0 + ((t1 - t0) * i) / (count - 1);
+    const when = new Date(t);
+    xTicks.push({ x: x(t), label: spanDays > 2 ? when.toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' }) : when.toLocaleTimeString(QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit' }) });
+  }
+  return { d, yTicks, xTicks, width, height, pad, points: points.map((p) => ({ ...p, x: x(p.at), y: y(p.balance) })) };
+}
+
+/** The chart's series, kept so a change of width can redraw it. */
+let moneyChartSeries = null;
+let moneyChartWatch = null;
+
+function renderMoneyChart(host, series) {
+  moneyChartSeries = series;
+  // The Ledger can load while its view is hidden, when the plot has no width
+  // to measure; and a window resize changes it. Either way it redraws.
+  if (!moneyChartWatch && typeof ResizeObserver === 'function') {
+    let width = host.clientWidth;
+    moneyChartWatch = new ResizeObserver(() => {
+      if (host.clientWidth && Math.abs(host.clientWidth - width) > 4) {
+        width = host.clientWidth;
+        renderMoneyChart(host, moneyChartSeries);
+      }
+    });
+    moneyChartWatch.observe(host);
+  }
+  host.textContent = '';
+  // Drawn at the width it is shown, so the axis text stays at its own size.
+  const model = moneyChartModel(series, Math.max(320, Math.round(host.clientWidth || 800)), 200);
+  if (!model) { host.append(el('div', 'muted', tx('One balance so far; the line needs two.'))); return; }
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${model.width} ${model.height}`);
+  svg.setAttribute('class', 'money-chart-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', tx('Balance from {from} to {to}', { from: moneyShort(model.points[0].balance), to: moneyShort(model.points[model.points.length - 1].balance) }));
+  const grid = model.yTicks.map((t) => `<line class="grid" x1="${model.pad.left}" x2="${model.width - model.pad.right}" y1="${t.y.toFixed(1)}" y2="${t.y.toFixed(1)}"/>`
+    + `<text class="tick" x="${model.pad.left - 6}" y="${(t.y + 4).toFixed(1)}" text-anchor="end">${t.label}</text>`).join('');
+  const xs = model.xTicks.map((t, i) => `<text class="tick" x="${t.x.toFixed(1)}" y="${model.height - 6}" text-anchor="${i === 0 ? 'start' : i === model.xTicks.length - 1 ? 'end' : 'middle'}">${t.label}</text>`).join('');
+  const last = model.points[model.points.length - 1];
+  svg.innerHTML = `${grid}${xs}<path class="line" d="${model.d}"/>`
+    + `<circle class="end" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4"/>`
+    + `<g class="hover" visibility="hidden"><line class="cross" y1="${model.pad.top}" y2="${model.height - model.pad.bottom}"/><circle class="dot" r="4"/></g>`
+    + `<rect class="hit" x="${model.pad.left}" y="0" width="${model.width - model.pad.left - model.pad.right}" height="${model.height}" fill="transparent"/>`;
+  host.append(svg);
+  const tip = el('div', 'money-tip');
+  tip.hidden = true;
+  host.append(tip);
+  const hover = svg.querySelector('.hover');
+  svg.querySelector('.hit')?.addEventListener('pointermove', (event) => {
+    const box = svg.getBoundingClientRect();
+    const vx = ((event.clientX - box.left) / box.width) * model.width;
+    // The balance in force at that moment: the last change at or before it.
+    let at = model.points[0];
+    for (const p of model.points) { if (p.x <= vx) at = p; else break; }
+    hover.setAttribute('visibility', 'visible');
+    hover.querySelector('.cross').setAttribute('x1', vx.toFixed(1));
+    hover.querySelector('.cross').setAttribute('x2', vx.toFixed(1));
+    hover.querySelector('.dot').setAttribute('cx', vx.toFixed(1));
+    hover.querySelector('.dot').setAttribute('cy', at.y.toFixed(1));
+    tip.hidden = false;
+    tip.textContent = `${money(at.balance)} · ${tx('since {when}', { when: new Date(at.at).toLocaleString(QW_DATE_LOCALES) })}`;
+    tip.style.left = `${Math.min(100, Math.max(0, (vx / model.width) * 100))}%`;
+  });
+  svg.querySelector('.hit')?.addEventListener('pointerleave', () => { hover.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+}
+
+function renderMoneyBars(list, sources, income) {
+  list.textContent = '';
+  const rows = moneyBarRows(sources, income);
+  if (!rows.length) { list.append(el('li', 'muted', income ? tx('Nothing came in.') : tx('Nothing went out.'))); return; }
+  for (const row of rows) {
+    const item = el('li', income ? 'in' : 'out');
+    item.title = txn(row.moves, '{count} change of the balance', '{count} changes of the balance');
+    const bar = el('span', 'bar');
+    const fill = el('span');
+    fill.style.width = `${row.width}%`;
+    bar.append(fill);
+    item.append(el('span', 'name', row.name), bar, el('span', 'amount', row.amount), el('span', 'share muted', `${row.share}%`));
+    list.append(item);
+  }
+}
+
+/** A small table: headers, rows of cells, number columns right-aligned. */
+function moneyTable(title, headers, rows, kind) {
+  const box = el('div', 'money-table');
+  box.append(el('div', 'l', title));
+  const table = el('table', `money-days-table ${kind}`);
+  const head = el('tr');
+  for (const [name, num] of headers) head.append(el('th', num ? 'num' : null, name));
+  const thead = el('thead');
+  thead.append(head);
+  table.append(thead);
+  const body = el('tbody');
+  for (const row of rows) {
+    const tr = el('tr', row.out ? 'out' : 'in');
+    row.cells.forEach((cell, i) => tr.append(el('td', headers[i][1] ? 'num' : null, cell)));
+    body.append(tr);
+  }
+  table.append(body);
+  box.append(table);
+  return box;
+}
+
+function moneyWeekRows(weeks) {
+  return weeks.map((w) => ({
+    out: w.net < 0,
+    cells: [
+      tx('week of {day}', { day: new Date(`${w.monday}T12:00:00`).toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' }) }),
+      signedMoney(w.net), moneyShort(w.gained), moneyShort(w.spent),
+      w.hours == null ? '—' : hoursOf(w.hours),
+      w.perHour == null ? '—' : `${signedMoney(w.perHour)}/h`,
+    ],
+  }));
+}
+
+function moneySessionRows(sessions) {
+  return sessions.map((x) => {
+    const from = new Date(x.from);
+    return {
+      out: x.net < 0,
+      cells: [
+        `${from.toLocaleDateString(QW_DATE_LOCALES, { month: 'short', day: 'numeric' })} ${from.toLocaleTimeString(QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit' })}`,
+        signedMoney(x.net), hoursOf(x.hours),
+        x.perHour == null ? '—' : `${signedMoney(x.perHour)}/h`,
+        // Short here: the long wording is under Where it came from.
+        x.topSource ? tx(x.topSource === 'Not in the log' ? 'not in the log' : x.topSource) : '—',
+      ],
+    };
+  });
+}
+
+async function loadLedgerMoney(days) {
+  const box = $('#ledger-money');
+  if (!box) return;
+  const pic = await getJson(`/api/ledger/money?days=${days || 0}`);
+  renderLedgerMoney(pic);
+}
+
+function renderLedgerMoney(pic) {
+  const box = $('#ledger-money');
+  if (!box) return;
+  // Nothing from the game's balance yet: the cash card already says how to get it.
+  box.hidden = !pic || (pic.series || []).length === 0;
+  if (box.hidden) return;
+
+  const period = $('#ledger-period');
+  $('#ledger-money-period').textContent = period?.selectedOptions?.[0]?.textContent || '';
+
+  const tiles = $('#ledger-money-tiles');
+  tiles.textContent = '';
+  for (const tile of moneyTiles(pic)) {
+    const node = el('div', tile.out ? 'money-tile out' : 'money-tile');
+    node.append(el('div', 'n', tile.value), el('div', 'l', tile.label));
+    if (tile.note) node.append(el('div', 'muted', tile.note));
+    tiles.append(node);
+  }
+
+  renderMoneyChart($('#ledger-money-plot'), pic.series);
+  renderMoneyBars($('#ledger-money-in'), pic.cameFrom || [], true);
+  renderMoneyBars($('#ledger-money-out'), pic.wentTo || [], false);
+
+  const notes = [tx('From the game’s balance, matched to the ledger’s lines: what no line explains is shown as not in the log rather than guessed. Only money that moved while the game was streaming telemetry counts, and cargo bought and not yet sold counts as spent.')];
+  if (pic.biggestIn) notes.push(tx('Biggest single gain {amount}, {what}, {when}.', { amount: signedMoney(pic.biggestIn.amount), what: pic.biggestIn.what || moneySourceName(pic.biggestIn.kind, true), when: new Date(pic.biggestIn.at).toLocaleString(QW_DATE_LOCALES) }));
+  if (pic.biggestOut) notes.push(tx('Biggest single cost {amount}, {what}, {when}.', { amount: signedMoney(pic.biggestOut.amount), what: pic.biggestOut.what || moneySourceName(pic.biggestOut.kind, false), when: new Date(pic.biggestOut.at).toLocaleString(QW_DATE_LOCALES) }));
+  if (pic.worstDay) notes.push(tx('Worst day {amount}, {day}.', { amount: signedMoney(pic.worstDay.net), day: new Date(`${pic.worstDay.day}T12:00:00`).toLocaleDateString(QW_DATE_LOCALES, { weekday: 'short', month: 'short', day: 'numeric' }) }));
+  $('#ledger-money-note').textContent = notes.join(' ');
+
+  const tables = $('#ledger-money-weeks');
+  tables.textContent = '';
+  if ((pic.weeks || []).length) {
+    tables.append(moneyTable(tx('By week'), [[tx('Week')], [tx('Net'), true], [tx('In'), true], [tx('Out'), true], [tx('Streamed'), true], [tx('Per hour'), true]], moneyWeekRows(pic.weeks), 'money-weeks'));
+  }
+  const sessions = $('#ledger-money-sessions');
+  sessions.textContent = '';
+  if ((pic.sessions || []).length) {
+    sessions.append(moneyTable(tx('Sessions'), [[tx('Started')], [tx('Net'), true], [tx('Length'), true], [tx('Per hour'), true], [tx('Most came from')]], moneySessionRows(pic.sessions), 'money-sessions'));
+  } else {
+    const empty = el('div', 'money-table');
+    empty.append(el('div', 'l', tx('Sessions')), el('div', 'muted', tx('Each stretch the game streams for five minutes or more is a session, with its net, length and rate. They are kept from 1.3.83 on, so the first appears after your next time in game.')));
+    sessions.append(empty);
+  }
+
+  renderMoneyByDay($('#ledger-money-days'), pic.byDay || [], pic.spansSince);
 }
 
 function renderLedger() {

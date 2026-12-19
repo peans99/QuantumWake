@@ -450,8 +450,27 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.0
+### 1.4.1
 
+- **A Money section on the Ledger, from the game's balance.** Under *Cash on
+  hand*, over the period the Ledger is set to:
+  - **Net, in, out, per hour played and your best day**, at a glance.
+  - **Your balance as a line**, day by day; hover it to read the figure at
+    any moment.
+  - **Where it came from and where it went.** Each change of your balance is
+    matched to the Ledger's lines, so the bars show how much was cargo sold,
+    cargo bought, items bought and contracts paid. What no line explains
+    is shown as *not in the log*: coming in, contracts that write no payout,
+    bounties and refunds; going out, repairs, fines, fees and purchases the
+    app cannot read yet. It says that rather than guessing.
+  - **Your biggest single gain and cost**, and your worst day.
+  - **By week and by session.** A session is each stretch the game sends
+    telemetry for five minutes or more, with its net, length, rate per hour
+    and where most of its money came from. Sessions are counted from 1.3.83
+    on, so they start appearing after your next time in game.
+  - **Money by day** moves here from the cash card.
+  Only money that moved while the game was sending telemetry counts, so a
+  transfer while it was off does not land on the wrong evening.
 - **Money from the game's own balance.** With *Game telemetry* on, the app
   now counts the hours the game was sending your balance, and from that:
   - **An earning rate that includes everything.** The Now card used to show

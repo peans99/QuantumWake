@@ -176,11 +176,21 @@ public static class WalletMoves
 
     private const int MaxCandidates = 12;
 
-    public static IReadOnlyList<UnloggedMove> Unlogged(IReadOnlyList<BalancePoint> points, IReadOnlyList<LedgerEntry> ledger)
+    public static IReadOnlyList<UnloggedMove> Unlogged(IReadOnlyList<BalancePoint> points, IReadOnlyList<LedgerEntry> ledger) => [.. Explain(points, ledger)
+        .Where(m => m.Parts.Any(p => p.Kind == MoneyStats.NotInLog))
+        .Select(m => new UnloggedMove(m.From, m.At, m.Parts.Where(p => p.Kind == MoneyStats.NotInLog).Sum(p => p.Amount)))];
+
+    /// <summary>
+    /// Every change of the balance with the ledger lines that explain it, and
+    /// what they leave as <see cref="MoneyStats.NotInLog"/> (1.4.1). Each line
+    /// explains one change at most, the nearest it fits.
+    /// </summary>
+    public static IReadOnlyList<ExplainedMove> Explain(IReadOnlyList<BalancePoint> points, IReadOnlyList<LedgerEntry> ledger)
     {
-        var moves = new List<UnloggedMove>();
+        var moves = new List<ExplainedMove>();
         var used = new HashSet<LedgerEntry>(ReferenceEqualityComparer.Instance);
         var lines = ledger.OrderBy(e => e.At).ToList();
+        static MovePart Part(LedgerEntry e) => new(e.Kind, (long)Math.Round(e.Amount), e.What);
 
         for (var i = 1; i < points.Count; i++)
         {
@@ -196,6 +206,7 @@ public static class WalletMoves
             if (Subset(near, delta) is { } match)
             {
                 used.UnionWith(match);
+                moves.Add(new ExplainedMove(from.At, to.At, delta, [.. match.Select(Part)]));
                 continue;
             }
 
@@ -203,9 +214,10 @@ public static class WalletMoves
             // its own, and whatever they leave is what the log missed.
             var inside = lines.Where(e => !used.Contains(e) && e.At > from.At && e.At <= to.At).ToList();
             used.UnionWith(inside);
+            var parts = inside.Select(Part).ToList();
             var residual = delta - (long)Math.Round(inside.Sum(e => e.Amount));
-            if (residual != 0)
-                moves.Add(new UnloggedMove(from.At, to.At, residual));
+            if (residual != 0) parts.Add(new MovePart(MoneyStats.NotInLog, residual, null));
+            moves.Add(new ExplainedMove(from.At, to.At, delta, parts));
         }
         return moves;
     }

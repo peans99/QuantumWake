@@ -597,6 +597,38 @@ one), and `BalanceRates` works from them:
   points give 13 such days, from −6,951,244 on 2026-11-30 to +6,202,608 on
   2026-12-13, the same figures as a count straight from the file.
 
+### The Ledger's money section (1.4.1)
+
+`/api/ledger/money?days=N` (`MoneyStats`), on the Ledger under Cash on hand,
+over the Ledger's own period:
+
+- **Every change put down to a source.** `WalletMoves.Explain` matches each
+  balance change to ledger lines as the unlogged list always did (one, two or
+  three lines within 20 s), and keeps the kinds: *Cargo sold*, *Contract
+  paid*, *Cargo bought*, *Item bought*, and what they leave as *Not in the
+  log*. The unlogged list is now built from the same pass. Not in the log is
+  shown as such, not guessed into a kind: coming in it is contracts that write
+  no payout line, bounties and refunds; going out, repairs, fines, fees and
+  purchases the parser does not know.
+- **Counted** by the earning rate's rule: changes inside a streamed span, and
+  before spans, changes within one local day.
+- Tiles for net, in, out, per streamed hour and the best day; the balance as
+  a stepped line (it holds until the next change) with a crosshair; bars for
+  where it came from and went; the largest single gain and cost and the worst
+  day; weeks from Monday; sessions, a span of five minutes or more, with its
+  net, length, rate and main source; and money by day.
+- Fills are `#22a9d6` in and `#d27f1c` out, the nearest steps of the app's
+  cyan and amber that pass the dataviz checks on `--panel` (#0a121c):
+  lightness 0.48-0.70, colourblind ΔE 23. The app's own `--cyan` and
+  `--amber` sit above the band for fills.
+
+On this install's 240 points, all time: net −3,653,110, the same as the 13
+day nets added up; 26,008,039 in, 17,213,436 of it cargo sold and 8,794,603
+not in the log; 29,661,149 out, 13,276,024 not in the log over 139 changes,
+13,004,260 cargo bought, 3,380,865 items. The biggest single gain was
++4,953,312 for Iron · 1456 SCU on 2026-12-17, bought for 4,064,633 an hour
+before.
+
 ## The ship you are in (1.2.76)
 
 The log knows the ship last retrieved, which is not always the one flown: a

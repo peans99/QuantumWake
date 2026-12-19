@@ -2072,6 +2072,12 @@ public static partial class ServerHost
             });
         });
 
+        // The Ledger's money section (1.4.1): the balance over the period, where
+        // it came from and went by ledger kind, best and worst days, weeks and
+        // sessions. The same period as the table; 0 is all of it.
+        app.MapGet("/api/ledger/money", (LogLibrary lib, TelemetryWalletStore game, int? days) =>
+            MoneyStats.For(game.Points, game.Spans, lib.Ledger(), TimeZoneInfo.Local, DateTimeOffset.UtcNow, days ?? 0));
+
         /*
          * Why a number is what it is: the rule that made it, the records behind
          * it, and what was left out.
