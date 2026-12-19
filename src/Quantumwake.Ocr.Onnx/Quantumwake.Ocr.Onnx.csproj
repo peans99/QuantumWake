@@ -19,7 +19,7 @@
          NoDependencies Linux build links no fontconfig, which a server on a
          bare box may well not have; nothing here draws text. -->
     <PackageReference Include="SkiaSharp" Version="4.154.0" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.154.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
