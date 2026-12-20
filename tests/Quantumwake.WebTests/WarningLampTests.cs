@@ -65,6 +65,41 @@ public class WarningLampTests
     }
 
     [Fact]
+    public void A_flapping_warning_is_one_warning_until_it_has_stayed_out_two_seconds()
+    {
+        // Proximity on 2026-12-19: MAJOR for under a second, out, back within 2 s.
+        var e = Core();
+        e.Execute("""
+            var prox = s => ship({ 'vehicle.state.annunciators.prox': s });
+            var level = a => a.lit.map(x => x.name + ' ' + x.level).join(', ');
+            """);
+
+        Assert.Equal("PROXIMITY warning", Eval(e, "level(at(prox('MAJOR_ON'), 0))"));
+        Assert.Equal("PROXIMITY warning", Eval(e, "level(at(prox('NOMINAL'), 800))"));
+        Assert.Equal("PROXIMITY warning", Eval(e, "level(at(prox('MAJOR_ON'), 1900))"));
+        Assert.Equal("PROXIMITY warning", Eval(e, "level(at(prox('NOMINAL'), 2700))"));
+        // Two seconds after it last showed (1900), it is gone.
+        Assert.Equal("PROXIMITY warning", Eval(e, "level(at(prox('NOMINAL'), 1900 + QwMfd.WARNING_HOLD - 100))"));
+        Assert.Equal("", Eval(e, "level(at(prox('NOMINAL'), 1900 + QwMfd.WARNING_HOLD))"));
+    }
+
+    [Fact]
+    public void A_warning_that_drops_to_a_caution_stays_a_warning_for_the_hold_and_keeps_its_flash()
+    {
+        // The missile at 05:31:34 UTC: shields MAJOR, MINOR and out inside a tenth of a second.
+        var e = Core();
+        e.Execute("var level = a => a.lit.map(x => x.name + ' ' + x.level + (x.flash ? ' flashing' : '')).join(', ');");
+
+        Assert.Equal("MISSILE warning flashing, SHIELDS warning", Eval(e, "level(at(ship({ 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING', 'vehicle.state.annunciators.shld': 'MAJOR_ON' }), 0))"));
+        Assert.Equal("MISSILE warning flashing, SHIELDS warning", Eval(e, "level(at(ship({ 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING', 'vehicle.state.annunciators.shld': 'MINOR_ON' }), 50))"));
+        Assert.Equal("MISSILE warning flashing, SHIELDS warning", Eval(e, "level(at(ship({ 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING', 'vehicle.state.annunciators.shld': 'NOMINAL' }), 100))"));
+        // The missile, last shown at 100, is held to 2100 like any warning. A caution after the hold is a caution, and is not counted as standing from while it was held.
+        Assert.Equal("SHIELDS caution", Eval(e, "level(at(ship({ 'vehicle.state.annunciators.shld': 'MINOR_ON' }), 100 + QwMfd.WARNING_HOLD))"));
+        // Another ship's frame is not this one's memory: nothing is held across it.
+        Assert.Equal("", Eval(e, "level(QwMfd.flightAlerts(ship({ 'vehicle.state.annunciators.shld': 'NOMINAL' }).values, mem))"));
+    }
+
+    [Fact]
     public void Routine_cautions_never_start_the_fight_view()
     {
         var e = Core();

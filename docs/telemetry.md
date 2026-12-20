@@ -1001,6 +1001,21 @@ shields 5, weapons 1. Tonight so far keeps only a missile or hit warning, or
 anything flashing, none of which came that evening (`logbookWarnings` in
 `web/app.js`).
 
+**A warning held two seconds (1.4.28).** Read whole the next day, the same
+evening's recording (21:19 to 00:34 local, 224,303 frames) has proximity
+lit MAJOR 41 times, a median 0.8 s each, 24 under a second, and 20 of the
+40 relit within 2 s of going out. It also has the first missile seen in a
+real stream: at 05:31:31.1 UTC `misl` went MAJOR_ON, MAJOR_FLASHING half a
+second later, and NOMINAL at 05:31:37.2, while the pilot fired two noise
+charges (NOISE 10 to 8); shields went MAJOR, MINOR and NOMINAL inside a tenth
+of a second at 05:31:34. `flightAlerts` now keeps a warning up for
+`WARNING_HOLD` (2 s) after the game last showed it, including while the lamp
+sits at a caution. Played back through `flightStep` at ten steps a second,
+the evening's proximity warnings appear 21 times instead of 39, thrusters
+25 instead of 26, the missile once either way. The logbook lines above are
+unchanged; the file still keeps every change. HIT never lit, and the tracked
+contract and crime stat were never sent once in the 3 h 15.
+
 Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
 shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 

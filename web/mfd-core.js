@@ -1018,22 +1018,40 @@ window.QwMfd = (() => {
      Kept in flightStep's memory, which every page already steps, so the
      band, the chips and the Now page share one clock and one rule. */
   const CAUTION_NEWS = 10000;
+  /* A warning stays up for WARNING_HOLD after the game last showed it
+     (1.4.28). On 2026-12-19 proximity lit MAJOR 41 times, a median 0.8 s
+     each, 24 of them under a second, and 20 of the 40 relit within 2 s of
+     going out: every relight popped a fresh warning, the same flicker the
+     Target page had before 1.4.24. Held, a flapping lamp reads as one
+     warning that lasts as long as the flapping does. It holds when the lamp
+     drops to a caution too - shields went MAJOR, MINOR and out inside a
+     tenth of a second during the missile at 05:31:34 UTC - so a warning
+     never steps down and back up. Two seconds is the relight gap that
+     caught half the flaps; a real warning that ends shows 2 s late, which
+     on a missile is the side to err on. */
+  const WARNING_HOLD = 2000;
   const lampStep = (before, v, now) => {
     const out = {};
     for (const k of LAMP_URGENCY) {
       const s = v['vehicle.state.annunciators.' + k];
       if (typeof s !== 'string') continue;
       const since = before?.[k]?.state === s ? before[k].since : now;
-      out[k] = { state: s, since, standing: s === 'MINOR_ON' && now - since >= CAUTION_NEWS };
+      const was = before?.[k]?.warning;
+      const warning = /^MAJOR/.test(s) ? { state: s, at: now } : was && now - was.at < WARNING_HOLD ? was : null;
+      const held = warning && warning.state !== s ? warning.state : null;
+      out[k] = { state: s, since, standing: !held && s === 'MINOR_ON' && now - since >= CAUTION_NEWS, warning, held };
     }
     return out;
   };
   /* `flight` is flightStep's memory; without it nothing is standing and every
      lit lamp pops, as before 1.4.25. */
   function flightAlerts(v, flight = null) {
-    const state = k => v['vehicle.state.annunciators.' + k];
-    const sent = LAMP_URGENCY.filter(k => typeof state(k) === 'string' && state(k) !== 'UNSPECIFIED').length;
-    const stands = k => flight?.lamps?.[k]?.standing === true && flight.lamps[k].state === state(k);
+    const reading = k => v['vehicle.state.annunciators.' + k];
+    const sent = LAMP_URGENCY.filter(k => typeof reading(k) === 'string' && reading(k) !== 'UNSPECIFIED').length;
+    // The memory speaks only for the frame it was stepped on.
+    const known = k => flight?.lamps?.[k] && flight.lamps[k].state === reading(k) ? flight.lamps[k] : null;
+    const state = k => known(k)?.held || reading(k);
+    const stands = k => known(k)?.standing === true;
     const all = LAMP_URGENCY.map((k, order) => ({ k, s: state(k), order })).filter(x => lit(x.s));
     const on = all.filter(x => !stands(x.k))
       .map(x => ({ id: x.k, name: say(LAMP_WORDS[x.k]), level: /^MAJOR/.test(x.s) ? 'warning' : 'caution', flash: /_FLASHING$/.test(x.s), order: x.order }))
@@ -2713,7 +2731,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
