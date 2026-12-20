@@ -960,7 +960,7 @@ window.QwMfd = (() => {
      A collision also takes hull, so a scrape counts as a fight; the stream
      does not say what did the damage. */
   const FIGHT_QUIET = 20000, LANDING_HOLD = 5000, SHIELD_DROP = 0.03, HULL_DROP = 0.005;
-  const flightIdle = () => ({ view: 'cruise', why: null, fightAt: null, landingAt: null, ship: null, shieldBest: null, hullBest: null, lamps: {} });
+  const flightIdle = () => ({ view: 'cruise', why: null, fightAt: null, landingAt: null, ship: null, shieldBest: null, hullBest: null, lamps: {}, terrain: null });
   /* A reading's recent best: it follows a value up (a shield recharging) and
      marks a fall of at least `drop` below it, then starts again from there,
      so a slow drain over many frames is caught as surely as one big hit. */
@@ -991,7 +991,9 @@ window.QwMfd = (() => {
     return { view: landingNow ? 'landing' : fight ? 'fight' : 'cruise', why: why || (fight ? m.why : null),
       fightAt, landingAt, ship, shieldBest: v ? shields.best : m.shieldBest, hullBest: v ? hull.best : m.hullBest,
       // When each lamp took its state (1.4.25), for flightAlerts' steady cautions.
-      lamps: v ? lampStep(same ? m.lamps : null, v, now) : m.lamps || {} };
+      lamps: v ? lampStep(same ? m.lamps : null, v, now) : m.lamps || {},
+      // Sinking too fast to stop before the ground (1.4.42), for flightAlerts' PULL UP.
+      terrain: v ? terrainStep(same ? m.terrain : null, v, now) : null };
   }
 
   /* The warning lamps FLIGHT pops at its foot (1.4.16): only the lit ones,
@@ -1043,6 +1045,27 @@ window.QwMfd = (() => {
     }
     return out;
   };
+  /* PULL UP on the glass (1.4.42), the picture of the callout the voice has
+     said since 1.4.30, by the same rule (TelemetryWatch.TerrainCloses, where
+     the figures behind it are written down): sinking at TERRAIN_SINK m/s or
+     more and needing over TERRAIN_G to stop before the ground. Held
+     TERRAIN_HOLD before it shows, because the radar altitude read 21.7 m for
+     one 50 ms frame on leaving quantum on 2026-12-19, and kept up
+     WARNING_HOLD after the last frame inside like any other warning. It is
+     not a lamp: the game sends none for this, so it needs flightStep's
+     memory and is never shown without it. */
+  const TERRAIN_SINK = 30, TERRAIN_G = 0.75, TERRAIN_HOLD = 300;
+  const terrainCloses = v => {
+    const radar = Number(v['vehicle.state.flight.instruments.radar_altitude']);
+    const sink = Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']);
+    return v['vehicle.state.flight.state.is_landed'] !== true && radar > 0 && radar < RADAR_CEILING
+      && sink <= -TERRAIN_SINK && sink * sink / (2 * radar) >= TERRAIN_G * 9.81;
+  };
+  const terrainStep = (before, v, now) => {
+    const since = terrainCloses(v) ? before?.since ?? now : null;
+    const shownAt = since !== null && now - since >= TERRAIN_HOLD ? now : before?.shownAt ?? null;
+    return { since, shownAt, on: shownAt !== null && now - shownAt < WARNING_HOLD };
+  };
   /* `flight` is flightStep's memory; without it nothing is standing and every
      lit lamp pops, as before 1.4.25. */
   function flightAlerts(v, flight = null) {
@@ -1058,6 +1081,8 @@ window.QwMfd = (() => {
       .sort((a, b) => (a.level === b.level ? 0 : a.level === 'warning' ? -1 : 1) || Number(b.flash) - Number(a.flash) || a.order - b.order)
       .map(({ order, ...rest }) => rest);
     const standing = all.filter(x => stands(x.k)).map(x => ({ id: x.k, name: say(LAMP_WORDS[x.k]), word: LAMP_PLAIN[x.k] }));
+    // First: nothing a lamp says is more urgent than the ground.
+    if (flight?.terrain?.on) on.unshift({ id: 'terrain', name: say('PULL UP'), level: 'warning', flash: true });
     return { sent, lit: on, standing };
   }
 
@@ -2731,7 +2756,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

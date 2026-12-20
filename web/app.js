@@ -33199,8 +33199,9 @@ function seatLampAlerts(seat, values = null, flight = null) {
 function lampSentence(alerts) {
   if (!alerts) return { text: '', tone: null };
   const word = (id) => tx(QwMfd.LAMP_PLAIN[id] || id);
-  const lit = alerts.lit.map((a) => tx(a.level === 'warning' ? '{lamp} warning' : '{lamp} caution', { lamp: word(a.id) })
-    + (a.flash ? `, ${tx('flashing')}` : ''));
+  // PULL UP (1.4.42) is no lamp: it is said as itself, not as "a warning".
+  const lit = alerts.lit.map((a) => (a.id === 'terrain' ? tx('Pull up') : tx(a.level === 'warning' ? '{lamp} warning' : '{lamp} caution', { lamp: word(a.id) })
+    + (a.flash ? `, ${tx('flashing')}` : '')));
   const standing = alerts.standing.length ? tx('Steady caution: {lamps}', { lamps: alerts.standing.map((a) => word(a.id)).join(', ') }) : null;
   const text = [...lit, standing].filter(Boolean).join(' · ') || tx('No warning lights');
   const tone = alerts.lit.some((a) => a.level === 'warning') ? 'danger' : alerts.lit.length ? 'warn' : null;
@@ -42947,7 +42948,10 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     const stood = new Set(standing.map((a) => a.id.toUpperCase()));
     model.lamps = power.lamps.map((l) => (stood.has(l.label) ? { ...l, standing: true } : l));
     const lit = model.lamps.filter((l) => (l.state === 'major' || l.state === 'minor') && !l.standing);
-    model.nominal = lit.length ? { text: txn(lit.length, '{count} warning light lit', '{count} warning lights lit'), tone: lit.some((l) => l.state === 'major') ? 'danger' : 'warn' }
+    // The ground comes before any lamp (1.4.42, QwMfd.terrainCloses); the game lights none for it.
+    const pullUp = (live?.fly?.alerts?.lit || []).some((a) => a.id === 'terrain');
+    model.nominal = pullUp ? { text: tx('Pull up: sinking too fast to stop before the ground'), tone: 'danger' }
+      : lit.length ? { text: txn(lit.length, '{count} warning light lit', '{count} warning lights lit'), tone: lit.some((l) => l.state === 'major') ? 'danger' : 'warn' }
       : standing.length ? { text: tx('Steady caution: {lamps}', { lamps: standing.map((a) => tx(a.word)).join(', ') }), tone: null }
       : { text: tx('All systems nominal'), tone: 'ok' };
   } else if (inShip && seat.warnings) {

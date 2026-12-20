@@ -1045,6 +1045,16 @@ recording's 69,600 in-ship frames:
 - Far from a body the vertical speed equals the speed, signed (−629 m/s at
   04:05:12 UTC with no ground under 250 km), which is why the ceiling matters.
 
+**On the glass too (1.4.42).** `QwMfd.terrainCloses` and `terrainStep` in
+`web/mfd-core.js` are the same rule with the same two figures, kept in
+`flightStep`'s memory: held 300 ms before it shows, kept up `WARNING_HOLD`
+(2 s) after the last frame inside. `flightAlerts` puts PULL UP first in its
+lit list, flashing, so FLIGHT's band, the cockpit display and the Now panel
+all show it; it is never shown without the memory, since the game lights no
+lamp for it. `WarningLampTests` hold the page to the voice's figures (the
+six points of the 03:22 UTC approach show nothing; the 21.7 m blip shows
+nothing). Rendered on a stand-in frame at 520 m sinking 104 m/s.
+
 Not seen yet: a real crash, so the warning has never fired against the game.
 The stream has no pitch and no terrain ahead; level flight into a hillside is
 not warned of. What a hull can brake at is not sent, so 0.75 g is one pilot's

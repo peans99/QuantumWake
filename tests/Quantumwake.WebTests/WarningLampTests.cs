@@ -99,6 +99,71 @@ public class WarningLampTests
         Assert.Equal("", Eval(e, "level(QwMfd.flightAlerts(ship({ 'vehicle.state.annunciators.shld': 'NOMINAL' }).values, mem))"));
     }
 
+    /// <summary>
+    /// PULL UP on the glass (1.4.42), the voice's rule of 1.4.30 drawn: the
+    /// figures are TelemetryWatchTests', from the 2026-12-19 recording.
+    /// </summary>
+    [Fact]
+    public void A_dive_too_fast_to_stop_shows_pull_up_first_and_only_once_it_has_held()
+    {
+        var e = Core();
+        e.Execute("""
+            var fall = (radar, sink, extra) => ship(Object.assign({ 'vehicle.state.flight.instruments.radar_altitude': radar,
+              'vehicle.state.flight.instruments.vertical_speed_indicator': sink }, extra || {}));
+            var names = a => a.lit.map(x => x.name + (x.flash ? ' flashing' : '')).join(', ');
+            """);
+
+        // 100 m/s down: 0.75 g stops it in 680 m. At 700 m it still can.
+        Assert.Equal("", Eval(e, "names(at(fall(700, -100), 0))"));
+        Assert.Equal("", Eval(e, "names(at(fall(650, -100), 150))"));
+        Assert.Equal("PULL UP flashing", Eval(e, "names(at(fall(620, -100), 150 + QwMfd.TERRAIN_HOLD))"));
+        // Before any lamp, a missile included.
+        Assert.Equal("PULL UP flashing, MISSILE flashing", Eval(e, "names(at(fall(500, -100, { 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING' }), 1000))"));
+        // Pulled out: it stays the two seconds every warning does (the missile lamp too, since 1.4.28), then goes.
+        Assert.Equal("PULL UP flashing, MISSILE flashing", Eval(e, "names(at(fall(900, 20), 1000 + QwMfd.WARNING_HOLD - 100))"));
+        Assert.Equal("", Eval(e, "names(at(fall(900, 20), 1000 + QwMfd.WARNING_HOLD))"));
+        // Never without the memory: there is no lamp to take the game's word for.
+        Assert.Equal("", Eval(e, "names(QwMfd.flightAlerts(fall(300, -100).values))"));
+    }
+
+    [Theory]
+    [InlineData(2122, -81.0)]   // 03:22:38 UTC, the evening's firmest approach
+    [InlineData(495, -67.4)]
+    [InlineData(304, -33.3)]
+    [InlineData(87, -24.8)]
+    [InlineData(38, -22.5)]
+    [InlineData(16, -19.4)]     // a second before is_landed
+    public void A_real_approach_shows_no_pull_up(double radar, double sink)
+    {
+        var e = Core();
+        e.Execute($"var f = ship({{ 'vehicle.state.flight.instruments.radar_altitude': {radar.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 'vehicle.state.flight.instruments.vertical_speed_indicator': {sink.ToString(System.Globalization.CultureInfo.InvariantCulture)} }});");
+
+        Assert.False(e.Evaluate("QwMfd.terrainCloses(f.values)").AsBoolean());
+        Assert.Equal("", Eval(e, "[0, 200, 400, 600].map(t => at(f, t).lit.map(x => x.id).join()).join('')"));
+    }
+
+    [Fact]
+    public void One_wild_radar_reading_no_ground_or_a_landed_ship_shows_no_pull_up()
+    {
+        var e = Core();
+        e.Execute("""
+            var fall = (radar, sink, extra) => ship(Object.assign({ 'vehicle.state.flight.instruments.radar_altitude': radar,
+              'vehicle.state.flight.instruments.vertical_speed_indicator': sink }, extra || {}));
+            var ids = a => a.lit.map(x => x.id).join();
+            """);
+
+        // 04:04:59.81 UTC: 21.7 m for one 50 ms frame between FLT_MAX and 5.9e10.
+        Assert.Equal("", Eval(e, "ids(at(fall(3.4028235e38, 156.9), 0))"));
+        Assert.Equal("", Eval(e, "ids(at(fall(21.702095, -168.5823), 50))"));
+        Assert.Equal("", Eval(e, "ids(at(fall(5.9462136e10, -168.8404), 100))"));
+        Assert.Equal("", Eval(e, "ids(at(fall(5.9462136e10, -169.2), 500))"));
+        Assert.False(e.Evaluate("QwMfd.terrainCloses(fall(14, -60, { 'vehicle.state.flight.state.is_landed': true }).values)").AsBoolean());
+        Assert.False(e.Evaluate("QwMfd.terrainCloses(ship({ 'vehicle.state.flight.instruments.vertical_speed_indicator': -200 }).values)").AsBoolean());
+        // The page's rule is the voice's: the same two figures.
+        Assert.Equal(30, (int)e.Evaluate("QwMfd.TERRAIN_SINK").AsNumber());
+        Assert.Equal(0.75, e.Evaluate("QwMfd.TERRAIN_G").AsNumber());
+    }
+
     [Fact]
     public void Routine_cautions_never_start_the_fight_view()
     {
