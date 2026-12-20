@@ -145,6 +145,33 @@ public class StylesheetTests
         Assert.DoesNotMatch(@"--cyan(-hot)?\s*:", css);
     }
 
+    /// <summary>
+    /// The MFD's edge legends are lit by a box, a fill and a colour, never a
+    /// halo (1.4.23): "the quantum, safe, VTOL and map button still have the
+    /// glow we removed on others" (Nicolas, 2026-12-19). A box-shadow on a
+    /// legend may only be the inset 1px edge, and no legend rule may blur.
+    /// </summary>
+    [Fact]
+    public void Mfd_legends_are_lit_without_a_glow()
+    {
+        var css = System.Text.RegularExpressions.Regex.Replace(Css("mfd.css"), @"/\*.*?\*/", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var rules = System.Text.RegularExpressions.Regex.Matches(css, @"([^{}]+)\{([^{}]*)\}");
+        var legends = rules.Where(r => r.Groups[1].Value.Contains(".edge button") || r.Groups[1].Value.Contains(".menu-key")).ToList();
+        Assert.NotEmpty(legends);
+        foreach (var rule in legends)
+        {
+            var body = rule.Groups[2].Value;
+            Assert.DoesNotContain("drop-shadow", body);
+            Assert.DoesNotContain("text-shadow", body);
+            foreach (System.Text.RegularExpressions.Match shadow in System.Text.RegularExpressions.Regex.Matches(body, @"box-shadow\s*:\s*([^;]+)"))
+                foreach (var part in shadow.Groups[1].Value.Split(", "))
+                    Assert.True(part.TrimStart().StartsWith("inset") || part.Trim() == "none" || part.Contains("var(--key-light)"),
+                        $"{rule.Groups[1].Value.Trim()} glows: {part.Trim()}");
+        }
+        // Still lit: the on legend keeps its fill and its edge.
+        Assert.Matches(@"\.edge button\.on b\s*\{[^}]*background:[^}]*box-shadow: inset 0 0 0 1px", css);
+    }
+
     private static int CountOf(string text, string token)
     {
         var count = 0;
