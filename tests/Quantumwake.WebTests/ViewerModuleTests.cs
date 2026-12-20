@@ -277,4 +277,26 @@ public sealed class ViewerModuleTests
         Assert.Equal(wide * 2, twice, 6);
         Assert.Equal(wide, moved, 6);
     }
+    /// <summary>
+    /// A mounted view (the Now panel's, the cockpit display's, the MFD's
+    /// Target and LOADOUT pages) sizes its canvas from its stage. Left to the
+    /// page, the stage was a block as tall as the canvas, which starts at 300
+    /// by 150: the cockpit display (1.4.17-1.4.31) drew the Hornet in the top
+    /// half of its ring at about half size, and the LOADOUT page's station
+    /// lines pointed at wings that were not there. The stage now fills the
+    /// host whatever the page's stylesheet says, and both mounts use it.
+    /// </summary>
+    [Fact]
+    public void A_mounted_view_fills_its_host_whatever_the_page_styles()
+    {
+        var stage = _viewer.Text("__viewer.MOUNT_STAGE");
+        Assert.Matches(@"class=""v3d-stage"" style=""[^""]*position:absolute;inset:0", stage);
+        Assert.Matches(@"<canvas style=""[^""]*display:block;width:100%;height:100%", stage);
+        Assert.Equal(stage, _viewer.Text("window.QW3D.MOUNT_STAGE"));
+
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "viewer3d.js"));
+        var mounts = System.Text.RegularExpressions.Regex.Matches(source, @"export async function mount\w+\(host[^)]*\) \{\s*host\.innerHTML = (\w+);");
+        Assert.Equal(2, mounts.Count);
+        Assert.All(mounts, m => Assert.Equal("MOUNT_STAGE", m.Groups[1].Value));
+    }
 }

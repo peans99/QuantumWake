@@ -171,6 +171,41 @@ public sealed class CockpitDisplayTests
         Assert.DoesNotContain("app.js", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "display.html")));
     }
 
+    /// <summary>
+    /// The 3D look is drawn for the box it was mounted in, and the hull does
+    /// not change when the window does, so draw3d keeps the view: a resize
+    /// has to measure and frame it again, or the canvas is stretched from
+    /// the old size. Within one shape too: a wide window made wider is still
+    /// wide.
+    /// </summary>
+    [Fact]
+    public void A_resized_window_frames_the_kept_model_again()
+    {
+        var page = Display();
+        page.Do("window.innerWidth = 1920; window.innerHeight = 1080;");
+        page.Load("display.js", "bootDisplay();");
+        page.Do("""
+            qwd.settings.look = '3d';
+            window.WebGL2RenderingContext = function () {};
+            globalThis.__fits = [];
+            // Mounted already, for the hull the telemetry names, so draw3d keeps it.
+            model3d = { cls: 'ANVL_Hornet_F7C_Mk2', view: { resize: () => __fits.push('resize'), frameTop: () => __fits.push('frame') } };
+            qwd.state = nowState; qwd.reading = __reading(); qwd.readAt = Date.now(); applyShape(); render();
+            __fits.length = 0;
+            window.innerWidth = 2400; applyShape();
+            """);
+        Assert.Equal("wide", page.Text("$d('display').dataset.shape"));
+        Assert.Equal("resize,frame", page.Text("__fits.join()"));
+
+        page.Do("window.innerWidth = 1920; window.innerHeight = 400; applyShape();");
+        Assert.Equal("strip", page.Text("$d('display').dataset.shape"));
+        Assert.Equal("resize,frame,resize,frame", page.Text("__fits.join()"));
+
+        // A view already let go is left alone.
+        page.Do("model3d.view.disposed = true; applyShape();");
+        Assert.Equal(4, (int)page.Number("__fits.length"));
+    }
+
     private static Page SettingsWith(string display, string tablets)
     {
         var page = new Page();

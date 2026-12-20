@@ -301,10 +301,12 @@ function drawMotion(motion) {
    once and then still (viewer3d.js mountLoadout, as the Now panel's 3D
    look). The flat hull stays underneath until it is in, and for good when
    the install has no model the viewer reads or there is no WebGL.
-   A setting, not the default: on the Hornet F7C Mk II the top-down framing
-   (viewer3d.js frameTop) left the ship at about a third of the disc and
-   above its centre, where the outline fills it and sits under the shield
-   arcs drawn for it. */
+   A setting, not the default: it puts a WebGL view beside the game, where
+   the outline costs nothing. Until 1.4.32 it also left the ship at about a
+   third of the disc and above its centre; that was the stage, not the
+   framing (viewer3d.js MOUNT_STAGE), and the view is measured again
+   whenever the window changes size (applyShape), so the hull fills the
+   ring as the outline does in every layout. */
 let model3d = null, viewerLoading = null;
 function loadViewer() {
   if (window.QW3D) return Promise.resolve(window.QW3D);
@@ -512,13 +514,26 @@ function render() {
 
 function applyShape() {
   const next = QwDisplay.shape(window.innerWidth, window.innerHeight);
-  if (next === qwd.shape) return;
-  qwd.shape = next;
-  $d('display').dataset.shape = next;
-  // Another shape draws other modules: start them all afresh.
-  qwd.drawn = {};
-  qwd.alertNodes.clear();
-  render();
+  if (next !== qwd.shape) {
+    qwd.shape = next;
+    $d('display').dataset.shape = next;
+    // Another shape draws other modules: start them all afresh.
+    qwd.drawn = {};
+    qwd.alertNodes.clear();
+    render();
+  }
+  refit3d();
+}
+
+/* The model is drawn once for the box it was mounted in. A window resized,
+   or dragged from wide to a strip, keeps the same hull, so draw3d keeps the
+   view, and without this the canvas would be stretched from the old size
+   rather than framed for the new one. */
+function refit3d() {
+  const view = model3d?.view;
+  if (!view || view.disposed) return;
+  view.resize?.();
+  view.frameTop?.();
 }
 
 /* ---------- data ----------

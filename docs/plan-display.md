@@ -103,12 +103,27 @@ setting stop all of it; the heading still turns the rose, because the
 heading is a reading. No blur filters: Nicolas has asked before for MFD
 figures without the haze.
 
-The 3D model from the game files is a setting, not the default. On the
-Hornet F7C Mk II, `viewer3d.js`'s top-down framing left the ship at about a
-third of the disc and above its centre, where the outline fills the disc and
-sits under the shield arcs drawn for it. The 3D look also had to be laid out
-before it loaded: the viewer sizes its canvas from its host, and a host left
-`display:none` drew at 1x1.
+The 3D model from the game files is a setting, not the default: it puts a
+WebGL view beside the game, where the outline costs nothing. The 3D look
+also had to be laid out before it loaded: the viewer sizes its canvas from
+its host, and a host left `display:none` drew at 1x1.
+
+From 1.4.17 to 1.4.31 the 3D look drew the ship at about a third of the disc
+and above its centre. That was blamed on `viewer3d.js`'s top-down framing,
+and it was not the framing: the view sizes its canvas from its stage, and the
+display's stylesheet left the stage a plain block as tall as the canvas,
+which starts at 300 by 150. On a wide window (a 298-pixel host) the canvas
+came out 298 by 158, the Hornet was framed into that band and drawn in the
+top half of the ring. Since 1.4.32 the stage fills its host whatever the
+page's stylesheet says (`MOUNT_STAGE` in `viewer3d.js`), and the display
+measures and frames the view again whenever the window changes size. Checked
+headless on the Hornet F7C Mk II in the wide, strip and tall layouts, and
+after dragging one window wide, small, strip and tall: the canvas is the
+host's square each time (298, 169 and 313 pixels), and the Hornet spans 265
+pixels nose to tail where its outline spans 280. The square and small
+windows draw the MFD's packed page, which has no 3D look. The MFD's LOADOUT
+page mounts the same view and had the same fault: its station lines pointed
+at wings drawn half size near the top of the page.
 
 ## Where it runs
 

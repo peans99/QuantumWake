@@ -1951,6 +1951,18 @@ export function closeModel() {
   current = null;
 }
 
+/*
+ * The stage a mounted view draws in fills its host, whatever the page's own
+ * stylesheet says. The view measures the stage to size its canvas; left as a
+ * plain block, the stage is as tall as the canvas, which starts at 300 by
+ * 150, so the view measured itself about two to one and stayed that way. The
+ * cockpit display's 3D look drew its ship in the top half of the disc at
+ * half the size until 1.4.32, and the MFD's LOADOUT host had no rule either;
+ * the Now panel and the Target page each carried one of their own. The host
+ * has to be positioned, which every one is.
+ */
+export const MOUNT_STAGE = '<div class="v3d-stage" style="position:absolute;inset:0"><canvas style="display:block;width:100%;height:100%"></canvas></div>';
+
 /**
  * The locked ship on an MFD's Target page (1.2.31): the hull from the
  * install, turning slowly, on a transparent canvas inside `host`. Kept
@@ -1961,7 +1973,7 @@ export function closeModel() {
  * install has no model the view can read, so the page keeps its picture.
  */
 export async function mountTarget(host, cls) {
-  host.innerHTML = '<div class="v3d-stage"><canvas></canvas></div>';
+  host.innerHTML = MOUNT_STAGE;
   const view = new ModelView(host, { quality: false, maxFps: 24 });
   view.renderer.setPixelRatio(1);
   view.renderer.shadowMap.enabled = false;
@@ -2016,7 +2028,7 @@ export async function mountTarget(host, cls) {
  * box, as the Target page is, so a long nose or wide wings fill the panel.
  */
 export async function mountLoadout(host, cls, { flat = true } = {}) {
-  host.innerHTML = '<div class="v3d-stage"><canvas></canvas></div>';
+  host.innerHTML = MOUNT_STAGE;
   const view = new ModelView(host, { quality: false, maxFps: 24 });
   view.renderer.setPixelRatio(1);
   view.renderer.shadowMap.enabled = false;
@@ -2095,5 +2107,5 @@ export function loadoutPoints(view) {
   });
 }
 
-window.QW3D = { openModel, closeModel, mountTarget, mountLoadout, loadoutPoints, textureLog };
+window.QW3D = { openModel, closeModel, mountTarget, mountLoadout, loadoutPoints, textureLog, MOUNT_STAGE };
 window.dispatchEvent(new Event('qw3d-ready'));
