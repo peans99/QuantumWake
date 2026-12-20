@@ -981,6 +981,8 @@ window.QwMfd = (() => {
   const SHIELD_RAISE = 'spaceship_defensive/v_shield_raise_level_';
   const SHIELD_FACE = { forward: 'front', back: 'back', left: 'left', right: 'right', up: 'top', down: 'bottom' };
   const shieldFaces = () => ({ front: 0, back: 0, left: 0, right: 0, top: 0, bottom: 0, last: null });
+  // The stream's faces by count, in the order the protos give (1.4.15).
+  const SHIELD_ORDER = { 1: ['all'], 2: ['front', 'back'], 4: ['front', 'back', 'left', 'right'] };
   function shieldStep(memory, action) {
     if (action === 'spaceship_defensive/v_shield_reset_level') return shieldFaces();
     const face = typeof action === 'string' && action.startsWith(SHIELD_RAISE) ? SHIELD_FACE[action.slice(SHIELD_RAISE.length)] : null;
@@ -1151,15 +1153,24 @@ window.QwMfd = (() => {
       const v = t?.enabled && t.link === 'streaming' ? inShip(t) : null;
       const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
       /* 5.0 (1.3.44) sends the shield's level and its faces as numbers:
-         the reading the page always lacked. Which face is which is not in
-         the schema - a list of floats - so they are numbered in the
-         stream's order until a hit on a known side says, and the pressed
-         picture stays as it was beside them. */
+         the reading the page always lacked. Which face is which was not
+         known then, so they were numbered. The official protos (SDK 5.0.4,
+         types.proto) now say it: "in face order: Front, Back, Left, Right.
+         Count depends on the ship's shield layout: 1 (bubble), 2
+         (front/back) or 4 (quadrant)". A count the protos describe is
+         named (1.4.15); any other stays numbered, as before. Top and
+         bottom are never sent: those two stay as pressed. */
       const faces = [];
       for (let i = 0; v && v[`vehicle.state.shields.faces[${i}]`] !== undefined; i++) faces.push(asShare(Number(v[`vehicle.state.shields.faces[${i}]`])));
+      const names = faces.every(f => f && f.ratio !== null) ? SHIELD_ORDER[faces.length] : null;
+      // The hull's own outline is drawn for a spacecraft only: the game's icon
+      // of a ground vehicle is a small side view, which would sit sideways.
+      const kind = v ? v['vehicle.state.type'] : null;
+      const cls = v && kind !== 'GROUND' && kind !== 'GRAVLEV' && kind !== 'BOAT' ? String(v['vehicle.state.class_name'] || '') : '';
       return { kind: 'shields', powered: power === true ? true : power === false ? false : null,
         level: v && v['vehicle.state.shields.level'] !== undefined ? asShare(Number(v['vehicle.state.shields.level'])) : null,
-        faces: faces.filter(Boolean) };
+        faces: faces.filter(Boolean).map((f, i) => (names ? { ...f, name: names[i] } : f)),
+        ship: cls || null };
     }
     if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons' && screen !== 'loadout' && screen !== 'missiles') return null;
     // A build without telemetry (1.2.112) is a page of switches: no

@@ -1090,6 +1090,48 @@ here has been seen in a real 5.0 frame.
   number on the wrong side of the ship would be worse than numbering them.
 - **BODY**: CS n with the warnings.
 
+### SHIELDS reads its faces (1.4.15)
+
+The 1.3.44 note above held the faces back from the picture because "the faces
+are unnamed in the schema". They are named now. The official protos (SDK
+5.0.4, `types.proto`, `VehicleShields.faces`) say: "Per-face health ratio …
+in face order: Front, Back, Left, Right. Count depends on the ship's shield
+layout: 1 (bubble), 2 (front/back) or 4 (quadrant)". So where the stream
+sends a count the protos describe, the page draws the reading, the same
+picture as the Now page's ship panel, at this frame's size:
+
+- **an arc per face** (front, right, rear and left on a quadrant ship; front
+  and rear on a two-face one; one ring for a bubble), each as long as its
+  share, amber under half and red under a quarter, with the figure beside
+  the face's name;
+- **the whole shield's level**, large, top right;
+- **the hull's own outline** from the game files (`/api/fleet/icons/<class>`,
+  the picture Fleet and Now use), turned nose up. The drawn fighter stands in
+  where the install has none or the vehicle is a ground one, whose icon is a
+  side view;
+- **a press is a "+n"** on the face's name, the last one lit. With a reading
+  beside it, the heavier arc of 1.2.106 would be mistaken for the level;
+- **top and bottom stay as pressed**, in the small side view, captioned
+  "TOP · BOTTOM AS PRESSED": the game sends neither;
+- the READ line under the picture keeps the level and drops the faces, which
+  the picture now names. A count the protos do not describe (three, six)
+  stays numbered on that line and the picture stays the pressed one.
+
+With no level sent (4.10, or a ship the stream does not describe) the page is
+the 1.2.106 picture, with the real hull where there is one.
+
+Checked on a test copy against the stand-in game, with its values held from
+its control port and the frame opened at 760 px:
+- front 62, rear 100, left 100, right 38 drew four arcs with the right one
+  amber and "75%" beside them;
+- front 18 turned red;
+- with the values cleared, the pressed page came back.
+
+Tests: `Mfd50Tests` (named order by count; the drawing; the fallback).
+**Not seen against the real game:** whether 5.0 sends the faces at all, and
+whether the order on a real ship matches the protos' words. A hit on a known
+side would settle it.
+
 ### Pips off the game's power screen (1.3.53)
 
 Game telemetry says whether each system has power and never how many pips it

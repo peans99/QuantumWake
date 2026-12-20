@@ -450,7 +450,16 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.14
+### 1.4.15
+
+- **MFD: the SHIELDS page shows your real shields.** Where Star Citizen 5.0
+  reports each shield face, the page draws your ship from above with an arc
+  for the front, rear, left and right. Each arc shrinks as that face
+  drops, turns amber under half and red under a quarter, and shows its
+  figure beside it. The overall level sits top right. The ship in the
+  middle is your actual hull. Top and bottom, which the game does not
+  report, still show what you pressed. On a game that sends no face
+  levels the page is what it was before.
 
 - **The ship panel moves with the ship.** Streaks run past the hull faster
   the quicker you fly, the engines glow and flare on boost, chevrons show

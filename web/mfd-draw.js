@@ -130,46 +130,127 @@ window.QwMfdDraw = (() => {
     svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: 'mid' }, `${QwMfd.heightText(high.metres)} km`);
   }
 
-  /* SHIELDS (1.2.106): the ship from above with its four side faces, and from
-     the side with top and bottom. A face this frame raised is drawn heavier,
-     one step per press up to three, and the last one pressed is lit. The game
-     reports none of it, so the caption says these are presses, not readings. */
+  /* SHIELDS (1.2.106, 1.4.15): the ship from above with its side faces, and
+     from the side with top and bottom.
+
+     Where the game sends each face's level (5.0) the side faces are the
+     reading: an arc per face, as long as its share, amber under half and red
+     under a quarter, with the figure beside its name - the Now page's ship
+     panel, at this frame's size. A press is then a "+n" on the face's name.
+     Top and bottom are never sent, so they stay as pressed, and say so.
+
+     Where no level is sent (4.10, or shields the stream does not describe)
+     the page is what it was: a face this frame raised is drawn heavier, one
+     step per press up to three, the last one lit, captioned as presses. */
+  const SHIELD_WORD = { front: 'FRONT', back: 'REAR', left: 'LEFT', right: 'RIGHT' };
+  const SHIELD_AT = { front: 0, right: 90, back: 180, left: 270 };
+  const shieldTone = r => (r === null || r === undefined ? '' : r < .25 ? ' danger' : r < .5 ? ' warn' : '');
+  /* The hull from above: the game's own outline of this ship where the
+     install has one, tinted through a mask as the Now page does, else the
+     drawn fighter. The files draw every spacecraft nose to the right, so it
+     is turned a quarter to lead upward, where the front face is. */
+  function drawShieldHull(svg, cx, cy, size, cls) {
+    const drawn = () => svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
+    if (!cls) return drawn();
+    const url = `/api/fleet/icons/${encodeURIComponent(cls)}`;
+    const defs = svgPart(svg, 'defs');
+    const mask = svgPart(defs, 'mask', { id: 'qw-shield-hull', 'mask-type': 'alpha', style: 'mask-type: alpha' });
+    svgPart(mask, 'image', { href: url, x: cx - size / 2, y: cy - size / 2, width: size, height: size,
+      preserveAspectRatio: 'xMidYMid meet', transform: `rotate(-90 ${cx} ${cy})` });
+    const fill = svgPart(svg, 'rect', { x: cx - size / 2, y: cy - size / 2, width: size, height: size, class: 'hull-icon', mask: 'url(#qw-shield-hull)' });
+    // A mask cannot say whether its picture came; an Image can.
+    if (typeof Image === 'function') {
+      const probe = new Image();
+      probe.addEventListener('error', () => { fill.remove?.(); defs.remove?.(); drawn(); });
+      probe.src = url;
+    }
+    return fill;
+  }
   function drawShieldInstruments(figure, model, faces) {
     const off = model.powered === false;
-    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 222', class: 'instruments shields' + (off ? ' off' : ''), role: 'img',
-      'aria-label': ['front', 'back', 'left', 'right', 'top', 'bottom'].map(f => `${say(f.toUpperCase())} ${faces[f]}`).join(', ') });
+    const named = (model.faces || []).filter(f => f.name);
+    const read = Object.fromEntries(named.map(f => [f.name, f]));
+    const reading = named.length > 0;
+    const spoken = reading
+      ? [...named.map(f => `${say(SHIELD_WORD[f.name] || 'SHIELD')} ${f.text}`), ...['top', 'bottom'].map(f => `${say(f.toUpperCase())} ${faces[f]}`)]
+      : ['front', 'back', 'left', 'right', 'top', 'bottom'].map(f => `${say(f.toUpperCase())} ${faces[f]}`);
+    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 222', class: 'instruments shields' + (reading ? ' reading' : '') + (off ? ' off' : ''), role: 'img',
+      'aria-label': spoken.join(', ') });
     const face = (name, d) => svgPart(svg, 'path', { d, class: `face step-${faces[name]}${faces.last === name ? ' last' : ''}` });
     const arc = (cx, cy, rx, ry, from, to) => {
       const at = deg => [cx + rx * Math.sin(deg * Math.PI / 180), cy - ry * Math.cos(deg * Math.PI / 180)];
       const [x1, y1] = at(from), [x2, y2] = at(to);
-      return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${rx} ${ry} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${rx} ${ry} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
     };
+    const pressed = name => (faces[name] ? ` +${faces[name]}` : '');
+    const caption = (name, x, y, anchor, text) => svgPart(svg, 'text', { x, y, class: faces.last === name ? 'caption lit' : 'caption', 'text-anchor': anchor }, text);
 
-    // From above: front, right, back, left around the hull.
-    const cx = 150, cy = 104, rx = 92, ry = 80;
-    svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
-    face('front', arc(cx, cy, rx, ry, -38, 38));
-    face('right', arc(cx, cy, rx, ry, 52, 128));
-    face('back', arc(cx, cy, rx, ry, 142, 218));
-    face('left', arc(cx, cy, rx, ry, 232, 308));
-    // REAR, as on its button: BACK is the frame's way out.
-    for (const [name, word, x, y, anchor] of [['front', 'FRONT', cx, cy - ry - 8, 'middle'], ['back', 'REAR', cx, cy + ry + 16, 'middle'],
-      ['left', 'LEFT', cx - rx - 8, cy + 4, 'end'], ['right', 'RIGHT', cx + rx + 8, cy + 4, 'start']])
-      svgPart(svg, 'text', { x, y, class: faces.last === name ? 'caption lit' : 'caption', 'text-anchor': anchor }, say(word));
+    const cx = 150, cy = 104;
+    if (reading) {
+      // A circle here, so an arc's length is its share and nothing else.
+      const r = 78;
+      drawShieldHull(svg, cx, cy, 112, model.ship);
+      const level = (centre, span, f) => {
+        svgPart(svg, 'path', { d: arc(cx, cy, r, r, centre - span / 2, centre + span / 2), class: 'face-track' });
+        const share = Math.max(0, Math.min(1, f.ratio));
+        if (share > .01) svgPart(svg, 'path', { d: arc(cx, cy, r, r, centre - span * share / 2, centre + span * share / 2), class: 'face-level' + shieldTone(f.ratio) });
+      };
+      if (read.all) {
+        svgPart(svg, 'circle', { cx, cy, r, class: 'face-track' });
+        const share = Math.max(0, Math.min(1, read.all.ratio));
+        if (share >= .999) svgPart(svg, 'circle', { cx, cy, r, class: 'face-level' + shieldTone(read.all.ratio) });
+        else if (share > .01) svgPart(svg, 'path', { d: arc(cx, cy, r, r, 0, 360 * share), class: 'face-level' + shieldTone(read.all.ratio) });
+      } else {
+        const span = named.length === 2 ? 164 : 76;
+        for (const f of named) level(SHIELD_AT[f.name], span, f);
+      }
+      // Each side's name, its press count, and its figure where the game sent one.
+      for (const [name, x, y, anchor] of [['front', cx, cy - r - 9, 'middle'], ['back', cx, cy + r + 17, 'middle'], ['left', cx - r - 9, cy - 2, 'end'], ['right', cx + r + 9, cy - 2, 'start']]) {
+        const f = read[name];
+        const word = say(SHIELD_WORD[name]) + pressed(name);
+        if (!f) { caption(name, x, y + (anchor === 'middle' ? 0 : 6), anchor, word); continue; }
+        if (anchor === 'middle') {
+          caption(name, x - 3, y, 'end', word);
+          svgPart(svg, 'text', { x: x + 3, y, class: 'mid' + shieldTone(f.ratio), 'text-anchor': 'start' }, f.text);
+        } else {
+          caption(name, x, y, anchor, word);
+          svgPart(svg, 'text', { x, y: y + 16, class: 'mid' + shieldTone(f.ratio), 'text-anchor': anchor }, f.text);
+        }
+      }
+    } else {
+      // From above: front, right, back, left around the hull, as pressed.
+      const rx = 92, ry = 80;
+      drawShieldHull(svg, cx, cy, 112, model.ship);
+      face('front', arc(cx, cy, rx, ry, -38, 38));
+      face('right', arc(cx, cy, rx, ry, 52, 128));
+      face('back', arc(cx, cy, rx, ry, 142, 218));
+      face('left', arc(cx, cy, rx, ry, 232, 308));
+      // REAR, as on its button: BACK is the frame's way out.
+      for (const [name, word, x, y, anchor] of [['front', 'FRONT', cx, cy - ry - 8, 'middle'], ['back', 'REAR', cx, cy + ry + 16, 'middle'],
+        ['left', 'LEFT', cx - rx - 8, cy + 4, 'end'], ['right', 'RIGHT', cx + rx + 8, cy + 4, 'start']])
+        caption(name, x, y, anchor, say(word));
+    }
 
     // From the side: top over the hull, bottom under it. Far enough right
     // that the top view's RIGHT does not run into this hull (1.2.111).
-    const sx = 344, sy = 104;
+    const sx = 344, sy = reading ? 122 : 104, srx = reading ? 46 : 52, sry = reading ? 34 : 40;
     svgPart(svg, 'path', { class: 'hull', d: `M${sx - 40} ${sy + 4}h70l10 -6h-22l-10 -8h-30z` });
-    face('top', arc(sx, sy, 52, 40, -62, 62));
-    face('bottom', arc(sx, sy, 52, 40, 118, 242));
-    svgPart(svg, 'text', { x: sx, y: sy - 50, class: faces.last === 'top' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('TOP'));
-    svgPart(svg, 'text', { x: sx, y: sy + 62, class: faces.last === 'bottom' ? 'caption lit' : 'caption', 'text-anchor': 'middle' }, say('BOTTOM'));
+    face('top', arc(sx, sy, srx, sry, -62, 62));
+    face('bottom', arc(sx, sy, srx, sry, 118, 242));
+    caption('top', sx, sy - sry - 10, 'middle', say('TOP') + (reading ? pressed('top') : ''));
+    caption('bottom', sx, sy + sry + 20, 'middle', say('BOTTOM') + (reading ? pressed('bottom') : ''));
 
-    svgPart(svg, 'text', { x: sx, y: 20, class: model.powered ? 'caption lit' : 'caption', 'text-anchor': 'middle' },
+    svgPart(svg, 'text', { x: sx, y: reading ? 16 : 20, class: model.powered ? 'caption lit' : 'caption', 'text-anchor': 'middle' },
       model.powered === true ? say('SHLD ON') : model.powered === false ? say('SHLD OFF') : say('SHLD'));
-    svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
-    svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
+    if (reading) {
+      // The whole shield, as the game totals it, over the two faces it never reports.
+      if (model.level) svgPart(svg, 'text', { x: sx, y: 46, class: 'big-ish' + shieldTone(model.level.ratio), 'text-anchor': 'middle' }, model.level.text);
+      svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('TOP · BOTTOM'));
+      svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
+    } else {
+      svgPart(svg, 'text', { x: sx, y: 200, class: 'scale', 'text-anchor': 'middle' }, say('AS PRESSED'));
+      svgPart(svg, 'text', { x: sx, y: 214, class: 'scale', 'text-anchor': 'middle' }, say('BALANCE RESETS'));
+    }
   }
 
   function drawRing(svg, { cx, cy, r, ratio, value, label, warn = false, danger = false }) {
@@ -408,8 +489,11 @@ window.QwMfdDraw = (() => {
   function drawShieldLine(figure, model) {
     if (!model.level && !model.faces?.length) return null;
     const tone = r => r === null ? null : r < .25 ? 'danger' : r < .5 ? 'warn' : null;
+    // Faces the picture already names (1.4.15) are not said twice; a count the
+    // protos do not describe stays numbered here, in the stream's order.
+    const numbered = (model.faces || []).filter(f => !f.name);
     return readLine(figure, 'shield-read', [[say('READ'), 'lit'], model.level && [say('LEVEL {v}', { v: model.level.text }), tone(model.level.ratio)],
-      ...(model.faces || []).map((f, i) => [`${i + 1}·${f.text}`, tone(f.ratio)])]);
+      ...numbered.map((f, i) => [`${i + 1}·${f.text}`, tone(f.ratio)])]);
   }
 
   return { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
