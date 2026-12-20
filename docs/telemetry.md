@@ -884,6 +884,23 @@ CIG's docs set three rules for actions:
   Options → Comms, FOIP, VR & Head Tracking or with
   `server.game.telemetry.trigger.actions.enabled = 1` in user.cfg.
 
+**The list comes whole with the switch off.** On 2026-12-19 the game on build
+5.0.205.33738 answered `ListTriggerableActions` with 191 actions, 5 of them
+holdable (`foip_viewownplayer`, `v_ifcs_speed_limiter_down`,
+`v_ifcs_speed_limiter_up`, `v_invoke_ping`, `v_scanning_trigger_scan`), every
+door action among them, while user.cfg had `server.game.telemetry.enabled = 1`
+and no actions line, and the game had never run a press for the app. So the
+list says what the game *can* run, never that it will. Since 1.4.21 nothing
+treats a listed command as needing no key until the game has run one press on
+the installed build (`GameRoute.Runs`, the same proof the Pressed by the game
+card already waited for).
+
+What `TriggerGameAction` answers with the switch off is still unseen. The app
+assumes it is a refusal that sends the press to the key (FAILED, or anything
+that is not MAP_INACTIVE, RATE_LIMITED or FILTERED). Before any proof it then
+says Game Telemetry Actions is probably off; the stand-in game answers FAILED
+for it unless the bench is told otherwise.
+
 Settings → Game telemetry offers that line on its own button. *Add the lines*
 never adds it, because reading the game and pressing things in it are two
 separate permissions. *Take them out* removes it with the rest.

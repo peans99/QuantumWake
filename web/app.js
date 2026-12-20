@@ -45896,7 +45896,10 @@ function renderVoiceCommands() {
       ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
       : viaToggle
         ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
-        : el('span', 'voice-command-why muted', c.why);
+        // Listed by the game, never run for the app yet (1.4.21).
+        : c.gameOnceOn
+          ? el('span', 'voice-command-why muted', tx('No key yet. The game can run it once Game Telemetry Actions is on; until then it needs a key.'))
+          : el('span', 'voice-command-why muted', c.why);
     const extra = el('span', 'voice-command-extra');
     if (guarded) {
       const check = el('span', 'voice-command-confirm', tx('checks {what} first', { what: c.guard.what }));
@@ -46943,6 +46946,15 @@ function renderStreamDeck() {
         map.addEventListener('click', (event) => { event.preventDefault(); deckKeysWanted.add(command.id); renderStreamDeck(); $('#deck-keys')?.scrollIntoView?.({ block: 'nearest' }); });
         copy.append(map);
       }
+      // On the game's list but never run for the app on this build (1.4.21):
+      // the other way out is the game's own switch, which the Pressed by
+      // the game card explains and can write into user.cfg.
+      if (command.gameOnceOn && !command.key) {
+        const how = el('button', 'ghost tiny deck-command-map', tx('Or let the game run it'));
+        how.type = 'button';
+        how.addEventListener('click', (event) => { event.preventDefault(); $('#deck-game')?.scrollIntoView?.({ block: 'nearest' }); });
+        copy.append(how);
+      }
     }
     else {
       // The route a press takes (1.3.54): the game's own action call, with
@@ -46956,6 +46968,7 @@ function renderStreamDeck() {
       if (command.game) binding.title = command.key
         ? tx('Run by Star Citizen itself while it is running with Game Telemetry Actions on; the key otherwise.')
         : tx('Run by Star Citizen itself while it is running with Game Telemetry Actions on. It has no key, so it does nothing otherwise.');
+      else if (command.gameOnceOn) binding.title = tx('Presses its key. Star Citizen can run this itself once Game Telemetry Actions is on; it has not run a press for the app on this build yet.');
       copy.append(binding);
     }
     if (!command.problem) {

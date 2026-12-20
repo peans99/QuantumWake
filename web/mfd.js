@@ -1100,7 +1100,10 @@ async function pressGame(id, number) {
     }
     if (result.needsKey) {
       noKey.add(id); drawLabels();
-      note(say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
+      // The game lists it but has never run one (1.4.21): two ways out.
+      note(result.actionsOff
+        ? say('{caption} has no key, and the game did not run it: Game Telemetry Actions looks off. Turn it on in the game, or give it a key in MFD setup.', { caption })
+        : say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
       return;
     }
     note(result.why ? say('Not sent: {why}.', { why: result.why }) : say('Not sent.'));

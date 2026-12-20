@@ -99,7 +99,7 @@ public class GameRouteDeckTests
         };
         var offered = new HashSet<string> { "v_toggle_landing_system", "v_toggle_all_doors", "v_self_destruct" };
 
-        var routed = StreamDeckProfiles.Routed(commands, (_, name, hold) => offered.Contains(name) && hold == 0)
+        var routed = StreamDeckProfiles.Routed(commands, (_, name, hold) => offered.Contains(name) && hold == 0, proven: true)
             .ToDictionary(c => c.Id);
 
         Assert.True(routed["spaceship_movement/v_toggle_landing_system"].Game);
@@ -239,6 +239,88 @@ public class GameRouteRunTests : IDisposable
         Assert.False(string.IsNullOrEmpty(run.Message));
         // The word the key shows for a moment (1.3.58); a press that goes by key has none.
         Assert.Equal(word, run.Word);
+    }
+
+    /// <summary>
+    /// The list the game gave on 2026-12-19 (build 5.0.205.33738, 191 actions)
+    /// named every door action while its user.cfg had no actions line and it
+    /// had never run a press: the doors were left with no key and nothing to
+    /// run them. The door names and map are the real list's.
+    /// </summary>
+    private static Task<(Microsoft.AspNetCore.Builder.WebApplication App, string Endpoint)> Doors(TriggerStatus answer) =>
+        TelemetryActionsTests.Serve(async (method, body, context) =>
+        {
+            if (method == TelemetryActions.ListMethod)
+            {
+                await TelemetryActionsTests.Reply(context, TelemetryActions.EncodeList(
+                [
+                    new("v_open_all_doors", "seat_general", false),
+                    new("v_close_all_doors", "seat_general", false),
+                    new("v_toggle_all_doors", "seat_general", false),
+                    new("v_lock_all_doors", "seat_general", false),
+                ]));
+                return;
+            }
+            await TelemetryActionsTests.Reply(context, TelemetryActions.EncodeTriggerResult(answer));
+        });
+
+    private static DeckCommand Unbound(string id) =>
+        new(id, "seat_general", id, "", "press", "No supported keyboard or mouse binding. Bind this action in Star Citizen, then refresh.");
+
+    private static Dictionary<string, DeckCommand> Deck(GameRoute route) =>
+        StreamDeckProfiles.Routed([Unbound("seat_general/v_open_all_doors"), Unbound("seat_general/v_eject")],
+            (map, name, hold) => route.Offer(map, name, hold).Game, route.Proven).ToDictionary(c => c.Id);
+
+    [Fact]
+    public async Task Listed_doors_are_offered_a_key_until_the_game_has_run_a_press()
+    {
+        var (app, endpoint) = await Doors(TriggerStatus.Failed);
+        await using var _ = app;
+        var setup = await Ready(endpoint);
+
+        // A press still asks the game first...
+        Assert.True(setup.Route.Offer("seat_general", "v_open_all_doors").Game);
+        // ...but no page may say the game runs it: the free-key finder, voice
+        // and the MFD ask Runs, and offer the doors a key.
+        Assert.False(setup.Route.Proven);
+        Assert.False(setup.Route.Runs("seat_general", "v_open_all_doors"));
+        Assert.True(setup.Route.OnceSwitchedOn("seat_general", "v_open_all_doors"));
+        Assert.False(setup.Route.OnceSwitchedOn("seat_general", "v_eject"));
+
+        var deck = Deck(setup.Route);
+        var doors = deck["seat_general/v_open_all_doors"];
+        Assert.False(doors.Game);
+        Assert.True(doors.GameOnceOn);
+        // Still a problem, so the deck page offers it a key, in words that name the switch too.
+        Assert.Equal(StreamDeckProfiles.NotYetRun, doors.Problem);
+        Assert.Contains("Game Telemetry Actions", doors.Problem);
+        Assert.False(deck["seat_general/v_eject"].GameOnceOn);
+
+        // The refusal says what is assumed: nothing has ever run, so the switch is probably off.
+        Live(setup.Telemetry);
+        var run = await setup.Route.RunAsync("seat_general", "v_open_all_doors");
+        Assert.True(run.UseKey);
+        Assert.Contains("Game Telemetry Actions is probably off", run.Message);
+        Assert.Contains("user.cfg", run.Message);
+    }
+
+    [Fact]
+    public async Task Once_the_game_has_run_a_press_the_doors_are_its_and_need_no_key()
+    {
+        var (app, endpoint) = await Doors(TriggerStatus.Ok);
+        await using var _ = app;
+        var setup = await Ready(endpoint);
+        Live(setup.Telemetry);
+
+        Assert.True((await setup.Route.RunAsync("seat_general", "v_close_all_doors")).Ran);
+
+        Assert.True(setup.Route.Proven);
+        Assert.True(setup.Route.Runs("seat_general", "v_open_all_doors"));
+        Assert.False(setup.Route.OnceSwitchedOn("seat_general", "v_open_all_doors"));
+        var doors = Deck(setup.Route)["seat_general/v_open_all_doors"];
+        Assert.True(doors.Game);
+        Assert.False(doors.GameOnceOn);
+        Assert.Null(doors.Problem);
     }
 
     [Fact]

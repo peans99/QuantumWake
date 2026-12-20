@@ -212,10 +212,20 @@ public sealed class VoiceCommandService(
         PressKey(heard, settings, command, plan, via, "");
     }
 
-    /// <summary>Whether the game's list, as kept, runs this command as voice presses it (1.3.54).</summary>
+    /// <summary>
+    /// Whether the game runs this command as voice presses it (1.3.54): on its
+    /// list and proven on this build (1.4.21, <see cref="GameRoute.Runs"/>), so
+    /// a command the list names while the game's actions are off is still
+    /// offered a key.
+    /// </summary>
     private bool ByGame(VoiceCommand c) =>
-        route is not null && route.Offer(c.ActionMap, c.Action,
-            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds)).Game;
+        route is not null && route.Runs(c.ActionMap, c.Action,
+            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds));
+
+    /// <summary>On the game's list, not yet proven (1.4.21): the game can run it once Game Telemetry Actions is on.</summary>
+    private bool OnceSwitchedOn(VoiceCommand c) =>
+        route is not null && route.OnceSwitchedOn(c.ActionMap, c.Action,
+            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds));
 
     private static (string Map, string Name)? SplitAction(string? id)
     {
@@ -416,6 +426,7 @@ public sealed class VoiceCommandService(
                     key = plan.Shown,
                     canPress = plan.CanPress,
                     game = ByGame(c),
+                    gameOnceOn = OnceSwitchedOn(c),
                     why = plan.Why,
                     fromProfile = plan.FromProfile,
                     says = SpokenFor(c),

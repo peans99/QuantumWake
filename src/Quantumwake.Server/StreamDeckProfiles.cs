@@ -21,7 +21,7 @@ public sealed record DeckPressBody(string? Action, int? HoldMs = null, bool Tap 
 
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
     double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null, bool Game = false,
-    string? Live = null, string? Style = null)
+    string? Live = null, string? Style = null, bool GameOnceOn = false)
 {
     public DeckAppearance Appearance => StreamDeckProfiles.Appearance(Id, Group, Label);
 
@@ -664,7 +664,11 @@ public static class StreamDeckProfiles
     /// <param name="pressUrl">Where the plugin asks the app to have the game run a key (1.3.54); null builds keys that only press.</param>
     /// <param name="pages">What the preview arranged, by folder; see <see cref="DeckExport.Pages"/>.</param>
     private static List<DeckCommand> Routed(List<DeckCommand> commands, GameRoute route) =>
-        Routed(commands, (map, name, hold) => route.Offer(map, name, hold).Game);
+        Routed(commands, (map, name, hold) => route.Offer(map, name, hold).Game, route.Proven);
+
+    /// <summary>What a command with no key says while the game lists it but has not run a press yet (1.4.21).</summary>
+    public const string NotYetRun =
+        "No key yet. Star Citizen lists this, but has not run a press for the app on this build: Game Telemetry Actions is probably off. Give it a key, or turn that option on in the game (Options, Comms, FOIP, VR & Head Tracking) and press it once.";
 
     /// <summary>
     /// The commands with the game's route marked (1.3.54): <see cref="DeckCommand.Game"/>
@@ -672,13 +676,21 @@ public static class StreamDeckProfiles
     /// with no key made usable by that alone. A key it has is kept, for when
     /// the game is not running or has Game Telemetry Actions off.
     /// </summary>
-    internal static List<DeckCommand> Routed(List<DeckCommand> commands, Func<string, string, double, bool> offers) =>
+    /// <remarks>
+    /// Only once the game has run a press on this build (<paramref name="proven"/>,
+    /// 1.4.21). Before that a listed command is <see cref="DeckCommand.GameOnceOn"/>:
+    /// one with no key keeps a problem, in words that name both ways out, so
+    /// the page still offers it a key. The real list came whole with the
+    /// game's actions switched off, and the doors had neither.
+    /// </remarks>
+    internal static List<DeckCommand> Routed(List<DeckCommand> commands, Func<string, string, double, bool> offers, bool proven) =>
         commands.Select(c =>
         {
             var slash = c.GameAction.IndexOf('/');
             if (slash <= 0 || slash == c.GameAction.Length - 1) return c;
             var hold = DeckHold(new DeckPressBody(c.GameAction, c.Hold, c.Tap ?? (c.Activation == "tap")), c.HoldFor);
             if (hold is null || !offers(c.GameAction[..slash], c.GameAction[(slash + 1)..], hold.Value)) return c;
+            if (!proven) return c with { GameOnceOn = true, Problem = c.Key.Length == 0 ? NotYetRun : c.Problem };
             return c with { Game = true, Problem = c.Key.Length == 0 ? null : c.Problem };
         }).ToList();
 

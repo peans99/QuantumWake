@@ -399,6 +399,32 @@ Which keys qualify (`GameRunsKeys.Find`):
   Drive (Hold) kept RAlt + F5 when the list said it was not holdable;
 - **on the game's list for this build**, in its own action map.
 
+**The list is not the switch** (1.4.21). The first real 5.0 list, read on
+2026-12-19 from build 5.0.205.33738, holds 191 actions, 5 of them holdable,
+and every door action (`v_open_all_doors`, `v_close_all_doors`,
+`v_toggle_all_doors`, `v_lock_all_doors`, `v_unlock_all_doors`,
+`v_toggle_all_doorlocks` and the port locks). The game sent it with no actions
+line in user.cfg and before it had run a single press. Until 1.4.21 the pages
+took the list at its word: the free-key finder offered the doors no key, the
+deck marked them GAME, and a door button was left with neither a key nor a
+game that would run it. Nicolas: "still can't map the door".
+
+Now a listed command counts as run by the game only once the game has run a
+press for the app on the installed build (`GameRoute.Runs`). Until then it is
+"the game can run this once Game Telemetry Actions is on": a press still asks
+the game first, but the free-key finder offers it a key, voice and the MFD
+count it as needing one, and on the deck page a door with no key says both
+ways out and has *Give it a key* beside *Or let the game run it*, which leads
+to this card's *Add the line*. A key given in the meantime is one of the app's
+chords on an action the game runs, so once the proof lands this card finds it
+and offers to take it off.
+
+Of his 44 keyboard bindings on the app's chord pool, the real list covers 26.
+The 18 it does not are the six shield-raise actions and the shield reset,
+missile mode, toggle guns mode, toggle quantum mode, the mining fire and
+throttle, and the six hand-tractor actions: those keep their keys whatever the
+game's switch says.
+
 Nothing is offered until the game has run an action for the app on the
 installed build (`TelemetryActionService.Proof`). The list alone does not show
 that Game Telemetry Actions is on. The game's Options can switch it on without

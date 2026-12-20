@@ -64,6 +64,7 @@ public static class GameActions
     {
         var plan = voice.PlanFor(command);
         var game = Offered(command, voice, lib, route);
+        var onceOn = !game && OnceSwitchedOn(command, voice, lib, route);
         var spare = plan.CanPress || game ? null : voice.SpareKeysFor([command]).FirstOrDefault();
         return new
         {
@@ -71,18 +72,31 @@ public static class GameActions
             label = command.Phrase,
             key = plan.Shown,
             canPress = plan.CanPress,
-            // Runs through the game's own action call (1.3.54), key or not.
+            // Runs through the game's own action call (1.3.54), key or not -
+            // proven on this build (1.4.21), not merely on its list.
             game,
-            why = plan.Why,
+            // On the list, not proven: the game can run it once Game
+            // Telemetry Actions is on, and until then it needs a key.
+            gameOnceOn = onceOn,
+            why = onceOn && !plan.CanPress ? $"No key, and Star Citizen has not run a press for the app yet. Give it a key, or {GameRoute.SwitchHelp}." : plan.Why,
             fromProfile = plan.FromProfile,
             spare = spare is null ? null : new { actionMap = command.ActionMap, action = command.Action, input = spare.Input, shown = spare.Shown },
         };
     }
 
-    /// <summary>Whether the game's list, as kept, would run this command as it is pressed (1.3.54).</summary>
+    /// <summary>
+    /// Whether the game runs this command as it is pressed (1.3.54), so it
+    /// needs no key: on the list as kept, and proven on this build (1.4.21,
+    /// <see cref="GameRoute.Runs"/>).
+    /// </summary>
     private static bool Offered(VoiceCommand command, VoiceCommandService voice, LogLibrary lib, GameRoute? route) =>
-        route is not null && route.Offer(command.ActionMap, command.Action,
-            VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action)).Game;
+        route is not null && route.Runs(command.ActionMap, command.Action,
+            VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action));
+
+    /// <summary>On the game's list but not yet proven to run (1.4.21): a key until Game Telemetry Actions shows it is on.</summary>
+    private static bool OnceSwitchedOn(VoiceCommand command, VoiceCommandService voice, LogLibrary lib, GameRoute? route) =>
+        route is not null && route.OnceSwitchedOn(command.ActionMap, command.Action,
+            VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action));
 
     /// <summary>The game actions bound to either Cougar, once each.</summary>
     private static List<VoiceCommand> CougarCommands(LogLibrary lib, ControlProfile? profile) =>
@@ -110,8 +124,14 @@ public static class GameActions
             if (!game.UseKey)
                 return Results.Ok(new { sent = game.Ran, route = "game", key = "the game", why = game.Ran ? null : game.Message, word = game.Word });
             var plan = voice.PlanFor(command);
+            // No key, and the game did not run it: its own reason first, which
+            // before any proof says Game Telemetry Actions is probably off
+            // (1.4.21), then what would make the press work.
             if (!plan.CanPress)
-                return Results.Ok(new { sent = false, needsKey = true, why = plan.Why, action = Describe(body.Id!, command, voice, lib, route) });
+                return Results.Ok(new { sent = false, needsKey = true,
+                    why = OnceSwitchedOn(command, voice, lib, route) ? $"{game.Message}; it has no key either" : plan.Why,
+                    actionsOff = OnceSwitchedOn(command, voice, lib, route),
+                    action = Describe(body.Id!, command, voice, lib, route) });
             // Off the request thread's clock but awaited: a hold-to-fire action
             // keeps its key down for its threshold, and the page waits to say so.
             var pressed = await Task.Run(() => voice.PressPlan(plan));
@@ -135,7 +155,9 @@ public static class GameActions
                 .DistinctBy(c => c.Id)
                 .Where(c => !HasOwnKey(voice.PlanFor(c)))
                 // One the game runs for itself needs no key (1.3.54): with the
-                // game closed it is not pressed either way.
+                // game closed it is not pressed either way. Runs, not merely
+                // listed (1.4.21): the list came whole with the game's actions
+                // switched off, and the doors were left with neither.
                 .Where(c => !Offered(c, voice, lib, route))
                 .ToList();
             // A key given already, in an import file the game has not loaded,
