@@ -75,7 +75,7 @@ public sealed class OwnFoldersTests
     }
 
     [Fact]
-    public void A_folder_can_open_from_a_top_level_folder_one_level_down()
+    public void A_folder_can_open_from_a_top_level_folder()
     {
         var page = DeckPage();
         page.Do("openDeckSectionForm();");
@@ -86,9 +86,9 @@ public sealed class OwnFoldersTests
 
         Assert.Equal("Flight", page.Text("deckTree(deckSelected()).parent['Approach']"));
         Assert.Contains("Approach", page.Text("deckExportPages()['Flight'][0].join()"));
-        // A folder that opens from another is not offered as a parent: one level is as deep as it goes.
+        // Since 1.4.51 a folder inside one of the app's can hold one of his own (NestedFoldersTests).
         page.Do("openDeckSectionForm();");
-        Assert.DoesNotContain("Approach", page.Text("__dom.node('#deck-section-parent').options.map((o) => o.value).join()"));
+        Assert.Contains("Approach", page.Text("__dom.node('#deck-section-parent').options.map((o) => o.value).join()"));
     }
 
     [Fact]
@@ -205,12 +205,14 @@ public sealed class OwnFoldersTests
         Assert.Equal("Pads", page.Text("actionsArranging.sections.find((s) => s.parent === 'Flight').name"));
         Assert.True(page.Truth("actionDecks(actionsData).find((d) => d.id === 'Flight').panels.some((p) => p.commands.some((c) => c.id === 'section:Pads'))"));
 
-        // A folder inside another is no home for a third, and is not offered to itself.
+        // Since 1.4.51 a folder inside a deck is a home for a third, listed after its deck by the way to it.
         page.Do("actionsOpenDeck('section:Pads');" + Band("folder"));
-        Assert.Equal("=Its own deck|Pad=Inside Pad|Flight=Inside Flight|Combat=Inside Combat", page.Text(Where));
+        Assert.Equal("=Its own deck|Pad=Inside Pad|Flight=Inside Flight|Pads=Inside Flight › Pads|Combat=Inside Combat", page.Text(Where));
+        Assert.Equal("Pads", page.Text("__dom.node('#actions-folder-where').value"));
         page.Do(Band("folder-cancel"));
+        // A folder is not offered to itself.
         page.Do("actionsOpenDeck('section:Pad'); openActionsFolderForm('Pad');");
-        Assert.Equal("=Its own deck|Flight=Inside Flight|Combat=Inside Combat", page.Text(Where));
+        Assert.Equal("=Its own deck|Flight=Inside Flight|Pads=Inside Flight › Pads|Combat=Inside Combat", page.Text(Where));
     }
 
     [Fact]

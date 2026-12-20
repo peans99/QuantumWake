@@ -683,8 +683,9 @@ two cannot drift.
 
 While arranging, *+ New folder* makes one: a name, a picture from the same
 14 folder icons the Stream Deck page offers, and where it goes: *Its own
-deck* (a chip of its own) or *Inside* the deck on screen (a folder key there,
-one level down at most). A key picked up when the folder is made goes into
+deck* (a chip of its own) or *Inside* the deck on screen (a folder key there;
+since 1.4.51 a folder can open inside one of his folders too, three levels
+at most, docs/stream-deck.md *How deep a folder goes*). A key picked up when the folder is made goes into
 it. A key put down on a folder key moves into that folder. A folder key
 picked up shows *Open folder* to arrange what is inside. Taking a folder key
 off removes the folder, and its keys go back to their own decks; a key
@@ -703,10 +704,12 @@ decks stand with the others of their category.
 Since 1.4.49 *Where* offers every deck the folder can open from, not only
 the one on screen (`actionsFolderHosts`): each chip's deck, the app's and his
 own, in chip order, with the deck on screen picked to start with. Your keys
-and On foot are left out, since the Stream Deck has no folder for either, and
-so are a folder that already opens from a deck, the folder itself, and - for
-a folder that holds folders - every deck, since that would put its folders
-two deep.
+and On foot are left out, since the Stream Deck has no folder for either.
+Since 1.4.51 his folders a level down are offered too, each after its deck
+by the way to it (*Inside Laser › Cracking*), but not one already three
+deep, the folder itself, one inside it, or anywhere a folder it holds would
+end up deeper than three. A folder opened inside another leads with the way
+back to the one it opens from, and its top deck's chip stays lit.
 
 A tablet wears a suggestion as it wears any layout. Arranged there, the copy
 is kept as *This screen's own*, since a tablet cannot write to the app.

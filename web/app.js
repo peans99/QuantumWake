@@ -45158,7 +45158,8 @@ function actionDecks(data, mine = actionsMine, layout = actionsSectionsNow()) {
     id: ACTIONS_SECTION + section.name, title: section.name, section,
     panels: [{ title: section.name, commands: (section.keys || []).map((id) => byId.get(id)).filter(Boolean) }],
   }));
-  const deckFor = (name) => (decks.some((d) => d.id === name) ? name : sections.some((s) => s.name === name && !s.parent) ? ACTIONS_SECTION + name : null);
+  // His folders open from his own too (1.4.51), as deep as the deck builds them.
+  const deckFor = (name) => (decks.some((d) => d.id === name) ? name : sections.some((s) => s.name === name) ? ACTIONS_SECTION + name : null);
   for (const deck of ownDecks) {
     const parent = deck.section.parent ? deckFor(deck.section.parent) : null;
     if (parent) deck.parent = parent;
@@ -45318,7 +45319,8 @@ function renderActions() {
 
   const chips = $('#actions-decks');
   // A folder that opens from a deck has no chip of its own: its deck's stays lit while it is open.
-  const under = decks.find((d) => d.id === shown)?.parent || shown;
+  let under = shown;
+  for (let n = 0, up = decks.find((d) => d.id === under)?.parent; up && n < 8; n++, up = decks.find((d) => d.id === under)?.parent) under = up;
   chips.replaceChildren(...decks.filter((deck) => !deck.parent).map((deck) => {
     const chip = el('button', `actions-deck${deck.section ? ' own' : ''}`, deck.title);
     chip.type = 'button';
@@ -46304,15 +46306,26 @@ function renderActionsFolderForm() {
 /**
  * The decks a folder can open from, in the order their chips stand: every deck
  * of the first rank, the app's and his own, but Your keys and On foot, which
- * the Stream Deck has no folder for. One level, as on the deck: not a folder
- * that opens from another, not the folder itself, and nowhere at all for one
- * that already holds folders, which would put those two deep.
+ * the Stream Deck has no folder for, and since 1.4.51 his folders a level down
+ * as well, each after the deck it opens from. As deep as SECTION_LEVELS and no
+ * deeper, counting the folders already inside the one being placed; never the
+ * folder itself or one inside it.
  */
 function actionsFolderHosts(decks, editing = null) {
   const sections = actionsArranging?.sections || [];
-  if (editing && sections.some((s) => s.parent === editing)) return [];
-  return decks.filter((d) => !d.parent && d.id !== 'mine' && d.id !== 'foot' && d.section?.name !== editing)
-    .map((d) => ({ id: d.id, value: d.section ? d.section.name : d.id, title: String(d.title).replace(/\s+/g, ' ') }));
+  const below = editing ? sectionHeight(editing, sections) : 0;
+  const level = (d) => (d.section ? sectionLevel(d.section.name, sections) : 1);
+  const fits = (d) => d.id !== 'mine' && d.id !== 'foot' && !(editing && d.section && sectionWithin(d.section.name, editing, sections))
+    && level(d) + 1 + below <= SECTION_LEVELS;
+  const title = (d) => String(d.title).replace(/\s+/g, ' ');
+  const out = [];
+  const walk = (d, way, n = 0) => {
+    if (n > 8) return;
+    if (fits(d)) out.push({ id: d.id, value: d.section ? d.section.name : d.id, title: [...way, title(d)].join(' › ') });
+    for (const child of decks.filter((c) => c.parent === d.id)) walk(child, [...way, title(d)], n + 1);
+  };
+  for (const d of decks.filter((x) => !x.parent)) walk(d, []);
+  return out;
 }
 
 function openActionsFolderForm(editing = null) {
@@ -48015,6 +48028,37 @@ function sectionsInOrder(sections, looks = [], categories = []) {
   for (const s of sections) { const c = sectionCategoryId(s, looks, categories); if (!first.has(c)) first.set(c, first.size); }
   return sections.map((s, i) => ({ s, i })).sort((a, b) => first.get(sectionCategoryId(a.s, looks, categories)) - first.get(sectionCategoryId(b.s, looks, categories)) || a.i - b.i).map((p) => p.s);
 }
+/*
+ * How deep his folders go (1.4.51), DeckSections.MaxLevel rule for rule: 1 on
+ * the first page, 2 inside a top-level folder (the app's or his), 3 inside one
+ * of those. The Stream Deck opens folders in folders as deep as anyone nests
+ * them; the limit is ours, and both pages offer only what it allows.
+ */
+const SECTION_LEVELS = 3;
+/** Where one of his folders stands: 1 on the first page; a ring reads as 1. */
+function sectionLevel(name, sections) {
+  const byName = new Map(sections.map((s) => [s.name, s]));
+  let level = 1;
+  for (let at = byName.get(name), seen = new Set([name]); at?.parent; level++) {
+    if (!byName.has(at.parent)) return level + 1;   // one of the app's: it stands on the first page
+    if (seen.has(at.parent) || level > 8) return 1;
+    seen.add(at.parent);
+    at = byName.get(at.parent);
+  }
+  return level;
+}
+/** How many levels of his own folders stand inside this one: 0 for none. */
+function sectionHeight(name, sections, depth = 0) {
+  if (depth > 8) return 0;
+  const inside = sections.filter((s) => s.parent === name && s.name !== name);
+  return inside.length ? 1 + Math.max(...inside.map((s) => sectionHeight(s.name, sections, depth + 1))) : 0;
+}
+/** Whether a folder is this one or stands somewhere inside it. */
+function sectionWithin(name, root, sections) {
+  const byName = new Map(sections.map((s) => [s.name, s]));
+  for (let at = name, n = 0; at && n < 10; at = byName.get(at)?.parent, n++) if (at === root) return true;
+  return false;
+}
 /**
  * A folder's category and picture (1.4.46). The categories are a fixed
  * list, each in its colour; the pictures are every icon the deck's keys are
@@ -48124,24 +48168,47 @@ const deckSectionsInOrder = () => sectionsInOrder(deckSections, deckLooks, deckC
 /**
  * The folders the deck holds, in the order they first appear, and the one each
  * opens from ('' for the deck's first page) - StreamDeckProfiles.Tree, rule for
- * rule. A parent is there when it has keys of its own or two of its children
- * are; otherwise its one child stands where it would have, since a folder that
- * holds a single folder is a press for nothing.
+ * rule. A parent is there when it has keys of its own or two of the folders
+ * inside it are; otherwise its one child stands where it would have, since a
+ * folder that holds a single folder is a press for nothing. As deep as the
+ * parents go (1.4.51): his folders open from his own, SECTION_LEVELS deep.
  */
 function deckTree(chosen) {
   // The pilot's folders stand even before they hold a key, so there is a page to drop one on.
   const present = [...new Set([...deckSectionsInOrder().map(s => s.name), ...chosen.map(deckFolderOf)])];
-  const holds = (parent) => present.includes(parent) || present.filter(g => deckParentOf(g) === parent).length >= 2;
-  const folders = [], parent = {};
-  for (const group of present) {
-    const up = deckParentOf(group);
-    if (up && holds(up)) {
-      if (!folders.includes(up)) { folders.push(up); parent[up] = DECK_HOME; }
-      parent[group] = up;
-    } else if (!(group in parent)) parent[group] = DECK_HOME;
-    if (!folders.includes(group)) folders.push(group);
-  }
+  // A ring in a choice nobody tidied stops where it comes round.
+  const above = (group) => {
+    const out = [];
+    for (let up = deckParentOf(group); up && up !== group && !out.includes(up) && out.length < 8; up = deckParentOf(up)) out.push(up);
+    return out;
+  };
+  const known = [...new Set(present.flatMap(g => [g, ...above(g)]))];
+  const held = new Map();
+  const holds = (folder) => {
+    if (held.has(folder)) return held.get(folder);
+    held.set(folder, false);
+    const yes = present.includes(folder)
+      || known.filter(k => k !== folder && deckParentOf(k) === folder && (present.includes(k) || holds(k))).length >= 2;
+    held.set(folder, yes);
+    return yes;
+  };
+  const folders = [], parent = {}, placing = new Set();
+  const place = (group) => {
+    if (group in parent || placing.has(group)) return;
+    placing.add(group);
+    let at = above(group).find(holds) || DECK_HOME;
+    if (at !== DECK_HOME) { place(at); if (!(at in parent)) at = DECK_HOME; }
+    parent[group] = at;
+    folders.push(group);
+  };
+  for (const group of present) place(group);
   return { folders, parent, children: (name) => folders.filter(f => parent[f] === name) };
+}
+/** The pages the preview passes through to reach a folder: the first page, then each folder it opens from. */
+function deckTrailTo(folder, tree = deckTree(deckSelected())) {
+  const ups = [];
+  for (let up = tree.parent[folder]; up && ups.length < 8 && !ups.includes(up); up = tree.parent[up]) ups.unshift(up);
+  return [{ group: null, offset: 0 }, ...ups.map((group) => ({ group, offset: 0 }))];
 }
 
 /* Folders as pages of cells (1.2.127), the same pages the profile is built
@@ -48365,8 +48432,9 @@ function deckTakeOff(folder, from) {
   if (!cell || cell === '<' || cell === '>') return false;
   const tree = deckTree(deckSelected());
   if (tree.folders.includes(cell)) {
-    // A folder goes with everything in it, the folders that open from it included.
-    for (const c of deckSelected()) { const f = deckFolderOf(c); if (f === cell || tree.parent[f] === cell) deckSelection.delete(c.id); }
+    // A folder goes with everything in it, the folders inside it included, however deep.
+    const inside = (f) => { for (let at = f, n = 0; at && n < 10; at = tree.parent[at], n++) if (at === cell) return true; return false; };
+    for (const c of deckSelected()) if (inside(deckFolderOf(c))) deckSelection.delete(c.id);
   } else {
     deckSelection.delete(cell);
     // Off a folder of the pilot's too: ticked again, it goes back to its own.
@@ -48383,8 +48451,7 @@ function deckDragCommand(command) {
   const tree = deckTree(deckSelected()), folder = deckFolderOf(command);
   if (tree.folders.includes(folder)) {
     if (deckPreviewGroup !== folder) {
-      const up = tree.parent[folder];
-      deckPreviewTrail = [{ group: null, offset: 0 }, ...(up ? [{ group: up, offset: 0 }] : [])];
+      deckPreviewTrail = deckTrailTo(folder, tree);
       deckPreviewGroup = folder; deckPreviewOffset = 0;
     }
   } else { deckPreviewTrail = []; deckPreviewGroup = null; deckPreviewOffset = 0; }
@@ -48944,8 +49011,11 @@ function deckIcon(appearance) {
 let deckSectionForm = null;   // { editing: name or null, look }
 function deckSectionParents(editing) {
   const tree = deckTree(deckSelected());
-  return tree.folders.filter((f) => tree.parent[f] === DECK_HOME && f !== editing && !deckParents[f] && f !== DECK_FOLLOW
-    && !(deckSectionNamed(f)?.parent));
+  // Deep enough for the folder and every level already inside it (1.4.51).
+  const below = editing ? sectionHeight(editing, deckSections) : 0;
+  const level = (f) => (deckSectionNamed(f) ? sectionLevel(f, deckSections) : tree.parent[f] === DECK_HOME ? 1 : SECTION_LEVELS);
+  return tree.folders.filter((f) => !deckParents[f] && f !== DECK_FOLLOW && !(editing && sectionWithin(f, editing, deckSections))
+    && level(f) + 1 + below <= SECTION_LEVELS);
 }
 function renderDeckSections() {
   const list = $('#deck-sections-list');
@@ -48985,7 +49055,12 @@ function renderDeckSections() {
   const before = parent.value || editing?.parent || '';
   parent.textContent = '';
   parent.append(new Option(tx('The first page'), ''));
-  for (const f of deckSectionParents(deckSectionForm.editing)) parent.append(new Option(deckGroups.get(f)?.title?.replace(/\s+/g, ' ') || f, f));
+  const named = (f) => deckGroups.get(f)?.title?.replace(/\s+/g, ' ') || f;
+  // One inside another reads as the way to it: Mining › Rocks.
+  for (const f of deckSectionParents(deckSectionForm.editing)) {
+    const up = deckSectionNamed(f)?.parent;
+    parent.append(new Option(up ? named(up) + ' › ' + named(f) : named(f), f));
+  }
   parent.value = before;
   $('#deck-section-looks').replaceChildren(sectionPickers(deckLooks, deckCategories, deckSectionForm));
   $('#deck-section-save').textContent = deckSectionForm.editing ? tx('Save folder') : tx('Add folder');
@@ -49025,7 +49100,7 @@ function saveDeckSection() {
   } else {
     deckSetSections([...deckSections, { name, look: form.look, category: form.category, parent, keys: [] }]);
     // Straight to its page, where commands from the list are dropped.
-    deckPreviewTrail = parent ? [{ group: null, offset: 0 }, { group: parent, offset: 0 }] : [{ group: null, offset: 0 }];
+    deckPreviewTrail = deckTrailTo(name);
     deckPreviewGroup = name; deckPreviewOffset = 0;
   }
   deckSectionForm = null;
@@ -49169,8 +49244,8 @@ function renderDeckPreview() {
   $('#deck-open').disabled = !chosen.length;
   const preview = $('#deck-preview'); preview.textContent = ''; preview.style.setProperty('--deck-columns', columns);
   if (deckPreviewGroup && !groups.includes(deckPreviewGroup) && !(deckPreviewGroup === DECK_FOLLOW && deckFollowOn())) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
-  const above = deckPreviewGroup ? tree.parent[deckPreviewGroup] : '';
-  $('#deck-preview-location').textContent = above ? above + ' › ' + deckPreviewGroup : deckPreviewGroup || 'Star Citizen';
+  const way = deckPreviewGroup ? deckTrailTo(deckPreviewGroup, tree).slice(1).map((t) => t.group) : [];
+  $('#deck-preview-location').textContent = deckPreviewGroup ? [...way, deckPreviewGroup].join(' › ') : 'Star Citizen';
   $('#deck-preview-home').disabled = !deckPreviewGroup && !deckPreviewOffset;
   const detail = $('#deck-key-detail'); detail.textContent = tx('Select a key to read its full label and binding. Drag a key to move it, a command from the list to place it, or a key back onto the list to take it off.');
   const folder = deckPreviewGroup ?? DECK_HOME, model = $('#deck-model').value;
@@ -49278,8 +49353,7 @@ $('#deck-sections-list')?.addEventListener('click', (event) => {
   const name = button.dataset.section, what = button.dataset.sectionDo;
   if (what === 'edit') return openDeckSectionForm(name);
   if (what === 'remove') return removeDeckSection(name);
-  const parent = deckSectionNamed(name)?.parent;
-  deckPreviewTrail = parent ? [{ group: null, offset: 0 }, { group: parent, offset: 0 }] : [{ group: null, offset: 0 }];
+  deckPreviewTrail = deckTrailTo(name);
   deckPreviewGroup = name; deckPreviewOffset = 0;
   renderDeckPreview();
 });

@@ -112,7 +112,7 @@ public static class StreamDeckSections
         return names;
     }
 
-    /// <summary>The app's folders that open from another: one level is as deep as a folder goes.</summary>
+    /// <summary>The app's folders that open from another, and Follow Me: the app lays those out, and none holds a folder of his.</summary>
     private static readonly HashSet<string> NotParents = new(StreamDeckProfiles.Parents.Keys.Append(StreamDeckProfiles.FollowFolder), StringComparer.Ordinal);
 
     /// <summary>What a request names, tidied against this install's commands.</summary>

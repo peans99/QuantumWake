@@ -949,8 +949,9 @@ stand beside command keys in it. The Cargo run's *Take-off & landing* page
 has ten keys and radar altitude, vertical speed and speed. Shields and Power
 are never renamed, so they keep the shape of the game's own screens. A
 folder of the pilot's cannot take a name the app already uses (a folder of
-that name would merge with it), and it opens one level down at most: from
-the first page or from a top-level folder, as `Tree` and the preview build.
+that name would merge with it), and it stands at most three levels deep
+(since 1.4.51; one level before, see *How deep a folder goes*), as `Tree`
+and the preview build.
 A key dragged from the list onto such a folder's page moves into it. Dragged
 off, it goes back to its own folder.
 
@@ -972,10 +973,61 @@ Renaming carries the folder's keys, its arranged pages and the folders that
 open from it. Removing it gives its keys back to their own folders, still
 ticked. The name rules are one function on both pages (`sectionNameProblem`):
 the app's own folder names, Follow Me, Live, Back, More and Star Citizen are
-refused, as is a second folder of the same name in any case. One level down
-is as deep as it goes; a folder that opens from another is not offered as a
-parent. What is saved is the `DeckSection` list a suggestion uses, in the
+refused, as is a second folder of the same name in any case. How deep it
+can go is *How deep a folder goes*, below. What is saved is the `DeckSection` list a suggestion uses, in the
 saved choice beside the selection.
+
+## How deep a folder goes (1.4.51)
+
+"Allow also user to create sub section of button on stream deck and action":
+until 1.4.51 a folder of his opened from the first page or a top-level
+folder, and no deeper. The question was whether the Stream Deck itself
+allows more, on a profile as the app writes it. It does.
+
+**What the Stream Deck software does with folders in folders**, read from the
+profiles on this machine (`%APPDATA%\Elgato\StreamDeck\ProfilesV3`, read
+only, nothing written, 2026-12-20). A folder key is the
+`com.elgato.streamdeck.profile.openchild` action naming a page; the page it
+opens has `com.elgato.streamdeck.profile.backtoparent` where Back is. The
+app writes exactly those two actions, so a folder key of ours is a folder key
+of the software's.
+
+| Profile | Device | Pages | Deepest | Pages by depth 0, 1, 2, ... |
+|---|---|---|---|---|
+| `SCK3_MK1-2_15-5x3` (a Star Citizen profile from elsewhere) | 15-key, `20GAA9902` | 87 | 7 | 10, 24, 23, 14, 8, 4, 2, 1 |
+| `DCS` | 15-key, `20GAA9902` | 95 | 4 | 1, 14, 60, 18, 1 |
+| Quantum Wake, four imported copies | 15-key, `20GAA9902` | 17 to 23 | 2 (*Ship Systems › Power*, *Ground Vehicle › More*) | 1, 8-9, 7-12 |
+
+Every page below the first had a Back key and no folder key named a page
+that was not there, in all six. The deep chains are the software's own
+*Create Folder* keys, the action the app writes. So the software opens folders seven deep
+and walks back out the same way; the limit is not the deck's.
+
+**What the app builds now.** Three levels of his: a folder on the first page,
+one inside it (or inside one of the app's top-level folders), one inside
+that (`DeckSections.MaxLevel`, `SECTION_LEVELS` on the page). The limit is
+ours, and two of his own levels is the sub section asked for; each level is
+another Back press mid-fight. Deeper than that is brought up to the first
+page when a choice is read (`Tidy`), as is a ring of folders opening from
+each other, where it comes round. The app's children (Power, Shields,
+Doors, Scan, Tractor Beam, the Live folders) and Follow Me still take no
+folder of his: the app lays those out.
+
+**The forms offer only what fits.** *Opens from* on the Stream Deck page
+and *Where* on the Actions page list a level-2 folder by the way to it
+(*Laser › Cracking*), never a level-3 one, never the folder itself or one
+inside it, and for a folder that already holds folders only where all of
+them still fit.
+
+**Checked** (2026-12-20, on a copy of this install's data, nothing sent to
+his Stream Deck): Mining run with *Cracking* inside *Laser* and
+*Overcharge* inside *Cracking* exported for the 15-key (`20GAA9902`) and
+the XL (`20GAT9901`); walked folder key by folder key from the first page,
+each came out 3 deep (*Laser › Cracking › Overcharge*), pages by depth 1,
+4, 1, 1, every page below the first with Back, no key naming a missing
+page. A unit test walks a built profile the same way on both models. Not
+checked: pressing through it on a real deck, and an XL in the hand - there
+is no XL profile on this machine.
 
 ## Categories and pictures (1.4.46)
 

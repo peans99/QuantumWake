@@ -9,7 +9,8 @@ namespace Quantumwake.Data;
 /// </summary>
 /// <param name="Name">What the folder key says. Never one of Quantum Wake's own folder names.</param>
 /// <param name="Look">The picture, one of <see cref="DeckSections.Looks"/>: the icons the deck's keys are drawn with.</param>
-/// <param name="Parent">"" or null to stand on the first page; else the top-level folder it opens from.</param>
+/// <param name="Parent">"" or null to stand on the first page; else the folder it opens from: one of the app's top-level
+/// folders, or one of the pilot's no deeper than <see cref="DeckSections.MaxLevel"/> allows.</param>
 /// <param name="Keys">Command ids, in the order they stand. A key is in one folder only.</param>
 /// <param name="Follow">The situations (Follow Me's ids) the Actions page opens this folder for while following the game.</param>
 /// <param name="Category">One of <see cref="DeckSections.Categories"/> (1.4.46): its colour, and the folders it stands with.
@@ -23,6 +24,17 @@ public static class DeckSections
     public const int MaxName = 24;
     public const int MaxKeys = 64;
     private const int MaxId = 160;
+
+    /// <summary>
+    /// How deep a folder of the pilot's can stand (1.4.51): 1 on the deck's
+    /// first page, 2 inside a top-level folder (the app's or his), 3 inside
+    /// one of those. The Stream Deck software opens folders inside folders
+    /// as deep as anyone has nested them - a profile on this machine goes
+    /// seven deep (docs/stream-deck.md) - so the limit is ours: two of his
+    /// own levels is the "sub section" asked for, and every level costs a
+    /// Back press in the middle of a fight.
+    /// </summary>
+    public const int MaxLevel = 3;
 
     /// <summary>
     /// The categories a folder can belong to (1.4.46), the way the app
@@ -77,12 +89,13 @@ public static class DeckSections
     /// <summary>
     /// What is worth keeping: a plain name no other folder has, a look from
     /// the list, keys that are plain ids and in this folder only (the first
-    /// folder to name a key keeps it), and a parent one level up at most.
+    /// folder to name a key keeps it), and a parent no deeper than
+    /// <see cref="MaxLevel"/>.
     /// </summary>
     /// <param name="reserved">Folder names the app already uses; a folder by one of those names is dropped,
     /// since the deck would build two folders as one.</param>
-    /// <param name="notParents">Folders that open from another, which a folder cannot open from:
-    /// one level below the first page is as deep as the deck and the preview build.</param>
+    /// <param name="notParents">The app's folders that open from another, which a folder cannot open from:
+    /// they are the app's, laid out as the app lays them.</param>
     public static IReadOnlyList<DeckSection> Tidy(IEnumerable<DeckSection?>? sections, ISet<string>? reserved = null, ISet<string>? notParents = null)
     {
         var kept = new List<DeckSection>();
@@ -100,17 +113,33 @@ public static class DeckSections
             kept.Add(new DeckSection(name, look, Clean(section.Parent, 60) ?? "", keys, follow, category));
             if (kept.Count == MaxSections) break;
         }
-        // Parents once every name is known: a folder cannot open from itself, from
-        // a folder that opens from another, or from one of the app's own children.
-        var top = kept.Where(s => s.Parent!.Length == 0).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        var nested = kept.Where(s => s.Parent!.Length > 0).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        return kept.Select(s =>
+        // Parents once every name is known. A folder cannot open from itself,
+        // from one of the app's children, from one of his by the wrong case,
+        // round a ring, or deeper than MaxLevel: any of those stands on the
+        // first page instead, and the folders inside it come up with it.
+        var mine = kept.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        var parentOf = kept.ToDictionary(s => s.Name, s =>
         {
             var parent = s.Parent!;
-            var bad = parent.Length > 0 && (parent == s.Name || nested.Contains(parent) || notParents?.Contains(parent) == true
-                || names.Contains(parent) && !top.Contains(parent));
-            return bad ? s with { Parent = "" } : s;
-        }).ToList();
+            var bad = parent.Length > 0 && (parent == s.Name || notParents?.Contains(parent) == true || names.Contains(parent) && !mine.Contains(parent));
+            return bad ? "" : parent;
+        }, StringComparer.Ordinal);
+        var level = new Dictionary<string, int>(StringComparer.Ordinal);
+        int Level(string name, HashSet<string> path)
+        {
+            if (level.TryGetValue(name, out var known)) return known;
+            var parent = parentOf[name];
+            int at;
+            if (parent.Length == 0) at = 1;
+            // One of the app's folders: it stands on the first page, so this one is a level down.
+            else if (!mine.Contains(parent)) at = 2;
+            else if (!path.Add(parent)) { parentOf[name] = ""; at = 1; }
+            else at = Level(parent, path) + 1;
+            if (at > MaxLevel) { parentOf[name] = ""; at = 1; }
+            return level[name] = at;
+        }
+        foreach (var s in kept) Level(s.Name, new HashSet<string>(StringComparer.Ordinal) { s.Name });
+        return kept.Select(s => s.Parent == parentOf[s.Name] ? s : s with { Parent = parentOf[s.Name] }).ToList();
     }
 
     private static string? Clean(string? text, int max)

@@ -340,29 +340,47 @@ public static class StreamDeckProfiles
     /// <summary>
     /// The folders a deck holds, in the order they first appear, and the one
     /// each opens from (<see cref="HomePages"/> for the deck's first page).
-    /// A parent is there when it has keys of its own or two of its children
-    /// are; otherwise its one child stands where the parent would have, since
-    /// a folder that holds a single folder is a press for nothing. One level:
-    /// the preview builds the same tree from the same map, so what it shows
-    /// is what is built.
+    /// A parent is there when it has keys of its own or two of the folders
+    /// inside it are; otherwise its one child stands where the parent would
+    /// have, since a folder that holds a single folder is a press for
+    /// nothing. As deep as the parents go (1.4.51): the pilot's folders can
+    /// open from his own, and <see cref="DeckSections.Tidy"/> keeps that to
+    /// <see cref="DeckSections.MaxLevel"/>. The preview builds the same tree
+    /// from the same map (deckTree), so what it shows is what is built.
     /// </summary>
     public static (List<string> Folders, Dictionary<string, string> Parent) Tree(IEnumerable<string> groups,
         IReadOnlyDictionary<string, string>? parents = null)
     {
         var Parents = parents ?? StreamDeckProfiles.Parents;
         var present = groups.Distinct().ToList();
-        bool Holds(string parent) => present.Contains(parent) || present.Count(g => Parents.TryGetValue(g, out var p) && p == parent) >= 2;
-        var folders = new List<string>(); var parentOf = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var group in present)
+        // A ring in a map nobody tidied stops where it comes round, as does anything past eight.
+        List<string> Above(string group)
         {
-            if (Parents.TryGetValue(group, out var parent) && Holds(parent))
-            {
-                if (!folders.Contains(parent)) { folders.Add(parent); parentOf[parent] = HomePages; }
-                parentOf[group] = parent;
-            }
-            else parentOf.TryAdd(group, HomePages);
-            if (!folders.Contains(group)) folders.Add(group);
+            var above = new List<string>();
+            for (var at = group; Parents.TryGetValue(at, out var up) && up.Length > 0 && up != group && !above.Contains(up) && above.Count < 8; at = up) above.Add(up);
+            return above;
         }
+        var known = present.SelectMany(g => Above(g).Prepend(g)).Distinct().ToList();
+        var held = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool Holds(string folder)
+        {
+            if (held.TryGetValue(folder, out var yes)) return yes;
+            held[folder] = false;
+            yes = present.Contains(folder)
+                || known.Count(k => k != folder && Parents.TryGetValue(k, out var p) && p == folder && (present.Contains(k) || Holds(k))) >= 2;
+            return held[folder] = yes;
+        }
+        var folders = new List<string>(); var parentOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var placing = new HashSet<string>(StringComparer.Ordinal);
+        void Place(string group)
+        {
+            if (parentOf.ContainsKey(group) || !placing.Add(group)) return;
+            var at = Above(group).FirstOrDefault(Holds) ?? HomePages;
+            if (at != HomePages) { Place(at); if (!parentOf.ContainsKey(at)) at = HomePages; }
+            parentOf[group] = at;
+            folders.Add(group);
+        }
+        foreach (var group in present) Place(group);
         return (folders, parentOf);
     }
     /// <summary>

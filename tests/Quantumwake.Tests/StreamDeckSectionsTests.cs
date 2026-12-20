@@ -122,18 +122,134 @@ public sealed class StreamDeckSectionsTests
     }
 
     [Fact]
-    public void A_folder_opens_one_level_down_at_most()
+    public void A_folder_opens_from_his_own_as_deep_as_three_levels_and_no_deeper()
     {
         var sections = StreamDeckSections.ForDeck([
             new DeckSection("Run", "flight", ""),
             new DeckSection("Landing", "flight", "Run"),
             new DeckSection("Deeper", "flight", "Landing"),
+            new DeckSection("Too deep", "flight", "Deeper"),
             new DeckSection("In power", "power", "Power"),
             new DeckSection("In flight", "flight", "Flight"),
+            new DeckSection("Below flight", "flight", "In flight"),
+            new DeckSection("Under that", "flight", "Below flight"),
             new DeckSection("Itself", "flight", "Itself"),
+            new DeckSection("Wrong case", "flight", "run"),
         ], Presets());
 
-        Assert.Equal(["", "Run", "", "", "Flight", ""], sections.Select(s => s.Parent));
+        // Level 3 stands; the fourth comes up to the first page, and so does a
+        // folder inside one of the app's children or itself. The app's Flight
+        // stands on the first page, so a folder inside it is level 2.
+        Assert.Equal(["", "Run", "Landing", "", "", "Flight", "In flight", "", "", ""], sections.Select(s => s.Parent));
+        Assert.Equal(3, DeckSections.MaxLevel);
+    }
+
+    [Fact]
+    public void A_ring_of_folders_is_broken_where_it_comes_round()
+    {
+        var sections = DeckSections.Tidy([
+            new DeckSection("A", "flight", "B"),
+            new DeckSection("B", "flight", "C"),
+            new DeckSection("C", "flight", "A"),
+        ]);
+        Assert.Equal(["B", "C", ""], sections.Select(s => s.Parent));
+    }
+
+    [Fact]
+    public void A_folder_saved_one_level_down_loads_as_it_was()
+    {
+        var saved = new[]
+        {
+            new DeckSection("Fight", "combat", "", ["preset/Combat/decoy"]),
+            new DeckSection("Spares", "command", "Fight", ["preset/Combat/noise"]),
+            new DeckSection("Approach", "flight", "Flight", ["preset/Flight/atc"]),
+        };
+        Assert.Equal(["", "Fight", "Flight"], StreamDeckSections.ForDeck(saved, Presets()).Select(s => s.Parent));
+    }
+
+    [Fact]
+    public void The_tree_places_a_folder_inside_his_folder_inside_the_apps_and_keeps_the_apps_own_as_before()
+    {
+        var parents = StreamDeckSections.Parents(DeckSections.Tidy([
+            new DeckSection("Approach", "flight", "Flight"),
+            new DeckSection("Pads", "dock", "Approach"),
+        ]));
+        var (folders, parent) = StreamDeckProfiles.Tree(["Approach", "Pads", "Flight", "Power", "Shields"], parents);
+        Assert.Equal(["Flight", "Approach", "Pads", "Ship Systems", "Power", "Shields"], folders);
+        Assert.Equal(["", "Flight", "Approach", "", "Ship Systems", "Ship Systems"], folders.Select(f => parent[f]));
+
+        // Flight with nothing of its own and one folder inside: the folder stands where Flight would have.
+        (folders, parent) = StreamDeckProfiles.Tree(["Approach", "Pads"], parents);
+        Assert.Equal(["Approach", "Pads"], folders);
+        Assert.Equal(["", "Approach"], folders.Select(f => parent[f]));
+
+        // A ring in a map nobody tidied still ends.
+        (folders, parent) = StreamDeckProfiles.Tree(["A", "B"], new Dictionary<string, string> { ["A"] = "B", ["B"] = "A" });
+        Assert.Equal(2, folders.Count);
+        Assert.Contains("", folders.Select(f => parent[f]));
+    }
+
+    /// <summary>
+    /// The deck as the Stream Deck software reads it: from the first page,
+    /// through each folder key to the page it names. Three of his levels
+    /// built, on the 15-key and the XL, every page reachable, every page
+    /// below the first with Back, no key naming a page that is not there.
+    /// </summary>
+    [Theory]
+    [InlineData("15")]
+    [InlineData("xl")]
+    public void Three_levels_are_built_as_folders_in_folders_each_with_its_way_back(string model)
+    {
+        var commands = Presets().Select(c => c with { Key = "n", Problem = null }).ToList();
+        var sections = StreamDeckSections.ForDeck([
+            new DeckSection("Ore run", "mining", "", ["preset/Mining/mining_fire"], Category: "mining"),
+            new DeckSection("Rocks", "scan", "Ore run", ["preset/Scan/ping"], Category: "mining"),
+            new DeckSection("Cracking", "warning", "Rocks", ["preset/Combat/decoy"], Category: "mining"),
+            new DeckSection("Approach", "flight", "Flight", ["preset/Flight/atc"], Category: "flying"),
+            new DeckSection("Pads", "dock", "Approach", ["preset/Flight/gear"], Category: "flying"),
+        ], commands);
+        Assert.Equal(["", "Ore run", "Rocks", "Flight", "Approach"], sections.Select(s => s.Parent));
+        var ids = sections.SelectMany(s => s.Keys!).Append("preset/Flight/dock").ToHashSet();
+        var picked = StreamDeckSections.Apply(commands, sections).Where(c => ids.Contains(c.Id)).ToList();
+
+        using var zip = new ZipArchive(new MemoryStream(StreamDeckProfiles.Build(model, picked, null, sections: sections)));
+        var pages = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        string? first = null;
+        foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith("manifest.json")))
+        {
+            using var stream = entry.Open();
+            var json = JsonDocument.Parse(stream).RootElement.Clone();
+            var parts = entry.FullName.Split('/');
+            if (parts.Length == 2) first = json.GetProperty("Pages").GetProperty("Pages")[0].GetString();
+            else if (parts.Length == 4 && parts[1] == "Profiles") pages[parts[2]] = json;
+        }
+        Assert.NotNull(first);
+
+        var depth = new Dictionary<string, int>(StringComparer.Ordinal);
+        var dangling = 0;
+        void Walk(string id, string name, int level, HashSet<string> seen)
+        {
+            if (!pages.TryGetValue(id, out var page)) { dangling++; return; }
+            depth[name] = level;
+            var actions = page.GetProperty("Controllers")[0].GetProperty("Actions").EnumerateObject().ToList();
+            if (level > 0)
+                Assert.Equal("com.elgato.streamdeck.profile.backtoparent", actions.Single(a => a.Name == "0,0").Value.GetProperty("UUID").GetString());
+            foreach (var key in actions.Select(a => a.Value).Where(a => a.GetProperty("UUID").GetString() == "com.elgato.streamdeck.profile.openchild"))
+            {
+                var child = key.GetProperty("Settings").GetProperty("ProfileUUID").GetString()!;
+                if (seen.Add(child)) Walk(child, key.GetProperty("Name").GetString()!, level + 1, seen);
+            }
+        }
+        Walk(first!, "Star Citizen", 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { first! });
+
+        Assert.Equal(0, dangling);
+        Assert.Equal(1, depth["Ore run"]);
+        Assert.Equal(2, depth["Rocks"]);
+        Assert.Equal(3, depth["Cracking"]);
+        Assert.Equal(1, depth["Flight"]);
+        Assert.Equal(2, depth["Approach"]);
+        Assert.Equal(3, depth["Pads"]);
+        Assert.Equal(3, depth.Values.Max());
     }
 
     [Fact]
