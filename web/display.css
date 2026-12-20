@@ -126,9 +126,8 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
 #compass text.north { fill: var(--glow); }
 #compass .lubber { fill: var(--ink); stroke: none; }
 .faces .disc { fill: rgba(12, 32, 42, .45); stroke: #12303c; stroke-width: 1; }
-.faces .face-track, .faces .face-level { stroke-width: 11; filter: none; }
+.faces .face-track, .faces .face-level { stroke-width: 11; }
 .faces.fight .face-track, .faces.fight .face-level { stroke-width: 16; }
-.faces .face-level.warn, .faces .face-level.danger { filter: none; }
 .faces.off .face-level { opacity: .35; }
 .faces .face-none { fill: none; stroke: #1e3a47; stroke-width: 2; stroke-dasharray: 3 9; }
 #hull .hull-icon { fill: #55c3e0; opacity: 1; }
@@ -204,7 +203,6 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
 .gauge-cell { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .3); min-width: 0; }
 .gauge-cell svg { width: calc(var(--u) * 11); height: calc(var(--u) * 11); overflow: visible; }
 .gauge-cell .label { font-size: calc(var(--u) * 1.3); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-.gauge .arc, .gauge .arc.warn, .gauge .arc.danger { filter: none; }
 .gauge text.mid { font-size: 26px; }
 .gauge text.big { font-size: 26px; }
 .gauge .track, .gauge .arc { stroke-width: 8; }

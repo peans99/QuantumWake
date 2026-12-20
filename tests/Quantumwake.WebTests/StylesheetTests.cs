@@ -172,6 +172,49 @@ public class StylesheetTests
         Assert.Matches(@"\.edge button\.on b\s*\{[^}]*background:[^}]*box-shadow: inset 0 0 0 1px", css);
     }
 
+    /// <summary>
+    /// Nothing inside an MFD page blurs either (1.4.36). 1.3.72 and 1.4.23 took
+    /// the frame's and the legends' glows away, and the pages kept theirs: a
+    /// drop-shadow under every arc, shield face, lamp, hostile chip and route
+    /// node, in mfd.css and in mfd-draw.css, which the cockpit display shares.
+    /// A shadow may draw a line - inset, a 0-blur ring, or the 1px outline
+    /// round a picture - but not a halo.
+    /// </summary>
+    [Theory]
+    [InlineData("mfd.css")]
+    [InlineData("mfd-draw.css")]
+    [InlineData("display.css")]
+    public void Mfd_pages_draw_without_a_blur(string name)
+    {
+        var css = System.Text.RegularExpressions.Regex.Replace(Css(name), @"/\*.*?\*/", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        // The see-through cockpit display (1.4.35) edges its words in black so
+        // they read over the game behind the window: a shadow, not a glow.
+        css = System.Text.RegularExpressions.Regex.Replace(css, @"html\.clear[^{}]*\{[^{}]*\}", "");
+        Assert.DoesNotContain("text-shadow", css);
+        Assert.DoesNotMatch(@"filter\s*:[^;}]*blur\(", css);
+        foreach (System.Text.RegularExpressions.Match shadow in System.Text.RegularExpressions.Regex.Matches(css, @"drop-shadow\(\s*\S+\s+\S+\s+([\d.]+)(px)?"))
+            Assert.True(double.Parse(shadow.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 1, $"{name}: {shadow.Value}) blurs");
+        foreach (System.Text.RegularExpressions.Match shadow in System.Text.RegularExpressions.Regex.Matches(css, @"box-shadow\s*:\s*([^;}]+)"))
+            foreach (var part in System.Text.RegularExpressions.Regex.Split(shadow.Groups[1].Value, @",\s*(?![^()]*\))"))
+            {
+                var p = part.Trim();
+                if (p == "none" || p.StartsWith("inset") || p.StartsWith("var(")) continue;
+                var lengths = p.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                Assert.True(lengths.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(lengths[2], @"^0(px)?$"), $"{name}: box-shadow {p} blurs");
+            }
+    }
+
+    /// <summary>What the lamps' halos said is still said without them: lit is a fill, and flashing blinks.</summary>
+    [Fact]
+    public void Mfd_lamps_are_lit_by_their_fill_and_flash_by_blinking()
+    {
+        var css = Css("mfd.css");
+        Assert.Matches(@"#instrument \.lamp\.minor \{[^}]*background: linear-gradient\(180deg, #ffc777", css);
+        Assert.Matches(@"#instrument \.lamp\.major \{[^}]*background: linear-gradient\(180deg, #ff6f61", css);
+        Assert.Matches(@"#instrument \.lamp\.flash \{[^}]*animation: qw-lamp-flash", css);
+        Assert.Matches(@"\.instruments \.chip\.hostile \{[^}]*fill: #d93a2f", Css("mfd-draw.css"));
+    }
+
     private static int CountOf(string text, string token)
     {
         var count = 0;

@@ -2,12 +2,19 @@
    the dashboard's Instruments card (1.2.113). Cyan for a reading, amber for a
    caution, red hostile, green a lamp that is simply on, the frame's dim blue
    for scales and tracks. Whoever shows them sets --glow, --hot and --muted;
-   how big they are is the page's business, not this file's. */
+   how big they are is the page's business, not this file's.
+   No blur under anything (1.4.36). 1.3.72 took the MFD frame's own glows
+   away, but this file still put a drop-shadow under every arc, shield face,
+   gun, hull segment, hostile chip and route node, so the pages stayed soft
+   inside a crisp frame (Nicolas, 2026-12-19: the glow "we remove on others").
+   Each of those already said its meaning by colour, fill or weight - a lit
+   segment is filled, a hostile chip is red, an active route dashes and
+   moves - so the blur only ever repeated it. */
 svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; font-family: inherit; }
 .instruments .track { stroke: #12303c; stroke-width: 7; }
-.instruments .arc { stroke: var(--glow); stroke-width: 7; filter: drop-shadow(0 0 2px rgb(89 206 224 / .4)); }
-.instruments .arc.warn { stroke: #ffb054; fill: none; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
-.instruments .arc.danger { stroke: #ff5a4d; fill: none; filter: drop-shadow(0 0 3px rgba(255, 90, 77, .6)); }
+.instruments .arc { stroke: var(--glow); stroke-width: 7; }
+.instruments .arc.warn { stroke: #ffb054; fill: none; }
+.instruments .arc.danger { stroke: #ff5a4d; fill: none; }
 .instruments text.danger { fill: #ff5a4d; }
 .instruments text.ok { fill: #4fd48a; }
 /* BODY (1.2.122): the readout boxes, and a heart that beats at the rate read. */
@@ -18,7 +25,7 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments .heart { fill: #ff5a4d; stroke: none; transform-box: fill-box; transform-origin: center; animation: qw-beat var(--beat, 1s) ease-in-out infinite; }
 @keyframes qw-beat { 0%, 50%, 100% { transform: scale(1); } 12% { transform: scale(1.3); } 26% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .instruments .heart { animation: none; } }
-.instruments .fill.warn { stroke: #ffb054; fill: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
+.instruments .fill.warn { stroke: #ffb054; fill: #ffb054; }
 .instruments .tick { stroke: #3f6b7d; stroke-width: 1.5; }
 .instruments .max { stroke: #ff5a4d; stroke-width: 2.5; }
 .instruments .needle { stroke: var(--hot); stroke-width: 2.5; }
@@ -40,34 +47,32 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments .gear { stroke: var(--hot); stroke-width: 1.8; }
 .instruments .gear.moving { animation: qw-gear-moving 1s steps(2, start) infinite; }
 .instruments .shield { stroke: #2a5568; stroke-width: 2; stroke-dasharray: 5 6; }
-.instruments .shield.on { stroke: var(--glow); stroke-width: 3; stroke-dasharray: none; fill: rgba(53, 200, 240, .07);
-  filter: drop-shadow(0 0 6px rgba(53, 200, 240, .55)); }
+.instruments .shield.on { stroke: var(--glow); stroke-width: 3; stroke-dasharray: none; fill: rgba(53, 200, 240, .07); }
 .instruments .hull { fill: #16313d; stroke: #6f9fb3; stroke-width: 1.5; }
 .instruments .nozzle { fill: #24414d; }
 .instruments .nozzle.on { fill: #ffb054; }
-.instruments .flame { fill: #ff9a3c; filter: drop-shadow(0 0 5px #ff7a1c); }
+.instruments .flame { fill: #ff9a3c; }
 .instruments .gun { fill: #0d1c22; stroke: #3f6b7d; stroke-width: 1.2; }
 .instruments .gun.on { fill: #ffb054; stroke: none; }
-.instruments .gun.ready { fill: #5fe08a; stroke: none; filter: drop-shadow(0 0 3px #5fe08a); }
+.instruments .gun.ready { fill: #5fe08a; stroke: none; }
 .instruments .tape.high { stroke: #3f6b7d; }
 .instruments .column { fill: rgba(53, 200, 240, .18); }
 .instruments .face { stroke: var(--glow); stroke-width: 3; opacity: .45; }
 .instruments .face.step-1 { stroke-width: 5; opacity: .7; }
 .instruments .face.step-2 { stroke-width: 7; opacity: .85; }
 .instruments .face.step-3 { stroke-width: 9; opacity: 1; }
-.instruments .face.last { stroke: var(--hot); filter: drop-shadow(0 0 5px rgba(53, 200, 240, .7)); }
-.instruments.shields.off .face { stroke: #2a5568; stroke-dasharray: 5 6; filter: none; }
+.instruments .face.last { stroke: var(--hot); }
+.instruments.shields.off .face { stroke: #2a5568; stroke-dasharray: 5 6; }
 /* The faces as the game reads them (1.4.15): a dim track per face, and over it an arc as long as the face's share. */
 .instruments .face-track { stroke: #12303c; stroke-width: 7; fill: none; }
-.instruments .face-level { stroke: var(--glow); stroke-width: 7; fill: none; filter: drop-shadow(0 0 3px rgba(53, 200, 240, .55)); }
-.instruments .face-level.warn { stroke: #ffb054; filter: drop-shadow(0 0 3px rgba(255, 176, 84, .6)); }
-.instruments .face-level.danger { stroke: #ff5a4d; filter: drop-shadow(0 0 3px rgba(255, 90, 77, .6)); }
-.instruments.shields.off .face-level { opacity: .35; filter: none; }
+.instruments .face-level { stroke: var(--glow); stroke-width: 7; fill: none; }
+.instruments .face-level.warn { stroke: #ffb054; }
+.instruments .face-level.danger { stroke: #ff5a4d; }
+.instruments.shields.off .face-level { opacity: .35; }
 .instruments .hull-icon { fill: #4fb8d6; stroke: none; opacity: .92; }
 .instruments.shields.off .hull-icon { opacity: .5; }
-/* The packed FLIGHT page (1.4.16). Crisp, as the frame has been since 1.3.72:
-   no blur under the faces or the bars here, colour and weight only. */
-.instruments.packed .face-level, .instruments.packed .face-level.warn, .instruments.packed .face-level.danger { filter: none; }
+/* The packed FLIGHT page (1.4.16): colour and weight only, as every drawing
+   in this file is since 1.4.36. */
 .instruments.packed.shields-off .face-level { opacity: .35; }
 .instruments.packed.fight .face-level, .instruments.packed.fight .face-track { stroke-width: 8; }
 .instruments.packed.cruise .face-level, .instruments.packed.cruise .face-track { stroke-width: 6; }
@@ -99,30 +104,30 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments text.scale.quiet { fill: #5fbf8a; letter-spacing: .1em; }
 .instruments text.big-ish.warn { fill: #ffb054; }
 .instruments text.big-ish.danger { fill: #ff5a4d; }
-.instruments.target.hostile .needle, .instruments.target.hostile .arc { stroke: #ff5a4d; filter: drop-shadow(0 0 3px rgba(255, 90, 77, .6)); }
+.instruments.target.hostile .needle, .instruments.target.hostile .arc { stroke: #ff5a4d; }
 .instruments.target.hostile .hub { fill: #ff5a4d; }
 .instruments .chip { stroke: #2a5568; stroke-width: 1; fill: rgba(8, 24, 32, .6); }
-.instruments .chip.hostile { fill: #d93a2f; stroke: #ff5a4d; filter: drop-shadow(0 0 5px rgba(255, 90, 77, .6)); }
+.instruments .chip.hostile { fill: #d93a2f; stroke: #ff5a4d; }
 .instruments .chip.friendly { fill: #1f6a45; stroke: #5fe08a; }
 .instruments .chip.neutral { fill: #14404f; stroke: var(--glow); }
 .instruments text.chip-text { fill: #e1f6ff; letter-spacing: .14em; }
 .instruments .seg { fill: #0d1c22; stroke: #24414d; stroke-width: 1; }
-.instruments .seg.sound.on { fill: #5fe08a; stroke: none; filter: drop-shadow(0 0 3px #5fe08a); }
-.instruments .seg.damaged.on { fill: #ffb054; stroke: none; filter: drop-shadow(0 0 3px #ffb054); }
-.instruments .seg.critical.on { fill: #ff5a4d; stroke: none; filter: drop-shadow(0 0 4px #ff5a4d); }
+.instruments .seg.sound.on { fill: #5fe08a; stroke: none; }
+.instruments .seg.damaged.on { fill: #ffb054; stroke: none; }
+.instruments .seg.critical.on { fill: #ff5a4d; stroke: none; }
 .instruments .seg.fix.on, .instruments .seg.pip.on { fill: var(--glow); stroke: none; }
 .instruments.route .track { stroke: #2a5568; stroke-width: 3; }
-.instruments.route .track.quantum { stroke: var(--glow); stroke-dasharray: 10 6; filter: drop-shadow(0 0 4px var(--glow)); animation: qw-quantum 1s linear infinite; }
+.instruments.route .track.quantum { stroke: var(--glow); stroke-dasharray: 10 6; animation: qw-quantum 1s linear infinite; }
 @keyframes qw-quantum { to { stroke-dashoffset: -16; } }
 .instruments .node { fill: #0d1c22; stroke: #6f9fb3; stroke-width: 1.5; }
-.instruments .node.next { fill: var(--glow); stroke: var(--hot); filter: drop-shadow(0 0 4px var(--glow)); }
+.instruments .node.next { fill: var(--glow); stroke: var(--hot); }
 .instruments text.mid.lit { fill: #e1f6ff; }
 .instruments .hatch { fill: none; stroke: #3f6b7d; stroke-width: 1; stroke-dasharray: 3 4; }
 .instruments .fill.sold { fill: #5fe08a; }
 .instruments .zone { fill: #0d1c22; stroke: #24414d; stroke-width: 1; }
 .instruments .zone.below.on { fill: #14404f; stroke: var(--glow); }
-.instruments .zone.in.on { fill: #1f6a45; stroke: #5fe08a; filter: drop-shadow(0 0 6px #5fe08a); }
-.instruments .zone.above.on { fill: #7a2a22; stroke: #ff5a4d; filter: drop-shadow(0 0 6px #ff5a4d); }
+.instruments .zone.in.on { fill: #1f6a45; stroke: #5fe08a; }
+.instruments .zone.above.on { fill: #7a2a22; stroke: #ff5a4d; }
 .instruments text.zone-text { fill: #3f6b7d; font-size: 12px; letter-spacing: .14em; }
 .instruments text.zone-text.on { fill: #e1f6ff; }
 .instruments text.big-ish { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; fill: #e1f6ff; }
@@ -142,7 +147,7 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments text.gun-state { font-size: 11px; font-weight: 700; fill: var(--muted); letter-spacing: .08em; }
 .instruments text.gun-state.lit { fill: #5fe08a; }
 .instruments .diamond { fill: none; stroke: #2a5568; stroke-width: 1.5; }
-.instruments .diamond.on { fill: var(--glow); stroke: none; filter: drop-shadow(0 0 3px rgba(53, 200, 240, .6)); }
+.instruments .diamond.on { fill: var(--glow); stroke: none; }
 .instruments.weapons.off .gun-row { stroke-dasharray: 4 5; }
 @keyframes qw-gear-moving { to { visibility: hidden; } }
 /* POWER's gun row (1.2.141): a lamp per gun as the ship picture lights it -
@@ -152,7 +157,7 @@ ul.guns { list-style: none; margin: 0; padding: 0; display: grid; gap: .2em; let
 ul.guns li { display: flex; align-items: baseline; gap: .45em; min-width: 0; }
 ul.guns .guns-head, ul.guns .guns-more { color: var(--muted); }
 ul.guns .gun i { flex: none; width: .62em; height: .62em; border-radius: 50%; border: 1px solid #3f6b7d; align-self: center; }
-ul.guns .gun.ready i { background: #4fd48a; border-color: #4fd48a; box-shadow: 0 0 5px #4fd48a; }
+ul.guns .gun.ready i { background: #4fd48a; border-color: #4fd48a; }
 ul.guns .gun.powered i { background: #ffb054; border-color: #ffb054; }
 ul.guns .gun b { flex: none; color: var(--muted); font-weight: 700; }
 ul.guns .gun span { color: var(--hot); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1405,6 +1405,48 @@ page's ship keeps its 1px outline, which is drawn with drop-shadows but is the
 outline, not a haze. Rendered on the bench before and after: the same page,
 sharper figures, needle and arc, nothing moved.
 
+**The glows inside the pages (1.4.36).** 1.4.23 took the halo off the lit
+legends; what still blurred was inside the pages, because 1.3.72 had cleaned
+`mfd.css` and not `mfd-draw.css`, which draws every gauge and is shared with
+the cockpit display. Found and removed, 34 in all:
+
+- `mfd-draw.css` (22): every gauge arc, caution arc and danger arc; the
+  caution fill; the shield bubble when on; the engine flame; a gun ready on
+  the ship picture; the face hit last; the shield face levels (three); the
+  hostile target's needle and range arc; the HOSTILE chip; the three hull
+  segments; the quantum route and the next node; the mining window's in and
+  above zones; a lit diamond; POWER's gun-row lamp.
+- `mfd.css` (12): the caution panel's amber and red halos (and an older red
+  one under them); the status line's amber warning pill; the hostile target
+  shape; the voice callout card's 40 px inner glow and the strip's 18 px one;
+  the live dot's halo; the stores page's selected group and ready hardpoints;
+  the hostile render and 3D model, whose 6 and 10 px red blur became a crisp
+  1px red outline, the way the stores page outlines its ship, since on a
+  picture in the game's own colours the ring is the only thing saying hostile.
+- `display.css` had none of its own: three `filter: none` overrides that
+  only undid `mfd-draw.css` went with them, and its alert boxes were already
+  inset lines.
+
+No meaning rode on a blur alone. A lit lamp is its amber or red fill and its
+border, and a flashing one blinks once a second (`qw-lamp-flash`); a hostile
+target is red in the chip, needle, arc and shape; a ready gun or hardpoint is
+filled green; an active route dashes and moves; the shield bubble is solid
+and filled when on, dashed when off. `StylesheetTests` now fails on a
+`drop-shadow` over 1px, a `text-shadow`, a `blur()` filter or an outer
+`box-shadow` with a blur in `mfd.css`, `mfd-draw.css` or `display.css`.
+
+Kept, and why: the glass's own lighting (the page's top tint, the dark inset
+vignette, the faint grid and the body's backdrop), which sits under no symbol;
+the 1px edges drawn with inset shadows (lit legends, the selected key's bar,
+the hero reading's bar, the lamps' top line); the stores ship's 1px outline;
+the 380 ms blur a page fades in with when it changes (`mfd.js`), which is
+gone before it can be read; the cockpit display's motion (`#motion` streaks,
+engine glow and boost flare), which is the Now page's motion effect, not a
+reading. Rendered on the bench before and after at the same paused moments
+(hits at 84 s, the lock at 76 s, space at 68 s, and a hostile lock put on the
+page): FLIGHT, POWER, SHIELDS, WEAPONS, LOADOUT, MSL, TARGET, NAV, MAP and
+STATUS.
+
 ### Depth, and the game's answer on the legend (1.3.59)
 
 A layer at the end of `mfd.css` gives the frame depth without moving
