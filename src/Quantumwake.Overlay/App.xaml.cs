@@ -79,7 +79,7 @@ public partial class App : System.Windows.Application
 
         _settings = Settings.Load();
 
-        _tray = new TrayPresence(_settings.ShowOverlay, _settings.ShowDisplay, _settings.DisplayOpacity);
+        _tray = new TrayPresence(_settings.ShowOverlay, _settings.ShowDisplay, _settings.DisplayOpacity, _settings.DisplaySeeThrough);
         _tray.OpenDashboardRequested += OpenDashboard;
         _tray.OverlayToggled += SetOverlayVisible;
         _tray.OverlayPinned += pinned => _overlay?.SetPinned(pinned);
@@ -89,6 +89,17 @@ public partial class App : System.Windows.Application
         _tray.MfdSetupRequested += () => _mfd?.OpenSetup();
         _tray.DisplayToggled += SetDisplayVisible;
         _tray.DisplayPinned += pinned => _display?.SetPinned(pinned);
+        // A window is see-through from the moment it is made or never (WPF
+        // fixes AllowsTransparency before the window is shown), so an open
+        // display is closed and opened again, where it was left.
+        _tray.DisplaySeeThroughChanged += seeThrough =>
+        {
+            _settings = _settings with { DisplaySeeThrough = seeThrough };
+            _settings.Save();
+            if (_display is null) return;
+            SetDisplayVisible(false);
+            SetDisplayVisible(true);
+        };
         _tray.DisplayOpacityChosen += percent =>
         {
             _settings = _settings with { DisplayOpacity = percent };
@@ -419,7 +430,7 @@ public partial class App : System.Windows.Application
         {
             if (_display is null)
             {
-                var window = new DisplayWindow(_displayUrl, _settings.DisplayOpacity);
+                var window = new DisplayWindow(_displayUrl, _settings.DisplayOpacity, _settings.DisplaySeeThrough);
                 window.PinnedChanged += pinned =>
                 {
                     _tray?.SetDisplayPinned(pinned);

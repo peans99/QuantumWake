@@ -206,6 +206,26 @@ public sealed class CockpitDisplayTests
         Assert.Equal(4, (int)page.Number("__fits.length"));
     }
 
+    /// <summary>
+    /// See-through (1.4.35) is the desktop window's to ask for, by the URL:
+    /// a browser or a tablet keeps the opaque page, since a clear page with
+    /// nothing behind it is only a black one.
+    /// </summary>
+    [Fact]
+    public void Only_the_url_makes_the_page_see_through()
+    {
+        foreach (var (search, clear) in new[] { ("", false), ("?clear=1", true), ("?clear=0", false), ("?still=1", false) })
+        {
+            var page = Display();
+            page.Do($"window.innerWidth = 1920; window.innerHeight = 1080; location.search = '{search}';");
+            page.Load("display.js", "bootDisplay();");
+            page.Do("loadSettings();");
+            Assert.Equal(clear, page.Truth("document.documentElement.classList.contains('clear')"));
+        }
+        // A saved setting cannot make a tablet see-through.
+        Assert.DoesNotContain("saved.clear", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "display.js")));
+    }
+
     private static Page SettingsWith(string display, string tablets)
     {
         var page = new Page();

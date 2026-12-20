@@ -39,7 +39,12 @@ function loadSettings() {
   qwd.settings = {
     still: url.has('still') ? url.get('still') !== '0' : !!saved.still,
     look: url.has('look') ? (url.get('look') === '3d' ? '3d' : '') : (saved.look === '3d' ? '3d' : ''),
+    // See-through (1.4.35): the URL's alone, and only the desktop window
+    // asks for it - in a browser or on a tablet there is nothing behind the
+    // page to see, and a clear page there is only a black one.
+    clear: url.get('clear') === '1',
   };
+  document.documentElement.classList.toggle('clear', qwd.settings.clear);
 }
 function saveSettings() {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(qwd.settings)); } catch { /* a private window keeps them for the visit */ }

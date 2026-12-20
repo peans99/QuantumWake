@@ -450,8 +450,9 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.34
+### 1.4.35
 
+- **A see-through cockpit display, to try.** Tick "See-through cockpit display" in the tray menu and the display's window loses its black background: the readings float over whatever is behind, with a dark edge on every letter so they stay readable over a bright sky. Clicks on the empty parts go straight through to what is underneath. Move it by the strip along its top and size it from the corner; pinned, both disappear, and the opacity setting works. It is off by default: it uses noticeably more processor time than the ordinary window, and it has not yet been tried over the game itself, in HDR or in exclusive fullscreen.
 - **A wrong turn to Target now leaves its evidence.** When the MFD turns to the Target page, its record keeps what the screen reader said the target was: the name it read, hostile or not, the range, the likeliest hull. If the page turns with nothing targeted, the next look at the record shows what was misread, without you having to catch it in a screenshot. Kept on your machine only, like the rest of that record.
 - **The app knows when you allowed game actions in the game itself.** Turning on Game Telemetry Actions in Star Citizen's options is enough for the game to run your deck, MFD and voice presses, but Quantum Wake only looked for the line in user.cfg and could tell you to add one you did not need. It now reads the game's own option too, and Settings says which of the two allowed it.
 - **The 3D ship fills its ring on the cockpit display.** With *3D model* picked under the cockpit display's gear, the ship was drawn at about half size near the top of its ring. It now fills the ring and sits in the middle of it, as the outline does, in the wide, strip and upright layouts, and it is framed again when you resize the window. The MFD's LOADOUT page had the same fault: the ship was small and high, and the lines from the weapon boxes pointed at empty space. They now point at the guns.

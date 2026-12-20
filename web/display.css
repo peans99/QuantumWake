@@ -22,6 +22,15 @@
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--void); color: var(--ink); font-family: var(--face); }
 [hidden] { display: none !important; }
 
+/* See-through (1.4.35), for the desktop window over the game: no void, only
+   a faint shade behind the middle, and a dark halo on every letter so a
+   reading stays legible over a bright sky. The warning chips keep their own
+   fills - a warning should not be the thing the game shows through. */
+html.clear, html.clear body { background: transparent; }
+html.clear #display { background: radial-gradient(ellipse 55% 60% at 50% 50%, rgba(4, 7, 12, .5) 0%, rgba(4, 7, 12, 0) 75%); }
+html.clear #display { text-shadow: 0 0 calc(var(--u) * .5) #000, 0 1px 2px #000; }
+html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
+
 #display {
   --u: min(calc(100vh / 90), calc(100vw / 160));
   position: relative; width: 100vw; height: 100vh; display: grid;

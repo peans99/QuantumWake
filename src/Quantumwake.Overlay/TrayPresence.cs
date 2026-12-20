@@ -29,6 +29,7 @@ internal sealed class TrayPresence : IDisposable
     private readonly ToolStripMenuItem _displayItem;
     private readonly ToolStripMenuItem _displayPinItem;
     private readonly ToolStripMenuItem _displayOpacityItem;
+    private readonly ToolStripMenuItem _displaySeeThroughItem;
     private static readonly int[] DisplayOpacities = [100, 90, 75, 60, 45];
     private readonly ToolStripMenuItem _updateItem;
     private readonly ToolStripMenuItem _dashboardItem;
@@ -59,6 +60,7 @@ internal sealed class TrayPresence : IDisposable
     public event Action<bool>? DisplayToggled;
     public event Action<bool>? DisplayPinned;
     public event Action<int>? DisplayOpacityChosen;
+    public event Action<bool>? DisplaySeeThroughChanged;
 
     /// <summary>The tray's answer to "it cannot find my game".</summary>
     public event Action? SetInstallFolderRequested;
@@ -70,7 +72,7 @@ internal sealed class TrayPresence : IDisposable
     /// </summary>
     public event Action? CheckForUpdatesRequested;
 
-    public TrayPresence(bool overlayVisible, bool displayVisible = false, int displayOpacity = 100)
+    public TrayPresence(bool overlayVisible, bool displayVisible = false, int displayOpacity = 100, bool displaySeeThrough = false)
     {
         _overlayItem = new ToolStripMenuItem("Show overlay")
         {
@@ -106,6 +108,8 @@ internal sealed class TrayPresence : IDisposable
             };
             _displayOpacityItem.DropDownItems.Add(choice);
         }
+        _displaySeeThroughItem = new ToolStripMenuItem("See-through cockpit display (the game shows behind it)") { CheckOnClick = true, Checked = displaySeeThrough };
+        _displaySeeThroughItem.CheckedChanged += (_, _) => DisplaySeeThroughChanged?.Invoke(_displaySeeThroughItem.Checked);
 
         _updateItem = new ToolStripMenuItem("Check for updates", null,
             (_, _) => CheckForUpdatesRequested?.Invoke());
@@ -123,6 +127,7 @@ internal sealed class TrayPresence : IDisposable
         menu.Items.Add(_displayItem);
         menu.Items.Add(_displayPinItem);
         menu.Items.Add(_displayOpacityItem);
+        menu.Items.Add(_displaySeeThroughItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_mfdItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -167,6 +172,7 @@ internal sealed class TrayPresence : IDisposable
         _displayItem.Text = DesktopText.T("Show cockpit display");
         _displayPinItem.Text = DesktopText.T("Pin cockpit display (clicks reach the game)");
         _displayOpacityItem.Text = DesktopText.T("Cockpit display opacity when pinned");
+        _displaySeeThroughItem.Text = DesktopText.T("See-through cockpit display (the game shows behind it)");
         _mfdItem.Text = DesktopText.T("MFD setup…");
         _folderItem.Text = DesktopText.T("Set Star Citizen folder…");
         _updateItem.Text = _checking ? DesktopText.T("Checking…") : DesktopText.T("Check for updates");

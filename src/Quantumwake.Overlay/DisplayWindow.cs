@@ -25,13 +25,31 @@ namespace Quantumwake.Overlay;
 /// Opaque unless pinned, then at the opacity chosen in the tray: translucency
 /// is for something sitting over the game, and a display being dragged into
 /// place should be seen as it will look. The alpha is the whole window's,
-/// the overlay's own mechanism (<see cref="NativeWindowStyles.SetWindowAlpha"/>);
-/// WebView2 cannot be given per-pixel transparency through a WPF window.
+/// the overlay's own mechanism (<see cref="NativeWindowStyles.SetWindowAlpha"/>).
+/// </para>
+/// <para>
+/// See-through (1.4.35, off unless ticked in the tray) is the other build of
+/// the window: <c>AllowsTransparency</c> with the visual-hosting
+/// <see cref="WebView2CompositionControl"/>, the page asked for a clear
+/// background, and the game showing between the readings. A probe on
+/// 2026-12-19 (WebView2 SDK 1.0.4370.26) found this the one combination that
+/// does it all: transparent pixels show what is behind and let clicks
+/// through, drawn ones take clicks, and the window's opacity applies. The
+/// ordinary <see cref="WebView2"/> in the same window also showed through,
+/// but no click reached the page anywhere and the opacity did nothing to
+/// it. The price is CPU in the app's own process - about an eighth of a
+/// core more than opaque on the same page and stream - which is why it is
+/// an option (docs/plan-display.md, stage 5). It has no title bar (WPF allows none with
+/// <c>AllowsTransparency</c>), so unpinned it carries its own handle to
+/// drag and a grip to size it.
 /// </para>
 /// </remarks>
 internal sealed class DisplayWindow : Window
 {
-    private readonly WebView2 _browser = new();
+    private readonly IWebView2 _browser;
+    private readonly FrameworkElement _view;
+    private readonly bool _seeThrough;
+    private readonly System.Windows.Controls.Border? _handle;
     private readonly string _url;
     private bool _closed;
     private bool _pinned;
@@ -42,12 +60,28 @@ internal sealed class DisplayWindow : Window
 
     public bool IsPinned => _pinned;
 
-    public DisplayWindow(string url, int opacityPercent)
+    public DisplayWindow(string url, int opacityPercent, bool seeThrough = false)
     {
-        _url = url;
+        _seeThrough = seeThrough;
+        _url = seeThrough ? url + (url.Contains('?') ? "&" : "?") + "clear=1" : url;
         _opacity = DisplayGeometry.ClampOpacity(opacityPercent);
         Title = "Quantum Wake · Cockpit display";
-        Background = Brushes.Black;
+        if (seeThrough)
+        {
+            var composed = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent };
+            _browser = composed;
+            _view = composed;
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+        }
+        else
+        {
+            var plain = new WebView2();
+            _browser = plain;
+            _view = plain;
+            Background = Brushes.Black;
+        }
         MinWidth = 320;
         MinHeight = 180;
         Width = 1280;
@@ -70,7 +104,37 @@ internal sealed class DisplayWindow : Window
             Height = saved.Height;
         }
 
-        Content = _browser;
+        if (seeThrough)
+        {
+            // Its own handle, since there is no title bar to drag: a strip
+            // across the top, gone while pinned.
+            _handle = new System.Windows.Controls.Border
+            {
+                Height = 24,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE0, 0x0A, 0x18, 0x20)),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x23, 0x49, 0x5A)),
+                BorderThickness = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Child = new System.Windows.Controls.TextBlock
+                {
+                    Text = "Cockpit display - drag here to move, size from the corner, pin from the tray",
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9F, 0xB8, 0xC4)),
+                    FontSize = 12, Margin = new Thickness(8, 3, 8, 0), TextTrimming = TextTrimming.CharacterEllipsis
+                }
+            };
+            _handle.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove(); };
+            var grid = new System.Windows.Controls.Grid();
+            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition());
+            System.Windows.Controls.Grid.SetRow(_view, 1);
+            grid.Children.Add(_handle);
+            grid.Children.Add(_view);
+            Content = grid;
+        }
+        else
+        {
+            Content = _view;
+        }
         SourceInitialized += (_, _) => Apply();
         Loaded += async (_, _) =>
         {
@@ -101,7 +165,7 @@ internal sealed class DisplayWindow : Window
                 };
             }
         };
-        Closed += (_, _) => { _closed = true; _browser.Dispose(); };
+        Closed += (_, _) => { _closed = true; ((IDisposable)_browser).Dispose(); };
     }
 
     /// <summary>Pins it out of the way, or takes it back.</summary>
@@ -122,6 +186,20 @@ internal sealed class DisplayWindow : Window
 
     private void Apply()
     {
+        if (_seeThrough)
+        {
+            // WPF owns the layering here (it draws the window with per-pixel
+            // alpha), so the opacity is its Opacity rather than the layered
+            // alpha the opaque build sets, which would fight it.
+            if (_handle is not null) _handle.Visibility = _pinned ? Visibility.Collapsed : Visibility.Visible;
+            ResizeMode = _pinned ? ResizeMode.NoResize : ResizeMode.CanResizeWithGrip;
+            Opacity = _pinned ? _opacity / 100.0 : 1;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
+            {
+                if (!_closed) NativeWindowStyles.SetClickThrough(this, _pinned);
+            });
+            return;
+        }
         WindowStyle = _pinned ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         ResizeMode = _pinned ? ResizeMode.NoResize : ResizeMode.CanResize;
         // Layered and click-through after WPF has finished with its own

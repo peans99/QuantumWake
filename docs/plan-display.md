@@ -280,3 +280,68 @@ the upgrade rules in `OverlayLayoutTests`, the instruments-or-gauges rule,
 the contract as its own card and every preset naming only offered cards in
 `OverlayGlanceTests`, and the strip's headline in `OverlayStripTests`.
 
+## Stage 5 (1.4.35): see-through, as an option
+
+The question was whether the display can be per-pixel transparent - the
+game showing between the readings, as a dedicated screen cannot do - with
+WebView2 SDK 1.0.4370.26 in a WPF window. It can, in one build of the
+window, and it is offered as a tray option, opaque by default.
+
+**The probe** (a throwaway WPF app, 2026-12-19): a lime window of its own
+behind, the probe window on top showing a page with a transparent body and
+a red disc, pixels read back from the screen inside the probe's own area
+and the window under each point asked of `WindowFromPoint`.
+
+| Build | Clear pixel | Disc | Opacity 0.6 on the disc | Click on clear | Click on disc | App CPU, 2 s of rAF |
+| --- | --- | --- | --- | --- | --- | --- |
+| `WebView2`, opaque window | black | red | - | window | window | 16 ms |
+| `WebView2`, `AllowsTransparency` | lime | red | 255,0,0 (none) | through | **through** | 0 ms |
+| `WebView2CompositionControl`, `AllowsTransparency` | lime | red | 153,102,0 (0.6) | through | window | 203 ms |
+
+So the ordinary control does show through, but no click reaches the page
+anywhere and the window's opacity does nothing to it: unusable unpinned.
+The composition control does everything - clear pixels pass clicks through,
+drawn ones take them, `Opacity` applies - for CPU in the app's own process.
+The composition control needs a `windows10.0.17763` target or later; the
+shell's is `10.0.19041.0`. No capture border showed at the window's edges.
+
+**In the app** (sandboxed copy on 31396, the mock streaming): the window
+came up layered (`0xC0108`), the page loaded `display.html?clear=1` with a
+transparent body, and `WindowFromPoint` gave the window on the drag handle
+and on the ship disc and the window beneath on a clear corner. Pinned it
+read `0x80C0028` (click-through, no-activate) and the disc passed clicks
+through; unpinned it took them again. The app process used 1,578 ms of CPU
+in 10 s see-through against 250 ms opaque, the same page and stream: about
+an eighth of a core more. The browser and GPU processes were not measured.
+
+**What it looks like.** The page drops its void and keeps a faint shade
+behind the middle, every letter gets a dark halo, and the warning chips
+keep their fills. Checked on white (the page's own screenshot with a
+transparent background, the worst case for a bright sky): legible. Not
+checked over the running game.
+
+**Decisions not specified:**
+- An option, not the default: the CPU above, and a pilot who has never
+  asked for it should not get a window that clicks through in places.
+- Tray only, not the Settings page: it is a property of the desktop
+  window, which the tray already owns; Settings shows and pins it.
+- Switching it closes and reopens an open window (WPF fixes
+  `AllowsTransparency` before a window is shown), where it was left.
+- No title bar is allowed with `AllowsTransparency`, so unpinned it has a
+  24 px handle across the top and a resize grip, both gone when pinned.
+- Only the URL (`?clear=1`) makes the page clear, never a saved setting: in
+  a browser or on a tablet there is nothing behind it.
+
+**Unverified:** the opacity setting in the app (the probe verified the
+mechanism; reading the app's own pixels would have meant capturing whatever
+else was on the screen); the tray item clicked by hand; the look over the
+running game; behaviour with HDR or with the game in exclusive fullscreen,
+where no window shows over it at all.
+
+The stage 3 finding stands for the opaque window and the overlay: their
+layered alpha does not apply, because `WS_EX_LAYERED` will not stay set
+when added after the window exists. `AllowsTransparency` sets it at
+creation, which is why the see-through build is layered and they are not.
+That suggests the overlay's pinned translucency could be had the same way;
+not tried.
+
