@@ -34,6 +34,30 @@ public sealed class ActionLayoutStoreTests : IDisposable
         Assert.Equal(["preset/Flight/gear", "preset/Ship Systems/power", "preset/Doors/open"], grid.Seen);
     }
 
+    /// <summary>
+    /// A crash part-way through a save used to leave half a file, the next
+    /// start read it as no layouts, and the first save after that wrote the
+    /// empty list over it (1.4.54). The half is now kept beside, and a save
+    /// is the whole file or the old one.
+    /// </summary>
+    [Fact]
+    public void A_file_cut_short_is_set_aside_before_anything_writes_over_it()
+    {
+        new ActionLayoutStore(_dir).Save([new ActionLayout("Desk", Decks("Flight", new ActionGrid(2, ["a", "b"])))]);
+        var path = Assert.Single(Directory.GetFiles(_dir));
+        var whole = File.ReadAllText(path);
+        File.WriteAllText(path, whole[..(whole.Length / 2)]);
+
+        var store = new ActionLayoutStore(_dir);
+        Assert.Empty(store.Layouts);
+        store.Save([new ActionLayout("Phone", Decks("Flight", new ActionGrid(2, ["b", "a"])))]);
+
+        Assert.Equal(whole[..(whole.Length / 2)], File.ReadAllText(path + ".unreadable"));
+        Assert.Equal("Phone", Assert.Single(new ActionLayoutStore(_dir).Layouts).Name);
+        // Written beside and moved over: nothing of the writing is left behind.
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
     [Fact]
     public void Empty_rows_at_the_end_go_but_a_gap_inside_stays()
     {

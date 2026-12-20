@@ -479,6 +479,13 @@ redrawn only when what they say changes.
   replaces it. *Cancel* puts the page back as it was, *Back to Quantum
   Wake's* starts again from the shipped layout, and *Delete this layout*
   removes a saved one. The picker in the headline switches between them.
+- **Written whole (1.4.54).** `now-layouts.json`, `action-layouts.json` and
+  `display-layouts.json` were rewritten in place, so a crash part-way left
+  half a file, the next start read that as no layouts, and the first save
+  after it wrote an empty list over what remained. `LayoutFile` writes
+  beside and moves over, and a file that will not parse is copied to
+  `<name>.unreadable` before anything can write over it. Found by review,
+  not by a lost layout: no install has reported one.
 - **Following the game.** With *Follow the game* on, a saved layout made
   for what the game says the pilot is doing is worn while that lasts, and the
   picked one comes back after; the picker says *wearing ... while ...*. With

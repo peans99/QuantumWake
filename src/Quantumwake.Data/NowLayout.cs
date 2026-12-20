@@ -67,8 +67,7 @@ public sealed partial class NowLayoutStore
             _layouts = kept;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                File.WriteAllText(_path, JsonSerializer.Serialize(kept));
+                LayoutFile.Write(_path, JsonSerializer.Serialize(kept));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -119,7 +118,13 @@ public sealed partial class NowLayoutStore
             if (!File.Exists(_path)) return [];
             return Tidy(JsonSerializer.Deserialize<List<NowLayout>>(File.ReadAllText(_path)));
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException)
+        {
+            // Half a file after a crash is still the pilot's work: kept beside, so the next save cannot write over the only copy.
+            LayoutFile.SetAside(_path);
+            return [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // An unreadable file is no saved layouts, not a broken start.
             return [];

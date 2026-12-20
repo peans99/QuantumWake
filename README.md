@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.53
+### 1.4.54
 
 - **Over the network the app answers only at the PC's own address.** With *Let devices on this network open Quantum Wake* on (or `-Lan`), a tablet reaches the app at the PC's address in digits, as Settings prints it, at the PC's Windows name, or at that name with `.local`. Any other name is now refused, a router's own such as `pc.lan` included: a web page you were reading could otherwise point its own name at your PC and read your history through your browser. If your tablet used such a name, use the address in digits. A web page can also no longer make the app unpack 3D models from the game files behind your back. Telemetry folders are shown to a tablet by their name only, without the path that carries your Windows user name.
 - **Folders inside your own folders.** On the Stream Deck page and the Actions page a folder of yours can now open from another of yours, three levels deep: a Laser folder on the first page, Cracking inside it, Overcharge inside that. The Stream Deck software opens folders inside folders as deep as you like - profiles on this machine go seven deep - so the limit is ours, to keep the way back short. *Opens from* and *Where* offer only places where the folder, and any folders already inside it, still fit.
