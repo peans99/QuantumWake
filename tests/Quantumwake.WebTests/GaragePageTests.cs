@@ -601,6 +601,23 @@ public class GaragePageTests
         Assert.False(page.Truth($"{bracer}.descendants().some(n => n.classList.contains('stealth'))"));
     }
 
+    /// <summary>
+    /// The mark is for the quietest of the parts shown, as its tooltip says.
+    /// It was ranked over every compatible part, so a filter that hid the
+    /// quietest left nothing marked (1.4.59): with terminal sellers only,
+    /// Endo goes and neither Bracer nor Glacier was named.
+    /// </summary>
+    [Fact]
+    public void With_a_filter_on_the_stealth_pick_is_the_quietest_of_the_parts_still_shown()
+    {
+        var page = Bench();
+        page.Do("await selectBenchPort('p1'); __dom.node('#garage-optimise-buyable').checked = true; __dom.node('#garage-optimise-buyable').fire('change');");
+
+        var candidates = "__dom.node('#garage-bench-panel').descendants().filter(n => n.classList.contains('candidate'))";
+        Assert.False(page.Truth($"{candidates}.some(n => n.textContent.includes('Endo'))"));
+        Assert.Equal(1, page.Count($"{candidates}.filter(n => n.descendants().some(d => d.classList.contains('stealth'))).length"));
+    }
+
     /// <summary>The Fleet card's button opens the Garage on that ship rather than a panel of its own.</summary>
     [Fact]
     public void The_fleet_card_opens_the_garage_on_the_ship()

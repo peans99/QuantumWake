@@ -26839,7 +26839,10 @@ function renderBenchPanel() {
     name.append(partChip(part));
     const componentClass = componentClassChip(option.componentClass);
     if (componentClass) name.append(componentClass);
-    const stealth = stealthPickChip(part, garageOptions.options.map((choice) => choice.part));
+    // Among the rows shown, as its tooltip says (1.4.59). Ranked over every
+    // compatible part, a filter that hid the quietest one left no row marked:
+    // with terminal sellers only, the quietest part a pilot can buy went unsaid.
+    const stealth = stealthPickChip(part, rows.map((choice) => choice.part));
     if (stealth) name.append(stealth);
     const pip = pipChip(part, fittedPart);
     if (pip) name.append(pip);

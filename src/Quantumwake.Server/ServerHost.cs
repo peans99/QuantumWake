@@ -2222,7 +2222,7 @@ public static partial class ServerHost
         // What the pilot owns, priced: fleet at in-game purchase prices, kit
         // and stash at item prices, plus what dying costs. Every number here is
         // an estimate built on community prices and says so in the UI.
-        app.MapGet("/api/assets", (LogLibrary lib, UexData uex, UexFeeds feeds) =>
+        app.MapGet("/api/assets", (LogLibrary lib, UexData uex, UexFeeds feeds, ScreenReadingStore readings) =>
         {
             var stats = lib.Stats();
 
@@ -2235,6 +2235,13 @@ public static partial class ServerHost
                 // page says so rather than deciding for the player.
                 rental = feeds.CheapestRental(s.Reference?.Name ?? s.Name)
             }).ToList();
+
+            // A ship known only from a photographed loadout has a card on the
+            // Fleet page and is counted in its roster, but only the flown ones
+            // were priced here (1.4.59): it added nothing to the fleet's value
+            // and its card said "not sold in game" of a ship nobody had looked up.
+            fleet.AddRange(FleetAssets.PhotographedOnly(stats.Ships.Select(s => s.Name), readings.LatestLoadouts().Select(s => s.Loadout?.Ship))
+                .Select(name => new { Name = name, price = uex.VehiclePrice(name), rental = feeds.CheapestRental(name) }));
 
             var loadout = stats.Loadout
                 .SelectMany(slot => slot.Items)
