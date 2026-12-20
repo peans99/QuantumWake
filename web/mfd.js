@@ -1605,8 +1605,10 @@ function drawShipInstruments(figure, m) {
 /* The ship's picture in the Garage's order, as Target draws a lock
    (QwMfd.targetSteps): the paint picked in the Garage, the stock paint's
    render, the class's silhouette, a plain mark. The Hull B, for one, has a
-   render and no silhouette in the game files. Each step only once the one
-   before has failed to load, and only while this is still the ship shown. */
+   render and no icon in the game files; its silhouette is then the outline
+   traced from its own model (1.4.48), as Target and FLIGHT draw it. Each
+   step only once the one before has failed to load, and only while this is
+   still the ship shown. */
 let shipToken = 0;
 function paintShip(holder, m) {
   const token = ++shipToken;
@@ -1632,7 +1634,7 @@ function paintShip(holder, m) {
   mark();
   if (!m.cls) return;
   const cls = encodeURIComponent(m.cls);
-  const picture = { kind: 'silhouette', cls: m.cls, src: `/api/fleet/icons/${cls}`, paints: `/api/fleet/paints/${cls}` };
+  const picture = { kind: 'silhouette', cls: m.cls, src: `/api/fleet/outline/${cls}`, paints: `/api/fleet/paints/${cls}` };
   const steps = QwMfd.targetSteps(picture, garagePictures());
   const loads = (src, shown, next) => {
     const probe = new Image();
@@ -1645,7 +1647,7 @@ function paintShip(holder, m) {
     if (!still()) return;
     const step = steps[index] ?? 'mark', next = () => attempt(index + 1);
     if (step === 'mark') mark();
-    else if (step === 'silhouette') m.icon ? loads(picture.src, masked, next) : next();
+    else if (step === 'silhouette') loads(picture.src, masked, next);
     else if (step === 'stock') fetch(picture.paints)
       .then(r => r.ok ? r.json() : [])
       .then(paints => paints?.[0]?.item ? loads(renderOf(paints[0].item), photo, next) : next())

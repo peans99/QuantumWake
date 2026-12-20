@@ -361,6 +361,27 @@ public sealed class CockpitDisplayTests
         Assert.Equal("Engines,Shields", page.Text("QwDisplay.powerCard({ 'vehicle.state.power.engines': true, 'vehicle.state.power.shield_generators': true, 'vehicle.state.power.weapons': false }, null).systems.filter(s => s.on).map(s => s.name).join()"));
     }
 
+    /// <summary>
+    /// The Target card draws the hull by its own outline (1.4.48), the game's
+    /// icon or the trace of its model, under the Target page's rule: only a
+    /// class the reader gave, a printed name or a guess at 60% or better, and
+    /// a guess drawn fainter, as the "Likely" beside it says.
+    /// </summary>
+    [Fact]
+    public void The_target_card_draws_the_hull_by_its_outline_and_a_guess_fainter()
+    {
+        var page = DisplayPage();
+        page.Do("""
+            globalThis.__card = t => targetCardNode({ state: 'locked', signature: [], ...t });
+            globalThis.__pic = t => __card(t).byClass('hull-pic')[0];
+            """);
+        Assert.Equal("/api/fleet/outline/RSI_Hermes", page.Text("__pic({ name: 'Hermes', cls: 'RSI_Hermes', guessed: false }).src"));
+        Assert.Equal("hull-pic", page.Text("__pic({ name: 'Hermes', cls: 'RSI_Hermes', guessed: false }).className"));
+        Assert.Equal("hull-pic guess", page.Text("__pic({ name: 'Likely Hermes · 72%', cls: 'RSI_Hermes', guessed: true }).className"));
+        // Odds too close to name one hull: no class, no picture, the words only.
+        Assert.Equal(0, page.Count("__card({ name: 'Likely Hermes · 41%', cls: null, guessed: true }).byClass('hull-pic').length"));
+    }
+
     private static Page DisplayPage(string situation = "fight")
     {
         var page = Display();

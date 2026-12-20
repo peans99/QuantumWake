@@ -98,7 +98,23 @@ public sealed class ModelLibrary(GameInstall? install)
         return mesh;
     }
 
-    private readonly ConcurrentDictionary<string, Lazy<byte[]?>> _outlines = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Traces at once. The Fleet page asks for every card's outline together,
+    /// and on a real fleet of 23 hulls twelve have no picture in the files. All
+    /// twelve at once took 2.0 s and put the server's working set up by
+    /// 1.0 GB (1.46 to 2.46); four at a time 3.0 s and 0.7 GB; two at a time
+    /// 4.9 s and 0.5 GB (1.28 to 1.82), on a sixteen-thread machine. It is
+    /// once per hull per patch, on a machine that may be running the game,
+    /// so memory wins: a fleet of dozens costs more seconds, not more
+    /// gigabytes. With the model catalogue not yet loaded the first time
+    /// (about 5 s of the wait whatever the limit) it was 10.6 s and 3.1 GB
+    /// all at once against 9.2 s and 1.8 GB two at a time. Nothing else
+    /// waited: a status request polled throughout never took over 213 ms.
+    /// A hull already traced is a file and does not wait for a slot.
+    /// </summary>
+    internal const int TracesAtOnce = 2;
+
+    private readonly OnceEach<byte[]?> _outlines = new(TracesAtOnce);
 
     /// <summary>
     /// A hull's outline traced from its own model (<see cref="HullSilhouette"/>),
@@ -121,25 +137,30 @@ public sealed class ModelLibrary(GameInstall? install)
     /// So it is traced once, for the hull asked about, from the meshes the
     /// 3D view reads and keeps on disk, and kept beside them under the
     /// archive's stamp: a patch traces again and the old ones are pruned
-    /// with the meshes. Two pages asking at once share one trace.
+    /// with the meshes. Two pages asking at once share one trace, and no
+    /// more than <see cref="TracesAtOnce"/> hulls are traced together.
     /// </para>
     /// </remarks>
-    public byte[]? Outline(string cls)
+    public Task<byte[]?> Outline(string cls)
     {
-        if (!Available || Catalogue.Find(cls) is not { Vehicle: true } entity) return null;
-        return _outlines.GetOrAdd(entity.Class, _ => new Lazy<byte[]?>(() => TraceOutline(entity))).Value;
-    }
-
-    private byte[]? TraceOutline(ModelEntity entity)
-    {
-        var dir = Path.Combine(AppPaths.ForChannel(install!.RootPath), "models", $"{Stamp}-{ModelMesh.Version}");
-        var file = Path.Combine(dir, $"outline-{HullSilhouette.Version}-{entity.Class}.png");
+        if (!Available || Catalogue.Find(cls) is not { Vehicle: true } entity) return Task.FromResult<byte[]?>(null);
+        // Asked for already this run, traced or being traced: that answer.
+        if (_outlines.Asked(entity.Class) is { } asked) return asked;
+        var file = OutlineFile(entity);
         try
         {
-            if (File.Exists(file)) return File.ReadAllBytes(file);
+            if (File.Exists(file)) return Task.FromResult<byte[]?>(File.ReadAllBytes(file));
         }
         catch (IOException) { }
+        return _outlines.Get(entity.Class, () => TraceOutline(entity, file));
+    }
 
+    private string OutlineFile(ModelEntity entity) => Path.Combine(AppPaths.ForChannel(install!.RootPath), "models",
+        $"{Stamp}-{ModelMesh.Version}", $"outline-{HullSilhouette.Version}-{entity.Class}.png");
+
+    private byte[]? TraceOutline(ModelEntity entity, string file)
+    {
+        var dir = Path.GetDirectoryName(file)!;
         var picture = HullSilhouette.Draw(entity, Catalogue.Find, Mesh, ServerHost.Visible);
         if (picture is null) return null;
         try
@@ -456,5 +477,31 @@ public static partial class ServerHost
             if (parts.Count > 1 && model is not null && parts[0].Equals(model, StringComparison.OrdinalIgnoreCase)) parts.RemoveAt(0);
             return string.Join(' ', parts);
         }
+    }
+}
+
+/// <summary>
+/// Work done once for each key and kept, no more than a few pieces at a time:
+/// a second caller for the same key gets the first one's result, and a caller
+/// for another key waits for a slot rather than piling onto the processor.
+/// </summary>
+internal sealed class OnceEach<T>(int atOnce)
+{
+    private readonly ConcurrentDictionary<string, Lazy<Task<T>>> _kept = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _slots = new(atOnce, atOnce);
+
+    /// <summary>The work for <paramref name="key"/> if it was asked for before, done or not; else null.</summary>
+    public Task<T>? Asked(string key) => _kept.TryGetValue(key, out var kept) ? kept.Value : null;
+
+    public Task<T> Get(string key, Func<T> make) =>
+        _kept.GetOrAdd(key, _ => new Lazy<Task<T>>(() => Run(make))).Value;
+
+    private async Task<T> Run(Func<T> make)
+    {
+        // Waited for without holding a thread: a request queued behind two
+        // traces costs the pool nothing while it waits.
+        await _slots.WaitAsync().ConfigureAwait(false);
+        try { return await Task.Run(make).ConfigureAwait(false); }
+        finally { _slots.Release(); }
     }
 }

@@ -235,7 +235,8 @@ public class CombatPagesTests
         e.Execute("var likely = {...live, status:{combat:{...live.status.combat, target:{...live.status.combat.target, class:'ANVL_Paladin', likely:true}}}};");
         Assert.Equal("silhouette", e.Evaluate("QwMfd.targetPicture(likely).kind").AsString());
         Assert.Equal("ANVL_Paladin", e.Evaluate("QwMfd.targetPicture(likely).cls").AsString());
-        Assert.Equal("/api/fleet/icons/ANVL_Paladin", e.Evaluate("QwMfd.targetPicture(likely).src").AsString());
+        // The hull's own outline (1.4.48): its icon, else the trace of its model.
+        Assert.Equal("/api/fleet/outline/ANVL_Paladin", e.Evaluate("QwMfd.targetPicture(likely).src").AsString());
         Assert.True(e.Evaluate("QwMfd.targetPicture(likely).likely").AsBoolean());
         Assert.Equal("hostile", e.Evaluate("QwMfd.targetPicture(likely).tone").AsString());
         Assert.Equal("/api/fleet/paints/ANVL_Paladin", e.Evaluate("QwMfd.targetPicture(likely).paints").AsString());

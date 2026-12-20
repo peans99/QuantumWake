@@ -368,6 +368,8 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
 .card .sig { margin-top: calc(var(--u) * .5); display: flex; gap: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.5); }
 .card .sig small { margin-right: .35em; font-size: .8em; letter-spacing: .12em; color: var(--muted); }
 .card .hull-pic { position: absolute; right: calc(var(--u) * 1); top: calc(var(--u) * 1); width: calc(var(--u) * 6.5); height: calc(var(--u) * 6.5); object-fit: contain; opacity: .9; }
+/* A hull the signature only favours, as the MFD's Target page draws one. */
+.card .hull-pic.guess { opacity: .6; }
 .card.target.hostile { border-left-color: var(--red); background: linear-gradient(90deg, rgba(255, 90, 77, .1), rgba(255, 90, 77, 0)); }
 .card.target.friendly { border-left-color: var(--green); }
 .gun-list { margin: calc(var(--u) * .5) 0 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * .35); font-size: calc(var(--u) * 1.6); }

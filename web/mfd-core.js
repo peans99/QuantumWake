@@ -2654,7 +2654,13 @@ window.QwMfd = (() => {
      because the row that asked "confirm this?" used to scroll away behind the
      list it was asking about. Null anywhere it would say nothing. */
   /* What the Target page draws for a lock: the Garage's picture of the hull
-     when it is named, or the likeliest at 60% (marked as a guess). Which
+     when it is named, or the likeliest at 60% (marked as a guess). The
+     silhouette is the hull's own outline (1.4.48, /api/fleet/outline): its
+     game icon, else the outline traced from its own 3D model, so a hull the
+     files have no picture of - the Constellation Mk V Centaurus, the Hermes -
+     is drawn as itself rather than as the plain mark. Only for target.class,
+     which is a printed name or a guess at 60% or better; a closer call
+     between several hulls has no class and keeps the mark. Which
      picture, and in what order to try them, is targetSteps below. A target
      nothing can name gets a plain ship mark. Every one of those is fixed for
      the hull, so the picture changes when the lock does and not otherwise:
@@ -2667,7 +2673,7 @@ window.QwMfd = (() => {
     const tone = target.stance === 'hostile' ? 'hostile' : 'neutral';
     if (target.class) {
       const cls = encodeURIComponent(target.class);
-      return { kind: 'silhouette', cls: target.class, src: `/api/fleet/icons/${cls}`, paints: `/api/fleet/paints/${cls}`,
+      return { kind: 'silhouette', cls: target.class, src: `/api/fleet/outline/${cls}`, paints: `/api/fleet/paints/${cls}`,
         tone, likely: Boolean(target.likely),
         note: target.likely ? say('Likely hull · not confirmed') : say('Hull as the panel names it') };
     }

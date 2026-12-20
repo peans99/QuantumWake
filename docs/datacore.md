@@ -585,8 +585,13 @@ Two more things the blob holds, both read since 0.11.2 by
   for 66 to 93% of their union: the Carrack 93%, Freelancer, Gladius 87%,
   Avenger Titan, Cutlass Black, Andromeda 83 to 85%, Hornet F7C Mk II 72%
   (the icon is longer for its span), Corsair 66% (the icon draws one of
-  its weapon arms swung out aft). Ground vehicles still draw the rover:
-  their icons are side views, and the pages never ask.
+  its weapon arms swung out aft). Ground vehicles still draw the rover on
+  the Now page and the instruments: their icons are side views, and those
+  pages never ask. A Fleet card does ask (1.4.48), so a ground vehicle with
+  no icon would show its trace from above there beside the others' side
+  views; the three in the fleet it was tried on all have icons. Where else
+  the outline is drawn, how many are traced at once, and why the Hangar's
+  scale drawing does not use it: docs/viewer3d.md.
 
 ### Paints, and the one painted picture of a ship the files hold (2026-09-11)
 

@@ -1270,14 +1270,14 @@ public static partial class ServerHost
         // the same way. The header says which one it is. ?from=model skips
         // the icon, which no page asks for; it is there so a trace can be
         // checked against the game's own picture of the same hull.
-        app.MapGet("/api/fleet/outline/{vehicleClass}", (string vehicleClass, string? from, LogLibrary lib, ModelLibrary models, HttpContext ctx) =>
+        app.MapGet("/api/fleet/outline/{vehicleClass}", async (string vehicleClass, string? from, LogLibrary lib, ModelLibrary models, HttpContext ctx) =>
         {
             if (from != "model" && lib.GameCommodities.Vehicle(vehicleClass)?.Icon is { } entry)
             {
                 ctx.Response.Headers["X-Outline-From"] = "icon";
                 return ArchivePicture(entry, "vehicle-icons");
             }
-            if (models.Outline(vehicleClass) is not { } traced) return Results.NotFound();
+            if (await models.Outline(vehicleClass) is not { } traced) return Results.NotFound();
             ctx.Response.Headers["X-Outline-From"] = "model";
             return Results.File(traced, "image/png");
         });

@@ -523,10 +523,14 @@ function targetCardNode(t) {
     return box;
   }
   if (t.cls) {
+    // The hull's own outline (1.4.48): its game icon, else the one traced
+    // from its model. A class here is a printed name or a guess at 60% or
+    // better, the Target page's rule; a guess is drawn fainter, as its
+    // name beside it says "Likely".
     const img = document.createElement('img');
-    img.className = 'hull-pic';
+    img.className = 'hull-pic' + (t.guessed ? ' guess' : '');
     img.alt = '';
-    img.src = '/api/fleet/icons/' + encodeURIComponent(t.cls);
+    img.src = '/api/fleet/outline/' + encodeURIComponent(t.cls);
     img.addEventListener?.('error', () => img.remove());
     box.append(img);
   }

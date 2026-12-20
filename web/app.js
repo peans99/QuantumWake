@@ -14832,7 +14832,15 @@ function renderHangar() {
     bar.append(svgEl('line', { x1: 2, y1: 2, x2: 2, y2: 12 }));
     bar.append(svgEl('line', { x1: metres * scale + 2, y1: 2, x2: metres * scale + 2, y2: 12 }));
     scaleBox.append(bar);
-    scaleBox.append(el('span', 'muted', ` ${tx('{metres} m — sizes are the game\'s bounding boxes. Silhouettes are its own vehicle icons, tinted by maker; in a comparison, a hull without one may use its Gallery render inside that same box and is labelled below its name.', { metres })}`));
+    // Only the game's icons: the outline Fleet traces from a hull's model
+    // (1.4.48) is not used here. The trace is the model as it is posed, so
+    // whether it agrees with the game's bounding box is luck, and the page
+    // cannot know until the picture is in. Of the 12 hulls without an icon
+    // in a real fleet, fitted into the box as an icon is, 10 came out within
+    // 1% of the length printed under them; the Clipper would be drawn 9.1 m
+    // long against 26.5 (its traced wingspan is 49.5 m, the box 18 m, wings
+    // folded) and the Hull B 46.8 against 71 (docs/viewer3d.md).
+    scaleBox.append(el('span', 'muted', ` ${tx('{metres} m — sizes are the game\'s bounding boxes. Silhouettes are only its own vehicle icons, tinted by maker - not the outlines Fleet traces from 3D models, which do not always match those sizes; in a comparison, a hull without an icon may use its Gallery render inside that same box and is labelled below its name.', { metres })}`));
   }
 
   showScaleOmissions(unsized, iconless, missing);
@@ -15226,7 +15234,7 @@ function showScaleOmissions(note, iconless, missing) {
   const parts = [];
   if (iconless.length) {
     const names = iconless.map((s) => `${s.name} (${s.length} × ${s.beam} × ${s.height} m)`);
-    parts.push(tx('No top-down game icon, so not drawn to scale: {ships}.', { ships: names.join(', ') }));
+    parts.push(tx('No top-down game icon, so not drawn to scale: {ships}. Fleet shows them by an outline traced from their 3D model, but its size does not always agree with the game\'s, so it is not drawn to scale here.', { ships: names.join(', ') }));
   }
   if (missing.length)
     parts.push(tx('Not in the install\'s vehicle table, so not drawn: {ships}.', { ships: missing.map((s) => s.name).join(', ') }));
@@ -32906,8 +32914,28 @@ function redrawShipPictures(vehicleClass) {
 }
 
 /**
+ * Where a hull's outline comes from, asked once per hull per page load: the
+ * game's own icon, the outline traced from its 3D model (1.4.48), or null
+ * when the install has neither. The route answers with the picture either
+ * way and says which in X-Outline-From; a card titles itself by it, because
+ * "the game's silhouette" is not true of a trace. A dropped request is not
+ * kept, so the next card asks again; a 404 is the install's answer and is.
+ */
+const hullOutlineSources = new Map();
+function hullOutlineSource(vehicleClass) {
+  if (!hullOutlineSources.has(vehicleClass)) {
+    hullOutlineSources.set(vehicleClass, fetch(hullOutlineUrl(vehicleClass))
+      .then((r) => (r.ok ? (r.headers?.get?.('X-Outline-From') === 'model' ? 'model' : 'icon') : null))
+      .catch(() => { hullOutlineSources.delete(vehicleClass); return null; }));
+  }
+  return hullOutlineSources.get(vehicleClass);
+}
+const hullOutlineUrl = (vehicleClass) => `/api/fleet/outline/${encodeURIComponent(vehicleClass)}`;
+
+/**
  * The ship's picture on its card: the game's own render of the hull in the
- * paint the pilot chose, or the game's silhouette tinted by maker. A small
+ * paint the pilot chose, or its outline tinted by maker - the game's icon,
+ * else the outline traced from its own model (1.4.48). A small
  * button opens the paints the game pictures for that hull. Until the pilot
  * picks, the first paint the game lists stands in - and says it is standing
  * in, because which paint a ship wears is not in the logs.
@@ -32956,19 +32984,23 @@ function shipPicture(ship, maker, options = {}) {
     } else {
       const outline = el('div', 'ship-outline');
       outline.style.setProperty('--tint', makerTint(maker.code));
-      outline.style.setProperty('--outline', `url("/api/fleet/icons/${encodeURIComponent(ship.className)}")`);
-      outline.title = tx('{ship} — the game\'s silhouette, tinted {maker}\'s colour; {action}', {
-        ship: ship.name,
-        maker: maker.name,
-        action: options.onPreview ? tx('click for this ship\'s flight summary') : tx('see the fleet to scale on Hangar'),
-      });
+      outline.style.setProperty('--outline', `url("${hullOutlineUrl(ship.className)}")`);
+      const action = options.onPreview ? tx('click for this ship\'s flight summary') : tx('see the fleet to scale on Hangar');
+      outline.title = tx('{ship} — the game\'s silhouette, tinted {maker}\'s colour; {action}', { ship: ship.name, maker: maker.name, action });
       outline.addEventListener('click', options.onPreview || (() => showView('hangar')));
 
-      // The mask cannot say whether the file exists; an Image can.
-      if (typeof Image === 'function') {
-        const probe = new Image();
-        probe.addEventListener('error', () => outline.remove());
-        probe.src = `/api/fleet/icons/${encodeURIComponent(ship.className)}`;
+      // The mask cannot say whether the file exists, nor which one it is;
+      // the request can. Neither: the frame comes out rather than standing
+      // empty. A trace: the title says so.
+      if (typeof fetch === 'function') {
+        hullOutlineSource(ship.className).then((from) => {
+          if (!from) outline.remove();
+          else if (from === 'model') {
+            outline.dataset.from = 'model';
+            outline.title = tx('{ship} — outline traced from its 3D model in the game files, which hold no picture of it; tinted {maker}\'s colour; {action}',
+              { ship: ship.name, maker: maker.name, action });
+          }
+        });
       }
       box.append(outline);
     }

@@ -76,6 +76,12 @@ public class HangarTests
         var omitted = page.NodeText("#hangar-unsized");
         Assert.Contains("Drake Clipper (26.5 × 18 × 21 m)", omitted);
         Assert.Contains("Mystery Hull", omitted);
+        // The traced outline Fleet shows is not drawn here, and the page says
+        // why (1.4.48): the Clipper's trace spans its wings out, the box folded.
+        Assert.Contains("traced from their 3D model", omitted);
+        Assert.Contains("does not always agree", omitted);
+        for (var ship = 0; ship < 3; ship++)
+            Assert.Contains("/api/fleet/icons/", Attr(page, ship, "image", "href"));
         Assert.DoesNotContain("Drake Clipper", page.NodeText("#hangar-canvas"));
         Assert.DoesNotContain("Mystery Hull", page.NodeText("#hangar-canvas"));
     }
@@ -146,6 +152,8 @@ public class HangarTests
         page.Do("""
             __dom.node('#hangar-mode').value = 'gallery'; __dom.node('#hangar-sort').value = 'length';
             shipPaints = {DRAK_Corsair: 'Paint_Corsair_Olive_Olive_Yellow'};
+            for (const cls of ['ANVL_C8X_Pisces_Expedition', 'DRAK_Corsair', 'DRAK_Clipper', 'GRIN_PTV'])
+              __fetch.routes['/api/fleet/outline/' + cls] = {};
             await loadHangar();
             """);
 
