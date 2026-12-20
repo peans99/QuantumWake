@@ -10150,6 +10150,21 @@ body.overlay .now-tonight-line { grid-template-columns: 34px 14px minmax(0, 1fr)
 body.overlay .now-tonight-line time, body.overlay .now-tonight-line .amount { font-size: 10.5px; }
 body.overlay .now-tonight-line .now-icon svg { width: 12px; height: 12px; }
 body.overlay .now-tonight-list > li:not(:nth-last-child(-n+5)) { display: none; }
+/* The evening in legs on the widget (1.4.45): the lines' columns and sizes,
+   so a leg is as narrow as a line was and the sentences get the width. */
+body.overlay .now-leg { grid-template-columns: 34px 14px minmax(0, 1fr); column-gap: 6px; padding: 5px 0; }
+body.overlay .now-leg time, body.overlay .now-leg .amount { font-size: 10.5px; padding-top: 1px; }
+body.overlay .now-leg .now-icon svg { width: 12px; height: 12px; }
+body.overlay .now-leg .head { gap: 2px 6px; }
+body.overlay .now-leg .title { font-size: 12px; }
+body.overlay .now-leg .route, body.overlay .now-leg .span { font-size: 10.5px; }
+body.overlay .now-leg .said { margin-top: 2px; font-size: 11px; line-height: 1.4; }
+body.overlay .now-leg .tone-warning { margin: 2px 0; }
+body.overlay .now-leg.leg-now { padding-left: 6px; margin-left: -6px; }
+body.overlay .now-leg-more { padding: 0 0 0 54px; }
+body.overlay .now-leg-more:first-child { border-top: 0; }
+/* A mouse target, not a finger's: the widget is clicked, never touched. */
+body.overlay #view-now .now-leg-open { min-height: 22px; font-size: 10.5px; }
 body.overlay .now-money-balance b { font-size: 22px; }
 body.overlay .now-money-balance small, body.overlay .now-money-balance p, body.overlay .now-money-rate, body.overlay .now-money-period { font-size: 10.5px; }
 body.overlay .now-money-rate, body.overlay .now-money-sources { margin-top: 6px; }

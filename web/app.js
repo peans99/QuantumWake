@@ -20826,6 +20826,8 @@ async function applyOverlayLayout() {
     const first = $$('#tabs button[data-view]').find((b) => !b.hidden);
     if (first) showView(first.dataset.view);
   }
+  // The evening cards wait for the layout to say whether they are shown (1.4.45).
+  if (isOverlay) loadNowRight().catch(() => {});
 }
 
 /* ---------- trade routes ---------- */
@@ -44630,8 +44632,17 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
 }
 
 /* How many legs the card shows before folding the middle away: the first,
-   so the evening has its start, and the last few, so it has its now. */
+   so the evening has its start, and the last few, so it has its now. The
+   overlay (1.4.45) is a third of the width over a running game: its last
+   two only, since what matters there is where the evening is now. */
 const STORY_SHOWN_LAST = 4;
+const STORY_SHOWN_LAST_OVERLAY = 2;
+
+/* The last story told and what it was told from. Now renders on every frame
+   of the live stream and the overlay with it; the evening only changes when
+   the logbook or the feed is fetched again, so it is told again only then -
+   or every ten seconds while the last leg is the live one and its length moves. */
+let nowStoryMemo = null;
 
 /**
  * The evening as legs, when the logbook covers the session; null when it
@@ -44652,11 +44663,21 @@ function nowStoryModel(state, book, evening, now = Date.now(), clock = storyCloc
   const shipNames = { ...(book.ships || {}), ...nowShipNamesSeen };
   const feed = evening?.entries?.length ? evening.entries : state?.recentEvents || [];
   const live = !!(instrumentsReading?.enabled && instrumentsReading.link === 'streaming');
+  const memo = [book, feed, since, live, JSON.stringify(shipNames), live ? Math.floor(now / 10000) : 0, clock, isOverlay];
+  if (nowStoryMemo && memo.every((v, i) => v === nowStoryMemo.key[i])) return nowStoryMemo.story;
   const told = tonightStory(entries, feed, { since, now, live, shipNames, clock });
-  if (!told?.legs.length) return null;
-  const legs = told.legs.map((leg) => ({ ...leg, time: clock(leg.from) }));
-  const fold = legs.length > STORY_SHOWN_LAST + 2 ? { from: 1, to: legs.length - STORY_SHOWN_LAST } : null;
-  return { ...told, legs, fold };
+  let story = null;
+  if (told?.legs.length) {
+    const legs = told.legs.map((leg) => ({ ...leg, time: clock(leg.from) }));
+    // The page keeps the first leg so the evening has its start; the overlay
+    // has room only for where it is now, so everything before folds.
+    const last = isOverlay ? STORY_SHOWN_LAST_OVERLAY : STORY_SHOWN_LAST;
+    const first = isOverlay ? 0 : 1;
+    const fold = legs.length > last + first + 1 ? { from: first, to: legs.length - last } : null;
+    story = { ...told, legs, fold };
+  }
+  nowStoryMemo = { key: memo, story };
+  return story;
 }
 
 const STORY_ICONS = { ship: 'ship', foot: 'pin', menu: 'screen' };
@@ -44686,7 +44707,8 @@ function renderNowStory(list, story) {
   if (!fold || nowTonightOpen) { list.replaceChildren(...legs.map(leg)); return; }
   const hidden = legs.slice(fold.from, fold.to);
   const more = el('li', 'now-leg-more');
-  const open = el('button', 'now-leg-open', tx('{count} more legs, {from} to {to}', { count: hidden.length, from: hidden[0].time, to: hidden[hidden.length - 1].time }));
+  const words = { count: hidden.length, from: hidden[0].time, to: hidden[hidden.length - 1].time };
+  const open = el('button', 'now-leg-open', fold.from ? tx('{count} more legs, {from} to {to}', words) : tx('{count} earlier legs, {from} to {to}', words));
   open.type = 'button';
   open.addEventListener('click', () => { nowTonightOpen = true; nowRightDrawn = null; renderNowRight(nowState); });
   more.append(open);
@@ -44736,17 +44758,30 @@ function nowMoneyModel(cash, pic, earnings, now = Date.now()) {
   };
 }
 
-/** Both cards' data, fetched on entering Now and at most twice a minute after. */
+/**
+ * Both cards' data, fetched on entering Now and at most twice a minute after.
+ *
+ * The overlay asks too since 1.4.45 - until then its Tonight card had no
+ * logbook and stayed a list of the game log's lines ("Quantum to
+ * 1004158582810") while the page told legs. It sits over a running game, so
+ * it asks no more often than the page, only for the cards its layout shows,
+ * and not at all while its window is hidden.
+ */
 async function loadNowRight(force = false) {
-  if (isOverlay) return;
   const card = $('#now-tonight-card');
   if (!card) return;
+  // Until the overlay's layout has come no card is known to be off, and
+  // asking for all three on every widget's start would be the waste this avoids.
+  if (isOverlay && (!overlayApplied || document.visibilityState === 'hidden')) return;
+  const shown = (node) => !isOverlay || !node?.classList.contains('layout-off');
+  const tonight = shown(card), moneyCard = shown($('#now-money-card'));
+  if (!tonight && !moneyCard) return;
   if (!force && Date.now() - nowRightLoadedAt < 30000) return;
   nowRightLoadedAt = Date.now();
   const [book, pic, evening] = await Promise.all([
-    getJson('/api/telemetry/logbook?days=1').catch(() => null),
-    getJson('/api/ledger/money?days=1').catch(() => null),
-    getJson('/api/now/evening').catch(() => null),
+    tonight ? getJson('/api/telemetry/logbook?days=1').catch(() => null) : null,
+    moneyCard ? getJson('/api/ledger/money?days=1').catch(() => null) : null,
+    tonight ? getJson('/api/now/evening').catch(() => null) : null,
   ]);
   nowTonightBook = book;
   nowTonightEvening = evening;

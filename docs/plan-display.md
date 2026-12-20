@@ -268,7 +268,8 @@ only partly followed.
   where, it now speaks the Now headline and the game's place; from the log
   alone it keeps the old line, which says more than "In the game" would.
 - In the widget, the three evening cards take the full width in the
-  widget's own type sizes, and Tonight shows its last five lines.
+  widget's own type sizes, and Tonight shows its last five lines (its
+  last two legs since 1.4.45, when the widget began loading the logbook).
 
 Not done: the layout editor stays out of the overlay, as asked.
 

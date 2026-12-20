@@ -372,7 +372,22 @@ the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   middle opens in place ("7 more legs, 22:04 to 22:59"). While the game
   streams the last leg is the live one, in the blue of a reading; after, the
   card ends with the log's disconnect and the last place named. Without a
-  logbook, and on the overlay, which does not load it, the lines stay.
+  logbook the lines stay.
+- **On the overlay (1.4.45)** the card tells the same legs by the same
+  function. Until then the widget never loaded the logbook and showed the
+  game log's last five lines, which on his evening were "Quantum to
+  1004158582810", "Quantum to 991513291448", "Quantum to 990899243347",
+  "Quantum to 991513407934" and "Disconnected". It shows the last two legs,
+  with the ten before them folded into one line that opens them in place, in
+  the widget's sizes (the lines' 34 px time and 14 px icon columns, 11 px
+  sentences). On the 330 px widget the evening's last leg, the Hornet flight
+  with its seven sentences, is about 330 px tall. Its cost is kept to the
+  page's: it asks at most twice a minute, only for the cards its layout
+  shows (Tonight the logbook and `/api/now/evening`, Money the ledger), not
+  before the layout has said which, and not while the window is hidden. The
+  story itself is told again only when the logbook or the feed has been
+  fetched again, or every ten seconds while the last leg is the live one;
+  before, the page told it afresh on every frame of the stream.
 - **Money tonight** is the balance (the Ledger's reading: live from the game,
   or a screenshot, or an estimate carried by the log since), the rate while
   the game streamed and where the money came from in the Ledger's own kinds

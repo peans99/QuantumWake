@@ -308,6 +308,7 @@ const GROUPS = {
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
     '#now-contract-card', '#now-gauges-flight', '#console-status', '#now-instruments-card',
+    '#now-tonight-card', '#now-money-card',
   ],
 };
 
@@ -404,6 +405,8 @@ node('#now-gauges-flight').dataset.overlay = 'gauges';
 node('#console-status').dataset.card = 'lamps';
 node('#console-status').dataset.overlay = 'console';
 node('#now-instruments-card').dataset.card = 'instruments';
+node('#now-tonight-card').dataset.card = 'tonight';
+node('#now-money-card').dataset.card = 'money';
 
 /* Network: a routing table the test fills in, and a record of what was asked. */
 globalThis.__fetch = { routes: {}, calls: [], unreachable: [], headers: {}, failures: {} };

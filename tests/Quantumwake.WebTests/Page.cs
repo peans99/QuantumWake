@@ -29,7 +29,11 @@ public sealed class Page
     /// A catalogue under <c>web/locales/</c> to serve the page in, as
     /// <c>/api/i18n.js</c> would; null is English, which needs none.
     /// </param>
-    public Page(string? language = null)
+    /// <param name="search">
+    /// The page's query string, read once as app.js loads: "?overlay=1" is
+    /// the page as the overlay widget hosts it (1.4.45).
+    /// </param>
+    public Page(string? language = null, string? search = null)
     {
         // A page that never finishes is a failing test, not a hanging build:
         // the app has poll loops that only stop because a browser's timers do,
@@ -43,6 +47,8 @@ public sealed class Page
 
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "dom.js")), "dom.js");
         SeedFromMarkup();
+        if (search is not null)
+            Run($"location.search = {Quote(search)};", "location");
 
         if (language is not null)
         {
