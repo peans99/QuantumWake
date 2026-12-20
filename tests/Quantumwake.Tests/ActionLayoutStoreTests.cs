@@ -86,4 +86,35 @@ public sealed class ActionLayoutStoreTests : IDisposable
 
         Assert.Empty(new ActionLayoutStore(_dir).Layouts);
     }
+
+    /// <summary>
+    /// Folders of his own (1.4.39) go with the grids, so a tablet wearing the
+    /// layout sees them too; a suggestion's copy remembers which of the app's
+    /// folders it keeps, and an older layout keeps them all.
+    /// </summary>
+    [Fact]
+    public void Folders_of_his_own_and_the_folders_kept_beside_them_are_there_after_a_restart()
+    {
+        new ActionLayoutStore(_dir).Save([
+            new ActionLayout("My dogfight", Decks("section:Fight", new ActionGrid(4, ["preset/Combat/decoy"])),
+                [new DeckSection("Fight", "combat", "", ["preset/Combat/decoy", "live/decoys"], ["combat"]),
+                 new DeckSection("Fight", "flight", "", ["preset/Flight/gear"]),
+                 new DeckSection("Spares", "nonsense", "Fight", ["preset/Combat/decoy", "preset/Combat/noise"])],
+                ["Power", "Shields", "Power"], "fight"),
+            new ActionLayout("Old", null),
+        ]);
+
+        var layouts = new ActionLayoutStore(_dir).Layouts;
+        var mine = layouts[0];
+        Assert.Equal(["Fight", "Spares"], mine.Sections!.Select(s => s.Name));
+        Assert.Equal(["combat"], mine.Sections![0].Follow);
+        // A key stands in one folder; a picture not on the list is the plain one.
+        Assert.Equal(["preset/Combat/noise"], mine.Sections![1].Keys);
+        Assert.Equal("command", mine.Sections![1].Look);
+        Assert.Equal("Fight", mine.Sections![1].Parent);
+        Assert.Equal(["Power", "Shields"], mine.Keep);
+        Assert.Equal("fight", mine.From);
+        Assert.Null(layouts[1].Keep);
+        Assert.Empty(layouts[1].Sections!);
+    }
 }

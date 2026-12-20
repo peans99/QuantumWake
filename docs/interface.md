@@ -589,3 +589,30 @@ arranging so there is somewhere to move a key to.
 - *Back to the default* returns one deck to Quantum Wake's own order;
   the pips stay where they are and are not part of the grid.
 
+### Suggested layouts (1.4.39)
+
+The layout picker offers **Suggested by Quantum Wake** between *Quantum
+Wake's* and the pilot's own: Cargo run, Dogfight and Essentials. They are
+the same three as on the Stream Deck page, read from the same
+`/api/streamdeck` answer (docs/stream-deck.md, *Suggested groupings*), so the
+two cannot drift.
+
+- **Wearing one** makes its folders the decks, one chip each, then the app's
+  folders it keeps (Dogfight keeps Power and Shields under Ship Systems), then
+  *Your keys*. A key in one of its folders is not also in its own deck.
+- **Following** opens the folder that follows the situation first: Cargo
+  run's *Take-off & landing* while flying, its *Trouble* in a fight, *On foot*
+  on foot. The pips lead a folder that follows a fight, as they lead Combat.
+- **Live readings** in a folder draw as the deck's live key does, from the
+  same face in `/api/streamdeck/state`. One with an action presses it.
+- **Arranging one** never changes it. The name box starts as "My Dogfight",
+  a suggestion's own name is refused, and what is saved carries the folders,
+  the kept list and where it came from (`ActionLayout.Sections`, `Keep`,
+  `From`). A layout from before 1.4.39 has no kept list and keeps every deck.
+- **A folder inside a deck** is a folder key in that deck, and has no chip of
+  its own. Tapped, it opens, with a way back above it, and its deck's chip
+  stays lit.
+
+A tablet wears a suggestion as it wears any layout. Arranged there, the copy
+is kept as *This screen's own*, since a tablet cannot write to the app.
+

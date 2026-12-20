@@ -44878,29 +44878,67 @@ try {
  * with the folders that open from it as panels of their own, then On foot
  * from its situation. Live readings are the console's, not keys to press.
  */
-function actionDecks(data, mine = actionsMine) {
+/* Folders that are not the app's own (1.4.39) are decks with this before
+   their name, so one called "Flight" is never taken for the app's Flight. */
+const ACTIONS_SECTION = 'section:';
+
+/** The folders of the pilot's own the page wears now, and which of the app's stay beside them (null: all). */
+function actionsSectionsNow() {
+  const from = actionsArranging || actionsWornLayout();
+  return { sections: Array.isArray(from?.sections) ? from.sections : [], keep: Array.isArray(from?.keep) ? from.keep : null };
+}
+
+function actionDecks(data, mine = actionsMine, layout = actionsSectionsNow()) {
   if (!data?.commands) return [];
   const parents = data.parents || {};
   const titles = new Map((data.groups || []).map((g) => [g.name, g.title || g.name]));
-  const keys = (group) => data.commands.filter((c) => c.preset && c.group === group && !c.live);
+  // A key in one of the pilot's folders stands there, and not also in its own (1.4.39).
+  const sections = layout?.sections || [];
+  const placed = new Set(sections.flatMap((s) => s.keys || []));
+  const kept = Array.isArray(layout?.keep) ? new Set(layout.keep) : null;
+  const keys = (group) => data.commands.filter((c) => c.preset && c.group === group && !c.live && !placed.has(c.id));
   const groups = [...new Set(data.commands.filter((c) => c.preset && !c.live).map((c) => c.group))];
   const decks = [];
   for (const group of groups.filter((g) => !parents[g])) {
-    const panels = [{ title: titles.get(group) || group, commands: keys(group) }];
-    for (const child of groups.filter((g) => parents[g] === group)) panels.push({ title: titles.get(child) || child, commands: keys(child) });
+    const panels = kept && !kept.has(group) ? [] : [{ title: titles.get(group) || group, commands: keys(group) }];
+    for (const child of groups.filter((g) => parents[g] === group)) {
+      if (!kept || kept.has(child) || kept.has(group)) panels.push({ title: titles.get(child) || child, commands: keys(child) });
+    }
     const live = panels.filter((p) => p.commands.length);
     if (live.length) decks.push({ id: group, title: titles.get(group) || group, panels: live });
   }
   const foot = (data.situations || []).find((s) => s.id === 'foot');
   const byId = new Map(data.commands.map((c) => [c.id, c]));
-  const footKeys = (foot?.defaults || []).map((id) => byId.get(id)).filter(Boolean);
-  if (footKeys.length) decks.push({ id: 'foot', title: tx('On foot'), panels: [{ title: tx('On foot'), commands: footKeys }] });
+  const footKeys = (foot?.defaults || []).map((id) => byId.get(id)).filter((c) => c && !placed.has(c.id));
+  if (footKeys.length && (!kept || kept.has('foot'))) decks.push({ id: 'foot', title: tx('On foot'), panels: [{ title: tx('On foot'), commands: footKeys }] });
+  // The pilot's folders (1.4.39): a deck each, or a folder key inside the deck
+  // it opens from, as the Stream Deck builds them. Live readings may stand in
+  // one, beside the keys, as they can on the deck.
+  const looks = new Map((data.looks || []).map((l) => [l.id, l]));
+  const ownDecks = sections.map((section) => ({
+    id: ACTIONS_SECTION + section.name, title: section.name, section,
+    panels: [{ title: section.name, commands: (section.keys || []).map((id) => byId.get(id)).filter(Boolean) }],
+  }));
+  const deckFor = (name) => (decks.some((d) => d.id === name) ? name : sections.some((s) => s.name === name && !s.parent) ? ACTIONS_SECTION + name : null);
+  for (const deck of ownDecks) {
+    const parent = deck.section.parent ? deckFor(deck.section.parent) : null;
+    if (parent) deck.parent = parent;
+  }
+  decks.unshift(...ownDecks);
+  for (const deck of decks) {
+    const children = ownDecks.filter((d) => d.parent === deck.id);
+    if (!children.length) continue;
+    const look = (d) => looks.get(d.section.look) || { id: 'command', color: '#a6bad0' };
+    deck.panels.push({ title: tx('Folders'), commands: children.map((d) => ({
+      id: d.id, folder: true, label: d.title, count: d.panels[0].commands.length, appearance: { icon: look(d).id, color: look(d).color },
+    })) });
+  }
   // Power pips (1.3.78) lead the decks a pilot moves them from: the one the
   // Power folder lives in, and Combat. Only where the +/− keys exist.
   if (ACTIONS_PIPS.some((p) => byId.has(p.up))) {
     for (const deck of decks) {
       const power = deck.panels.some((p) => p.commands.some((c) => c.group === 'Power'));
-      if (power || deck.id === 'Combat') deck.panels.unshift({ title: tx('Power pips'), pips: true, commands: [] });
+      if (power || deck.id === 'Combat' || deck.section?.follow?.includes('combat')) deck.panels.unshift({ title: tx('Power pips'), pips: true, commands: [] });
     }
   }
   // The pilot's own pick (1.3.78), kept in this browser: a tablet is often
@@ -44982,6 +45020,9 @@ function actionDeckShown(decks, state = actionsState) {
   const ids = decks.map((d) => d.id);
   // Nothing moves under the pilot's hands while the keys are being arranged (1.4.26).
   if (actionsArranging && ids.includes(actionsArranging.deck)) return actionsArranging.deck;
+  // A folder of the pilot's that follows this situation comes before the app's own deck for it.
+  const own = actionsFollow && state?.situation ? decks.find((d) => d.section?.follow?.includes(state.situation)) : null;
+  if (own) return own.id;
   const followed = actionsFollow && state?.situation ? ACTIONS_FOR_SITUATION[state.situation] : null;
   if (followed && ids.includes(followed)) return followed;
   if (actionsDeck && ids.includes(actionsDeck)) return actionsDeck;
@@ -45025,11 +45066,13 @@ function renderActions() {
   $('#actions-follow').checked = actionsFollow;
 
   const chips = $('#actions-decks');
-  chips.replaceChildren(...decks.map((deck) => {
-    const chip = el('button', 'actions-deck', deck.title);
+  // A folder that opens from a deck has no chip of its own: its deck's stays lit while it is open.
+  const under = decks.find((d) => d.id === shown)?.parent || shown;
+  chips.replaceChildren(...decks.filter((deck) => !deck.parent).map((deck) => {
+    const chip = el('button', `actions-deck${deck.section ? ' own' : ''}`, deck.title);
     chip.type = 'button';
     chip.dataset.deck = deck.id;
-    chip.setAttribute('aria-pressed', String(deck.id === shown));
+    chip.setAttribute('aria-pressed', String(deck.id === under));
     return chip;
   }));
   // On a phone the chips are one row that scrolls sideways (1.3.79), so a
@@ -45071,6 +45114,13 @@ function renderActions() {
     return box;
   }).filter(Boolean));
   if (grid) board.append(actionGridNode(deck, grid));
+  // A folder opened from a deck leads with the way back to it.
+  if (deck?.parent) {
+    const up = el('button', 'ghost actions-up', tx('‹ {deck}', { deck: decks.find((d) => d.id === deck.parent)?.title || deck.parent }));
+    up.type = 'button';
+    up.dataset.openDeck = deck.parent;
+    board.prepend(up);
+  }
   if (hadFocus) actionsFocusNode?.focus?.({ preventScroll: true });
   renderActionsArranger(deck, grid);
   if (!deck) board.append(el('p', 'actions-empty', actionsData ? tx('No deck commands are bound yet. The Stream Deck page can give them free keys.') : tx('Reading your key bindings…')));
@@ -45205,6 +45255,33 @@ $('#actions-picker')?.addEventListener('click', (event) => {
 });
 
 function actionKeyNode(command) {
+  // A folder of the pilot's (1.4.39): a key that opens it, never a press.
+  if (command.folder) {
+    const key = el('button', 'actions-key actions-folder');
+    key.type = 'button';
+    key.dataset.openDeck = command.id;
+    key.title = tx('Open {folder}', { folder: command.label });
+    key.append(deckIcon(command.appearance || { icon: 'command', color: '#a6bad0' }), el('b', null, command.label),
+      el('small', null, txn(command.count || 0, '{count} key', '{count} keys', { count: command.count || 0 })));
+    return key;
+  }
+  // A live reading in one of his folders draws as the deck's live key does, from the same face.
+  if (command.live) {
+    const face = actionsState?.live?.[command.live] || null;
+    const key = el('button', `actions-key actions-live${command.action ? '' : ' reading'}`);
+    key.type = 'button';
+    key.dataset.command = command.id;
+    key.disabled = !command.action || Boolean(command.problem);
+    key.title = command.label.replace(/\s+/g, ' ');
+    const picture = document.createElement('img');
+    picture.alt = '';
+    picture.setAttribute('aria-hidden', 'true');
+    picture.src = QWDeckArt.svgDataUrl(QWDeckArt.renderLive
+      ? QWDeckArt.renderLive({ face, status: face?.status || actionsState?.status || 'offline', style: command.style })
+      : QWDeckArt.renderKey({ icon: 'command', color: '#a6bad0', label: command.label }));
+    key.append(picture, el('b', null, command.label.replace(/\s+/g, ' ')));
+    return key;
+  }
   const lamp = actionLamp(command);
   const key = el('button', `actions-key${lamp ? ` lamp-${lamp}` : ''}${command.problem ? ' unbound' : ''}${actionsPressing.has(command.id) ? ' pressing' : ''}`);
   key.type = 'button';
@@ -45518,8 +45595,9 @@ function actionsSeedGrid(deck, columns) {
  */
 function actionsSettleGrid(grid, deck, data = actionsData) {
   const columns = actionsClampColumns(grid?.columns);
-  const known = new Set((data?.commands || []).map((c) => c.id));
   const own = actionsDeckIds(deck);
+  // A folder key (1.4.39) is the deck's own, not one of the app's commands.
+  const known = new Set([...(data?.commands || []).map((c) => c.id), ...own]);
   const mineOnly = deck?.id === 'mine' ? new Set(own) : null;
   const seen = new Set(Array.isArray(grid?.seen) ? grid.seen : []);
   const placed = new Set();
@@ -45581,9 +45659,19 @@ function actionsAddCell(grid, id, at = -1) {
   return actionsTrimGrid({ ...grid, cells: [...cells.slice(0, actionsLastKey(cells)), id] });
 }
 
+/* Quantum Wake's suggested groupings (1.4.39), the same ones the Stream Deck
+   page offers: worn like a saved layout, but never changed - arranging one
+   starts a copy under the pilot's own name. */
+const ACTIONS_SUGGEST = 'suggest:';
+function actionsSuggestion(id) {
+  const s = (actionsData?.suggestions || []).find((x) => x.id === id);
+  return s ? { name: s.name, from: s.id, why: s.why, suggested: true, sections: s.sections || [], keep: s.keep || [], decks: {} } : null;
+}
+
 /** The saved layout this screen wears, or null for Quantum Wake's. */
 function actionsWornLayout() {
   if (actionsLayoutPick === ACTIONS_OWN_PICK) return actionsOwn;
+  if (actionsLayoutPick.startsWith(ACTIONS_SUGGEST)) return actionsSuggestion(actionsLayoutPick.slice(ACTIONS_SUGGEST.length));
   return actionsLayouts.find((l) => l.name === actionsLayoutPick) || null;
 }
 
@@ -45623,7 +45711,8 @@ function actionGridNode(deck, grid) {
   const head = el('header', 'console-tile-head');
   head.append(el('span', null, deck.title));
   const byId = new Map((actionsData?.commands || []).map((c) => [c.id, c]));
-  const commands = grid.cells.map((id) => byId.get(id)).filter(Boolean);
+  for (const panel of deck.panels || []) for (const c of panel.commands || []) byId.set(c.id, c);
+  const commands = grid.cells.map((id) => byId.get(id)).filter((c) => c && !c.folder);
   const usable = commands.filter((c) => !c.problem).length;
   if (!arranging && usable < commands.length) head.append(el('em', null, tx('{count} without a key', { count: commands.length - usable })));
   if (!arranging && deck.id === 'mine') {
@@ -45713,17 +45802,34 @@ function renderActionsArranger(deck, grid) {
 function renderActionsLayoutPicker() {
   const select = $('#actions-layout-pick');
   if (!select) return;
-  const options = [['', tx('Quantum Wake’s')], ...actionsLayouts.map((l) => [l.name, l.name])];
-  if (actionsOwn) options.push([ACTIONS_OWN_PICK, tx('This screen’s own')]);
-  select.replaceChildren(...options.map(([value, label]) => {
-    const option = el('option', null, label);
-    option.value = value;
-    return option;
-  }));
+  const option = ([value, label]) => {
+    const node = el('option', null, label);
+    node.value = value;
+    return node;
+  };
+  const group = (label, rows) => {
+    const node = document.createElement('optgroup');
+    node.label = label;
+    node.append(...rows.map(option));
+    return node;
+  };
+  const suggested = (actionsData?.suggestions || []).map((s) => [ACTIONS_SUGGEST + s.id, s.name]);
+  const mine = actionsLayouts.map((l) => [l.name, l.name]);
+  if (actionsOwn) mine.push([ACTIONS_OWN_PICK, tx('This screen’s own')]);
+  const nodes = [option(['', tx('Quantum Wake’s')])];
+  if (suggested.length) nodes.push(group(tx('Suggested by Quantum Wake'), suggested));
+  if (mine.length) nodes.push(group(tx('Yours'), mine));
+  select.replaceChildren(...nodes);
   select.value = actionsWornLayout() ? actionsLayoutPick : '';
   // Only once there is something to choose between.
-  select.hidden = options.length < 2;
+  select.hidden = suggested.length + mine.length === 0;
   select.disabled = Boolean(actionsArranging);
+  const why = $('#actions-layout-why');
+  if (why) {
+    const worn = actionsArranging ? null : actionsWornLayout();
+    why.hidden = !worn?.suggested;
+    why.textContent = worn?.suggested ? tx('Suggested by Quantum Wake: {why} Arrange makes a copy of your own.', { why: worn.why }) : '';
+  }
 }
 
 async function loadActionsLayouts() {
@@ -45746,9 +45852,13 @@ function startActionsArranging() {
   const worn = actionsWornLayout();
   const deck = actionDeckShown(actionDecks(actionsData));
   actionsArranging = {
-    name: worn?.name || '',
+    // A suggestion is never changed: arranging it starts a copy of the pilot's own.
+    name: worn?.suggested ? '' : worn?.name || '',
     own: actionsLayoutPick === ACTIONS_OWN_PICK && Boolean(actionsOwn),
     decks: JSON.parse(JSON.stringify(worn?.decks || {})),
+    sections: JSON.parse(JSON.stringify(worn?.sections || [])),
+    keep: Array.isArray(worn?.keep) ? [...worn.keep] : null,
+    from: worn?.from || null,
     deck,
     selected: null,
     focus: null,
@@ -45759,7 +45869,7 @@ function startActionsArranging() {
   actionsEditing = false;
   openActionsPicker(false);
   const name = $('#actions-layout-name');
-  if (name) name.value = worn?.name || tx('My layout');
+  if (name) name.value = worn?.suggested ? tx('My {name}', { name: worn.name }) : worn?.name || tx('My layout');
   const note = $('#actions-arrange-note');
   if (note) note.hidden = true;
   renderActions();
@@ -45822,7 +45932,12 @@ async function saveActionsArranging() {
   const lower = (s) => String(s || '').toLowerCase();
   if (!name) return actionsArrangeSay(tx('Give the layout a name to save it.'));
   if (lower(name) === lower(tx('Quantum Wake’s')) || lower(name) === 'quantum wake\'s') return actionsArrangeSay(tx('Quantum Wake’s layout is the one that ships; save yours under another name.'));
+  if ((actionsData?.suggestions || []).some((s) => lower(s.name) === lower(name))) return actionsArrangeSay(tx('{name} is one of Quantum Wake’s suggestions; save yours under another name.', { name }));
   const layout = { name, decks: actionsArrangedDecks() };
+  // Folders of his own, and which of the app's stay beside them, go with the grids (1.4.39).
+  if (actionsArranging.sections?.length) layout.sections = actionsArranging.sections;
+  if (Array.isArray(actionsArranging.keep)) layout.keep = actionsArranging.keep;
+  if (actionsArranging.from) layout.from = actionsArranging.from;
   // Renaming the layout being edited replaces it rather than leaving a copy.
   const replacing = actionsArranging.own ? '' : actionsArranging.name;
   const list = [layout, ...actionsLayouts.filter((l) => lower(l.name) !== lower(name) && (!replacing || lower(l.name) !== lower(replacing)))];
@@ -46114,6 +46229,21 @@ $('#actions-board')?.addEventListener('touchmove', (event) => { if (actionsDrag?
 // A finger resting on a key would otherwise open the browser's own menu.
 $('#actions-board')?.addEventListener('contextmenu', (event) => { if (actionsArranging) event.preventDefault(); });
 
+/** A deck opened by hand - a chip, a folder key or the way back from one - stays, as a chip always did. */
+function actionsOpenDeck(id) {
+  if (actionsArranging) {
+    actionsArranging.deck = id;
+    actionsArranging.selected = null;
+    actionsArranging.focus = null;
+    renderActions();
+    return;
+  }
+  actionsDeck = id;
+  actionsFollow = false;
+  try { localStorage.setItem(ACTIONS_DECK_KEY, id); localStorage.setItem(ACTIONS_FOLLOW_KEY, 'off'); } catch { /* optional */ }
+  renderActions();
+}
+
 $('#actions-decks')?.addEventListener('click', (event) => {
   const id = event.target?.closest?.('[data-deck]')?.dataset.deck;
   if (!id) return;
@@ -46139,7 +46269,14 @@ $('#actions-follow')?.addEventListener('change', (event) => {
 });
 $('#actions-board')?.addEventListener('click', (event) => {
   // Arranging never presses: a tap picks a key up or puts it down (1.4.26).
-  if (actionsArranging) return actionsArrangeClick(event);
+  if (actionsArranging) {
+    const up = event.target?.closest?.('.actions-up')?.dataset.openDeck;
+    if (up) return actionsOpenDeck(up);
+    return actionsArrangeClick(event);
+  }
+  // A folder key opens its folder (1.4.39); the way back is the key above it.
+  const open = event.target?.closest?.('[data-open-deck]')?.dataset.openDeck;
+  if (open) return actionsOpenDeck(open);
   const mine = event.target?.closest?.('[data-mine]')?.dataset.mine;
   if (mine === 'add') return openActionsPicker(true);
   if (mine === 'edit') {
@@ -47406,7 +47543,28 @@ let deckLayouts = {};
    server reads them from folders.json. A command's folder is where it stands
    on the deck; its group stays the game's heading in the list of every command. */
 let deckParents = {};
-const deckFolderOf = (c) => c.folder || c.group;
+/* Folders that are not the app's own (1.4.39): a suggestion's, or ones the
+   pilot made. Each is { name, look, parent, keys, follow }, the shape
+   StreamDeckSections reads; a key named in one stands there instead of in
+   its own folder, so the preview, the export and the Actions page agree. */
+let deckSections = [], deckSectionKey = new Map(), deckLooks = [], deckSuggestions = [];
+function deckSetSections(list) {
+  deckSections = (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === 'string' && s.name.trim())
+    .map((s) => ({ name: s.name.trim(), look: s.look || 'command', parent: s.parent || '', keys: Array.isArray(s.keys) ? [...s.keys] : [], ...(Array.isArray(s.follow) && s.follow.length ? { follow: [...s.follow] } : {}) }));
+  deckSectionKey = new Map();
+  for (const section of deckSections) for (const id of section.keys) if (!deckSectionKey.has(id)) deckSectionKey.set(id, section.name);
+}
+const deckSectionNamed = (name) => deckSections.find((s) => s.name === name) || null;
+const deckFolderOf = (c) => deckSectionKey.get(c.id) || c.folder || c.group;
+/** The folder one opens from: the pilot's choice for his own, else the app's. */
+const deckParentOf = (group) => deckSectionNamed(group)?.parent || deckParents[group] || '';
+/** A folder of the pilot's wears the picture he chose, in the colour the app's folder with that picture has. */
+function deckSectionAppearance(name) {
+  const section = deckSectionNamed(name);
+  if (!section) return null;
+  const look = deckLooks.find((l) => l.id === section.look);
+  return { icon: look?.id || 'command', color: look?.color || '#a6bad0' };
+}
 /**
  * The folders the deck holds, in the order they first appear, and the one each
  * opens from ('' for the deck's first page) - StreamDeckProfiles.Tree, rule for
@@ -47415,11 +47573,12 @@ const deckFolderOf = (c) => c.folder || c.group;
  * holds a single folder is a press for nothing.
  */
 function deckTree(chosen) {
-  const present = [...new Set(chosen.map(deckFolderOf))];
-  const holds = (parent) => present.includes(parent) || present.filter(g => deckParents[g] === parent).length >= 2;
+  // The pilot's folders stand even before they hold a key, so there is a page to drop one on.
+  const present = [...new Set([...deckSections.map(s => s.name), ...chosen.map(deckFolderOf)])];
+  const holds = (parent) => present.includes(parent) || present.filter(g => deckParentOf(g) === parent).length >= 2;
   const folders = [], parent = {};
   for (const group of present) {
-    const up = deckParents[group];
+    const up = deckParentOf(group);
     if (up && holds(up)) {
       if (!folders.includes(up)) { folders.push(up); parent[up] = DECK_HOME; }
       parent[group] = up;
@@ -47561,6 +47720,8 @@ function deckFolderPages(folder, chosen, model) {
   const ids = deckFolderIds(folder, chosen, model);
   const stored = deckArrangement[model]?.[folder];
   if (Array.isArray(stored)) return deckSettle(stored, ids, capacity, backFirst);
+  // A folder of the pilot's, or a suggestion's, stands in the order it was written (1.4.39): that order is the point of it.
+  if (deckSectionNamed(folder)) return deckSettle([], ids, capacity, backFirst);
   const laid = folder === DECK_HOME || deckTree(chosen).children(folder).length ? null : deckLayoutCells(folder, model, chosen);
   if (laid && laid.length <= capacity)
     return [Array.from({ length: capacity }, (_, i) => laid[i] === 'back' ? '<' : laid[i]?.id || '')];
@@ -47616,6 +47777,8 @@ function deckMoveKey(folder, from, to) {
 function deckPlaceKey(folder, id, to) {
   const command = deckCommands.find(c => c.id === id);
   if (!command || command.problem) return false;
+  // A folder of the pilot's takes any key (1.4.39): dropped on its page, the key moves into it.
+  if (deckSectionNamed(folder) && deckSectionKey.get(id) !== folder) deckMoveIntoSection(id, folder);
   const own = deckFolderOf(command), tree = deckTree([...deckSelected(), command]);
   let item = own === folder ? id : own;
   while (item !== id && item && tree.parent[item] !== folder) item = tree.parent[item];
@@ -47635,6 +47798,10 @@ function deckPlaceKey(folder, id, to) {
   renderStreamDeck();
   return true;
 }
+/** A key moved into one of the pilot's folders, out of any other it was in; '' puts it back in its own. */
+function deckMoveIntoSection(id, name) {
+  deckSetSections(deckSections.map(s => ({ ...s, keys: s.keys.filter(k => k !== id).concat(s.name === name ? [id] : []) })));
+}
 /** A key dragged off the preview onto the list: off the deck. */
 function deckTakeOff(folder, from) {
   const model = $('#deck-model')?.value || '15';
@@ -47644,13 +47811,19 @@ function deckTakeOff(folder, from) {
   if (tree.folders.includes(cell)) {
     // A folder goes with everything in it, the folders that open from it included.
     for (const c of deckSelected()) { const f = deckFolderOf(c); if (f === cell || tree.parent[f] === cell) deckSelection.delete(c.id); }
-  } else deckSelection.delete(cell);
+  } else {
+    deckSelection.delete(cell);
+    // Off a folder of the pilot's too: ticked again, it goes back to its own.
+    if (deckSectionKey.has(cell)) deckMoveIntoSection(cell, '');
+  }
   renderStreamDeck();
   return true;
 }
 /** Starting to drag a command from the list: the preview turns to the folder it will go in. */
 function deckDragCommand(command) {
   deckDragging = { place: command.id };
+  // On a page of the pilot's own folder the key is dropped there (1.4.39): the preview stays put.
+  if (deckSectionNamed(deckPreviewGroup)) return;
   const tree = deckTree(deckSelected()), folder = deckFolderOf(command);
   if (tree.folders.includes(folder)) {
     if (deckPreviewGroup !== folder) {
@@ -47987,7 +48160,14 @@ function deckShown() {
 }
 /* Presets ahead of catalogue picks (1.2.144), as the profile builder sorts them:
    a pick that joins a preset folder goes after its keys, not before. */
-function deckSelected() { return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem).sort((a, b) => (b.preset ? 1 : 0) - (a.preset ? 1 : 0)); }
+/* The pilot's folders first, in his order and each key where he put it; then presets first - StreamDeckProfiles.Build's order. */
+function deckSelected() {
+  const folderRank = new Map(deckSections.map((s, i) => [s.name, i]));
+  const keyRank = new Map(deckSections.flatMap(s => s.keys).map((id, i) => [id, i]));
+  const rank = (c) => folderRank.get(deckSectionKey.get(c.id)) ?? Infinity;
+  return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem)
+    .sort((a, b) => (rank(a) - rank(b) || 0) || ((keyRank.get(a.id) ?? 0) - (keyRank.get(b.id) ?? 0)) || (b.preset ? 1 : 0) - (a.preset ? 1 : 0));
+}
 /* How the button has to be pressed, from the game's rule for the action. The
    deck mirrors the finger like a keyboard, so a delayed action that is only
    touched never fires; without the number that reads as a broken button. */
@@ -48013,6 +48193,7 @@ function deckChoice() {
   if (deckFollow) choice.follow = true;
   if (Object.keys(deckSituations).length) choice.situations = deckSituations;
   if (Object.values(deckArrangement).some(folders => Object.keys(folders || {}).length)) choice.arrangement = deckArrangement;
+  if (deckSections.length) choice.sections = deckSections;
   if (deckVersion) choice.version = deckVersion;
   return choice;
 }
@@ -48039,7 +48220,12 @@ function deckPreferPresets() {
     const picked = deckCommands.find(c => c.id === id);
     if (!picked || picked.preset) continue;
     const preset = deckCommands.find(c => c.preset && c.action === picked.id && !c.problem);
-    if (preset) { deckSelection.delete(id); deckSelection.add(preset.id); }
+    if (preset) {
+      deckSelection.delete(id); deckSelection.add(preset.id);
+      // A folder of the pilot's that held the pick holds the preset instead, where the pick stood.
+      if (deckSectionKey.has(id) && !deckSectionKey.has(preset.id))
+        deckSetSections(deckSections.map(s => ({ ...s, keys: s.keys.map(k => (k === id ? preset.id : k)) })));
+    }
   }
 }
 function addDeckPresetsSince() {
@@ -48053,14 +48239,61 @@ async function loadDeckSetups() {
   renderDeckSetups();
   return deckSetups;
 }
+/* Quantum Wake's suggestions (1.4.39) sit above the pilot's saves, marked as
+   the app's: picking one fills the choice as a save would, and Save choice
+   keeps what he makes of it under his own name. */
+const DECK_SUGGEST = 'suggest:';
 function renderDeckSetups() {
   const select = $('#deck-saved');
   if (!select) return;
   const previous = select.value;
   select.textContent = '';
   select.append(new Option(tx('Saved choices…'), ''));
-  for (const setup of deckSetups.filter((s) => s.name !== DECK_LAST)) select.append(new Option(setup.name, setup.id));
-  select.value = deckSetups.some((s) => s.id === previous) ? previous : '';
+  if (deckSuggestions.length) {
+    const group = document.createElement('optgroup');
+    group.label = tx('Suggested by Quantum Wake');
+    for (const s of deckSuggestions) group.append(new Option(s.name, DECK_SUGGEST + s.id));
+    select.append(group);
+  }
+  const mine = deckSetups.filter((s) => s.name !== DECK_LAST);
+  if (mine.length) {
+    const group = document.createElement('optgroup');
+    group.label = tx('Yours');
+    for (const setup of mine) group.append(new Option(setup.name, setup.id));
+    select.append(group);
+  }
+  const known = deckSetups.some((s) => s.id === previous) || deckSuggestions.some((s) => DECK_SUGGEST + s.id === previous);
+  select.value = known ? previous : '';
+  renderDeckSuggestWhy();
+}
+function renderDeckSuggestWhy() {
+  const line = $('#deck-suggest-why');
+  if (!line) return;
+  const value = $('#deck-saved')?.value || '';
+  const s = value.startsWith(DECK_SUGGEST) ? deckSuggestions.find((x) => DECK_SUGGEST + x.id === value) : null;
+  line.hidden = !s;
+  line.textContent = s ? tx('Suggested by Quantum Wake: {why} Change anything you like, then Save choice keeps it as yours.', { why: s.why }) : '';
+}
+/**
+ * A suggestion as the choice: its folders, every key in them the deck can
+ * press, and the app's folders it keeps, whole. The model, the bindings,
+ * the lamps and Follow Me stay as the pilot set them; arranging starts over.
+ * A folder none of whose keys can be pressed here is left off rather than
+ * standing empty.
+ */
+function applyDeckSuggestion(suggestion) {
+  if (!suggestion) return;
+  const usable = (id) => deckCommands.some((c) => c.id === id && !c.problem);
+  deckSetSections((suggestion.sections || []).filter((s) => (s.keys || []).some(usable)));
+  const keep = new Set(suggestion.keep || []);
+  deckSelection = new Set([
+    ...deckSections.flatMap((s) => s.keys).filter(usable),
+    ...deckCommands.filter((c) => c.preset && !c.live && keep.has(c.group) && !c.problem).map((c) => c.id),
+  ]);
+  deckArrangement = {};
+  deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = [];
+  deckInitialised = true;
+  renderStreamDeck();
 }
 function applyDeckChoice(data) {
   if (!data) return;
@@ -48071,6 +48304,7 @@ function applyDeckChoice(data) {
   deckArrangement = data.arrangement && typeof data.arrangement === 'object' ? data.arrangement : {};
   deckFollow = data.follow === true;
   deckSituations = data.situations && typeof data.situations === 'object' ? data.situations : {};
+  deckSetSections(data.sections);
   deckRestoredFrom = typeof data.version === 'string' ? data.version : '0';
   deckInitialised = true;
 }
@@ -48119,6 +48353,9 @@ async function loadStreamDeck() {
     deckParents = data.parents || {};
     deckSituationList = data.situations || [];
     deckFollowSlots = data.followSlots || deckFollowSlots;
+    deckLooks = data.looks || [];
+    deckSuggestions = data.suggestions || [];
+    renderDeckSetups();
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && !deckOptIn(c.group) && !c.problem).map(c => c.id)); deckInitialised = true; }
     for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
     deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem)));
@@ -48134,7 +48371,7 @@ async function loadStreamDeck() {
 }
 function deckArt(command, folder = false) {
   const meta = folder ? deckGroups.get(command.group) : null;
-  const look = (folder ? meta?.appearance : command.appearance) || { icon: 'command', color: '#a6bad0' };
+  const look = (folder ? deckSectionAppearance(command.group) || meta?.appearance : command.appearance) || { icon: 'command', color: '#a6bad0' };
   return { ...look, label: folder ? meta?.title || command.group : command.label,
     keyText: folder ? '' : QWDeckArt.prettyKey(command.key) };
 }
@@ -48355,7 +48592,10 @@ $('#deck-model')?.addEventListener('change', () => {
 });
 $('#deck-source')?.addEventListener('change', loadStreamDeck);
 $('#deck-saved')?.addEventListener('change', async () => {
-  const setup = deckSetups.find((s) => s.id === $('#deck-saved').value);
+  const value = $('#deck-saved').value;
+  renderDeckSuggestWhy();
+  if (value.startsWith(DECK_SUGGEST)) return applyDeckSuggestion(deckSuggestions.find((s) => DECK_SUGGEST + s.id === value));
+  const setup = deckSetups.find((s) => s.id === value);
   if (!setup) return;
   const sourceBefore = $('#deck-source')?.value;
   applyDeckChoice(setup.data);
@@ -48378,7 +48618,7 @@ $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); rende
 $('#deck-download')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations }) });
+    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations, sections: deckSections }) });
     if (!response.ok) { const problem = await response.json(); throw new Error(problem.message || tx('Could not generate the profile.')); }
     const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
     link.href = url; link.download = 'QuantumWake-StarCitizen-' + $('#deck-model').value + '.streamDeckProfile'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -48390,7 +48630,7 @@ $('#deck-download')?.addEventListener('click', async event => {
 $('#deck-open')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations }) });
+    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations, sections: deckSections }) });
     const result = await response.json(); $('#deck-status').textContent = tx(result.message);
   } catch (error) { $('#deck-status').textContent = error.message; }
   finally { button.disabled = !deckSelected().length; }

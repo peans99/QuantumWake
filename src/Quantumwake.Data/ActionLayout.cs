@@ -17,7 +17,12 @@ namespace Quantumwake.Data;
 public sealed record ActionGrid(int Columns, IReadOnlyList<string> Cells, IReadOnlyList<string>? Seen = null);
 
 /// <summary>An Actions page arrangement the pilot saved under a name: a grid per deck it changed.</summary>
-public sealed record ActionLayout(string Name, IReadOnlyDictionary<string, ActionGrid>? Decks);
+/// <param name="Sections">Folders of its own (1.4.39): a deck each, or a folder key inside a deck.</param>
+/// <param name="Keep">Which of Quantum Wake's own folders stay beside them. Null keeps every one, as a layout
+/// made before 1.4.39 did; a suggested grouping names the few it keeps and its folders hold the rest.</param>
+/// <param name="From">The suggestion it was started from, if any; only so the page can say so.</param>
+public sealed record ActionLayout(string Name, IReadOnlyDictionary<string, ActionGrid>? Decks,
+    IReadOnlyList<DeckSection>? Sections = null, IReadOnlyList<string>? Keep = null, string? From = null);
 
 /// <summary>What the page posts: every saved layout, the one being saved first.</summary>
 public sealed record ActionLayoutsBody(IReadOnlyList<ActionLayout>? Layouts);
@@ -103,7 +108,9 @@ public sealed class ActionLayoutStore
                 if (!IsId(deck, 60) || grid is null) continue;
                 decks[deck] = TidyGrid(grid);
             }
-            kept.Add(new ActionLayout(name, decks));
+            var keep = layout.Keep?.Where(k => IsId(k, 60)).Select(k => k!).Distinct(StringComparer.Ordinal).Take(MaxDecks).ToList();
+            var from = IsId(layout.From, 60) ? layout.From : null;
+            kept.Add(new ActionLayout(name, decks, DeckSections.Tidy(layout.Sections), keep, from));
             if (kept.Count == MaxLayouts) break;
         }
         return kept;

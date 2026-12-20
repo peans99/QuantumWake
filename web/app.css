@@ -10230,6 +10230,20 @@ body.overlay.glance .overlay-strip {
 .actions-key.lamp-moving { border-color: rgba(255, 171, 61, .6); }
 .actions-key.lamp-moving::after { background: #ffab3d; }
 .actions-key.unbound, .actions-key:disabled { opacity: .4; cursor: not-allowed; }
+/* Folders that are not the app's own (1.4.39): a folder key opens one, a live
+   reading draws as the deck's live key, and the way back leads an open folder. */
+.actions-key.actions-folder { border-style: solid; border-width: 1px 1px 3px; border-bottom-color: #2f4a56; }
+.actions-key.actions-folder::after { display: none; }
+.actions-key.actions-live { padding: 4px; gap: 2px; }
+.actions-key.actions-live img { width: 100%; max-width: 92px; aspect-ratio: 1; border-radius: 6px; }
+.actions-key.actions-live b { font-size: 9px; letter-spacing: .1em; color: #8fb0bb; }
+.actions-key.actions-live.reading:disabled { opacity: 1; cursor: default; }
+.actions-key.actions-live::after { display: none; }
+.actions-up { margin: 0 0 8px; }
+.actions-deck.own { border-style: dashed; }
+.actions-layout-why { border-style: solid; }
+.deck-suggest-why { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid #59cee0; background: rgba(89, 206, 224, .06); color: #bfd3da; font-size: 13px; }
+.deck-suggest-why[hidden], .actions-layout-why[hidden] { display: none; }
 .actions-empty { color: #9ab5bf; }
 .actions-foot { margin-top: 12px; font-size: 12px; max-width: 90ch; }
 @media (max-width: 700px) {

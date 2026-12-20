@@ -1,0 +1,84 @@
+{
+  "_": "Folders that are not Quantum Wake's own (1.4.39). 'looks' are the pictures a folder can wear, grouped for the picker: the folder icons every profile already carries, so nothing new has to be drawn. 'suggestions' are ready-made groupings, read by the Stream Deck page and the Actions page alike so the two cannot drift. A key is a preset id, a game action (actionmap/name, found again by name if the game moves it), a live reading (live/...), or folder:<Name> for every preset of one of the app's folders, so a preset added later joins. A key the game no longer has is left out; one with no binding stays, greyed on the Actions page and off the Stream Deck until it has a key or the game runs it. 'keep' names the app's own folders that stay beside the suggestion's, whole: Shields and Power are laid out like the game's own screens.",
+  "looks": [
+    { "id": "flight", "title": "Flight", "category": "Flying" },
+    { "id": "engine", "title": "Ship systems", "category": "Flying" },
+    { "id": "power", "title": "Power", "category": "Flying" },
+    { "id": "shield", "title": "Shields", "category": "Flying" },
+    { "id": "door", "title": "Doors", "category": "Flying" },
+    { "id": "combat", "title": "Combat", "category": "Fighting" },
+    { "id": "scan", "title": "Scan", "category": "Work" },
+    { "id": "tractor", "title": "Tractor beam", "category": "Work" },
+    { "id": "mining", "title": "Mining", "category": "Work" },
+    { "id": "salvage", "title": "Salvage", "category": "Work" },
+    { "id": "ground", "title": "Ground and on foot", "category": "Ground" },
+    { "id": "utilities", "title": "Utilities", "category": "Other" },
+    { "id": "extended", "title": "Extended", "category": "Other" },
+    { "id": "command", "title": "Plain", "category": "Other" }
+  ],
+  "suggestions": [
+    {
+      "id": "run",
+      "name": "Cargo run",
+      "why": "Folders in the order a trip goes: take-off and landing, quantum, cargo and doors, trouble, then on foot. For hauling and long trips.",
+      "sections": [
+        { "name": "Take-off & landing", "look": "flight", "follow": ["flight"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/atc", "preset/Flight/gear", "preset/Ship & Utilities/vtol",
+          "preset/Ship & Utilities/autoland", "preset/Flight/dock", "preset/Ship & Utilities/loading_area", "preset/Ship & Utilities/lights",
+          "preset/Flight/exit_seat", "live/radar-altitude", "live/vertical-speed", "live/speed" ] },
+        { "name": "Quantum", "look": "engine", "keys": [
+          "preset/Flight/master_mode", "preset/Flight/nav_mode", "preset/Flight/scm_mode", "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum",
+          "preset/Flight/jump", "preset/Ship & Utilities/starmap", "preset/Extended/speed_limiter", "preset/Ship & Utilities/speed_down",
+          "preset/Ship & Utilities/speed_up", "live/quantum", "live/quantum-fuel", "live/hydrogen" ] },
+        { "name": "Cargo & doors", "look": "door", "keys": [
+          "folder:Doors", "preset/Tractor Beam/ship_distance_down", "preset/Tractor Beam/ship_distance_up", "preset/Tractor Beam/distance_down",
+          "preset/Tractor Beam/distance_up", "preset/Tractor Beam/rotate", "preset/Tractor Beam/detach", "live/balance" ] },
+        { "name": "Trouble", "look": "combat", "follow": ["combat"], "keys": [
+          "preset/Combat/decoy", "preset/Combat/noise", "preset/Combat/target_attacker", "preset/Combat/target_unlock", "preset/Combat/decoupled",
+          "preset/Flight/power_shields", "preset/Ship & Utilities/emergency_exit", "preset/Ship & Utilities/eject",
+          "live/shields", "live/hull", "live/decoys", "live/noise" ] },
+        { "name": "On foot", "look": "ground", "follow": ["foot"], "keys": [
+          "player/mobiglas", "player/v_starmap", "player/toggle_flashlight", "player/toggleEquipHelmet", "player/visor_wipe", "player/thirdperson",
+          "player/select_primary_pit", "player/select_secondary_pit", "player/select_sidearm_pit", "player/holster",
+          "player/weapon_change_firemode", "player/downedRevivalRequest", "live/health", "live/oxygen" ] }
+      ],
+      "keep": []
+    },
+    {
+      "id": "fight",
+      "name": "Dogfight",
+      "why": "Targets and weapons on one page, countermeasures beside your shields and hull, and the pips and shield faces laid out as the game shows them.",
+      "sections": [
+        { "name": "Fight", "look": "combat", "follow": ["combat"], "keys": [
+          "preset/Combat/target_hostile", "preset/Combat/target_attacker", "preset/Combat/target_all", "preset/Combat/target_view",
+          "preset/Combat/target_subitem", "preset/Combat/target_unlock", "preset/Combat/gimbal", "preset/Combat/operator_cycle",
+          "preset/Combat/guns_mode", "preset/Combat/missile_mode", "preset/Combat/decoupled",
+          "preset/Extended/v_weapon_increase_max_missiles", "preset/Extended/v_weapon_reset_max_missiles" ] },
+        { "name": "Survive", "look": "shield", "keys": [
+          "preset/Combat/decoy", "preset/Combat/noise", "live/decoys", "live/noise", "live/shields", "live/hull", "live/annunciator",
+          "preset/Flight/power_shields", "preset/Flight/power_weapons", "preset/Ship & Utilities/emergency_exit", "preset/Ship & Utilities/eject" ] },
+        { "name": "Fly", "look": "flight", "follow": ["flight"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc", "preset/Flight/master_mode",
+          "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum", "preset/Ship & Utilities/starmap", "preset/Ship & Utilities/lights",
+          "preset/Extended/gsafe", "preset/Extended/esp", "preset/Flight/exit_seat", "live/speed", "live/g-force" ] }
+      ],
+      "keep": ["Power", "Shields"]
+    },
+    {
+      "id": "essentials",
+      "name": "Essentials",
+      "why": "The fourteen keys most trips use on one page, and on foot on another. Fits a 15-key Stream Deck or a phone without paging.",
+      "sections": [
+        { "name": "Essentials", "look": "flight", "follow": ["flight", "combat", "ground"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc", "preset/Flight/master_mode",
+          "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum", "preset/Doors/toggle", "preset/Ship & Utilities/lights",
+          "preset/Ship & Utilities/vtol", "preset/Ship & Utilities/starmap", "preset/Combat/decoy", "preset/Combat/noise", "preset/Flight/exit_seat" ] },
+        { "name": "On foot", "look": "ground", "follow": ["foot"], "keys": [
+          "player/mobiglas", "player/v_starmap", "player/toggle_flashlight", "player/toggleEquipHelmet", "player/visor_wipe", "player/thirdperson",
+          "player/select_primary_pit", "player/select_secondary_pit", "player/select_sidearm_pit", "player/holster",
+          "player/weapon_change_firemode", "player/downedRevivalRequest", "live/health", "live/oxygen" ] }
+      ],
+      "keep": []
+    }
+  ]
+}

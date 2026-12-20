@@ -49,8 +49,11 @@ public sealed record DeckAppearance(string Icon, string Color);
 /// pilot is doing. Needs <paramref name="Lamps"/>: the keys learn the situation from the same telemetry.</param>
 /// <param name="Situations">What the pilot put in each Follow Me slot, by situation; null in a slot for none.
 /// A situation not sent gets its defaults.</param>
+/// <param name="Sections">Folders that are not the app's own (1.4.39): a suggestion's, or ones the pilot made.
+/// Each key named in one stands there instead of in its own folder.</param>
 public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false, bool Lamps = true,
-    Dictionary<string, string[][]>? Pages = null, bool Follow = false, Dictionary<string, string?[]>? Situations = null);
+    Dictionary<string, string[][]>? Pages = null, bool Follow = false, Dictionary<string, string?[]>? Situations = null,
+    List<DeckSection>? Sections = null);
 
 public static class StreamDeckProfiles
 {
@@ -76,6 +79,12 @@ public static class StreamDeckProfiles
     public static DeckAppearance GroupAppearance(string group)
     {
         var rule = Palette.Groups.FirstOrDefault(rule => Matches(group, rule));
+        return rule is null ? Palette.Fallback : new DeckAppearance(rule.Icon, rule.Color!);
+    }
+    /// <summary>A folder of the pilot's own (1.4.39) wears the picture he chose, in the colour the app's folder with that picture has.</summary>
+    public static DeckAppearance LookAppearance(string look)
+    {
+        var rule = Palette.Groups.FirstOrDefault(rule => rule.Icon == look);
         return rule is null ? Palette.Fallback : new DeckAppearance(rule.Icon, rule.Color!);
     }
     public static DeckAppearance Appearance(string id, string group, string label)
@@ -335,8 +344,10 @@ public static class StreamDeckProfiles
     /// the preview builds the same tree from the same map, so what it shows
     /// is what is built.
     /// </summary>
-    public static (List<string> Folders, Dictionary<string, string> Parent) Tree(IEnumerable<string> groups)
+    public static (List<string> Folders, Dictionary<string, string> Parent) Tree(IEnumerable<string> groups,
+        IReadOnlyDictionary<string, string>? parents = null)
     {
+        var Parents = parents ?? StreamDeckProfiles.Parents;
         var present = groups.Distinct().ToList();
         bool Holds(string parent) => present.Contains(parent) || present.Count(g => Parents.TryGetValue(g, out var p) && p == parent) >= 2;
         var folders = new List<string>(); var parentOf = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -440,7 +451,10 @@ public static class StreamDeckProfiles
                     situations = StreamDeckSituation.All.Select(s => new { s.Id, s.Title, s.Tag, defaults = StreamDeckSituation.Defaults(s, commands) }),
                     followSlots = new { fifteen = FollowSlots("15"), xl = FollowSlots("xl") },
                     groups = commands.SelectMany(c => new[] { c.Group, c.InFolder }).Concat(Parents.Values).Distinct()
-                        .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }) });
+                        .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }),
+                    // Folders that are not the app's own (1.4.39): the pictures one can wear, and the
+                    // suggested groupings, read against this install's commands. Both pages read these.
+                    looks = StreamDeckSections.Looks, suggestions = StreamDeckSections.Resolve(commands) });
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
@@ -450,12 +464,14 @@ public static class StreamDeckProfiles
             try
             {
                 var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install)), route);
+                var sections = StreamDeckSections.ForDeck(request.Sections, commands);
+                commands = StreamDeckSections.Apply(commands, sections);
                 var ids = request.Actions?.ToHashSet(StringComparer.Ordinal) ?? [];
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
                 return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http),
-                    Follow(request, commands)),
+                    Follow(request, commands), sections),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
@@ -468,12 +484,14 @@ public static class StreamDeckProfiles
             try
             {
                 var commands = Routed(Commands(lib.GameCommodities.Controls.Catalogue, request.Defaults ? null : Profile(install)), route);
+                var sections = StreamDeckSections.ForDeck(request.Sections, commands);
+                commands = StreamDeckSections.Apply(commands, sections);
                 var ids = request.Actions?.ToHashSet(StringComparer.Ordinal) ?? [];
                 var selected = commands.Where(c => ids.Contains(c.Id)).ToList();
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
                 var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http),
-                    Follow(request, commands));
+                    Follow(request, commands), sections);
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -574,7 +592,7 @@ public static class StreamDeckProfiles
         ["situations"] = row.ToDictionary(r => r.Key, r => r.Value[slot] is { } c ? KeySettings(c, stateUrl, pressUrl) : null),
     };
 
-    private static byte[] Resource(string name)
+    internal static byte[] Resource(string name)
     {
         using var stream = typeof(StreamDeckProfiles).Assembly.GetManifestResourceStream("streamdeck." + name)!;
         using var memory = new MemoryStream(); stream.CopyTo(memory); return memory.ToArray();
@@ -716,15 +734,24 @@ public static class StreamDeckProfiles
 
     /// <param name="liveUrl">Where live keys read their faces (1.3.55): the state address, whether or not switch keys light.</param>
     /// <param name="follow">The Follow Me keys by situation and slot (1.3.71); null builds no Follow Me folder.</param>
+    /// <param name="sections">Folders that are not the app's own (1.4.39), already tidied; the commands
+    /// passed already stand in them (<see cref="StreamDeckSections.Apply"/>).</param>
     public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
         IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null, string? liveUrl = null,
-        IReadOnlyDictionary<string, DeckCommand?[]>? follow = null)
+        IReadOnlyDictionary<string, DeckCommand?[]>? follow = null, IReadOnlyList<DeckSection>? sections = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
-        // Presets first (1.2.144): the catalogue comes ahead of them in the list,
-        // and once its picks joined preset folders, Utilities led the first page
-        // and a borrowed Close All Doors led Ground Vehicle. The preview sorts the same way.
-        commands = commands.OrderBy(c => c.Preset ? 0 : 1).ToList();
+        sections ??= [];
+        // The pilot's folders lead, in his order and each key where he put it
+        // (1.4.39); then presets first (1.2.144): the catalogue comes ahead of
+        // them in the list, and once its picks joined preset folders, Utilities
+        // led the first page and a borrowed Close All Doors led Ground Vehicle.
+        // The preview sorts the same way.
+        var folderRank = sections.Select((s, i) => (s.Name, i)).ToDictionary(p => p.Name, p => p.i, StringComparer.Ordinal);
+        var keyRank = sections.SelectMany(s => s.Keys ?? []).Select((k, i) => (k, i)).ToDictionary(p => p.k, p => p.i, StringComparer.Ordinal);
+        commands = commands.OrderBy(c => folderRank.TryGetValue(c.InFolder, out var r) ? r : int.MaxValue)
+            .ThenBy(c => keyRank.TryGetValue(c.Id, out var r) ? r : 0).ThenBy(c => c.Preset ? 0 : 1).ToList();
+        var looks = sections.ToDictionary(s => s.Name, s => LookAppearance(s.Look), StringComparer.Ordinal);
         var capacity = columns * rows;
         using var memory = new MemoryStream();
         using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
@@ -750,7 +777,7 @@ public static class StreamDeckProfiles
             object Folder(string child, string title, bool back = false, bool more = false)
             {
                 var (shown, size) = FolderLabel(title);
-                var appearance = GroupAppearance(title);
+                var appearance = looks.TryGetValue(title, out var look) ? look : GroupAppearance(title);
                 return new { ActionID = Id(), LinkedTitle = true, Name = title,
                     Settings = back ? (object)new { } : new { ProfileUUID = child }, State = 0,
                     States = new[] { new { Image = back ? "Images/back.png" : more ? "Images/next.png" : $"Images/{appearance.Icon}.png", ShowTitle = true, Title = shown,
@@ -809,7 +836,8 @@ public static class StreamDeckProfiles
                 }
             }
             // Every folder's page id first: a parent's page names its children's (1.2.144).
-            var (tree, parentOf) = Tree(commands.Select(c => c.InFolder));
+            // A folder the pilot made stands even before it holds a key, as the preview shows it.
+            var (tree, parentOf) = Tree(sections.Select(s => s.Name).Concat(commands.Select(c => c.InFolder)), StreamDeckSections.Parents(sections));
             var folderPage = tree.ToDictionary(name => name, _ => Id(), StringComparer.Ordinal);
             var picked = byId.Keys.Concat(tree).ToHashSet(StringComparer.Ordinal);
             object Item(string cell) => byId.TryGetValue(cell, out var command) ? Command(command) : Folder(folderPage[cell], cell);

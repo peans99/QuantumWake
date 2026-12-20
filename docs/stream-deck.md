@@ -855,6 +855,69 @@ time even when the finger lifts early, so the bar keeps filling through that.
 The keys need plugin 1.2.8.0. Folder, Back and More pictures are in the
 profile, so they change when the profile is installed again.
 
+## Suggested groupings (1.4.39)
+
+The page lays the commands out one way: a folder per category. Nicolas, on
+20 Dec: "a few different suggested profile ... that would create a certain
+grouping". So the *Saved* list now starts with **Suggested by Quantum Wake**,
+above the pilot's own saves under **Yours**. Picking one fills the choice the
+way a saved choice does: its folders, every key in them the deck can press,
+and any of the app's folders it keeps whole. The model, the bindings, the
+lamps and Follow Me stay as set, and arranging starts over. A line under the
+list says why one would pick it. Change anything, and *Save choice* keeps it
+under the pilot's own name.
+
+| Suggestion | Folders | For |
+|---|---|---|
+| Cargo run | Take-off & landing · Quantum · Cargo & doors · Trouble · On foot | the order a trip goes |
+| Dogfight | Fight · Survive · Fly, plus Power and Shields kept whole | targets, weapons, countermeasures, pips |
+| Essentials | Essentials (14 keys) · On foot (14 keys) | a 15-key deck or a phone, one page each |
+
+**Why these three, from this install** (a copy of the data, 20 Dec):
+- *Cargo run.* Hauling is most of the history. Of 359 game logs, the 15
+  contracts taken most often are all cargo recovery or hauling. The three
+  ships flown most are a Hermes (216 sessions), a Hornet F7C-M Mk II (144)
+  and a Starlancer Max (126). The most common quantum destination is a rest
+  stop, 589 times.
+- *Dogfight.* The Hornet is the second ship. On the first 5.0 evening
+  (logbook, about 3 h 15) the operator mode read COMBAT for about 41 minutes
+  of seated time, and a missile warning was seen.
+- *Essentials.* The saved deck had 179 commands ticked on a 15-key model:
+  every folder, Extended and all the Live keys, nine folders on the first
+  page. On the same evening about 67 minutes were on foot against about
+  38 seated as pilot. The default deck has no on-foot folder at all; only
+  Follow Me holds those keys.
+- *Dropped:* a miner's and a salvager's set. No MINING or SALVAGE operator
+  mode was seen that evening, and none of the 15 commonest contracts is
+  either. A pure *phase of flight* set was dropped because Cargo run already
+  is one.
+
+**What a suggestion is** (`integrations/streamdeck/sections.json`): rules,
+not today's list. A key is a preset id, a game action (`actionmap/name`,
+found again by name if the game moves it), a live reading (`live/...`), or
+`folder:Doors` for every preset of that folder, so a door preset added later
+joins. The server reads it against the install's commands
+(`StreamDeckSections.Resolve`) and sends the result with `/api/streamdeck`,
+which the Actions page reads too. A key the game no longer has is left out.
+A folder left empty goes. A key with no binding stays: off the deck until it
+has a key or the game runs it, greyed on the Actions page. On this install
+all 131 keys of the three (80 different ones, 15 of them live readings)
+resolve and every one can be pressed; the game runs 37 of the 80 itself.
+
+**A folder that is not the app's own** (`DeckSection`: name, picture, parent,
+keys) is built as any folder is. Its keys leave their own folder for it. It
+stands first, in its written order, wearing the picture it was given (one of
+the 14 folder icons the profile already carries). Its keys stand in the order
+written, not stacked by verb, since that order is the point. Live readings
+stand beside command keys in it. The Cargo run's *Take-off & landing* page
+has ten keys and radar altitude, vertical speed and speed. Shields and Power
+are never renamed, so they keep the shape of the game's own screens. A
+folder of the pilot's cannot take a name the app already uses (a folder of
+that name would merge with it), and it opens one level down at most: from
+the first page or from a top-level folder, as `Tree` and the preview build.
+A key dragged from the list onto such a folder's page moves into it. Dragged
+off, it goes back to its own folder.
+
 ## Not yet measured
 
 - Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,
