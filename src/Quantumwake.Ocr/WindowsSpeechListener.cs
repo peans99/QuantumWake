@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Speech.Recognition;
+using System.Speech.Recognition.SrgsGrammar;
 using Quantumwake.Data;
 
 namespace Quantumwake.Ocr;
@@ -52,11 +53,7 @@ public sealed class WindowsSpeechListener : ISpeechListener, IDisposable
             try
             {
                 var engine = new SpeechRecognitionEngine(info);
-                // Each phrase is a pattern, handed over as its structure rather
-                // than every sentence it allows (1.2.5): the shields alone run to
-                // thousands of wordings.
-                var choices = new Choices([.. phrases.Select(p => Build(PhrasePattern.Parse(p).Parts, info.Culture))]);
-                engine.LoadGrammar(new Grammar(new GrammarBuilder(choices) { Culture = info.Culture }) { Name = "copilot" });
+                engine.LoadGrammar(Compile(phrases, info.Culture));
                 engine.SpeechRecognized += OnRecognized;
                 engine.SetInputToDefaultAudioDevice();
                 engine.RecognizeAsync(RecognizeMode.Multiple);
@@ -100,32 +97,62 @@ public sealed class WindowsSpeechListener : ISpeechListener, IDisposable
         heard?.Invoke(new HeardPhrase(e.Result.Text, e.Result.Confidence, DateTimeOffset.UtcNow));
     }
 
-    /// <summary>The English recogniser, US first, or null when the machine has none.</summary>
     /// <summary>
-    /// A pattern as the engine's own grammar. Every builder carries the
-    /// recogniser's culture: one left on the default fails at load, not here.
+    /// The phrases as one grammar, the way the listener loads them. Public so
+    /// tools/voice-check measures recognition against exactly this grammar
+    /// rather than a copy of how it is built (1.4.61).
     /// </summary>
-    private static GrammarBuilder Build(IReadOnlyList<PhrasePattern.Part> run, CultureInfo culture)
+    /// <remarks>
+    /// Written as an SRGS document rather than with GrammarBuilder since
+    /// 1.4.61. GrammarBuilder merges parts that read alike, and three of the
+    /// scan-screen commands as first written - "(previous|last) [scan|scanning]
+    /// page", "next (scan|scanning) contact", "(previous|last) [scan|scanning]
+    /// contact" - were enough for it to refuse the whole grammar with "'' rule reference
+    /// not defined in this grammar"; the same three words as "[s|t] page",
+    /// "(s|t) contact", "[s|t] contact" failed alike. An SRGS document is
+    /// compiled as written. It is not recognised identically: the 1.4.59
+    /// grammar, spoken by five Windows voices (880 wordings), came back right
+    /// 654 times as SRGS against 657 as GrammarBuilder, and wrong 38 times
+    /// against 39. David's "maximum power to the shields", heard as "less
+    /// power to the shields" at 0.999 before, is heard right at 0.93; Mark's
+    /// "more power to engines" now loses its "more" (0.82). docs/voice-commands.md
+    /// has the rest.
+    /// </remarks>
+    public static Grammar Compile(IReadOnlyList<string> phrases, CultureInfo culture)
     {
-        var builder = new GrammarBuilder { Culture = culture };
+        // Each phrase is a pattern, handed over as its structure rather
+        // than every sentence it allows (1.2.5): the shields alone run to
+        // thousands of wordings.
+        var root = new SrgsRule("copilot") { Scope = SrgsRuleScope.Public };
+        root.Add(new SrgsOneOf([.. phrases.Select(p => Item(PhrasePattern.Parse(p).Parts))]));
+        var document = new SrgsDocument { Culture = culture, Mode = SrgsGrammarMode.Voice, Root = root };
+        document.Rules.Add(root);
+        return new Grammar(document) { Name = "copilot" };
+    }
+
+    /// <summary>A pattern as SRGS: words in order, a group as one-of, optional when it may be left out.</summary>
+    private static SrgsItem Item(IReadOnlyList<PhrasePattern.Part> run)
+    {
+        var item = new SrgsItem();
         foreach (var part in run)
         {
             switch (part)
             {
                 case PhrasePattern.Word word:
-                    builder.Append(word.Text);
+                    item.Add(new SrgsItem(word.Text));
                     break;
                 case PhrasePattern.Group group:
-                    var options = new GrammarBuilder(new Choices([.. group.Choices.Select(c => Build(c, culture))])) { Culture = culture };
-                    if (group.Optional) builder.Append(options, 0, 1);
-                    else builder.Append(options);
+                    var choice = new SrgsItem(group.Optional ? 0 : 1, 1);
+                    choice.Add(new SrgsOneOf([.. group.Choices.Select(Item)]));
+                    item.Add(choice);
                     break;
             }
         }
-        return builder;
+        return item;
     }
 
-    private static RecognizerInfo? Recognizer()
+    /// <summary>The English recogniser, US first, or null when the machine has none.</summary>
+    public static RecognizerInfo? Recognizer()
     {
         try
         {

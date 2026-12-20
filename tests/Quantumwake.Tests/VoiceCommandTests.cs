@@ -137,7 +137,8 @@ public class VoiceCommandTests
             <actionmap name="spaceship_movement"><action name="v_atc_request"><rebind input="kb1_rctrl+np_2"/></action></actionmap>
             """);
         var spare = VoiceBinding.SpareKeys(VoiceCommands.All, Game, profile);
-        Assert.Equal(["guns", "opendoors", "shieldfront", "shieldback"], spare.Select(k => k.Command.Id));
+        // In the page's order, folder by folder (1.4.61): Combat, Shields, Doors.
+        Assert.Equal(["guns", "shieldfront", "shieldback", "opendoors"], spare.Select(k => k.Command.Id));
         Assert.Equal("kb1_rctrl+np_3", spare[0].Input);
         Assert.Equal("RCtrl + Numpad 3", spare[0].Shown);
         Assert.Equal(spare.Count, spare.Select(k => k.Input).Distinct().Count());

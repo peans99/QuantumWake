@@ -47824,6 +47824,53 @@ let voiceKeyWaiting = false;
 let voiceParts = null;
 /** What the last "give them keys" did, shown under the list until the page is left. */
 let voiceSpareNote = '';
+/**
+ * The deck folders opened in the list, and what the search box holds (1.4.61).
+ * Kept outside the drawing because the list is rebuilt when the app's answer
+ * changes, and 142 commands folded shut again every two seconds would be no
+ * list at all.
+ */
+const voiceOpenGroups = new Set();
+let voiceFilter = '';
+
+/** The words a command is found by: what is said, what it does, and its folder. */
+function voiceCommandMatches(c, filter) {
+  if (!filter) return true;
+  const text = [c.phrase, ...(c.also || []), c.action, c.group, c.id].join(' ').toLowerCase();
+  return filter.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+}
+
+/**
+ * Shows the rows the search finds and the folders they sit in, without
+ * drawing the list again, so the box keeps its focus as the pilot types.
+ * A search opens every folder with a match; cleared, the folders go back to
+ * however the pilot left them.
+ */
+function voiceApplyFilter() {
+  const list = voiceParts?.controls?.querySelectorAll('.voice-command-list')[0];
+  if (!list || !voiceState) return;
+  const byId = new Map((voiceState.commands || []).map((c) => [c.id, c]));
+  for (const group of Array.from(list.children)) {
+    const name = group.dataset.voiceGroup;
+    const body = Array.from(group.children).find((n) => n.classList.contains('voice-command-group-body'));
+    if (!body) continue;
+    let shown = 0;
+    for (const row of Array.from(body.children)) {
+      const c = byId.get(row.dataset.voiceRow);
+      if (!c) continue;
+      row.hidden = !voiceCommandMatches(c, voiceFilter);
+      if (!row.hidden) shown++;
+    }
+    group.hidden = Boolean(voiceFilter) && shown === 0;
+    // The folder's switch reaches every command in it, found or not, so it
+    // stands aside while a search shows only some of them.
+    const all = Array.from(body.children).find((n) => n.classList.contains('voice-command-group-switch'));
+    if (all) all.hidden = Boolean(voiceFilter);
+    body.hidden = voiceFilter ? shown === 0 : !voiceOpenGroups.has(name);
+    const head = Array.from(group.children).find((n) => n.dataset?.voiceGroupOpen !== undefined);
+    if (head) head.setAttribute('aria-expanded', String(!body.hidden));
+  }
+}
 
 /**
  * Sends the proposed keys to the same endpoint the Controls page applies
@@ -47983,7 +48030,7 @@ function renderVoiceCommands() {
   }));
 
   const drawn = JSON.stringify([s.enabled, s.trigger, s.key, s.button, s.buttonDevicePresent, s.learning, voiceKeyWaiting,
-    s.replies, (s.commands || []).map((c) => [c.id, c.on, c.key, c.canPress, c.why, c.guard]), s.spare, s.gameRunning, voiceSpareNote]);
+    s.replies, (s.commands || []).map((c) => [c.id, c.group, c.on, c.key, c.canPress, c.why, c.guard, c.spare]), s.spare, s.gameRunning, voiceSpareNote]);
   if (drawn === voiceDrawn) return;
   voiceDrawn = drawn;
 
@@ -48063,57 +48110,99 @@ function renderVoiceCommands() {
     parts.push(box);
   }
 
+  // Every command the deck can press can be said (1.4.61), so the list is
+  // sorted into the deck's own folders, each folded, with a search over the
+  // lot: 142 rows in one column was a page nobody would read to the end.
+  const search = el('input', 'voice-command-search');
+  search.type = 'search';
+  search.placeholder = tx('Find a command: what you say, what it does, or its folder');
+  search.dataset.voiceSearch = '1';
+  search.value = voiceFilter;
+  parts.push(search);
+
   const list = el('div', 'voice-command-list');
+  const groups = new Map();
   for (const c of s.commands || []) {
-    // With telemetry on, a command that checks the game's state first (1.2.72)
-    // can use the toggle's key when its own action has none.
-    const guarded = Boolean(c.guard?.telemetry);
-    const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
-    const row = el('div', `voice-command${c.canPress || viaToggle || c.game ? '' : ' voice-command-unbound'}`);
-    row.dataset.voiceRow = c.id;
-    const input = el('input');
-    input.type = 'checkbox';
-    input.dataset.voiceCommand = c.id;
-    input.checked = Boolean(c.on);
-    const label = el('label', 'toggle');
-    const words = el('span', '', `“${c.phrase}”`);
-    if ((c.also || []).length) {
-      words.append(' ');
-      words.append(el('em', 'muted', tx('or {phrases}', { phrases: c.also.map((p) => `“${p}”`).join(', ') })));
+    const name = c.group || tx('Other');
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(c);
+  }
+  for (const [name, commands] of groups) {
+    const group = el('section', 'voice-command-group');
+    group.dataset.voiceGroup = name;
+    const on = commands.filter((c) => c.on).length;
+    // Needs a key: neither the game runs it nor is there a key to press.
+    const needKey = commands.filter((c) => !c.game && !c.canPress && !(c.guard?.telemetry && c.guard.toggleKey)).length;
+    const head = el('button', 'voice-command-group-head');
+    head.type = 'button';
+    head.dataset.voiceGroupOpen = name;
+    head.append(el('strong', '', name), ' ', el('span', 'muted', tx('{on} of {count} on', { on, count: commands.length })));
+    if (needKey) head.append(' ', el('span', 'voice-command-why muted', txn(needKey, '{count} needs a key', '{count} need a key')));
+    const all = el('label', 'toggle voice-command-group-switch');
+    const allBox = el('input');
+    allBox.type = 'checkbox';
+    allBox.dataset.voiceGroupSwitch = name;
+    allBox.checked = on === commands.length;
+    all.append(allBox, el('span', '', tx('All of {group}', { group: name })));
+    const body = el('div', 'voice-command-group-body');
+    body.append(all);
+    group.append(head, body);
+    list.append(group);
+    for (const c of commands) {
+      // With telemetry on, a command that checks the game's state first (1.2.72)
+      // can use the toggle's key when its own action has none.
+      const guarded = Boolean(c.guard?.telemetry);
+      const viaToggle = !c.canPress && guarded && c.guard.toggleKey;
+      const row = el('div', `voice-command${c.canPress || viaToggle || c.game ? '' : ' voice-command-unbound'}`);
+      row.dataset.voiceRow = c.id;
+      const input = el('input');
+      input.type = 'checkbox';
+      input.dataset.voiceCommand = c.id;
+      input.checked = Boolean(c.on);
+      const label = el('label', 'toggle');
+      const words = el('span', '', `“${c.phrase}”`);
+      if ((c.also || []).length) {
+        words.append(' ');
+        words.append(el('em', 'muted', tx('or {phrases}', { phrases: c.also.map((p) => `“${p}”`).join(', ') })));
+      }
+      label.append(input, words);
+      // Run by the game itself first (1.3.54), its key only when the game cannot.
+      const key = c.game
+        ? el('span', 'voice-command-key', c.canPress ? tx('the game, else {key}', { key: c.key }) : tx('the game'))
+        : c.canPress
+        ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
+        : viaToggle
+          ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
+          // Listed by the game, never run for the app yet (1.4.21).
+          : c.gameOnceOn
+            ? el('span', 'voice-command-why muted', tx('No key yet. The game can run it once Game Telemetry Actions is on; until then it needs a key.'))
+            : el('span', 'voice-command-why muted', c.why);
+      const extra = el('span', 'voice-command-extra');
+      if (guarded) {
+        const check = el('span', 'voice-command-confirm', tx('checks {what} first', { what: c.guard.what }));
+        check.title = tx('Game telemetry is on, so this looks at {what} first: nothing is pressed when it is already as asked, and the toggle is pressed only when that moves it the way you asked.', { what: c.guard.what });
+        extra.append(check);
+      }
+      if (c.confirm) extra.append(el('span', 'voice-command-confirm', tx('asks to confirm')));
+      if (s.canSpeak) {
+        const hear = el('button', 'ghost tiny', tx('Hear it'));
+        hear.type = 'button';
+        hear.dataset.voiceHear = c.id;
+        hear.title = c.voice === 'windows' ? `“${c.says}” · ${tx('Windows voice')}` : `“${c.says}”`;
+        extra.append(hear);
+      }
+      // A free key the game leaves unbound, proposed for it (1.4.61); the box
+      // above the list writes them all at once.
+      if (c.spare) key.append(' ', el('span', 'voice-command-spare', tx('Free for it: {key}', { key: c.spare })));
+      row.append(label, el('span', 'muted voice-command-action', c.action), key, extra);
+      body.append(row);
     }
-    label.append(input, words);
-    // Run by the game itself first (1.3.54), its key only when the game cannot.
-    const key = c.game
-      ? el('span', 'voice-command-key', c.canPress ? tx('the game, else {key}', { key: c.key }) : tx('the game'))
-      : c.canPress
-      ? el('span', 'voice-command-key', c.fromProfile ? tx('{key} (your binding)', { key: c.key }) : c.key)
-      : viaToggle
-        ? el('span', 'voice-command-key', tx('{key} (the toggle)', { key: c.guard.toggleKey }))
-        // Listed by the game, never run for the app yet (1.4.21).
-        : c.gameOnceOn
-          ? el('span', 'voice-command-why muted', tx('No key yet. The game can run it once Game Telemetry Actions is on; until then it needs a key.'))
-          : el('span', 'voice-command-why muted', c.why);
-    const extra = el('span', 'voice-command-extra');
-    if (guarded) {
-      const check = el('span', 'voice-command-confirm', tx('checks {what} first', { what: c.guard.what }));
-      check.title = tx('Game telemetry is on, so this looks at {what} first: nothing is pressed when it is already as asked, and the toggle is pressed only when that moves it the way you asked.', { what: c.guard.what });
-      extra.append(check);
-    }
-    if (c.confirm) extra.append(el('span', 'voice-command-confirm', tx('asks to confirm')));
-    if (s.canSpeak) {
-      const hear = el('button', 'ghost tiny', tx('Hear it'));
-      hear.type = 'button';
-      hear.dataset.voiceHear = c.id;
-      hear.title = c.voice === 'windows' ? `“${c.says}” · ${tx('Windows voice')}` : `“${c.says}”`;
-      extra.append(hear);
-    }
-    row.append(label, el('span', 'muted voice-command-action', c.action), key, extra);
-    list.append(row);
   }
   parts.push(list);
   parts.push(el('h4', '', tx('Heard')));
 
   controls.replaceChildren(...parts);
+  voiceApplyFilter();
 }
 
 $('#voice-commands')?.addEventListener('change', (event) => {
@@ -48127,12 +48216,31 @@ $('#voice-commands')?.addEventListener('change', (event) => {
   else if (target?.dataset?.voice === 'replies') postVoice({ replies: target.checked }).catch(failed);
   else if (target?.dataset?.voiceTrigger) postVoice({ trigger: target.dataset.voiceTrigger }).catch(failed);
   else if (target?.dataset?.voiceCommand) postVoice({ command: target.dataset.voiceCommand, on: target.checked }).catch(failed);
+  else if (target?.dataset?.voiceGroupSwitch) {
+    // A whole deck folder in one go, as one change.
+    const commands = (voiceState?.commands || []).filter((c) => (c.group || tx('Other')) === target.dataset.voiceGroupSwitch).map((c) => c.id);
+    postVoice({ commands, on: target.checked }).catch(failed);
+  }
+});
+
+$('#voice-commands')?.addEventListener('input', (event) => {
+  if (!event.target?.dataset?.voiceSearch) return;
+  voiceFilter = event.target.value.trim();
+  voiceApplyFilter();
 });
 
 $('#voice-commands')?.addEventListener('click', (event) => {
   const hear = event.target?.dataset?.voiceHear;
   if (hear) {
     fetch(`/api/voice/hear?id=${encodeURIComponent(hear)}`, { method: 'POST' }).catch(() => { /* only a sample */ });
+    return;
+  }
+  const head = event.target?.closest?.('[data-voice-group-open]') ?? (event.target?.dataset?.voiceGroupOpen !== undefined ? event.target : null);
+  if (head) {
+    const name = head.dataset.voiceGroupOpen;
+    if (voiceOpenGroups.has(name)) voiceOpenGroups.delete(name);
+    else voiceOpenGroups.add(name);
+    voiceApplyFilter();
     return;
   }
   const act = event.target?.dataset?.voiceAct;

@@ -118,6 +118,22 @@ const phrases = [
   'Contract ends in under ten minutes. The client is tapping their watch.',
   'Contract ends in under ten minutes. Less sightseeing, more delivering.',
   'Contract ends in under ten minutes. Clock is ticking, pilot.',
+  // 1.4.61: every Stream Deck command can be spoken (VoiceCommands.All), and
+  // each says what it pressed; the four that can't be taken back ask first.
+  'Flight ready', 'Master mode', 'Quantum jump', 'Requesting jump', 'Docking', 'Exiting seat',
+  'Speed limiter', 'Acceleration up', 'Acceleration down', 'G safe', 'Stick precision', 'Proximity assist',
+  'Missile mode', 'Gimbals', 'Next target', 'Target in view', 'Hostile targeted', 'Attacker targeted',
+  'Friendly targeted', 'Next component', 'Target unlocked', 'Pins cleared', 'Hailing', 'Decoy', 'Noise',
+  'Decoupled', 'Missile armed', 'Missiles reset',
+  'Power toggled', 'Engines toggled', 'Weapons toggled', 'Power throttle up', 'Power throttle down',
+  'Doors toggled', 'Doors locked', 'Doors unlocked', 'Door locks toggled',
+  'Wider', 'Narrower', 'Next', 'Previous', 'Pulling in', 'Pushing out', 'Rotation reset', 'Detached',
+  'Mobi glass', 'Star map', 'Vertical mode', 'Auto landing', 'Requesting loading', 'Lights', 'Night vision',
+  'Configuration', 'Speed limit up', 'Speed limit down', 'Visor wiped', 'Emergency exit', 'Ejecting',
+  'Left head', 'Right head', 'Fracture', 'Disintegrator', 'All heads', 'Gimbal reset', 'Beam axis', 'Structural mode',
+  'Honk', 'Auto brake', 'Camera', 'Rotation lock',
+  'Flashlight', 'Helmet', 'Primary', 'Secondary', 'Sidearm', 'Gadget', 'Holstered', 'Fire mode', 'Rescue requested',
+  'Confirm exit seat?', 'Confirm power toggle?', 'Confirm emergency exit?', 'Confirm eject?',
 ];
 
 // Spelled for the ear, not the eye: Mk II is "Mark Two", the C.O. hulls are

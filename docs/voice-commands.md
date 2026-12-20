@@ -5,6 +5,10 @@ the game's key for it. It exists because a pilot does not want to give a button
 to everything they use once a session, such as self destruct, all the doors,
 power to shields or the mining modules, and still wants those actions at hand.
 
+Since 1.4.61 it covers the Stream Deck: every command the deck can press can
+be said, with the few exceptions below and their reasons. See
+[Every deck command](#every-deck-command-1460).
+
 Off until turned on, in Settings → Voice & callouts → Voice commands. Windows
 only: the recogniser and the key presses are Windows APIs, and on Linux the
 block says so.
@@ -57,7 +61,9 @@ block says so.
   let go, because the recogniser hands the result over a beat after the words
   end.
 - **Confirm**: self destruct and jettison cargo are not pressed on their own
-  phrase. The copilot asks "Confirm self destruct?" and presses only on
+  phrase. Since 1.4.61 four more wait on "confirm" as well: exit seat, power
+  (the whole ship's power toggle), emergency exit and eject. Each is hard to
+  take back: being put out of the seat mid-flight, or the ship going dark. The copilot asks "Confirm self destruct?" and presses only on
   "confirm" within 6 s. "Cancel", silence, or anything said while it is not
   listening stands the command down. With push-to-talk, "confirm" itself has
   to be said with the button held (1.2.1): one said with it up, to a wingman,
@@ -102,6 +108,191 @@ because there is no "shields" in it.
 Audio never reaches the app. It sees only the phrase matched and its score,
 keeps the last 40 in memory for the page, and writes none of them to disk.
 
+## Every deck command (1.4.61)
+
+The Stream Deck's commands, all of them, against the voice list. The deck
+offers 163 keys (the 144 presets in `integrations/streamdeck/presets.json`, the
+13 on-foot actions in `StreamDeckSituation`, and 6 more that `sections.json`
+suggests). Those are 145 distinct game actions, since some keys press the same
+action under two labels. Live readings are not counted: they show something
+and press nothing.
+
+- **137 of the 145 actions can now be said.** There are 142 commands, up from
+  48: 94 new ones, with the 48 from before kept word for word. Three deck
+  actions are said through an action of the same meaning (`SaidAs`): the
+  deck's Set Guns, Mining and Salvage Mode keys are gun, mining and salvage
+  mode.
+- **8 are left out on purpose** (`VoiceCommands.Unspoken`, each with its
+  reason on the record):
+  - Space brake, brake and boost. The game does them only while the key is
+    held (hold-only in the 5.0.205.33738 catalogue), and a phrase cannot say
+    for how long.
+  - Free look. It lasts while held, and the mouse does the looking.
+  - Tractor beam rotate and throw. The mouse turns the load, and how far it
+    is thrown is how long the button is held.
+  - Tractor beam Rotate Z + and Z -. Which way each turns has not been
+    checked, and a phrase that names a direction must name the right one.
+- **A test holds the list.** `Every_deck_key_has_a_phrase_or_a_written_reason`
+  reads the three deck files. A key added to the deck later fails it until it
+  has a command or a reason, and the failure message proposes the command
+  from the deck label.
+
+| Folder | Commands | New in 1.4.61 |
+|---|---|---|
+| Flight | 19 | 12: flight ready, master mode, quantum jump, request jump, docking, exit seat, speed limiter, acceleration limit up and down, G safe, E S P, proximity assist |
+| Combat | 18 | 17: missile mode, guns or missiles, gimbals, target next / in view / hostile / attacker / friendly / component, unlock target, clear pins, hail, decoy, noise, decoupled, arm and reset missiles |
+| Ship Systems | 6 | 3: power, engines, weapons toggles |
+| Power | 13 | 2: power throttle up and down |
+| Shields | 7 | none: the six faces and balance shields, from 1.2.5 |
+| Doors | 6 | 4: toggle, lock, unlock, toggle locks |
+| Scan | 11 | 8: scan angle wider and narrower, next and previous tab, page and contact |
+| Tractor Beam | 6 | 6: pull in, push out, reset rotation, detach, and the ship beam in and out |
+| Utilities | 15 | 13: mobiGlas, star map, VTOL, auto land, request loading, lights, night vision, configuration, speed limit up and down, wipe visor, emergency exit, eject |
+| Mining | 11 | none |
+| Salvage | 16 | 15: the four heads, focus on each, gimbal and its reset, beam axis, beam spacing, structural mode |
+| Ground Vehicle | 4 | 4: horn, auto brake, camera, lock rotation |
+| On foot | 10 | 10: flashlight, helmet, camera, primary, secondary, sidearm, gadget, holster, fire mode, request rescue |
+
+Some rules apply across the new commands:
+
+- **On and off are both heard.** A toggle accepts "lights on" and "lights
+  off", but it presses the toggle either way. Only the gear and the shields
+  look at telemetry first, as before.
+- **The same words where the pilot is.** "Open mobi glass", "star map" and
+  "wipe the visor" press the on-foot action when telemetry says the pilot is
+  on foot. "Open mobi glass" and "flight ready" press the vehicle action in a
+  ground vehicle (`VoiceCommand.MapIn`). Without telemetry they press the ship
+  action, as the deck does.
+- **Decoy is tapped, not held.** The game's decoy rule acts on a press and on
+  a hold. Voice holds a key with a hold rule for 0.45 s, past the game's hold
+  delay, so decoy is given a tap's 0.06 s instead.
+- **Bare words are not commands.** "Doors", "lights", "target", "next",
+  "fire", "jump", "mode", "lock", "dock" and "map" alone do nothing (a test
+  holds this), because those words turn up in comms chatter. "Flares", "decoy"
+  and "chaff" are the exceptions, since nobody says them without meaning them.
+- **New commands start on.** Any of them can be switched off on the page, one
+  at a time or a whole folder at once.
+
+### Settings → Voice & callouts (1.4.61)
+
+The list on the page follows the deck's folders. Each folder starts folded
+and shows how many of its commands are on, and how many need a key: the game
+does not run them, and there is no keyboard key to press. A switch per folder
+turns the whole folder on or off, and a search box finds a command by what is
+said, what it does, or its folder. While a search is on, the folder switches
+stand aside, since each would reach commands the search hides. A row with no key names the free key the
+spare-key box would give it.
+
+### Measured (1.4.61)
+
+`tools/voice-check` speaks each command's main phrase and three of its other
+wordings into a WAV file with every English Windows voice on this PC, then
+recognises the file against the copilot's own grammar (`WindowsSpeechListener.Compile`).
+The voices are David and Zira (desktop SAPI), and David, Mark and Zira
+(OneCore); the two Davids score alike. The recogniser's adaptation is
+switched off for the run: left on, the same run twice gave Mark 151 and then
+139 heard right. With it off, two runs match line for line. It is a
+synthesised voice into a file, not a pilot, so the counts compare wordings
+with each other rather than predict a session.
+
+The grammar is 433 patterns and loads in 0.2 s. Spoken by five voices, it
+produced 2,490 command wordings (2026-12-20):
+
+- **1,784 were heard right, and 31 more under the 0.7 bar.** 631 were heard
+  as nothing, and 44 as another command.
+- **The 94 new commands** (322 wordings a voice) were heard right as follows:
+
+  | Voice | Right | Under 0.7 | Nothing | Wrong |
+  |---|---|---|---|---|
+  | David | 270 | 7 | 42 | 3 |
+  | Mark | 249 | 8 | 65 | 0 |
+  | Zira (OneCore) | 177 | 4 | 139 | 2 |
+  | Zira (SAPI) | 161 | 5 | 155 | 1 |
+
+- **A wording that starts with a nasal and is the file's first sound is
+  often lost.** "Next tab", "next page" and "next contact" were never heard,
+  by any voice, while "copilot next target" came back at 0.93. With "copilot"
+  spoken first, David heard 314 of the 322 new wordings right and Mark 315.
+  So most of the "nothing" is the harness. A pilot's words rarely start a
+  recording, but saying "copilot" first is the advice for these.
+- **Zira's "copilot" is heard as "top shields".** That is from before: the
+  1.4.59 grammar did it too, for 113 of her 176 prefixed wordings. It is
+  written down here, not fixed.
+- **Lowest scores heard right**, with "copilot" first:
+  - "toggle decoupled mode", 0.61 (Mark);
+  - "decoupled mode", 0.62 (David);
+  - "focus all", 0.65;
+  - "decoy" and "punch out", 0.66.
+
+  "Decoupled" is the weakest new word. "Go decoupled" and "enter decoupled"
+  were never heard.
+- **Reworded or dropped** because one command was heard as another:
+
+  | Said | Heard as | Score | What changed |
+  |---|---|---|---|
+  | more power to weapons / guns / engines (David) | lower power throttle | 0.60 to 0.72 | "lower" taken off the power throttle |
+  | more missiles | lower shields | 0.87 | dropped |
+  | last contact | less power | 0.61, 0.82 | "last" dropped from tab, page and contact; "previous" stays |
+  | night vision, night vision on | lights on | 0.68 | bare "night vision" dropped, "toggle night vision" stays |
+  | night vision mode | let go of load | 0.70 | dropped |
+  | dock ship (Zira) | top shields | 0.72 | dropped; "undock" stays |
+  | G safe on (Zira) | jettison cargo | 0.61 | "G safe on / off" dropped |
+  | helmet off (Zira) | power off | 0.61 | "helmet on / off" dropped |
+  | shield left (Zira) | gimbal locked | 0.70 | "gimbals locked / unlocked" dropped |
+  | beam spacing up | beam spacing down | 0.84 | "up / down" dropped, "wider / narrower" stay |
+  | next industrial mode (Zira) | let go of load | 0.74 | "let go of the load" dropped from detach |
+  | mining power up (Zira) | right head on | 0.62 | "left / right head on / off" dropped |
+  | wipe visor (Mark) | weapon off | 0.63 | "weapon on / off" became "weapons power on / off" |
+
+  "E S P on / off" was dropped too: no voice heard it once.
+- **Still heard as another command, and kept**:
+  - "focus fracture tool" as "top shields" (Zira, 0.72). The other voices
+    hear it at 0.94 or better.
+  - "switch the camera view" as "set scan mode" (Zira SAPI, 0.64). That is
+    under the bar, so it does nothing.
+  - "next camera", "next component" and "next scanning contact" as "less
+    power" (David, 0.63 to 0.85). Only bare: with "copilot" first, each is
+    heard right.
+- **Sentences that are no command.** Of 30 sentences spoken by five voices,
+  14 were taken for a command over the bar, against 12 with the 1.4.59
+  grammar. 13 of the 14 are the sentences taken before: "beam me up" as "beam
+  low", "shields to the side", "nice shot" as "less shield", and "contact on
+  the scope" as "contact tower". Zira's "contact on the scope" rose from 0.68
+  to 0.71, just over the bar. One is new: "let's go mining tonight" was heard
+  as "less mining power" (Mark, 0.76). It appeared
+  only once "let go of the load" was dropped. That is kept, because the other
+  way round Zira's "next industrial mode" detached a tractor load.
+
+### The old commands under the new grammar (1.4.61)
+
+The 48 commands from before, 176 wordings a voice, were spoken against the
+1.4.59 grammar and the new one. Two changes are in play:
+
+- **The new phrases.** Against the 1.4.59 phrases built the same way, 1
+  wording got worse and 7 got better. The worse one is Zira SAPI's "minimize
+  the shields": heard as nothing before, it is now heard as "right shields"
+  at 0.74. It was already heard that way by her OneCore voice.
+- **The way the grammar is built.** 1.4.61 builds it as an SRGS document
+  rather than with GrammarBuilder. GrammarBuilder merges parts that read
+  alike, and three scan commands as first written made it refuse the whole
+  grammar with "'' rule reference not defined in this grammar". The listener
+  would have heard nothing at all. The OcrTests suite now loads the whole
+  grammar, and those three patterns, into the recogniser. The switch is not
+  neutral, and the change is measured against what 1.4.59 shipped:
+  - In all, 12 wordings were heard worse and 15 better.
+  - David's "maximum power to the shields / weapons / thrusters" used to be
+    heard as "less power to …" at 0.999. It is now heard right at about 0.93.
+  - **The cost is "more power to weapons / engines".** Mark now hears them as
+    "power to weapons / engines" (0.75 to 0.82), which sets that power to
+    maximum instead of raising it a step. Zira SAPI's seven "more power to …"
+    wordings went from 0.999 to nothing or wrong.
+
+  Per voice, the counts heard right went from 150 to 153 for David, 148 to
+  146 for Mark, 100 to 102 for Zira, and 109 to 103 for Zira SAPI. Two other
+  ways of writing the SRGS were tried: an optional part as a choice with an
+  empty option, and runs of words as one piece of text. Neither moved a single
+  count.
+
 ## What it says
 
 Every answer is in the recorded callout voice, Bella (Kokoro `af_bella`), as
@@ -111,8 +302,12 @@ one clip a sentence (1.2.2):
 - Each command's reply, and the two confirm prompts.
 - "Cancelled", "Can't press that" and "Game not in front".
 
-That is 31 clips, about 0.2 MB, recorded by `tools/voice-pack/make-pack.mjs`
-from the list in `VoiceCommands.Spoken()`. A test fails if a sentence there
+That was 31 clips, about 0.2 MB, recorded by `tools/voice-pack/make-pack.mjs`
+from the list in `VoiceCommands.Spoken()`. 1.4.61's commands brought 83 more:
+a reply each where none could be shared ("Next" and "Previous" serve the scan
+screen's tabs, pages and contacts), and the four new confirm prompts. The pack
+grew from 4,034,042 to 4,470,902 bytes (+436,860), and the exe grows by about
+as much, since AAC does not compress further. A test fails if a sentence there
 has no clip, so no reply drops to the Windows voice mid-session.
 
 Hull and rock names cannot be held by a test: the ship book is built from the
@@ -333,6 +528,9 @@ open, and the switch's own text says what it does.
   Windows drops the keys without saying so (UIPI), and nothing in the app can
   see that.
 - **Recognition with a real voice** through a headset, with the game running.
+  Every 1.4.61 figure above is a Windows voice into a file. No microphone,
+  no game noise, and none of the 94 new commands has been said to a running
+  game.
 - **Shield faces on a given ship.** The actions are in the 4.10 controls
   file and Nicolas has them on a stick, but whether a ship has faces to raise
   is the game's to say.

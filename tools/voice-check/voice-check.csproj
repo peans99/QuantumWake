@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Speaks every voice command with the Windows voices into WAV files and
+       recognises each against the copilot's grammar, the way it was measured
+       by hand in 1.2.5 (docs/voice-commands.md). Windows only, like the
+       recogniser, and outside the solution so a Linux build never meets it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Quantumwake.Ocr\Quantumwake.Ocr.csproj" />
+  </ItemGroup>
+
+</Project>
