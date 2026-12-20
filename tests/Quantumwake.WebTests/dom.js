@@ -342,7 +342,17 @@ globalThis.document = {
      no more than something carrying one - and staying outside El is what keeps
      childElementCount counting elements. */
   createTextNode: (text) => ({ textContent: text === undefined || text === null ? '' : String(text) }),
-  addEventListener() {},
+
+  /* Kept, and fired only by a test: the Actions page follows a dragged key
+     with pointermove and pointerup on the document, and a drop could not be
+     tested at all while these went nowhere. */
+  listeners: {},
+  addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); },
+  fire(type, event) {
+    let last;
+    for (const handler of this.listeners[type] || []) last = handler(event);
+    return last;
+  },
   removeEventListener() {},
 
   /* The dashboard reaches for everything through querySelector, so this was

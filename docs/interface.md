@@ -754,6 +754,31 @@ back to the one it opens from, and its top deck's chip stays lit.
 A tablet wears a suggestion as it wears any layout. Arranged there, the copy
 is kept as *This screen's own*, since a tablet cannot write to the app.
 
+### What the pre-release review found (1.4.56)
+
+Seven faults in arranging, none met in use because the page had not been
+used yet; each has a test in `ActionsArrangeKeepsTests` that goes through
+the page's own handlers (the earlier tests set state directly, which is how
+these got past them).
+
+- *Where* in the folder form was rebuilt from the form's state on every
+  render, the page renders every second, and nothing wrote the pick back:
+  it reset within a second and closed an open dropdown. The pick is kept and
+  the list rebuilt only when its options change.
+- A key leaving a folder (the folder removed, or the key taken off it)
+  stayed in its deck's `seen` list, so the grid took it for one taken off on
+  purpose and never placed it again. Keys coming back are forgotten from
+  `seen`, and a folder key is never read as taken off.
+- *This screen's own* layout was loaded as `{ name, decks }` only, so a
+  tablet's copy of a suggested layout lost its folders on reload, and the
+  next save made that permanent. It now loads what it saves.
+- Saving under a name another layout already had replaced it silently. A
+  default name is numbered ("My layout 2"), and a typed name that matches
+  another layout needs a second press on *Replace <name>*.
+- A key dragged onto a folder key swapped with it where a tap moved it in;
+  a drop now does what the tap does. A drop after a keyboard Save threw.
+- The 25th folder and the 65th key in one are refused with the reason.
+
 ## The cockpit display's modules (1.4.41)
 
 "It would be nice to be able to select different cockpit modules, some

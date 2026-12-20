@@ -1098,6 +1098,34 @@ category is used, not only shown:
   doors' tan. A category outside the list, *comms* say, is read the same
   way.
 
+## What the pre-release review found (1.4.56)
+
+Read by a second pair of eyes before 1.4 went out; none of it had been met
+on a real deck, because none of 1.4.39 to 1.4.51 had been.
+
+- **A suggestion wiped a deck that was never saved.** Picking a suggestion
+  or a saved choice replaces the whole choice, "Last used" follows it 800 ms
+  later, and "Last used" is not offered back: a deck arranged by hand was
+  gone for looking at Dogfight. The choice being replaced, when no saved one
+  holds it, is now kept first as a saved choice called *Before <name>*: one
+  slot, which the next replaced choice takes over. The line under the picker
+  says where it went, or that it could not be kept. A list already at
+  `SetupStore.MaxPerKind` (24) is not added to, since the store makes room
+  by dropping its oldest, which would be one of the pilot's own.
+- **The folder form moved a folder without being asked.** *Opens from*
+  offered only folders in the current tree, so a folder whose parent had no
+  ticked key lost its parent on any save, and a deliberate *The first page*
+  was read as unset and reverted by the next picture click. The form now
+  keeps the folder's own parent offered and the pick in its state.
+- **Limits were the server's alone.** `DeckSections.Tidy` drops folders past
+  24 and keys past 64 in one; the page let the pilot make the 25th and saw
+  it vanish on save. `/api/streamdeck` now sends `sectionLimits` and both
+  pages refuse with the reason.
+
+Left as found: a key added from the full command list onto an ordinary deck
+while it is already inside one of the pilot's folders can stand in both, and
+*Save choice* still asks its name with the browser's own prompt.
+
 ## Not yet measured
 
 - Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,

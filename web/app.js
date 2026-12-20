@@ -45820,9 +45820,27 @@ let actionsDropped = false;
 let actionsFocusNode = null;
 try {
   actionsLayoutPick = localStorage.getItem(ACTIONS_LAYOUT_PICK_KEY) || '';
-  const own = JSON.parse(localStorage.getItem(ACTIONS_OWN_KEY) || 'null');
-  if (own && typeof own === 'object' && own.decks && typeof own.decks === 'object') actionsOwn = { name: String(own.name || ''), decks: own.decks };
 } catch { /* optional */ }
+actionsOwn = readActionsOwn();
+
+/**
+ * This screen's own layout as saveActionsArranging keeps it, folders and all.
+ * It once came back as its name and grids only, so a tablet's own folders
+ * were gone on the next visit and their keys stood in their decks again.
+ */
+function readActionsOwn() {
+  try {
+    const own = JSON.parse(localStorage.getItem(ACTIONS_OWN_KEY) || 'null');
+    if (!own || typeof own !== 'object' || !own.decks || typeof own.decks !== 'object') return null;
+    const layout = { name: String(own.name || ''), decks: own.decks };
+    if (Array.isArray(own.sections)) layout.sections = own.sections.filter((s) => s && typeof s.name === 'string' && s.name.trim());
+    if (Array.isArray(own.keep)) layout.keep = own.keep.filter((k) => typeof k === 'string');
+    if (typeof own.from === 'string' && own.from) layout.from = own.from;
+    return layout;
+  } catch {
+    return null;
+  }
+}
 
 const actionsClampColumns = (n) => Math.min(ACTIONS_GRID_MAX, Math.max(ACTIONS_GRID_MIN, Math.round(Number(n)) || ACTIONS_GRID_MIN));
 const actionsLastKey = (cells) => cells.reduce((end, id, i) => (id ? i + 1 : end), 0);
@@ -45877,7 +45895,10 @@ function actionsSettleGrid(grid, deck, data = actionsData) {
     placed.add(id);
     return id;
   });
-  const fresh = own.filter((id) => !seen.has(id) && !placed.has(id));
+  // A folder key is never off on purpose - taking one off takes its folder
+  // away - so one that is the deck's again (its folder moved here and back,
+  // or a new folder under an old name) stands again rather than vanishing.
+  const fresh = own.filter((id) => (!seen.has(id) || id.startsWith(ACTIONS_SECTION)) && !placed.has(id));
   return actionsTrimGrid({ columns, cells: [...cells.slice(0, actionsLastKey(cells)), ...fresh], seen: [...new Set([...seen, ...own])] });
 }
 
@@ -46072,6 +46093,16 @@ function renderActionsArranger(deck, grid) {
     $('#actions-arrange-hint').textContent = tx('The folder {label} is picked up: tap where it goes, Open folder to arrange what is inside, or Take off to remove it - its keys go back to their own decks.', { label: grid.cells[picked].slice(ACTIONS_SECTION.length) });
   }
   renderActionsFolderForm();
+  renderActionsSaveButton();
+}
+
+/** Save, or Replace and the name once a press has found another layout by it; a changed name is a plain Save again. */
+function renderActionsSaveButton() {
+  const save = $('#actions-layout-save');
+  if (!save) return;
+  const typed = String($('#actions-layout-name')?.value || '').trim().toLowerCase();
+  const replace = actionsArranging?.replace;
+  save.textContent = replace && replace.toLowerCase() === typed ? tx('Replace {name}', { name: replace }) : tx('Save layout');
 }
 
 function renderActionsLayoutPicker() {
@@ -46144,13 +46175,29 @@ function startActionsArranging() {
   actionsEditing = false;
   openActionsPicker(false);
   const name = $('#actions-layout-name');
-  if (name) name.value = worn?.suggested ? tx('My {name}', { name: worn.name }) : worn?.name || tx('My layout');
+  // A name he did not type never lands on one of his layouts: only the one being edited keeps its own.
+  const editing = worn && !worn.suggested && !actionsArranging.own ? worn.name : '';
+  if (name) name.value = editing || actionsFreeName(worn?.suggested ? tx('My {name}', { name: worn.name }) : worn?.name || tx('My layout'));
   const note = $('#actions-arrange-note');
   if (note) note.hidden = true;
   renderActions();
 }
 
+/** This name, or numbered until no saved layout has it: My Cargo run, My Cargo run 2. */
+function actionsFreeName(base) {
+  const taken = new Set(actionsLayouts.map((l) => String(l.name).toLowerCase()));
+  const clean = String(base).trim().slice(0, 40);
+  if (!taken.has(clean.toLowerCase())) return clean;
+  for (let n = 2; n < 100; n++) {
+    const numbered = `${clean.slice(0, 39 - String(n).length).trimEnd()} ${n}`;
+    if (!taken.has(numbered.toLowerCase())) return numbered;
+  }
+  return clean;
+}
+
 function endActionsArranging() {
+  // A key still under the mouse is dropped with the arranging, not onto the page it left.
+  actionsDragEnd();
   actionsArranging = null;
   openActionsPicker(false);
   renderActions();
@@ -46215,6 +46262,14 @@ async function saveActionsArranging() {
   if (actionsArranging.from) layout.from = actionsArranging.from;
   // Renaming the layout being edited replaces it rather than leaving a copy.
   const replacing = actionsArranging.own ? '' : actionsArranging.name;
+  // Another layout by this name is his work too: it is replaced only on a
+  // second press, the button saying so, never silently by the first.
+  const clash = actionsLayouts.find((l) => lower(l.name) === lower(name) && (!replacing || lower(l.name) !== lower(replacing)));
+  if (clash && lower(actionsArranging.replace) !== lower(name)) {
+    actionsArranging.replace = clash.name;
+    renderActionsSaveButton();
+    return actionsArrangeSay(tx('You already have a layout called {name}. Press Replace {name} to save over it, or change the name.', { name: clash.name }));
+  }
   const list = [layout, ...actionsLayouts.filter((l) => lower(l.name) !== lower(name) && (!replacing || lower(l.name) !== lower(replacing)))];
   if (await postActionsLayouts(list)) {
     endActionsArranging();
@@ -46302,17 +46357,32 @@ function renderActionsFolderForm() {
   form.hidden = !a?.folderForm;
   if (!a?.folderForm) return;
   const where = $('#actions-folder-where');
-  const before = a.folderForm.where;
-  where.textContent = '';
-  where.append(new Option(tx('Its own deck'), ''));
   // Every deck it can open from (1.4.49), not only the one on screen: picking a
   // folder's home should not mean leaving the form to go and find it.
   const hosts = actionsFolderHosts(actionDecks(actionsData), a.folderForm.editing);
-  for (const host of hosts) where.append(new Option(tx('Inside {deck}', { deck: host.title }), host.value));
-  if (a.folderForm.editing && before && !hosts.some((h) => h.value === before)) where.append(new Option(before, before));
+  const options = [['', tx('Its own deck')], ...hosts.map((h) => [h.value, tx('Inside {deck}', { deck: h.title })])];
+  const home = a.folderForm.editing ? (a.sections || []).find((s) => s.name === a.folderForm.editing)?.parent || '' : '';
+  if (home && !hosts.some((h) => h.value === home)) options.push([home, home]);
+  // The page redraws every second. Rebuilding the list closed it under the
+  // pilot's pointer and put back the deck on screen, so his pick lasted a
+  // second: now only a list that changed is rebuilt, and the pick lives in
+  // the form (the change listener), as the name and picture already did.
+  const list = JSON.stringify(options);
+  if (where.dataset.options !== list) {
+    where.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+    where.dataset.options = list;
+  }
   const here = hosts.find((h) => h.id === deck?.id);
-  where.value = before ?? (here ? here.value : '');
-  $('#actions-folder-looks').replaceChildren(sectionPickers(actionsData?.looks || [], actionsData?.categories || [], a.folderForm, 'look'));
+  const value = a.folderForm.where ?? (here ? here.value : '');
+  if (where.value !== value) where.value = value;
+  // The pictures likewise: redrawn only when the pick changes, so a key on one keeps its focus.
+  const looks = $('#actions-folder-looks');
+  const drawn = JSON.stringify([a.folderForm.look, a.folderForm.category]);
+  if (looks.dataset.drawn !== drawn || looks.drawnFrom !== actionsData) {
+    looks.replaceChildren(sectionPickers(actionsData?.looks || [], actionsData?.categories || [], a.folderForm, 'look'));
+    looks.dataset.drawn = drawn;
+    looks.drawnFrom = actionsData;
+  }
   $('#actions-folder-save').textContent = a.folderForm.editing ? tx('Save folder') : tx('Add folder');
   $('#actions-folder-remove').hidden = !a.folderForm.editing;
 }
@@ -46363,6 +46433,8 @@ function saveActionsFolder() {
   const groups = [...(actionsData?.groups || []).map((g) => g.name), ...Object.values(actionsData?.parents || {})];
   const problem = sectionNameProblem(name, { sections: a.sections || [], editing: form.editing, groups });
   if (problem) return actionsArrangeSay(problem);
+  const full = form.editing ? '' : sectionsFullProblem(a.sections || [], actionsData?.sectionLimits);
+  if (full) return actionsArrangeSay(full);
   const parent = $('#actions-folder-where').value || '';
   if (form.editing) {
     const old = form.editing;
@@ -46392,11 +46464,25 @@ function saveActionsFolder() {
   renderActions();
 }
 
+/**
+ * Keys going back to their own decks. A deck's grid saw them before they
+ * left for a folder, and a key seen and not in the grid reads as one the
+ * pilot took off: they vanished, though the page promises they go back.
+ * Unseen, they stand after the deck's last key, as a key the deck gained does.
+ */
+function actionsForgetSeen(ids) {
+  const back = new Set(ids);
+  for (const grid of Object.values(actionsArranging?.decks || {})) {
+    if (Array.isArray(grid?.seen)) grid.seen = grid.seen.filter((id) => !back.has(id));
+  }
+}
+
 /** A folder taken away: its keys go back to their own decks. */
 function removeActionsFolder(name) {
   const a = actionsArranging;
   if (!a) return;
   const id = ACTIONS_SECTION + name;
+  actionsForgetSeen((a.sections || []).find((s) => s.name === name)?.keys || []);
   a.sections = (a.sections || []).filter((s) => s.name !== name).map((s) => (s.parent === name ? { ...s, parent: '' } : s));
   delete a.decks[id];
   for (const grid of Object.values(a.decks)) grid.cells = (grid.cells || []).map((c) => (c === id ? '' : c));
@@ -46407,6 +46493,8 @@ function removeActionsFolder(name) {
 }
 
 function actionsArrangeAdd(id) {
+  const full = sectionKeysFullProblem(actionsSectionOf(actionsDeckOnScreen()?.id), id, actionsData?.sectionLimits);
+  if (full) return actionsArrangeSay(full);
   const picked = actionsArranging?.selected ?? null;
   let deckId = null;
   const added = actionsArrangeChange((grid, deck) => {
@@ -46447,7 +46535,10 @@ function actionsArrangeTakeOff() {
   }
   // Off one of his folders, a key goes back to its own deck; a folder key taken off takes the folder away.
   if (gone.startsWith(ACTIONS_SECTION)) return removeActionsFolder(gone.slice(ACTIONS_SECTION.length));
-  if (actionsSectionOf(deckId)) actionsMoveIntoSection(gone, '');
+  if (actionsSectionOf(deckId)) {
+    actionsMoveIntoSection(gone, '');
+    actionsForgetSeen([gone]);
+  }
   actionsArranging.selected = null;
   actionsArranging.focus = picked;
   renderActions();
@@ -46466,6 +46557,11 @@ function actionsArrangeTap(index) {
   if (holds && picked !== index && String(into || '').startsWith(ACTIONS_SECTION) && !grid.cells[picked].startsWith(ACTIONS_SECTION)) {
     const id = grid.cells[picked];
     const deck = actionsDeckOnScreen();
+    const full = sectionKeysFullProblem(actionsSectionOf(into), id, actionsData?.sectionLimits);
+    if (full) {
+      actionsArrangeSay(full);
+      return void renderActions();
+    }
     actionsMoveIntoSection(id, into.slice(ACTIONS_SECTION.length));
     const cells = [...grid.cells];
     cells[picked] = '';
@@ -46488,6 +46584,14 @@ function actionsArrangeClick(event) {
 }
 
 $('#actions-arrange')?.addEventListener('click', () => startActionsArranging());
+$('#actions-folder-where')?.addEventListener('change', (event) => {
+  if (actionsArranging?.folderForm) actionsArranging.folderForm.where = event.target.value;
+});
+// A name typed since the warning asks again: Replace stands only for the name it warned about.
+$('#actions-layout-name')?.addEventListener('input', () => {
+  if (actionsArranging) actionsArranging.replace = null;
+  renderActionsSaveButton();
+});
 $('#actions-layout-pick')?.addEventListener('change', (event) => {
   if (actionsArranging) return;
   actionsNote = null;
@@ -46657,8 +46761,13 @@ document.addEventListener('pointerup', (event) => {
   // Lifted: the click that follows is this drop, not a tap.
   actionsDropped = true;
   setTimeout(() => { actionsDropped = false; }, 0);
-  if (to >= 0 && to !== drag.from) actionsArrangeMove(drag.from, to);
-  else {
+  // Saved or cancelled from the keyboard while the key was in the air: there is nothing left to drop it in.
+  if (!actionsArranging) return;
+  if (to >= 0 && to !== drag.from) {
+    // Put down as a tap puts it down, so a drop on a folder key goes into the folder rather than swapping with it.
+    actionsArranging.selected = drag.from;
+    actionsArrangeTap(to);
+  } else {
     // Rested on and let go where it was: picked up, as a tap would.
     actionsArranging.selected = drag.from;
     actionsArranging.focus = drag.from;
@@ -47994,6 +48103,8 @@ let deckParents = {};
    StreamDeckSections reads; a key named in one stands there instead of in
    its own folder, so the preview, the export and the Actions page agree. */
 let deckSections = [], deckSectionKey = new Map(), deckLooks = [], deckSuggestions = [], deckCategories = [];
+// How many folders, and keys in one, the app keeps (sectionsFullProblem).
+let deckSectionLimits = null;
 function deckSetSections(list) {
   deckSections = (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === 'string' && s.name.trim())
     // A category only where one was given: one saved before 1.4.46 takes its picture's when the list has come.
@@ -48018,6 +48129,21 @@ function sectionNameProblem(name, { sections = [], editing = null, groups = [] }
   if (taken.includes(lower)) return tx('{name} is one of Quantum Wake’s own folders; pick another name.', { name: clean });
   if (sections.some((s) => s.name.toLowerCase() === lower && s.name !== editing)) return tx('You already have a folder called {name}.', { name: clean });
   return '';
+}
+/* The app keeps so many folders, and so many keys in one (DeckSections.Tidy),
+   and drops the rest when a choice or a layout is saved: past either, what
+   came back was not what the pilot had arranged. Both pages refuse the one
+   too many instead, with the numbers /api/streamdeck sends as sectionLimits. */
+function sectionsFullProblem(sections, limits) {
+  const most = Number(limits?.folders);
+  if (!(most > 0) || sections.length < most) return '';
+  return tx('You have {count} folders, as many as Quantum Wake keeps. Remove one to make another.', { count: most });
+}
+function sectionKeysFullProblem(section, id, limits) {
+  const most = Number(limits?.keys);
+  const keys = section?.keys || [];
+  if (!section || !(most > 0) || keys.includes(id) || keys.length < most) return '';
+  return tx('{folder} already holds {count} keys, as many as Quantum Wake keeps in one folder. Take one out to put another in.', { folder: section.name, count: most });
 }
 /* A folder's category (1.4.46), from the fixed list the server sends: the
    way the app already divides its own folders. It gives the folder its
@@ -48415,7 +48541,12 @@ function deckPlaceKey(folder, id, to) {
   const command = deckCommands.find(c => c.id === id);
   if (!command || command.problem) return false;
   // A folder of the pilot's takes any key (1.4.39): dropped on its page, the key moves into it.
-  if (deckSectionNamed(folder) && deckSectionKey.get(id) !== folder) deckMoveIntoSection(id, folder);
+  if (deckSectionNamed(folder) && deckSectionKey.get(id) !== folder) {
+    const full = sectionKeysFullProblem(deckSectionNamed(folder), id, deckSectionLimits);
+    deckSectionsSay(full);
+    if (full) return false;
+    deckMoveIntoSection(id, folder);
+  }
   const own = deckFolderOf(command), tree = deckTree([...deckSelected(), command]);
   let item = own === folder ? id : own;
   while (item !== id && item && tree.parent[item] !== folder) item = tree.parent[item];
@@ -48434,6 +48565,13 @@ function deckPlaceKey(folder, id, to) {
   deckArrangement = { ...deckArrangement, [model]: { ...(deckArrangement[model] || {}), [folder]: clean } };
   renderStreamDeck();
   return true;
+}
+/** A line under the pilot's folders, for what the preview cannot show: a key a full folder refused. */
+function deckSectionsSay(text) {
+  const say = $('#deck-sections-say');
+  if (!say) return;
+  say.hidden = !text;
+  say.textContent = text || '';
 }
 /** A key moved into one of the pilot's folders, out of any other it was in; '' puts it back in its own. */
 function deckMoveIntoSection(id, name) {
@@ -48908,8 +49046,56 @@ function renderDeckSuggestWhy() {
   if (!line) return;
   const value = $('#deck-saved')?.value || '';
   const s = value.startsWith(DECK_SUGGEST) ? deckSuggestions.find((x) => DECK_SUGGEST + x.id === value) : null;
-  line.hidden = !s;
-  line.textContent = s ? tx('Suggested by Quantum Wake: {why} Change anything you like, then Save choice keeps it as yours.', { why: s.why }) : '';
+  const lines = [];
+  if (s) lines.push(tx('Suggested by Quantum Wake: {why} Change anything you like, then Save choice keeps it as yours.', { why: s.why }));
+  if (deckKeptNote) lines.push(tx('Your deck as it was is kept under Saved choices as “{name}”.', { name: deckKeptNote }));
+  if (deckKeptProblem) lines.push(deckKeptProblem);
+  line.hidden = !lines.length;
+  line.textContent = lines.join(' ');
+}
+/* A suggestion or a saved choice replaces the whole choice, and "Last used"
+   follows it a moment later. "Last used" is not offered back, so a deck
+   arranged by hand and never saved under a name was gone for looking at a
+   suggestion. Now a choice no saved one holds is kept first, as a saved
+   choice of its own: one slot, which the next replaced choice takes over,
+   so looking through every suggestion leaves one entry and not a pile. */
+let deckAppliedJson = '';   // the choice as the last pick left it: replacing that loses nothing
+let deckKeptNote = '';      // the name it was kept under, for the line under the picker
+let deckKeptProblem = '';   // or why it was not kept: said, since silence here is the loss this exists to stop
+const DECK_SETUPS_MOST = 24;   // SetupStore.MaxPerKind: past it the app drops the oldest saved choice to make room
+const deckKeptSlot = (setup) => setup?.data?.keptBefore === true;
+/** The choice as it stands, when nothing the pilot can pick again holds it; else null. */
+function deckChoiceToKeep() {
+  if (!deckInitialised || !deckCommands.length) return null;
+  const data = deckChoice();
+  const json = JSON.stringify(data);
+  if (json === deckAppliedJson) return null;
+  const bare = ({ keptBefore, ...rest }) => rest;
+  if (deckSetups.some((s) => s.name !== DECK_LAST && s.data && JSON.stringify(bare(s.data)) === json)) return null;
+  return data;
+}
+/** Keeps a choice in the slot, under a name none of the pilot's own has, and lets the slot's last one go. */
+async function keepDeckChoice(data, title) {
+  const base = tx('Before {name}', { name: title });
+  let name = base;
+  for (let n = 2; deckSetups.some((s) => s.name !== DECK_LAST && !deckKeptSlot(s) && s.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
+  // A full list makes room by dropping its oldest, which would be one of the
+  // pilot's own going for this one: not kept then, and said.
+  if (deckSetups.filter((s) => !deckKeptSlot(s)).length >= DECK_SETUPS_MOST) {
+    deckKeptProblem = tx('Your deck as it was could not be kept: {count} saved choices is the most the app holds. Delete one you no longer use to have it kept next time.', { count: DECK_SETUPS_MOST });
+    return false;
+  }
+  const saved = await fetch('/api/setups', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'deck', name, data: { ...data, keptBefore: true } }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!saved?.id) {
+    deckKeptProblem = tx('Your deck as it was could not be kept: the app did not save it.');
+    return false;
+  }
+  for (const old of deckSetups.filter((s) => deckKeptSlot(s) && s.id !== saved.id))
+    await fetch('/api/setups/' + encodeURIComponent(old.id), { method: 'DELETE' }).catch(() => {});
+  deckKeptNote = saved.name || name;
+  await loadDeckSetups();
+  return true;
 }
 /**
  * A suggestion as the choice: its folders, every key in them the deck can
@@ -48993,6 +49179,7 @@ async function loadStreamDeck() {
     deckLooks = data.looks || [];
     deckCategories = data.categories || [];
     deckSuggestions = data.suggestions || [];
+    deckSectionLimits = data.sectionLimits || null;
     renderDeckSetups();
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && !deckOptIn(c.group) && !c.problem).map(c => c.id)); deckInitialised = true; }
     for (const id of [...deckKeysPending]) if (deckCommands.some(c => c.id === id && !c.problem)) { deckSelection.add(id); deckKeysPending.delete(id); }
@@ -49066,16 +49253,23 @@ function renderDeckSections() {
   if (!deckSectionForm) return;
   const parent = $('#deck-section-parent');
   const editing = deckSectionForm.editing ? deckSectionNamed(deckSectionForm.editing) : null;
-  const before = parent.value || editing?.parent || '';
   parent.textContent = '';
   parent.append(new Option(tx('The first page'), ''));
   const named = (f) => deckGroups.get(f)?.title?.replace(/\s+/g, ' ') || f;
   // One inside another reads as the way to it: Mining › Rocks.
-  for (const f of deckSectionParents(deckSectionForm.editing)) {
+  const offered = deckSectionParents(deckSectionForm.editing);
+  for (const f of offered) {
     const up = deckSectionNamed(f)?.parent;
     parent.append(new Option(up ? named(up) + ' › ' + named(f) : named(f), f));
   }
-  parent.value = before;
+  // The tree offers only folders on the deck: one whose parent holds no
+  // ticked key would lose it on any save - a new name, a picture - so its
+  // own parent stays offered, as the Actions page's form keeps it.
+  if (editing?.parent && !offered.includes(editing.parent)) parent.append(new Option(named(editing.parent), editing.parent));
+  // The pick lives in the form, '' (the first page) included: read back as
+  // "parent.value || the folder's own", choosing the first page and then a
+  // picture put the old parent back.
+  parent.value = deckSectionForm.parent;
   $('#deck-section-looks').replaceChildren(sectionPickers(deckLooks, deckCategories, deckSectionForm));
   $('#deck-section-save').textContent = deckSectionForm.editing ? tx('Save folder') : tx('Add folder');
 }
@@ -49083,7 +49277,7 @@ function openDeckSectionForm(editing = null) {
   const section = editing ? deckSectionNamed(editing) : null;
   // An existing folder's picture and category are his choices already; a new one's fill each other in.
   deckSectionForm = { editing, look: section?.look || 'command', category: section ? sectionCategoryId(section, deckLooks, deckCategories) : 'other',
-    lookChosen: Boolean(section), categoryChosen: Boolean(section) };
+    lookChosen: Boolean(section), categoryChosen: Boolean(section), parent: section?.parent || '' };
   $('#deck-section-name').value = section?.name || '';
   $('#deck-section-parent').value = section?.parent || '';
   $('#deck-section-say').textContent = '';
@@ -49096,7 +49290,8 @@ function saveDeckSection() {
   if (!form) return false;
   const name = String($('#deck-section-name').value || '').trim();
   const problem = sectionNameProblem(name, { sections: deckSections, editing: form.editing, groups: [...deckGroups.keys(), ...Object.values(deckParents)] });
-  if (problem) { $('#deck-section-say').textContent = problem; return false; }
+  const full = problem || form.editing ? '' : sectionsFullProblem(deckSections, deckSectionLimits);
+  if (problem || full) { $('#deck-section-say').textContent = problem || full; return false; }
   const parent = $('#deck-section-parent').value || '';
   if (form.editing) {
     const old = form.editing;
@@ -49344,18 +49539,31 @@ $('#deck-model')?.addEventListener('change', () => {
 $('#deck-source')?.addEventListener('change', loadStreamDeck);
 $('#deck-saved')?.addEventListener('change', async () => {
   const value = $('#deck-saved').value;
+  const suggestion = value.startsWith(DECK_SUGGEST) ? deckSuggestions.find((s) => DECK_SUGGEST + s.id === value) : null;
+  const setup = suggestion ? null : deckSetups.find((s) => s.id === value);
+  // Read before anything replaces it.
+  const keep = suggestion || setup ? deckChoiceToKeep() : null;
+  deckKeptNote = '';
+  deckKeptProblem = '';
   renderDeckSuggestWhy();
-  if (value.startsWith(DECK_SUGGEST)) return applyDeckSuggestion(deckSuggestions.find((s) => DECK_SUGGEST + s.id === value));
-  const setup = deckSetups.find((s) => s.id === value);
-  if (!setup) return;
-  const sourceBefore = $('#deck-source')?.value;
-  applyDeckChoice(setup.data);
-  if ($('#deck-source')?.value !== sourceBefore) await loadStreamDeck();
-  else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); deckPreferPresets(); renderStreamDeck(); }
+  if (suggestion) applyDeckSuggestion(suggestion);
+  else if (setup) {
+    const sourceBefore = $('#deck-source')?.value;
+    applyDeckChoice(setup.data);
+    if ($('#deck-source')?.value !== sourceBefore) await loadStreamDeck();
+    else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); deckPreferPresets(); renderStreamDeck(); }
+  } else return;
+  deckAppliedJson = JSON.stringify(deckChoice());
+  if (!keep) return;
+  const kept = await keepDeckChoice(keep, deckKeptSlot(setup) ? tx('going back') : (suggestion || setup).name);
+  // The slot just picked was handed to the choice before it: what it held now stands nowhere else.
+  if (kept && deckKeptSlot(setup)) deckAppliedJson = '';
+  renderDeckSuggestWhy();
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
 $('#deck-section-new')?.addEventListener('click', () => openDeckSectionForm());
 $('#deck-section-cancel')?.addEventListener('click', () => { deckSectionForm = null; renderDeckSections(); });
+$('#deck-section-parent')?.addEventListener('change', (event) => { if (deckSectionForm) deckSectionForm.parent = event.target.value; });
 $('#deck-section-form')?.addEventListener('submit', (event) => { event.preventDefault?.(); saveDeckSection(); });
 $('#deck-section-looks')?.addEventListener('click', (event) => {
   if (!deckSectionForm || !sectionPick(deckSectionForm, event.target, deckLooks)) return;

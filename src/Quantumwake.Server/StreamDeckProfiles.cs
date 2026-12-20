@@ -474,7 +474,10 @@ public static class StreamDeckProfiles
                         .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }),
                     // Folders that are not the app's own (1.4.39): the pictures one can wear, and the
                     // suggested groupings, read against this install's commands. Both pages read these.
-                    looks = StreamDeckSections.Looks, categories = StreamDeckSections.Categories, suggestions = StreamDeckSections.Resolve(commands) });
+                    looks = StreamDeckSections.Looks, categories = StreamDeckSections.Categories, suggestions = StreamDeckSections.Resolve(commands),
+                    // What DeckSections.Tidy keeps, so the pages refuse the folder or key past it
+                    // rather than show an arrangement that saves as something smaller.
+                    sectionLimits = new { folders = DeckSections.MaxSections, keys = DeckSections.MaxKeys } });
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
