@@ -450,7 +450,25 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.15
+### 1.4.16
+
+- **MFD: FLIGHT is now the page to leave up while you fly.** Your ship sits
+  in the middle inside its shield faces, the same arcs as the SHIELDS page,
+  with everything you need around it: speed, hull, shield level and each
+  face, decoys and noise, boost, hydrogen, quantum fuel and G. Near a planet
+  you also get altitude, climb and heading. In open space that room shows
+  your quantum drive instead (ready, aligning, travelling, with destination
+  and ETA). When you are really fighting, the page changes to fight mode:
+  the shield faces get bigger and your ready guns replace quantum fuel. That
+  happens when you lock a target, when the missile or hit warning lights up,
+  or when your shields or hull start dropping. Switching to gunnery mode on
+  its own does not count. Fight mode stays on until 20 seconds after the
+  last sign of a fight, so it does not flicker in a turn. Warning lights now
+  appear only when lit, along the bottom with the worst first, as words: a
+  warning is a filled box, a caution an outline, and a flashing light has a
+  double frame. On an approach the page still turns into the landing dials
+  with the gear-up warning, and on foot it still shows BODY. The Now page's
+  Instruments card and the Telemetry page draw the same picture.
 
 - **MFD: the SHIELDS page shows your real shields.** Where Star Citizen 5.0
   reports each shield face, the page draws your ship from above with an arc

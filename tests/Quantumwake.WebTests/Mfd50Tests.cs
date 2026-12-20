@@ -151,8 +151,11 @@ public class Mfd50Tests
             render();
             """);
         Assert.Contains("HULL20%", panel.Text("byId('instrument').textContent"));
+        // In open space the packed FLIGHT (1.4.16) holds the drive in its picture
+        // rather than a line under it, so the jump is said once.
         panel.Do("navigate('fly'); render();");
-        Assert.Contains("QT ALIGNING", panel.Text("byId('instrument').textContent"));
+        Assert.Contains("QUANTUMALIGNING", panel.Text("byId('instrument').textContent"));
+        Assert.DoesNotContain("QT ALIGNING", panel.Text("byId('instrument').textContent"));
         panel.Do("navigate('shields'); render();");
         Assert.Contains("LEVEL 90%", panel.Text("byId('instrument').textContent"));
     }

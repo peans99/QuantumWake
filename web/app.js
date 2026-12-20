@@ -42392,6 +42392,18 @@ let instrumentsReadAt = null;
 let instrumentsBusy = false;
 let instrumentsDrawn = null;
 let instrumentsPop = targetPopIdle();
+/*
+ * Whether FLIGHT is cruising, fighting or landing (1.4.16, QwMfd.flightStep),
+ * for the card and the Telemetry page alike: one memory, stepped with every
+ * reading either fetches. A reading stepped twice changes nothing, since a
+ * fall is measured from the last best. The lock is the Target card's own.
+ */
+let flightFocus = null;
+function stepFlightFocus(reading, now = Date.now()) {
+  if (typeof QwMfd === 'undefined' || !QwMfd.flightStep) return null;
+  flightFocus = QwMfd.flightStep(flightFocus, { telemetry: reading, locked: Boolean(liveState?.enabled && liveState?.status?.combat?.target), now });
+  return flightFocus;
+}
 
 /** Worth asking the game: telemetry in this build, a ship in the seat, and someone to see it. */
 function instrumentsWanted() {
@@ -42414,6 +42426,7 @@ async function refreshInstruments() {
   try {
     instrumentsReading = await getJson('/api/telemetry');
     instrumentsReadAt = Date.now();
+    stepFlightFocus(instrumentsReading, instrumentsReadAt);
   } catch {
     instrumentsReading = null;
   } finally {
@@ -42426,7 +42439,7 @@ async function refreshInstruments() {
 function instrumentsModel(reading, readAt, page, now = Date.now()) {
   if (!reading || typeof QwMfd === 'undefined') return null;
   if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
-  const model = QwMfd.instrument(page, reading, instrumentsWeaponNames);
+  const model = QwMfd.instrument(page, reading, instrumentsWeaponNames, flightFocus);
   // On foot the MFD's FLIGHT shows the pilot (1.2.124); this card stays the ship's.
   return model && !model.message && model.kind !== 'body' ? model : null;
 }
@@ -45085,7 +45098,7 @@ function renderTelemetryPane(now = Date.now()) {
   if (!$('#telemetry-pane-pick')?.childNodes?.length) drawTelemetryPanePick();
   const v = r.values || {};
   // On foot the MFD's FLIGHT shows the pilot (1.2.124); here You already does.
-  const flyModel = QwMfd.instrument('fly', r), power = QwMfd.instrument('power', r);
+  const flyModel = QwMfd.instrument('fly', r, null, stepFlightFocus(r)), power = QwMfd.instrument('power', r);
   const fly = flyModel?.kind === 'body' ? { message: tx('Not in a ship.') } : flyModel;
   // WEAPONS (1.3) names the guns from the game's catalogue, asked for as the card does.
   askInstrumentWeaponNames(QwMfd.weaponNamesWanted(r)).catch(() => {});

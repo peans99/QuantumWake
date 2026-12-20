@@ -53,9 +53,19 @@ window.QwMfdDraw = (() => {
     if (unit) svgPart(svg, 'text', { x: cx, y: cy + r * .55 + 16, class: 'unit', 'text-anchor': 'middle' }, unit);
     svgPart(svg, 'text', { x: cx, y: cy - r - (small ? 12 : 22), class: 'caption', 'text-anchor': 'middle' }, label);
   }
+  /* FLIGHT (1.2.84, 1.4.16): the page a pilot leaves up beside Target. Three
+     pictures of one model, by its view (QwMfd.flightStep): the approach is
+     the dial-and-tape picture it always was; cruising and fighting are the
+     ship from above in its shield faces with its readings round it. Under
+     each, the lamps that are lit. */
   function drawFlightInstruments(figure, model) {
+    if (model.view === 'landing' || !model.alerts) drawLandingInstruments(figure, model);
+    else drawPackedFlight(figure, model);
+    if (model.alerts) drawAlertBand(figure, model.alerts);
+  }
+  function drawLandingInstruments(figure, model) {
     const g = model.gauge;
-    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 230', class: 'instruments flight', role: 'img',
+    const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 230', class: 'instruments flight landing', role: 'img',
       'aria-label': model.tiles.map(t => `${t.label} ${t.value}${t.unit ? ' ' + t.unit : ''}`).join(', ') });
 
     // Speed: a dial whose full scale follows the speed.
@@ -112,6 +122,155 @@ window.QwMfdDraw = (() => {
       ticks: [[0], [.5], [1]], warn: Math.abs(g.g) >= 7, max: g.gMax ? Math.abs(g.gMax) / 10 : null });
   }
 
+  /* The packed FLIGHT page (1.4.16): "the real ship in the middle with its
+     flight readings around it", and the same places whatever it is doing.
+     - Centre: the hull's outline in its shield faces (the SHIELDS page's own
+       ring), larger in a fight, when the faces are what keeps the pilot
+       alive. Still: the stream has no pitch or roll, and a still, sharp page
+       reads faster than a moving one on a frame this size.
+     - Top: why the page thinks this is a fight, else the heading when sent.
+     - Left: speed; under it the height and climb where the game sends a
+       height (near a planet), else the quantum drive, which is the way out
+       in open space whether cruising or fighting.
+     - Right: the shield's level and each face, the hull, countermeasures.
+     - Foot: boost, hydrogen, quantum fuel (the guns ready, in a fight) and G.
+     A reading the stream did not send is not drawn. */
+  const W = 400, PACKED_H = 224;
+  const signed = n => `${n > 0 ? '+' : ''}${n.toFixed(1)}`;
+  const speedText = n => { const a = Math.abs(n); return a >= 10000 ? [String(Math.round(a / 1000)), 'km/s'] : [String(Math.round(a)), 'm/s']; };
+  const WHY_WORDS = { lock: 'LOCK', missile: 'MISSILE', hit: 'HIT', shields: 'SHIELDS HIT', hull: 'HULL HIT' };
+  function drawPackedFlight(figure, m) {
+    const fight = m.view === 'fight';
+    const sh = m.shields || {};
+    const named = (sh.faces || []).filter(f => f.name);
+    const [speed, speedUnit] = speedText(m.gauge.speed);
+    const spoken = [`${say('SPEED')} ${speed} ${speedUnit}`,
+      m.height && `${m.height.radar ? say('RADAR ALTITUDE') : say('ALTITUDE')} ${QwMfd.heightText(m.height.metres)} ${m.height.metres >= 1000 ? 'km' : 'm'}`,
+      m.climb !== null && m.climb !== undefined && `${say('CLIMB')} ${signed(m.climb)} m/s`,
+      sh.level && `${say('SHIELDS')} ${sh.level.text}`, ...named.map(f => `${say(SHIELD_WORD[f.name] || 'SHIELD')} ${f.text}`),
+      m.hull && `${say('HULL')} ${m.hull.text}`, ...(m.counts || []).map(c => `${c.label} ${c.value}`)].filter(Boolean);
+    const svg = svgPart(figure, 'svg', { viewBox: `0 0 ${W} ${PACKED_H}`, class: 'instruments flight packed ' + m.view + (sh.powered === false ? ' shields-off' : ''),
+      role: 'img', 'aria-label': spoken.join(', ') });
+    const text = (x, y, cls, value, anchor = 'start') => svgPart(svg, 'text', { x, y, class: cls, 'text-anchor': anchor }, value);
+    const withUnit = (x, y, cls, value, unit, anchor = 'start') => {
+      const node = text(x, y, cls, value, anchor);
+      if (unit) svgPart(node, 'tspan', { class: 'unit', dx: 4 }, unit);
+      return node;
+    };
+
+    // Centre: the ship in its faces. A ring of one dim track where the game
+    // sends a level but no face it names; nothing but the hull where neither.
+    const cx = 200, cy = 106, r = fight ? 76 : 62;
+    drawShieldHull(svg, cx, cy, fight ? 100 : 84, sh.ship);
+    if (!drawFaceRing(svg, cx, cy, r, sh) && sh.level) {
+      svgPart(svg, 'circle', { cx, cy, r, class: 'face-track' });
+      if (sh.level.ratio !== null) drawFaceRing(svg, cx, cy, r, { faces: [{ ...sh.level, name: 'all' }] });
+    }
+    if (fight) text(cx, 14, 'caption fight', `${say('FIGHT')} · ${say(WHY_WORDS[m.why] || 'ON')}`, 'middle');
+    else if (m.heading !== null && m.heading !== undefined) text(cx, 14, 'caption lit', `${say('HDG')} ${String(m.heading).padStart(3, '0')}°`, 'middle');
+
+    // Left: speed, then the height where there is one, else the drive.
+    const lx = 8;
+    text(lx, 14, 'caption', say('SPEED'));
+    withUnit(lx, 44, 'big', speed, speedUnit);
+    if (m.height) {
+      const low = m.gauge.gearUpLow;
+      text(lx, 70, 'caption', m.height.radar ? say('R-ALT') : say('ALT'));
+      withUnit(lx, 95, 'big-ish' + (low ? ' warn' : ''), QwMfd.heightText(m.height.metres), m.height.metres >= 1000 ? 'km' : 'm');
+      const sinking = m.height.radar && m.climb < -5 && m.height.metres < 300;
+      text(lx, 120, 'caption', say('CLIMB'));
+      withUnit(lx, 145, 'big-ish' + (sinking ? ' warn' : ''), signed(m.climb || 0), 'm/s');
+    } else if (m.drive) {
+      text(lx, 70, 'caption', say('QUANTUM'));
+      text(lx, 93, 'mid' + (m.drive.word === say('READY') ? ' lit' : m.drive.word === say('OFF') ? ' dim-text' : ''), m.drive.word);
+      if (m.drive.destination) text(lx, 112, 'caption lit', fitText('→ ' + m.drive.destination, 14));
+      const left = [m.drive.distance, m.drive.eta && say('ETA {t}', { t: m.drive.eta })].filter(Boolean);
+      left.forEach((line, i) => text(lx, 129 + i * 16, 'scale', line));
+      if (!m.drive.destination && !left.length && m.drive.spool) text(lx, 112, 'scale', say('SPOOL {p}%', { p: m.drive.spool }));
+    }
+
+    // Right: what the ship can still take.
+    const rx = W - 8;
+    text(rx, 14, 'caption', say('SHIELDS'), 'end');
+    if (sh.powered === false) text(rx, 39, 'big-ish warn', say('OFF'), 'end');
+    else if (sh.level) text(rx, 39, 'big-ish' + shieldTone(sh.level.ratio), sh.level.text, 'end');
+    else text(rx, 36, 'scale', say('NOT SENT'), 'end');
+    // Each face by its initial, the figure toned as its arc is.
+    const faceRows = named.length === 4 ? [['front', 'back'], ['left', 'right']] : named.length === 2 ? [['front', 'back']] : [];
+    const byName = Object.fromEntries(named.map(f => [f.name, f]));
+    faceRows.forEach((row, i) => {
+      const line = text(rx, 56 + i * 14, 'face-figures', '', 'end');
+      row.forEach((name, j) => {
+        svgPart(line, 'tspan', { class: 'face-initial', dx: j ? 8 : 0 }, say(SHIELD_INITIAL[name]) + ' ');
+        svgPart(line, 'tspan', { class: 'face-figure' + shieldTone(byName[name].ratio) }, byName[name].text.replace('%', ''));
+      });
+    });
+    text(rx, 98, 'caption', say('HULL'), 'end');
+    if (m.hull) text(rx, 123, 'big-ish' + (m.hull.level === 'danger' ? ' danger' : m.hull.level === 'warn' ? ' warn' : ''), m.hull.text, 'end');
+    else text(rx, 120, 'scale', say('NOT SENT'), 'end');
+    (m.counts || []).slice(0, 2).forEach((c, i) => {
+      const line = text(rx, 150 + i * 17, 'mid' + (c.warn ? ' warn' : ''), '', 'end');
+      svgPart(line, 'tspan', { class: 'count-label' }, c.label + ' ');
+      svgPart(line, 'tspan', {}, c.value);
+    });
+
+    // Foot: four cells in fixed places. The third is quantum fuel cruising
+    // and the guns ready in a fight; boost and G never move.
+    const cells = [m.boost, m.hydrogen,
+      fight ? (m.guns && { label: say('GUNS RDY'), ratio: m.guns.count ? m.guns.ready / m.guns.count : 0, text: `${m.guns.ready}/${m.guns.count}`, warn: m.guns.ready < m.guns.count }) : m.quantumFuel,
+      { label: m.gauge.gMax ? say('G · PK {g}', { g: Math.abs(m.gauge.gMax).toFixed(1) }) : 'G', ratio: Math.min(1, Math.abs(m.gauge.g) / 10), text: m.gauge.g.toFixed(1), warn: Math.abs(m.gauge.g) >= 7, peak: m.gauge.gMax ? Math.min(1, Math.abs(m.gauge.gMax) / 10) : null }];
+    cells.forEach((c, i) => {
+      if (!c) return;
+      // The name over a figure and a bar: the frame is too narrow for both on one line.
+      const x = 8 + i * 98, w = 88;
+      text(x, 198, 'caption', c.label);
+      text(x, 218, 'mid' + (c.warn ? ' warn' : ''), c.text);
+      const bx = x + 44, bw = w - 44;
+      svgPart(svg, 'rect', { x: bx, y: 210, width: bw, height: 7, class: 'fuel-track' });
+      if (c.ratio > .005) svgPart(svg, 'rect', { x: bx, y: 210, width: bw * Math.max(0, Math.min(1, c.ratio)), height: 7, class: 'fuel-fill' + (c.warn ? ' warn' : '') });
+      if (c.peak) svgPart(svg, 'line', { x1: bx + bw * c.peak, y1: 206, x2: bx + bw * c.peak, y2: 221, class: 'max' });
+    });
+  }
+
+  /* The lamps that are lit, at the foot of FLIGHT (1.4.16): "warning
+     messages popping at the bottom, not all there at the same time"
+     (Nicolas). A band of its own, so nothing above it moves when one lights.
+     Each says its system in words, and its state by shape as well as
+     colour: a warning is a filled box, a caution an outline, and a lamp the
+     game flashes has a second frame inside, and blinks where motion is
+     allowed. Four fit; past four, three and a count of the rest. */
+  const ALERT_SLOTS = 4;
+  function drawAlertBand(figure, alerts) {
+    const svg = svgPart(figure, 'svg', { viewBox: `0 0 ${W} 26`, class: 'instruments flight-alerts', role: 'img',
+      'aria-label': alerts.lit.length ? alerts.lit.map(a => `${a.name} ${a.level === 'warning' ? say('warning') : say('caution')}${a.flash ? ' ' + say('flashing') : ''}`).join(', ')
+        : alertQuiet(alerts) });
+    if (!alerts.lit.length) {
+      svgPart(svg, 'text', { x: W / 2, y: 17, class: 'scale' + (alerts.sent ? ' quiet' : ''), 'text-anchor': 'middle' }, alertQuiet(alerts));
+      return svg;
+    }
+    const shown = alerts.lit.length > ALERT_SLOTS ? alerts.lit.slice(0, ALERT_SLOTS - 1) : alerts.lit;
+    const rest = alerts.lit.slice(shown.length);
+    const w = 92, gap = (W - 8 - ALERT_SLOTS * w) / (ALERT_SLOTS - 1);
+    shown.forEach((a, i) => {
+      const x = 4 + i * (w + gap);
+      const g = svgPart(svg, 'g', { class: `alert ${a.level}${a.flash ? ' flash' : ''}` });
+      svgPart(g, 'rect', { x, y: 2, width: w, height: 22, class: 'alert-box' });
+      if (a.flash) svgPart(g, 'rect', { x: x + 3, y: 5, width: w - 6, height: 16, class: 'alert-inner' });
+      svgPart(g, 'text', { x: x + w / 2, y: 17, class: 'alert-name', 'text-anchor': 'middle' }, a.name);
+    });
+    if (rest.length) {
+      const x = 4 + (ALERT_SLOTS - 1) * (w + gap);
+      const worst = rest.some(a => a.level === 'warning') ? 'warning' : 'caution';
+      const g = svgPart(svg, 'g', { class: `alert more ${worst}` });
+      svgPart(g, 'rect', { x, y: 2, width: w, height: 22, class: 'alert-box' });
+      svgPart(g, 'text', { x: x + w / 2, y: 17, class: 'alert-name', 'text-anchor': 'middle' }, say('+{count} MORE', { count: rest.length }));
+    }
+    return svg;
+  }
+  // Nothing lit says so, and says when the panel was not sent at all.
+  const alertQuiet = alerts => !alerts.sent ? say('WARNING LAMPS NOT SENT')
+    : alerts.sent < 10 ? say('NO CAUTION OR WARNING · {n} NOT SENT', { n: 10 - alerts.sent }) : say('NO CAUTION OR WARNING');
+
   /* High above the landing tape (1.2.106): a linear kilometre scale, the ship
      at its height, no gear and no landing band - up there the tape answers how
      high, not how close. */
@@ -143,21 +302,29 @@ window.QwMfdDraw = (() => {
      the page is what it was: a face this frame raised is drawn heavier, one
      step per press up to three, the last one lit, captioned as presses. */
   const SHIELD_WORD = { front: 'FRONT', back: 'REAR', left: 'LEFT', right: 'RIGHT' };
+  const SHIELD_INITIAL = { front: 'F', back: 'B', left: 'L', right: 'R' };
   const SHIELD_AT = { front: 0, right: 90, back: 180, left: 270 };
   const shieldTone = r => (r === null || r === undefined ? '' : r < .25 ? ' danger' : r < .5 ? ' warn' : '');
   /* The hull from above: the game's own outline of this ship where the
      install has one, tinted through a mask as the Now page does, else the
      drawn fighter. The files draw every spacecraft nose to the right, so it
-     is turned a quarter to lead upward, where the front face is. */
+     is turned a quarter to lead upward, where the front face is. Shared by
+     SHIELDS and FLIGHT (1.4.16), at whatever size each wants: the mask's id
+     is new each time, because the dashboard can show two of these at once
+     and a second mask under the same id would borrow the first one's size. */
+  let hullMasks = 0;
   function drawShieldHull(svg, cx, cy, size, cls) {
-    const drawn = () => svgPart(svg, 'path', { class: 'hull', d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
+    const k = size / 112;
+    const drawn = () => svgPart(svg, 'path', { class: 'hull', transform: k === 1 ? '' : `translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})`,
+      d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
     if (!cls) return drawn();
     const url = `/api/fleet/icons/${encodeURIComponent(cls)}`;
+    const id = `qw-shield-hull-${++hullMasks}`;
     const defs = svgPart(svg, 'defs');
-    const mask = svgPart(defs, 'mask', { id: 'qw-shield-hull', 'mask-type': 'alpha', style: 'mask-type: alpha' });
+    const mask = svgPart(defs, 'mask', { id, 'mask-type': 'alpha', style: 'mask-type: alpha' });
     svgPart(mask, 'image', { href: url, x: cx - size / 2, y: cy - size / 2, width: size, height: size,
       preserveAspectRatio: 'xMidYMid meet', transform: `rotate(-90 ${cx} ${cy})` });
-    const fill = svgPart(svg, 'rect', { x: cx - size / 2, y: cy - size / 2, width: size, height: size, class: 'hull-icon', mask: 'url(#qw-shield-hull)' });
+    const fill = svgPart(svg, 'rect', { x: cx - size / 2, y: cy - size / 2, width: size, height: size, class: 'hull-icon', mask: `url(#${id})` });
     // A mask cannot say whether its picture came; an Image can.
     if (typeof Image === 'function') {
       const probe = new Image();
@@ -165,6 +332,32 @@ window.QwMfdDraw = (() => {
       probe.src = url;
     }
     return fill;
+  }
+  /* The faces as the game reads them (1.4.15), around a circle so that an
+     arc's length is its share and nothing else: one ring for a bubble, two
+     long arcs front and rear, or four quadrants. Shared by SHIELDS and
+     FLIGHT (1.4.16), so the two pages cannot draw the same reading two ways.
+     Returns false when there is no named face to draw. */
+  function drawFaceRing(svg, cx, cy, r, model) {
+    const named = (model?.faces || []).filter(f => f.name);
+    if (!named.length) return false;
+    const read = Object.fromEntries(named.map(f => [f.name, f]));
+    const arc = (from, to) => dialArc(cx, cy, r, from, to);
+    if (read.all) {
+      svgPart(svg, 'circle', { cx, cy, r, class: 'face-track' });
+      const share = Math.max(0, Math.min(1, read.all.ratio));
+      if (share >= .999) svgPart(svg, 'circle', { cx, cy, r, class: 'face-level' + shieldTone(read.all.ratio) });
+      else if (share > .01) svgPart(svg, 'path', { d: arc(0, 360 * share), class: 'face-level' + shieldTone(read.all.ratio) });
+      return true;
+    }
+    const span = named.length === 2 ? 164 : 76;
+    for (const f of named) {
+      const centre = SHIELD_AT[f.name];
+      svgPart(svg, 'path', { d: arc(centre - span / 2, centre + span / 2), class: 'face-track' });
+      const share = Math.max(0, Math.min(1, f.ratio));
+      if (share > .01) svgPart(svg, 'path', { d: arc(centre - span * share / 2, centre + span * share / 2), class: 'face-level' + shieldTone(f.ratio) });
+    }
+    return true;
   }
   function drawShieldInstruments(figure, model, faces) {
     const off = model.powered === false;
@@ -190,20 +383,7 @@ window.QwMfdDraw = (() => {
       // A circle here, so an arc's length is its share and nothing else.
       const r = 78;
       drawShieldHull(svg, cx, cy, 112, model.ship);
-      const level = (centre, span, f) => {
-        svgPart(svg, 'path', { d: arc(cx, cy, r, r, centre - span / 2, centre + span / 2), class: 'face-track' });
-        const share = Math.max(0, Math.min(1, f.ratio));
-        if (share > .01) svgPart(svg, 'path', { d: arc(cx, cy, r, r, centre - span * share / 2, centre + span * share / 2), class: 'face-level' + shieldTone(f.ratio) });
-      };
-      if (read.all) {
-        svgPart(svg, 'circle', { cx, cy, r, class: 'face-track' });
-        const share = Math.max(0, Math.min(1, read.all.ratio));
-        if (share >= .999) svgPart(svg, 'circle', { cx, cy, r, class: 'face-level' + shieldTone(read.all.ratio) });
-        else if (share > .01) svgPart(svg, 'path', { d: arc(cx, cy, r, r, 0, 360 * share), class: 'face-level' + shieldTone(read.all.ratio) });
-      } else {
-        const span = named.length === 2 ? 164 : 76;
-        for (const f of named) level(SHIELD_AT[f.name], span, f);
-      }
+      drawFaceRing(svg, cx, cy, r, model);
       // Each side's name, its press count, and its figure where the game sent one.
       for (const [name, x, y, anchor] of [['front', cx, cy - r - 9, 'middle'], ['back', cx, cy + r + 17, 'middle'], ['left', cx - r - 9, cy - 2, 'end'], ['right', cx + r + 9, cy - 2, 'start']]) {
         const f = read[name];
@@ -439,6 +619,8 @@ window.QwMfdDraw = (() => {
   function drawQuantumLine(figure, model) {
     const q = model.quantum;
     if (!q) return null;
+    // FLIGHT's packed page holds the drive in open space (1.4.16): said there, not twice.
+    if (model.kind === 'flight' && model.alerts && model.view !== 'landing' && !model.height && model.drive) return null;
     return readLine(figure, 'qt', [[q.state, 'lit'], [say('SPOOL {p}%', { p: q.spool })], [say('CAL {p}%', { p: q.calibration })],
       [q.destination && '→ ' + q.destination], [q.distance], [q.eta && say('ETA {t}', { t: q.eta })]]);
   }
@@ -496,5 +678,5 @@ window.QwMfdDraw = (() => {
       ...numbered.map((f, i) => [`${i + 1}·${f.text}`, tone(f.ratio)])]);
   }
 
-  return { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
+  return { drawAlertBand, drawFaceRing, drawShieldHull, drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, drawGunRow, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, fitText, drawBodyInstruments };
 })();

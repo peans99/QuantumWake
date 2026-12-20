@@ -65,6 +65,38 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments.shields.off .face-level { opacity: .35; filter: none; }
 .instruments .hull-icon { fill: #4fb8d6; stroke: none; opacity: .92; }
 .instruments.shields.off .hull-icon { opacity: .5; }
+/* The packed FLIGHT page (1.4.16). Crisp, as the frame has been since 1.3.72:
+   no blur under the faces or the bars here, colour and weight only. */
+.instruments.packed .face-level, .instruments.packed .face-level.warn, .instruments.packed .face-level.danger { filter: none; }
+.instruments.packed.shields-off .face-level { opacity: .35; }
+.instruments.packed.fight .face-level, .instruments.packed.fight .face-track { stroke-width: 8; }
+.instruments.packed.cruise .face-level, .instruments.packed.cruise .face-track { stroke-width: 6; }
+.instruments .fuel-track { fill: #12303c; stroke: none; }
+.instruments .fuel-fill { fill: var(--glow); stroke: none; }
+.instruments .fuel-fill.warn { fill: #ffb054; }
+.instruments text.face-figures { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.instruments tspan.face-initial, .instruments tspan.count-label { fill: var(--muted); font-weight: 400; }
+.instruments tspan.face-figure { fill: var(--hot); }
+.instruments tspan.face-figure.warn { fill: #ffb054; }
+.instruments tspan.face-figure.danger { fill: #ff5a4d; }
+.instruments text.caption.fight { fill: #ff5a4d; font-weight: 700; }
+/* The lit lamps under FLIGHT: a warning filled, a caution outlined, a flashing
+   one framed twice and blinking - shape as well as colour. */
+.instruments .alert .alert-box { stroke-width: 1.5; }
+.instruments .alert.warning .alert-box { fill: #d93a2f; stroke: #ff5a4d; }
+.instruments .alert.caution .alert-box { fill: rgba(8, 24, 32, .6); stroke: #ffb054; }
+.instruments .alert .alert-inner { fill: none; stroke-width: 1; }
+.instruments .alert.warning .alert-inner { stroke: #ffd2cc; }
+.instruments .alert.caution .alert-inner { stroke: #ffb054; }
+.instruments text.alert-name { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.instruments .alert.warning text.alert-name { fill: #fff; }
+.instruments .alert.caution text.alert-name { fill: #ffb054; }
+.instruments .alert.more.warning .alert-box { fill: rgba(8, 24, 32, .6); }
+.instruments .alert.more.warning text.alert-name { fill: #ff5a4d; }
+.instruments .alert.flash { animation: qw-alert-flash 1s steps(1, end) infinite; }
+@keyframes qw-alert-flash { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .instruments .alert.flash { animation: none; } }
+.instruments text.scale.quiet { fill: #5fbf8a; letter-spacing: .1em; }
 .instruments text.big-ish.warn { fill: #ffb054; }
 .instruments text.big-ish.danger { fill: #ff5a4d; }
 .instruments.target.hostile .needle, .instruments.target.hostile .arc { stroke: #ff5a4d; filter: drop-shadow(0 0 3px rgba(255, 90, 77, .6)); }

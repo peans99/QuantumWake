@@ -9407,6 +9407,11 @@ body.overlay .you-tiles { grid-template-columns: repeat(auto-fit, minmax(96px, 1
 .now-instruments svg.instruments text { display: inline; }
 .now-instruments-figure svg.instruments { width: 100%; height: auto; max-height: 260px; display: block; overflow: visible; }
 body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
+/* FLIGHT's lit lamps (1.4.16) as wide as the picture over them, not the card: 26/224 of its height. */
+.now-instruments-figure svg.instruments.flight-alerts { max-height: 30px; }
+body.overlay .now-instruments-figure svg.instruments.flight-alerts { max-height: 21px; }
+.telemetry-pane .now-instruments-figure svg.instruments.flight-alerts { max-height: 35px; }
+body.overlay .telemetry-pane .now-instruments-figure svg.instruments.flight-alerts { max-height: 23px; }
 .now-instruments-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
 .now-instruments-status .state { color: var(--hot); }
 .now-instruments-status .warning { color: #041018; background: #ffb054; padding: .1em .38em; border-radius: .2em; }

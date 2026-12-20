@@ -115,9 +115,12 @@ public class MfdFlightTests
     public void On_the_pad_it_says_landed_and_flags_a_lit_proximity_light()
     {
         var e = Engine();
-        var pad = e.Evaluate("show(tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 7, 'vehicle.state.flight.state.is_landed': true, 'vehicle.state.flight.state.gear': 'DEPLOYED', 'vehicle.state.annunciators.prox': 'MAJOR_ON', 'vehicle.state.flight.instruments.speed': 0 })))").AsString();
+        const string onPad = "tel(ship({ 'vehicle.state.flight.instruments.radar_altitude': 7, 'vehicle.state.flight.state.is_landed': true, 'vehicle.state.flight.state.gear': 'DEPLOYED', 'vehicle.state.annunciators.prox': 'MAJOR_ON', 'vehicle.state.flight.instruments.speed': 0 }))";
+        var pad = e.Evaluate($"show({onPad})").AsString();
 
-        Assert.StartsWith("LANDED ! PROXIMITY | SPEED 0 m/s | RADAR ALT 7 m", pad);
+        // PROXIMITY is a lamp, flagged at the foot with the other lit lamps since 1.4.16.
+        Assert.StartsWith("LANDED | SPEED 0 m/s | RADAR ALT 7 m", pad);
+        Assert.Equal("PROXIMITY warning", e.Evaluate($"(a => a.name + ' ' + a.level)(QwMfd.instrument('fly', {onPad}).alerts.lit[0])").AsString());
     }
 
     [Fact]

@@ -1132,6 +1132,113 @@ Tests: `Mfd50Tests` (named order by count; the drawing; the fallback).
 whether the order on a real ship matches the protos' words. A hit on a known
 side would settle it.
 
+### FLIGHT, the page left up (1.4.16)
+
+Nicolas, after the 1.4.15 SHIELDS page: "when flying you will rarely change
+page ... have a flight [page] packed as much as possible, with warning
+messages popping at the bottom, not all there at the same time. The idea: if
+one MFD is target, the other is your flight." And of the two states: "I mean
+really fighting [a] target versus flying around."
+
+So FLIGHT draws one model three ways (`QwMfd.flightStep` picks the view):
+
+- **Cruise.** The hull's outline from the game files in its shield faces:
+  the SHIELDS page's own model (`shieldsModel`) and its own ring
+  (`drawFaceRing`), so the two pages cannot disagree. Speed top left. Under
+  it, **altitude and climb only where the game sends a height**: radar
+  altitude near the ground, else `altitude` above sea level, which the protos
+  say is "only set near a planet". In open space that room is the **quantum
+  drive**, in any state the protos name (OFF, READY for IDLE, ALIGNING,
+  TRAVELLING, COOLDOWN) with destination, distance and ETA when sent. There
+  the QT line under the picture is left out, so the jump is said once; near a
+  planet the line is drawn as before. Shield level and each face (F, B, L, R),
+  hull, decoys and noise down the right. Boost, hydrogen, quantum fuel and G
+  (with its peak) along the foot. The heading is printed over the ring when
+  the frame carries one, except in a fight, when that line says why.
+- **Fight.** The same places. The ring grows from 62 to 76 and its arcs
+  thicken, quantum fuel gives its cell to the guns ready (`3/4`), and the top
+  says why: `FIGHT · LOCK`, `MISSILE`, `HIT`, `SHIELDS HIT` or `HULL HIT`.
+- **Landing.** The dial-and-tape picture FLIGHT has drawn since 1.2.84, with
+  GEAR UP when low, unchanged. It is the right picture for an approach, and
+  it keeps the log radar tape, the V/S bar and the G dial within reach, which
+  the packed page has no room for.
+
+**What makes it a fight.** Only evidence of an engagement:
+- a lock read off the screen, the same one Follow the action and the Target
+  card use (`live.status.combat.target`);
+- the MISL or HIT lamp lit (MINOR or MAJOR, steady or flashing);
+- the shield level 3 points below its recent best while the generators are on
+  (`SHIELD_DROP`). The best follows a recharge up, so a slow drain is caught
+  as surely as one big hit, and shields switched off are not a fight;
+- the hull half a point below its own (`HULL_DROP`). A collision takes hull
+  too, and the stream does not say what did the damage, so a scrape counts.
+
+Gunnery, missile or turret operator mode alone does **not** count: that is
+the deck's combat situation, and with nothing locked and nothing hitting it is
+still flying around. The fight starts on the first frame of evidence and ends
+**20 s** after the last (`FIGHT_QUIET`, the Target card's `TARGET_POP_RETURN`),
+so a lock lost for a second in a turn does not flip the page. The landing view
+outranks a fight, as the follow rule already did ("a fight on the approach is
+a landing"), and holds for **5 s** after the approach stops counting
+(`LANDING_HOLD`), because a hover over the pad crosses the climb threshold back
+and forth. Another ship starts afresh. The view changes what the page shows,
+never which page is up: "fewer switches" stands.
+
+**The lamps at the foot.** Only the lit ones, named in words (MISSILE, HIT,
+PROXIMITY, SHIELDS, THRUSTERS, POWER, COOLING, QUANTUM, WEAPONS, RADAR),
+warnings before cautions, flashing before steady, then by what threatens the
+ship soonest. A warning is a filled red box, a caution an amber outline, and
+a lamp the game flashes has a second frame inside as well as blinking, so the
+state reads by shape without colour and without motion. Four fit; past four,
+three and `+n MORE`. With nothing lit the band says `NO CAUTION OR WARNING`,
+adding how many lamps were not sent. With no lamp sent it says `WARNING LAMPS
+NOT SENT`. proto3 leaves UNSPECIFIED out, so a missing lamp is never drawn as
+lit or off. PROXIMITY left the chips at the top, where it had been since
+1.2.77; it would otherwise be said twice. GEAR UP and CS n stay there: they are
+not lamps.
+
+**FLIGHT and POWER.** FLIGHT now repeats POWER's fuel and countermeasures and
+SHIELDS' faces, deliberately: it is the page left up, and the other two are
+the detail a pilot opens when they need it (POWER's switches and pips and its
+ten-lamp strip, SHIELDS' presses and top and bottom). POWER and SHIELDS are
+unchanged.
+
+**Look.** Still, and crisp (1.3.72): no pitch or roll, which the stream does
+not send, no streaks or glow, and the faces' 1.4.15 drop-shadow is off on this
+page. A moving picture was the Now panel's choice on a large screen; on a frame
+this size a still page reads faster. The picture takes whatever height the
+frame has left, as LOADOUT does, so lit lamps never make the page scroll.
+
+The dashboard's Instruments card and Flight → Telemetry draw the same model.
+They share one `flightStep` memory (`stepFlightFocus` in app.js), using the
+Target card's lock.
+
+**Also fixed.** On foot, FLIGHT's blank switch positions still drew their "on"
+box, empty, when the ship last reported a switch on. A blank switch now lights
+nothing.
+
+Checked on a test copy against the stand-in game at a 760 px window, with
+values held from its control port: open space at 780 m/s with the drive
+READY; a jump to Hurston (TRAVELLING, 18.60 Gm, ETA 2:14, no line under the
+picture); near a planet at 1.40 km radar altitude, climbing 3.2, heading 284;
+a caution and a warning lit (SHIELDS, COOLING); a fight on HIT with front 18
+red and right 31 amber, hull 64; four lit and then six lit (`+3 MORE`); the
+approach at 62 m with gear up, then with gear down; on foot (BODY). Nothing
+overlapped. The Instruments card and the Telemetry page were checked the same
+way.
+
+Tests: `MfdFlightPackedTests` (what makes a fight and how long it holds; the
+approach held over a hover; lamp order and not-sent; the model's shared faces;
+each view drawn), with `MfdFlightTests`, `MfdPowerTests` and `Mfd50Tests`
+moved to the new page.
+
+**Not seen against the real game:** any 5.0 field here, including whether
+`heading` stops in open space as on 4.10, whether `altitude` is really absent
+there, and how fast a real hit moves `shields.level`. The 3-point and
+half-point thresholds are judgement, not measurement. An empty hydrogen tank
+and a heading of exactly 0 are both zeros, which proto3 does not send, so they
+show as no bar and no heading.
+
 ### Pips off the game's power screen (1.3.53)
 
 Game telemetry says whether each system has power and never how many pips it

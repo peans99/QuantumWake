@@ -240,7 +240,9 @@ public class MfdPowerTests
         panel.Press(1);
         var fly = panel.Text("byId('instrument').textContent");
         Assert.Contains("SPEED", fly);
-        Assert.Contains("NO GROUND", fly);
+        // In open space FLIGHT is the packed page (1.4.16): its fuel and countermeasures, no ground tape.
+        Assert.Contains("HYDROGEN50%", fly);
+        Assert.Contains("DECOY 12", fly);
     }
 
     [Fact]

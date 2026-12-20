@@ -362,6 +362,13 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #mfd[data-screen="fly"] #title, #mfd[data-screen="power"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
 #instrument.power svg.instruments { max-height: 30cqh; }
 #instrument.flight svg.instruments { max-height: 42cqh; }
+/* The packed page (1.4.16) is the one left up all flight: it takes what the
+   page has left, as LOADOUT does, and scales into it rather than scrolling
+   when the lamps at its foot light. */
+#mfd[data-screen="fly"]:has(#instrument.flight) #content { display: flex; flex-direction: column; }
+#mfd[data-screen="fly"] #instrument.flight { flex: 1 1 0; min-height: 0; gap: 1cqh; }
+#instrument.flight svg.instruments.packed { flex: 1 1 0; min-height: 20cqh; max-height: 56cqh; height: auto; }
+#instrument svg.instruments.flight-alerts { max-height: none; }
 #instrument[hidden] { display: none; }
 #instrument .instrument-message { color: var(--muted); font-size: clamp(10px, 3cqw, 22px); line-height: 1.4; margin: 6cqh 4% 0; text-align: center; }
 #instrument .instrument-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center;

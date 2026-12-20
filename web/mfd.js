@@ -270,8 +270,9 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
     /* FLIGHT and POWER (1.2.83): a switch's legend is boxed while the game
        says it is on, and blinks while gear or VTOL is on its way - an F/A-18
        page's boxed option. A count rides on the legend: DECOY 48. */
-    const lamp = owned ? null : QwMfd.switchState(command, telemetry);
-    const figure = owned ? null : QwMfd.switchFigure(command, telemetry);
+    // A blank switch (on foot) lights nothing: an empty box read as a switch on (1.4.16).
+    const lamp = owned || inactive ? null : QwMfd.switchState(command, telemetry);
+    const figure = owned || inactive ? null : QwMfd.switchFigure(command, telemetry);
     button.classList.toggle('on', lamp === 'on');
     button.classList.toggle('moving', lamp === 'moving');
     button.classList.toggle('low', !!figure?.warn);
@@ -1134,16 +1135,23 @@ async function askWeaponNames(wanted) {
 /* The shield faces this frame raised, until Balance or another ship. Per
    frame, like the page it draws on: the other frame did not press them. */
 let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
+/* Whether FLIGHT is cruising, fighting or landing (1.4.16, QwMfd.flightStep).
+   Stepped on every draw whatever the page, so a hit taken while Power was
+   up still counts when the pilot turns back to Flight. The lock is the same
+   one Follow the action reads: off the screen, never guessed. */
+let flightMemory = QwMfd.flightIdle();
 function drawInstrument(showing, visibleExtra) {
   const figure = byId('instrument');
   if (!figure) return;
   noteRange(visibleExtra.live);
+  flightMemory = QwMfd.flightStep(flightMemory, { telemetry: visibleExtra.telemetry,
+    locked: !!(visibleExtra.live?.enabled && visibleExtra.live?.status?.combat?.target), now: Date.now() });
   const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
   if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
   if (['weapons', 'loadout', 'missiles'].includes(showing)) askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
   // One model for the two stores pages, so stepping between them is instant.
   if (showing !== 'loadout' && showing !== 'missiles') dropLoadout();
-  const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames)
+  const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames, flightMemory)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
   // The power screen's pips (1.3.53) ride on POWER with or without
   // telemetry: they are read off the screen, not sent.
