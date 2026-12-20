@@ -1092,6 +1092,14 @@ within the rule that a live page shows only what the game reports.
   were pressed away from within ten seconds. A turn pressed away from that
   fast is the frame being wrong, and 1.2.123's timings were never measured
   against anything.
+- **A switch to Target keeps what was read (1.4.34).** The line gains a
+  `read` field from `targetRead` in `web/mfd.js`: the name as read, stance,
+  faction, range, speed and the likeliest hull, cut at 160 characters. By the
+  end of 2026-12-19's evening the right frame had gone to Target 51 times
+  (38 when 1.4.24 was written, before 04:35 UTC), and the record could say
+  when and for how long but not what the reader had seen. The stays that one
+  misread frame does not explain (27 of the first 38, above) wait on this
+  field from the next evening's flying; nothing about them is known yet.
 
 [mfd-in-game-checklist.md](mfd-in-game-checklist.md) lists what to look for
 in a real game, these included, and `tools\record-evening.ps1` keeps the

@@ -617,7 +617,7 @@ public static partial class ServerHost
         // did, and MFD setup shows the last week and month beside the ticks
         // that change it. Nothing leaves the machine.
         app.MapPost("/api/mfd/follow-log", (MfdFollowBody body, MfdFollowLog log) =>
-            log.Add(new MfdFollowEntry(DateTimeOffset.UtcNow, body.Frame ?? "", body.Kind ?? "", body.Reason, body.Page))
+            log.Add(new MfdFollowEntry(DateTimeOffset.UtcNow, body.Frame ?? "", body.Kind ?? "", body.Reason, body.Page, body.Read))
                 ? Results.Ok(new { kept = true })
                 : Results.BadRequest(new { error = "Not a follow entry this version keeps." }));
         app.MapGet("/api/mfd/follow-log", (MfdFollowLog log) =>

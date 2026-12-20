@@ -340,11 +340,28 @@ function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
   const { memory, go, cue } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen, switches: followSwitch });
   followMemory = memory;
-  for (const entry of QwMfd.followEvents(before, { memory, go, cue }, { want, cueBefore: followCue?.page || null })) keepFollow(entry);
+  for (const entry of QwMfd.followEvents(before, { memory, go, cue }, { want, cueBefore: followCue?.page || null }))
+    keepFollow(entry.kind === 'switch' && entry.page === 'target' ? { ...entry, read: targetRead(feeds.live?.status?.combat?.target) } : entry);
   const nextCue = cue ? { page: cue, blink: QwMfd.cueBlinks(memory, now) } : null;
   if (JSON.stringify(nextCue) !== JSON.stringify(followCue)) { followCue = nextCue; drawLabels(feeds.telemetry); }
   // Going to the fight is not saved; coming back is to a page the pilot chose.
   if (go && go !== screen) navigate(go, go === want);
+}
+/* What the screen reader said the target was, for the record of a switch to
+   Target (1.4.34): the name as read, stance, faction, range and the likeliest
+   hull. The switch alone could not say why the page turned with nothing
+   targeted; the next false lock leaves what was read beside it. */
+function targetRead(target) {
+  if (!target) return 'no target in the reading';
+  const likely = target.candidates?.[0];
+  return [
+    target.name ? `name "${target.name}"` : 'no name',
+    target.stance, target.faction,
+    Number.isFinite(target.rangeKm) ? `${Math.round(target.rangeKm * 10) / 10} km` : null,
+    Number.isFinite(target.speedMs) ? `${Math.round(target.speedMs)} m/s` : null,
+    likely?.name ? `likely ${likely.name}${Number.isFinite(likely.chance) ? ` ${Math.round(likely.chance * 100)}%` : ''}` : null,
+    target.disabled ? 'disabled' : null,
+  ].filter(Boolean).join(' · ');
 }
 /* Follow the action's record (1.2.141), kept by the server for MFD setup's
    counts. Fire and forget: a lost line is one switch uncounted, and nothing
