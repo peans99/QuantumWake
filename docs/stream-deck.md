@@ -918,6 +918,29 @@ the first page or from a top-level folder, as `Tree` and the preview build.
 A key dragged from the list onto such a folder's page moves into it. Dragged
 off, it goes back to its own folder.
 
+## Your own folders (1.4.40)
+
+The Stream Deck page has a *Your folders* card under the preview. *New
+folder* asks for a name (24 letters at most, so it fits a key), where it
+opens from (the first page, or a folder on it other than Follow Me) and
+a picture. The pictures are the same 14 folder icons the
+suggestions use, from `sections.json`, grouped as Flying (5), Fighting (1),
+Work (4), Ground (1) and Other (3): nothing new is drawn and the deck shows
+what the picker showed. A new folder opens on its empty page in the
+preview, where commands and live readings are dragged from the list; each
+leaves its own folder for it. A flight panel can hold landing gear, request
+landing, radar altitude and vertical speed on one page (rendered on a copy
+of this install's data, 2026-12-20).
+
+Renaming carries the folder's keys, its arranged pages and the folders that
+open from it. Removing it gives its keys back to their own folders, still
+ticked. The name rules are one function on both pages (`sectionNameProblem`):
+the app's own folder names, Follow Me, Live, Back, More and Star Citizen are
+refused, as is a second folder of the same name in any case. One level down
+is as deep as it goes; a folder that opens from another is not offered as a
+parent. What is saved is the `DeckSection` list a suggestion uses, in the
+saved choice beside the selection.
+
 ## Not yet measured
 
 - Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,

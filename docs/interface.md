@@ -613,6 +613,21 @@ two cannot drift.
   its own. Tapped, it opens, with a way back above it, and its deck's chip
   stays lit.
 
+### Folders of your own (1.4.40)
+
+While arranging, *+ New folder* makes one: a name, a picture from the same
+14 folder icons the Stream Deck page offers, and where it goes: *Its own
+deck* (a chip of its own) or *Inside* the deck on screen (a folder key there,
+one level down at most). A key picked up when the folder is made goes into
+it. A key put down on a folder key moves into that folder. A folder key
+picked up shows *Open folder* to arrange what is inside. Taking a folder key
+off removes the folder, and its keys go back to their own decks; a key
+taken off one of the pilot's folders goes back to its own deck too. Unbound
+keys inside stay greyed, live readings work inside as they do anywhere.
+The folders are saved with the layout as `ActionLayout.Sections`, the shape
+the Stream Deck page saves, so a tablet wearing the layout gets them too.
+
+
 A tablet wears a suggestion as it wears any layout. Arranged there, the copy
 is kept as *This screen's own*, since a tablet cannot write to the app.
 

@@ -10244,6 +10244,23 @@ body.overlay.glance .overlay-strip {
 .actions-layout-why { border-style: solid; }
 .deck-suggest-why { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid #59cee0; background: rgba(89, 206, 224, .06); color: #bfd3da; font-size: 13px; }
 .deck-suggest-why[hidden], .actions-layout-why[hidden] { display: none; }
+/* Folders of his own (1.4.40) and the picture picker both pages share. */
+.deck-sections { margin: 14px 0 6px; padding: 10px 12px; border: 1px solid #1e313a; border-radius: 4px; }
+.deck-sections-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.deck-sections-head h4 { margin: 0; }
+.deck-sections-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.deck-section-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.deck-section-row small { flex: 1 1 auto; }
+.deck-section-form { display: grid; gap: 8px; margin-top: 10px; }
+.deck-section-form[hidden], .actions-folder-form[hidden], .deck-sections [hidden] { display: none; }
+.section-looks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.section-look-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.section-look-group small { width: 100%; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #6f8c96; }
+.section-look { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #2f4a56; border-radius: 4px; background: #0b1820; cursor: pointer; }
+.section-look .deck-command-icon svg { width: 24px; height: 24px; }
+.section-look[aria-pressed="true"] { border-color: #59cee0; box-shadow: inset 0 0 0 1px #59cee0; background: rgba(89, 206, 224, .1); }
+.actions-folder-form { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed #2f4a56; }
+.actions-folder-looks > span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9ab5bf; }
 .actions-empty { color: #9ab5bf; }
 .actions-foot { margin-top: 12px; font-size: 12px; max-width: 90ch; }
 @media (max-width: 700px) {

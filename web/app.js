@@ -45797,6 +45797,10 @@ function renderActionsArranger(deck, grid) {
       : tx('Tap a key to pick it up, then tap where it goes: onto a key to swap them, onto a gap to move it there. Or drag it; on a touch screen, rest your finger on it first.');
   const remove = $('#actions-layout-delete');
   if (remove) remove.hidden = !(actionsArranging.own || actionsLayouts.some((l) => l.name === actionsArranging.name));
+  if (holds && String(grid.cells[picked]).startsWith(ACTIONS_SECTION)) {
+    $('#actions-arrange-hint').textContent = tx('The folder {label} is picked up: tap where it goes, Open folder to arrange what is inside, or Take off to remove it - its keys go back to their own decks.', { label: grid.cells[picked].slice(ACTIONS_SECTION.length) });
+  }
+  renderActionsFolderForm();
 }
 
 function renderActionsLayoutPicker() {
@@ -45994,6 +45998,114 @@ function actionsArrangeMove(from, to, keep = false) {
   return Boolean(moved);
 }
 
+/* Folders of the pilot's own while arranging (1.4.40): the "stack" he asked
+   for when the arranging first came - a folder key that opens its own grid,
+   or a deck of its own - kept with the layout as the deck page keeps them. */
+const actionsSectionOf = (deckId) => (String(deckId || '').startsWith(ACTIONS_SECTION)
+  ? (actionsArranging?.sections || []).find((s) => ACTIONS_SECTION + s.name === deckId) || null : null);
+
+/** A key moved into one of his folders, out of any other; '' puts it back in its own deck. */
+function actionsMoveIntoSection(id, name) {
+  if (!actionsArranging) return;
+  actionsArranging.sections = (actionsArranging.sections || []).map((s) => ({
+    ...s, keys: (s.keys || []).filter((k) => k !== id).concat(s.name === name ? [id] : []),
+  }));
+}
+
+/** The folder form in the band: new, or the folder on screen, with its picture picked from the shared list. */
+function renderActionsFolderForm() {
+  const a = actionsArranging;
+  const form = $('#actions-folder-form');
+  if (!form) return;
+  const deck = actionsDeckOnScreen();
+  const grid = deck ? actionsGridShown(deck) : null;
+  const pickedId = a && a.selected !== null ? grid?.cells[a.selected] : '';
+  const pickedFolder = String(pickedId || '').startsWith(ACTIONS_SECTION);
+  const own = actionsSectionOf(deck?.id);
+  const open = $('#actions-folder-open');
+  if (open) open.hidden = !a || !pickedFolder;
+  const edit = $('#actions-folder-edit');
+  if (edit) edit.hidden = !a || !own || Boolean(a.folderForm);
+  const add = $('#actions-folder-new');
+  if (add) add.hidden = !a || Boolean(a.folderForm);
+  form.hidden = !a?.folderForm;
+  if (!a?.folderForm) return;
+  const where = $('#actions-folder-where');
+  const before = a.folderForm.where;
+  where.textContent = '';
+  where.append(new Option(tx('Its own deck'), ''));
+  // One level: a folder opens from a deck of the first rank, never from another folder's folder.
+  const host = deck && !deck.parent && deck.id !== 'mine' && deck.id !== 'foot' && deck.id !== a.folderForm.editingId ? deck : null;
+  if (host) where.append(new Option(tx('Inside {deck}', { deck: host.title.replace(/\s+/g, ' ') }), host.section ? host.section.name : host.id));
+  if (a.folderForm.editing && before && !Array.from(where.querySelectorAll('option')).some((o) => o.value === before)) where.append(new Option(before, before));
+  where.value = before ?? (host ? (host.section ? host.section.name : host.id) : '');
+  $('#actions-folder-looks').replaceChildren(sectionLookPicker(actionsData?.looks || [], a.folderForm.look));
+  $('#actions-folder-save').textContent = a.folderForm.editing ? tx('Save folder') : tx('Add folder');
+  $('#actions-folder-remove').hidden = !a.folderForm.editing;
+}
+
+function openActionsFolderForm(editing = null) {
+  const a = actionsArranging;
+  if (!a) return;
+  const section = editing ? (a.sections || []).find((s) => s.name === editing) : null;
+  a.folderForm = { editing, editingId: section ? ACTIONS_SECTION + section.name : null, look: section?.look || 'command', where: section ? section.parent || '' : undefined };
+  $('#actions-folder-name').value = section?.name || '';
+  actionsArrangeSay('');
+  renderActions();
+  $('#actions-folder-name').focus?.();
+}
+
+function saveActionsFolder() {
+  const a = actionsArranging;
+  const form = a?.folderForm;
+  if (!form) return;
+  const name = String($('#actions-folder-name').value || '').trim();
+  const groups = [...(actionsData?.groups || []).map((g) => g.name), ...Object.values(actionsData?.parents || {})];
+  const problem = sectionNameProblem(name, { sections: a.sections || [], editing: form.editing, groups });
+  if (problem) return actionsArrangeSay(problem);
+  const parent = $('#actions-folder-where').value || '';
+  if (form.editing) {
+    const old = form.editing;
+    a.sections = a.sections.map((s) => (s.name === old ? { ...s, name, look: form.look, parent } : s.parent === old ? { ...s, parent: name } : s));
+    if (old !== name) {
+      const from = ACTIONS_SECTION + old, to = ACTIONS_SECTION + name;
+      if (a.decks[from]) { a.decks[to] = a.decks[from]; delete a.decks[from]; }
+      for (const grid of Object.values(a.decks)) grid.cells = (grid.cells || []).map((c) => (c === from ? to : c));
+      if (a.deck === from) a.deck = to;
+    }
+  } else {
+    // A key picked up when the folder is made goes into it.
+    const deck = actionsDeckOnScreen();
+    const grid = deck ? actionsGridShown(deck) : null;
+    const picked = a.selected !== null ? grid?.cells[a.selected] : '';
+    a.sections = [...(a.sections || []), { name, look: form.look, parent, keys: [] }];
+    if (picked && !picked.startsWith(ACTIONS_SECTION)) {
+      actionsMoveIntoSection(picked, name);
+      if (grid) { const cells = [...grid.cells]; cells[a.selected] = ''; a.decks[deck.id] = actionsTrimGrid({ ...grid, cells }); }
+    }
+    // A deck of its own opens at once; one inside a deck shows as a key there.
+    if (!parent) a.deck = ACTIONS_SECTION + name;
+  }
+  a.folderForm = null;
+  a.selected = null;
+  actionsArrangeSay('');
+  renderActions();
+}
+
+/** A folder taken away: its keys go back to their own decks. */
+function removeActionsFolder(name) {
+  const a = actionsArranging;
+  if (!a) return;
+  const id = ACTIONS_SECTION + name;
+  a.sections = (a.sections || []).filter((s) => s.name !== name).map((s) => (s.parent === name ? { ...s, parent: '' } : s));
+  delete a.decks[id];
+  for (const grid of Object.values(a.decks)) grid.cells = (grid.cells || []).map((c) => (c === id ? '' : c));
+  if (a.deck === id) a.deck = null;
+  a.folderForm = null;
+  a.selected = null;
+  renderActions();
+}
+
 function actionsArrangeAdd(id) {
   const picked = actionsArranging?.selected ?? null;
   let deckId = null;
@@ -46007,6 +46119,9 @@ function actionsArrangeAdd(id) {
     actionsMine = [...actionsMine, id];
     saveActionsMine();
   }
+  // A key added to one of his folders is that folder's (1.4.40), and leaves any other.
+  const section = actionsSectionOf(deckId);
+  if (section) actionsMoveIntoSection(id, section.name);
   actionsArranging.selected = null;
   actionsArranging.focus = added.cells.indexOf(id);
   renderActions();
@@ -46030,6 +46145,9 @@ function actionsArrangeTakeOff() {
     actionsMine = actionsMine.filter((m) => m !== gone);
     saveActionsMine();
   }
+  // Off one of his folders, a key goes back to its own deck; a folder key taken off takes the folder away.
+  if (gone.startsWith(ACTIONS_SECTION)) return removeActionsFolder(gone.slice(ACTIONS_SECTION.length));
+  if (actionsSectionOf(deckId)) actionsMoveIntoSection(gone, '');
   actionsArranging.selected = null;
   actionsArranging.focus = picked;
   renderActions();
@@ -46043,6 +46161,19 @@ function actionsArrangeTap(index) {
   const picked = a.selected;
   const holds = picked !== null && Boolean(grid.cells[picked]);
   a.focus = index;
+  // A key put down on a folder key goes into that folder (1.4.40); a folder onto a folder only swaps.
+  const into = grid.cells[index];
+  if (holds && picked !== index && String(into || '').startsWith(ACTIONS_SECTION) && !grid.cells[picked].startsWith(ACTIONS_SECTION)) {
+    const id = grid.cells[picked];
+    const deck = actionsDeckOnScreen();
+    actionsMoveIntoSection(id, into.slice(ACTIONS_SECTION.length));
+    const cells = [...grid.cells];
+    cells[picked] = '';
+    a.decks[deck.id] = actionsTrimGrid({ ...grid, cells });
+    a.selected = null;
+    actionsArrangeSay(tx('Moved into {folder}.', { folder: into.slice(ACTIONS_SECTION.length) }));
+    return void renderActions();
+  }
   if (picked === index) a.selected = null;
   else if (holds) return void actionsArrangeMove(picked, index);
   else a.selected = index;
@@ -46071,6 +46202,22 @@ $('#actions-arranger')?.addEventListener('click', (event) => {
   if (what === 'delete') return void deleteActionsLayout().catch(() => {});
   if (what === 'add') return openActionsPicker(true);
   if (what === 'take-off') return actionsArrangeTakeOff();
+  if (what === 'folder') return openActionsFolderForm();
+  if (what === 'folder-edit') return openActionsFolderForm(actionsSectionOf(actionsDeckOnScreen()?.id)?.name || null);
+  if (what === 'folder-save') return saveActionsFolder();
+  if (what === 'folder-cancel') { actionsArranging.folderForm = null; actionsArrangeSay(''); return renderActions(); }
+  if (what === 'folder-remove') return removeActionsFolder(actionsArranging.folderForm?.editing || '');
+  if (what === 'look') {
+    const look = event.target?.closest?.('[data-look]')?.dataset.look;
+    if (look && actionsArranging.folderForm) actionsArranging.folderForm.look = look;
+    return renderActions();
+  }
+  if (what === 'open') {
+    const grid = actionsGridOnScreen();
+    const id = picked !== null ? grid?.cells[picked] : '';
+    if (String(id || '').startsWith(ACTIONS_SECTION)) return actionsOpenDeck(id);
+    return;
+  }
   if (what === 'default') {
     // This deck back in Quantum Wake's order: its panels again once saved.
     const deck = actionsDeckOnScreen();
@@ -47555,6 +47702,47 @@ function deckSetSections(list) {
   for (const section of deckSections) for (const id of section.keys) if (!deckSectionKey.has(id)) deckSectionKey.set(id, section.name);
 }
 const deckSectionNamed = (name) => deckSections.find((s) => s.name === name) || null;
+/**
+ * Why a folder cannot have this name, or '' when it can (1.4.40). The app's
+ * own folder names are taken - a folder of the same name would be built as
+ * one with it - and so is another folder of the pilot's. Shared by the
+ * Stream Deck page and the Actions page.
+ */
+function sectionNameProblem(name, { sections = [], editing = null, groups = [] } = {}) {
+  const clean = String(name || '').trim();
+  const lower = clean.toLowerCase();
+  if (!clean) return tx('Give the folder a name.');
+  if (clean.length > 24) return tx('Keep the name to 24 letters: it has to fit on a key.');
+  const taken = ['Follow Me', 'Live', 'Back', 'More', 'Star Citizen', ...groups].map((g) => String(g).toLowerCase());
+  if (taken.includes(lower)) return tx('{name} is one of Quantum Wake’s own folders; pick another name.', { name: clean });
+  if (sections.some((s) => s.name.toLowerCase() === lower && s.name !== editing)) return tx('You already have a folder called {name}.', { name: clean });
+  return '';
+}
+/**
+ * The pictures a folder can wear, grouped as the server lists them: the
+ * folder icons every profile already carries, so nothing new is drawn and
+ * the deck shows what the picker showed.
+ */
+function sectionLookPicker(looks, chosen) {
+  const box = el('div', 'section-looks');
+  for (const category of [...new Set(looks.map((l) => l.category))]) {
+    const row = el('div', 'section-look-group');
+    row.append(el('small', null, tx(category)));
+    for (const look of looks.filter((l) => l.category === category)) {
+      const button = el('button', 'section-look');
+      button.type = 'button';
+      button.dataset.look = look.id;
+      button.dataset.arrange = 'look';
+      button.title = tx(look.title);
+      button.setAttribute('aria-label', tx(look.title));
+      button.setAttribute('aria-pressed', String(look.id === chosen));
+      button.append(deckIcon({ icon: look.id, color: look.color }));
+      row.append(button);
+    }
+    box.append(row);
+  }
+  return box;
+}
 const deckFolderOf = (c) => deckSectionKey.get(c.id) || c.folder || c.group;
 /** The folder one opens from: the pilot's choice for his own, else the app's. */
 const deckParentOf = (group) => deckSectionNamed(group)?.parent || deckParents[group] || '';
@@ -48382,8 +48570,102 @@ function deckIcon(appearance) {
   icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (QWDeckArt.icons[appearance.icon] || QWDeckArt.icons.command) + '</svg>';
   return icon;
 }
+/* Folders of the pilot's own on the Stream Deck page (1.4.40): made here,
+   filled by dragging commands onto their page in the preview. */
+let deckSectionForm = null;   // { editing: name or null, look }
+function deckSectionParents(editing) {
+  const tree = deckTree(deckSelected());
+  return tree.folders.filter((f) => tree.parent[f] === DECK_HOME && f !== editing && !deckParents[f] && f !== DECK_FOLLOW
+    && !(deckSectionNamed(f)?.parent));
+}
+function renderDeckSections() {
+  const list = $('#deck-sections-list');
+  if (!list) return;
+  list.textContent = '';
+  for (const section of deckSections) {
+    const row = el('li', 'deck-section-row');
+    const shown = deckSelected().filter((c) => deckSectionKey.get(c.id) === section.name).length;
+    row.append(deckIcon(deckSectionAppearance(section.name)), el('strong', '', section.name),
+      el('small', 'muted', (section.parent ? tx('opens from {folder}', { folder: section.parent }) : tx('on the first page')) + ' · '
+        + txn(shown, '{count} key', '{count} keys', { count: shown })));
+    for (const [what, label] of [['open', tx('Open')], ['edit', tx('Edit')], ['remove', tx('Remove')]]) {
+      const button = el('button', 'ghost tiny', label);
+      button.type = 'button';
+      button.dataset.section = section.name;
+      button.dataset.sectionDo = what;
+      row.append(button);
+    }
+    list.append(row);
+  }
+  $('#deck-sections-empty').hidden = deckSections.length > 0;
+  const form = $('#deck-section-form');
+  form.hidden = !deckSectionForm;
+  $('#deck-section-new').hidden = Boolean(deckSectionForm);
+  if (!deckSectionForm) return;
+  const parent = $('#deck-section-parent');
+  const editing = deckSectionForm.editing ? deckSectionNamed(deckSectionForm.editing) : null;
+  const before = parent.value || editing?.parent || '';
+  parent.textContent = '';
+  parent.append(new Option(tx('The first page'), ''));
+  for (const f of deckSectionParents(deckSectionForm.editing)) parent.append(new Option(deckGroups.get(f)?.title?.replace(/\s+/g, ' ') || f, f));
+  parent.value = before;
+  $('#deck-section-looks').replaceChildren(sectionLookPicker(deckLooks, deckSectionForm.look));
+  $('#deck-section-save').textContent = deckSectionForm.editing ? tx('Save folder') : tx('Add folder');
+}
+function openDeckSectionForm(editing = null) {
+  const section = editing ? deckSectionNamed(editing) : null;
+  deckSectionForm = { editing, look: section?.look || 'command' };
+  $('#deck-section-name').value = section?.name || '';
+  $('#deck-section-parent').value = section?.parent || '';
+  $('#deck-section-say').textContent = '';
+  renderDeckSections();
+  $('#deck-section-name').focus?.();
+}
+/** Renames carry the folder's arranged pages and the folders that open from it with it. */
+function saveDeckSection() {
+  const form = deckSectionForm;
+  if (!form) return false;
+  const name = String($('#deck-section-name').value || '').trim();
+  const problem = sectionNameProblem(name, { sections: deckSections, editing: form.editing, groups: [...deckGroups.keys(), ...Object.values(deckParents)] });
+  if (problem) { $('#deck-section-say').textContent = problem; return false; }
+  const parent = $('#deck-section-parent').value || '';
+  if (form.editing) {
+    const old = form.editing;
+    deckSetSections(deckSections.map((s) => s.name === old ? { ...s, name, look: form.look, parent }
+      : s.parent === old ? { ...s, parent: name } : s));
+    if (old !== name) {
+      for (const model of Object.keys(deckArrangement)) {
+        const folders = { ...(deckArrangement[model] || {}) };
+        if (folders[old]) { folders[name] = folders[old]; delete folders[old]; }
+        for (const key of Object.keys(folders)) folders[key] = folders[key].map((c) => (c === old ? name : c));
+        deckArrangement = { ...deckArrangement, [model]: folders };
+      }
+      if (deckPreviewGroup === old) deckPreviewGroup = name;
+    }
+  } else {
+    deckSetSections([...deckSections, { name, look: form.look, parent, keys: [] }]);
+    // Straight to its page, where commands from the list are dropped.
+    deckPreviewTrail = parent ? [{ group: null, offset: 0 }, { group: parent, offset: 0 }] : [{ group: null, offset: 0 }];
+    deckPreviewGroup = name; deckPreviewOffset = 0;
+  }
+  deckSectionForm = null;
+  renderStreamDeck();
+  return true;
+}
+/** A folder taken away: its keys go back to their own folders and stay on the deck. */
+function removeDeckSection(name) {
+  deckSetSections(deckSections.filter((s) => s.name !== name).map((s) => (s.parent === name ? { ...s, parent: '' } : s)));
+  for (const model of Object.keys(deckArrangement)) {
+    const folders = { ...(deckArrangement[model] || {}) };
+    delete folders[name];
+    deckArrangement = { ...deckArrangement, [model]: folders };
+  }
+  if (deckPreviewGroup === name) { deckPreviewGroup = null; deckPreviewOffset = 0; deckPreviewTrail = []; }
+  renderStreamDeck();
+}
 function renderStreamDeck() {
   rememberDeckChoice();
+  renderDeckSections();
   renderDeckGame();
   renderDeckLamps();
   renderDeckFollow();
@@ -48603,6 +48885,26 @@ $('#deck-saved')?.addEventListener('change', async () => {
   else { addDeckPresetsSince(); deckSelection = new Set([...deckSelection].filter(id => deckCommands.some(c => c.id === id && !c.problem))); deckPreferPresets(); renderStreamDeck(); }
 });
 $('#deck-save')?.addEventListener('click', () => saveDeckSetup().catch(() => {}));
+$('#deck-section-new')?.addEventListener('click', () => openDeckSectionForm());
+$('#deck-section-cancel')?.addEventListener('click', () => { deckSectionForm = null; renderDeckSections(); });
+$('#deck-section-form')?.addEventListener('submit', (event) => { event.preventDefault?.(); saveDeckSection(); });
+$('#deck-section-looks')?.addEventListener('click', (event) => {
+  const look = event.target?.closest?.('[data-look]')?.dataset.look;
+  if (!look || !deckSectionForm) return;
+  deckSectionForm.look = look;
+  renderDeckSections();
+});
+$('#deck-sections-list')?.addEventListener('click', (event) => {
+  const button = event.target?.closest?.('[data-section-do]');
+  if (!button) return;
+  const name = button.dataset.section, what = button.dataset.sectionDo;
+  if (what === 'edit') return openDeckSectionForm(name);
+  if (what === 'remove') return removeDeckSection(name);
+  const parent = deckSectionNamed(name)?.parent;
+  deckPreviewTrail = parent ? [{ group: null, offset: 0 }, { group: parent, offset: 0 }] : [{ group: null, offset: 0 }];
+  deckPreviewGroup = name; deckPreviewOffset = 0;
+  renderDeckPreview();
+});
 $('#deck-lamps')?.addEventListener('change', (event) => { deckLamps = event.target.checked; renderStreamDeck(); });
 $('#deck-follow')?.addEventListener('change', (event) => { deckFollow = event.target.checked; renderStreamDeck(); });
 $('#deck-follow-situation')?.addEventListener('change', (event) => {
