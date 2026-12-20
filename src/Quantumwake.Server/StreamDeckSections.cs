@@ -3,8 +3,15 @@ using Quantumwake.Data;
 
 namespace Quantumwake.Server;
 
-/// <summary>A picture a folder of the pilot's own can wear, grouped for the picker.</summary>
+/// <summary>A picture a folder of the pilot's own can wear, under the category it is offered with, in that category's colour.</summary>
 public sealed record DeckLook(string Id, string Title, string Category, string Color);
+
+/// <summary>
+/// A category a folder belongs to (1.4.46): its colour, the colour of the app's
+/// own folder for it, and the folder icon the profile already carries that
+/// stands in for its picture when the page sends none.
+/// </summary>
+public sealed record DeckCategory(string Id, string Title, string Color, string Folder);
 
 /// <summary>
 /// One of Quantum Wake's suggested groupings (1.4.39), read against this
@@ -20,15 +27,32 @@ public sealed record DeckSuggestion(string Id, string Name, string Why, IReadOnl
 /// </summary>
 public static class StreamDeckSections
 {
-    private sealed record LookRow(string Id, string Title, string Category);
+    private sealed record LookRow(string Id, string Title);
+    private sealed record CategoryRow(string Id, string Title, string Color, string Folder, List<string> Pictures);
     private sealed record SuggestionRow(string Id, string Name, string Why, List<DeckSection>? Sections, List<string>? Keep);
-    private sealed record SectionsFile(List<LookRow> Looks, List<SuggestionRow> Suggestions);
+    private sealed record SectionsFile(List<CategoryRow> Categories, List<LookRow> Looks, List<SuggestionRow> Suggestions);
 
     private static readonly SectionsFile File = JsonSerializer.Deserialize<SectionsFile>(StreamDeckProfiles.Resource("sections"),
         new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
-    public static readonly IReadOnlyList<DeckLook> Looks = File.Looks
-        .Select(l => new DeckLook(l.Id, l.Title, l.Category, StreamDeckProfiles.LookAppearance(l.Id).Color)).ToList();
+    public static readonly IReadOnlyList<DeckCategory> Categories = File.Categories
+        .Select(c => new DeckCategory(c.Id, c.Title, c.Color, c.Folder)).ToList();
+
+    /// <summary>The pictures in the order the picker shows them: by category, as sections.json lists them.</summary>
+    public static readonly IReadOnlyList<DeckLook> Looks = File.Categories
+        .SelectMany(c => c.Pictures.Select(id => new DeckLook(id, File.Looks.FirstOrDefault(l => l.Id == id)?.Title ?? id, c.Id, c.Color))).ToList();
+
+    /// <summary>
+    /// What a folder of the pilot's wears on the deck when the page sent no
+    /// picture of its own: its picture where the profile carries a folder PNG
+    /// of it, else its category's folder icon, in its category's colour.
+    /// </summary>
+    public static DeckAppearance Appearance(DeckSection section)
+    {
+        var category = Categories.FirstOrDefault(c => c.Id == section.Category) ?? Categories.First(c => c.Id == DeckSections.CategoryOf(section.Look));
+        var icon = StreamDeckProfiles.LookAppearance(section.Look).Icon == section.Look ? section.Look : category.Folder;
+        return new DeckAppearance(icon, category.Color);
+    }
 
     /// <summary>The suggestions as written, before they meet an install's commands; for tests.</summary>
     internal static IEnumerable<(string Id, IEnumerable<string> Keys)> Written =>

@@ -827,7 +827,7 @@
       <div class="actions-folder-form" id="actions-folder-form" hidden>
         <label class="actions-arrange-name"><span>Folder name</span><input type="text" id="actions-folder-name" maxlength="24" autocomplete="off"></label>
         <label class="actions-arrange-name"><span>Where</span><select id="actions-folder-where"></select></label>
-        <div class="actions-folder-looks"><span>Picture</span><div id="actions-folder-looks"></div></div>
+        <div class="actions-folder-looks" id="actions-folder-looks"></div>
         <div class="actions-arrange-row">
           <button type="button" id="actions-folder-save" data-arrange="folder-save">Add folder</button>
           <button type="button" class="ghost" data-arrange="folder-cancel">Cancel</button>
@@ -4949,12 +4949,12 @@
            commands onto its page in the preview above. -->
       <div class="deck-sections" id="deck-sections">
         <div class="deck-sections-head"><h4>Your folders</h4><button class="ghost tiny" id="deck-section-new" type="button">New folder</button></div>
-        <p class="muted" id="deck-sections-empty">Make a folder of your own: name it, pick its picture and where it opens from, then drag commands or live readings from the list onto its page. A key you put in it leaves its own folder.</p>
+        <p class="muted" id="deck-sections-empty">Make a folder of your own: name it, pick its category, its picture and where it opens from, then drag commands or live readings from the list onto its page. A key you put in it leaves its own folder.</p>
         <ul class="deck-sections-list" id="deck-sections-list"></ul>
         <form class="deck-section-form" id="deck-section-form" hidden>
           <label class="field">Name <input type="text" id="deck-section-name" maxlength="24" autocomplete="off"></label>
           <label class="field">Opens from <select id="deck-section-parent"></select></label>
-          <div class="field"><span>Picture</span><div id="deck-section-looks"></div></div>
+          <div class="field" id="deck-section-looks"></div>
           <div class="controls"><button type="submit" id="deck-section-save">Add folder</button><button type="button" class="ghost" id="deck-section-cancel">Cancel</button></div>
           <p class="muted" id="deck-section-say" aria-live="polite"></p>
         </form>

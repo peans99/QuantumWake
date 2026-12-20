@@ -942,7 +942,8 @@ resolve and every one can be pressed; the game runs 37 of the 80 itself.
 **A folder that is not the app's own** (`DeckSection`: name, picture, parent,
 keys) is built as any folder is. Its keys leave their own folder for it. It
 stands first, in its written order, wearing the picture it was given (one of
-the 14 folder icons the profile already carries). Its keys stand in the order
+the 14 folder icons the profile already carries; since 1.4.46 any key icon,
+in its category's colour, see *Categories and pictures*). Its keys stand in the order
 written, not stacked by verb, since that order is the point. Live readings
 stand beside command keys in it. The Cargo run's *Take-off & landing* page
 has ten keys and radar altitude, vertical speed and speed. Shields and Power
@@ -975,6 +976,75 @@ refused, as is a second folder of the same name in any case. One level down
 is as deep as it goes; a folder that opens from another is not offered as a
 parent. What is saved is the `DeckSection` list a suggestion uses, in the
 saved choice beside the selection.
+
+## Categories and pictures (1.4.46)
+
+The second half of "a set list of icon and categories". Until 1.4.46 the only
+category was the heading over the 14 folder icons in the picture picker. Now a
+folder of the pilot's belongs to one category from a fixed list, and the
+category is used, not only shown:
+
+| Category | Colour, from the app's folder | Pictures offered under it |
+|---|---|---|
+| Flying | Flight `#77d8f0` | flight, engines, star map, quantum, landing gear, speed, brake, docking, radio |
+| Fighting | Combat `#ffa08b` | combat, target, weapons, missiles, countermeasures, warning |
+| Power & shields | Power `#e6bcff` | power, shields, shield faces |
+| Scanning | Scan `#8cb8ff` | scan |
+| Mining | Mining `#f4cd65` | mining |
+| Salvage | Salvage `#71d5b5` | salvage |
+| Cargo & doors | Doors `#e8c38a` | doors, locks, tractor beam, cargo box |
+| Ground vehicles | Ground Vehicle `#c4d98b` | ground vehicle |
+| On foot | `#f2a7d6` | seat, camera |
+| Other | Utilities `#b2c5e5` | utilities, lights, extended, plain |
+
+- **Why this list.** It is how the code already divides things: the deck's
+  folders (Flight, Combat, Ship Systems with Power and Shields, Scan,
+  Mining, Salvage, Doors and Tractor Beam, Ground Vehicle, Utilities,
+  Extended) and Follow Me's situations (flying, guns, mining, salvage,
+  scanning, driving, on foot). There is no *Comms*: the app has no comms
+  folder, preset or situation, and `appearance.json` files the game's VOIP
+  and social actions under Utilities. On foot has no folder of the app's to
+  take a colour from (the app draws its own On foot as Ground), so it takes
+  Tractor Beam's pink, which no category uses once Tractor Beam is cargo.
+- **The colour is the category's.** The folder key wears its picture in
+  its category's colour on the deck, in the preview, in the *Your folders*
+  list, as a folder key on the Actions page and as a bar on its Actions
+  chip. A folder called *Scanning* in Mining wears the scanner in Mining's
+  yellow.
+- **Folders of one category stand together** (`DeckSections.InOrder`, and
+  `sectionsInOrder` on both pages): each category's folders in a run, the
+  categories in the order their first folder comes, the pilot's order inside
+  each. Only where they stand changes; they are stored as he made them. The
+  five suggestions are written in runs already, so none moves.
+- **The pictures are every icon the deck's keys are drawn with**: 32, the 14
+  folder icons and 18 more from `key-art.js` (the seven directional shield
+  faces left out: they only mean something laid out round Balance). The
+  picker groups them by category and draws them all in the colour the
+  folder will wear. Picking a picture first brings its category; picking a
+  category first brings its first picture; once either is picked by hand,
+  the other no longer moves it.
+- **Drawn by the page for the deck.** A profile carries pictures, not
+  drawings, and only the 14 folder icons exist as PNGs. So the page draws
+  each folder's face from the same art as the preview (`sectionFaces`: the
+  SVG onto a 144 px canvas over black, as `tools/render-streamdeck-art.mjs`
+  draws the folder icons) and sends it with the export as `pictures`. The
+  server keeps only a square PNG of 72 to 288 px under 96 KB for a folder
+  of the deck (`SectionPictures`), and writes it as `Images/own<n>.png`
+  beside the pages that show that folder key, not into every page. Nothing
+  is drawn on the server and nothing is downloaded. A folder without a face
+  (an older page, no canvas, a bad one) wears its picture's folder icon if
+  it has one, else its category's (`StreamDeckSections.Appearance`). Checked
+  headless on a copy of this install's data (2026-12-20): Mining run plus a
+  folder *Scanning* in Mining exported four faces of 20 to 21 KB, each
+  written once, on the first page, and the first page read *Prospect,
+  Laser, Scanning, Fly & sell*.
+- **Saved before 1.4.46.** A folder with no category belongs to the one its
+  picture is offered under (`DeckSections.CategoryOf`), wherever it is read,
+  and nothing is written into the save for it. So a 1.4.39 or 1.4.40 save
+  loads as it was, with three colours moved: the engine picture is now
+  Flying's blue, shields Power & shields' purple, the tractor beam Cargo &
+  doors' tan. A category outside the list, *comms* say, is read the same
+  way.
 
 ## Not yet measured
 

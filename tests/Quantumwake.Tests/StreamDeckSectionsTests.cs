@@ -1,3 +1,4 @@
+using System.Text;
 using System.IO.Compression;
 using System.Text.Json;
 using Quantumwake.Core.Controls;
@@ -171,11 +172,111 @@ public sealed class StreamDeckSectionsTests
     }
 
     [Fact]
-    public void Every_picture_a_folder_can_wear_is_one_the_profile_already_carries()
+    public void A_folder_belongs_to_one_of_a_fixed_list_of_categories_in_the_colours_of_the_apps_own_folders()
     {
-        Assert.Equal(DeckSections.Looks, StreamDeckSections.Looks.Select(l => l.Id));
-        Assert.All(StreamDeckSections.Looks, l => Assert.Equal(l.Id, StreamDeckProfiles.LookAppearance(l.Id).Icon));
-        Assert.All(StreamDeckSections.Looks, l => Assert.False(string.IsNullOrWhiteSpace(l.Category)));
+        Assert.Equal(DeckSections.Categories, StreamDeckSections.Categories.Select(c => c.Id));
+        // Each takes the colour of the app's folder for it, so a pilot's Mining folder looks like the app's Mining.
+        var of = new Dictionary<string, string> { ["flying"] = "Flight", ["fighting"] = "Combat", ["systems"] = "Power", ["scanning"] = "Scan",
+            ["mining"] = "Mining", ["salvage"] = "Salvage", ["cargo"] = "Doors", ["ground"] = "Ground Vehicle", ["other"] = "Utilities" };
+        foreach (var (id, folder) in of)
+            Assert.Equal(StreamDeckProfiles.GroupAppearance(folder).Color, StreamDeckSections.Categories.Single(c => c.Id == id).Color);
+        // Every colour tells its category apart.
+        Assert.Equal(10, StreamDeckSections.Categories.Select(c => c.Color).Distinct().Count());
+        // The folder icon a category falls back to is one the profile carries.
+        Assert.All(StreamDeckSections.Categories, c => Assert.Equal(c.Folder, StreamDeckProfiles.LookAppearance(c.Folder).Icon));
+    }
+
+    [Fact]
+    public void Every_picture_is_an_icon_the_deck_keys_are_drawn_with_and_the_first_fourteen_stay()
+    {
+        var art = Encoding.UTF8.GetString(StreamDeckProfiles.Resource("art"));
+        Assert.Equal(DeckSections.Looks.Order(), StreamDeckSections.Looks.Select(l => l.Id).Order());
+        Assert.All(StreamDeckSections.Looks, l => Assert.Matches($@"\n\s+{l.Id}: '", art));
+        Assert.All(StreamDeckSections.Looks, l => Assert.Contains(l.Category, DeckSections.Categories));
+        // The folder icons a folder could wear before 1.4.46 are all still offered, so a saved one keeps its picture.
+        Assert.Subset(DeckSections.Looks.ToHashSet(), new HashSet<string> { "flight", "engine", "power", "shield", "door", "combat", "scan", "tractor",
+            "mining", "salvage", "ground", "utilities", "extended", "command" });
+        Assert.True(DeckSections.Looks.Count > 30);
+    }
+
+    [Fact]
+    public void A_folder_saved_before_categories_takes_the_one_its_picture_is_offered_under()
+    {
+        var sections = DeckSections.Tidy([
+            new DeckSection("Old shields", "shield"),
+            new DeckSection("Old cargo", "tractor"),
+            new DeckSection("Scanning", "scan", Category: "mining"),
+            new DeckSection("Chatter", "radio", Category: "comms"),
+        ]);
+        Assert.Equal(["systems", "cargo", "mining", "flying"], sections.Select(s => s.Category));
+    }
+
+    [Fact]
+    public void Folders_of_one_category_stand_together_on_the_deck_in_the_order_their_first_came()
+    {
+        var commands = Presets().Select(c => c with { Key = "n", Problem = null }).ToList();
+        var sections = StreamDeckSections.ForDeck([
+            new DeckSection("Approach", "flight", "", ["preset/Flight/gear"], Category: "flying"),
+            new DeckSection("Rocks", "mining", "", ["preset/Mining/mining_fire"], Category: "mining"),
+            new DeckSection("Quantum", "quantum", "", ["preset/Ship & Utilities/quantum"], Category: "flying"),
+        ], commands);
+        var picked = StreamDeckSections.Apply(commands, sections).Where(c => c.Id is "preset/Flight/gear" or "preset/Mining/mining_fire" or "preset/Ship & Utilities/quantum").ToList();
+
+        using var zip = new ZipArchive(new MemoryStream(StreamDeckProfiles.Build("15", picked, null, sections: sections)));
+        var home = Pages(zip)["Star Citizen"];
+        Assert.Equal(["Approach", "Quantum", "Rocks"], new[] { "0,0", "1,0", "2,0" }.Select(s => home[s].Name));
+        // A key icon with no folder picture of its own, and no face from the page: its category's folder icon.
+        Assert.Equal("Images/flight.png", home["1,0"].Image);
+        // Stored as written: only where they stand changes.
+        Assert.Equal(["Approach", "Rocks", "Quantum"], sections.Select(s => s.Name));
+        Assert.Equal(["Approach", "Quantum", "Rocks"], DeckSections.InOrder(sections).Select(s => s.Name));
+    }
+
+    [Fact]
+    public void A_folder_wears_the_face_the_page_drew_and_a_bad_one_costs_only_its_picture()
+    {
+        var commands = Presets().Select(c => c with { Key = "n", Problem = null }).ToList();
+        var sections = StreamDeckSections.ForDeck([
+            new DeckSection("Scanning", "scan", "", ["preset/Scan/ping"], Category: "mining"),
+            new DeckSection("Odd", "target", "", ["preset/Combat/decoy"], Category: "fighting"),
+        ], commands);
+        var faces = StreamDeckProfiles.SectionPictures(new Dictionary<string, string>
+        {
+            ["Scanning"] = "data:image/png;base64," + Convert.ToBase64String(Png(144, 144)),
+            ["Odd"] = "data:image/png;base64," + Convert.ToBase64String(Png(144, 90)),
+            ["Nobody"] = "data:image/png;base64," + Convert.ToBase64String(Png(144, 144)),
+        }, sections);
+        Assert.Equal(["Scanning"], faces.Keys);
+        Assert.False(StreamDeckProfiles.IsKeyPng("<svg/>"u8.ToArray()));
+        Assert.Empty(StreamDeckProfiles.SectionPictures(new Dictionary<string, string> { ["Scanning"] = "data:image/png;base64,***" }, sections));
+
+        var picked = StreamDeckSections.Apply(commands, sections).Where(c => c.Id is "preset/Scan/ping" or "preset/Combat/decoy").ToList();
+        using var zip = new ZipArchive(new MemoryStream(StreamDeckProfiles.Build("15", picked, null, sections: sections, pictures: faces)));
+        var home = Pages(zip)["Star Citizen"];
+        Assert.Equal("Images/own0.png", home["0,0"].Image);
+        // The face is written beside the page that shows the folder, and only there.
+        var written = zip.Entries.Where(e => e.FullName.EndsWith("/Images/own0.png")).ToList();
+        Assert.Single(written);
+        Assert.Equal(Png(144, 144), ReadAll(written[0]));
+        // The one with a bad face wears its category's folder icon.
+        Assert.Equal("Images/combat.png", home["1,0"].Image);
+    }
+
+    private static byte[] Png(int width, int height)
+    {
+        var bytes = new byte[40];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R' }.CopyTo(bytes, 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(16), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(20), height);
+        return bytes;
+    }
+
+    private static byte[] ReadAll(ZipArchiveEntry entry)
+    {
+        using var stream = entry.Open();
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     private sealed record Slot(string Name, string? Image);

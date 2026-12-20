@@ -652,6 +652,13 @@ keys inside stay greyed, live readings work inside as they do anywhere.
 The folders are saved with the layout as `ActionLayout.Sections`, the shape
 the Stream Deck page saves, so a tablet wearing the layout gets them too.
 
+Since 1.4.46 the form asks for a **category** from the fixed list the Stream
+Deck page uses (docs/stream-deck.md, *Categories and pictures*), and the
+picture comes from every icon the deck's keys are drawn with, grouped by
+category and drawn in the chosen category's colour. The folder's chip
+carries a bar in that colour, its folder key draws in it, and the pilot's
+decks stand with the others of their category.
+
 
 A tablet wears a suggestion as it wears any layout. Arranged there, the copy
 is kept as *This screen's own*, since a tablet cannot write to the app.

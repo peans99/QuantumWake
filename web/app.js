@@ -44954,7 +44954,9 @@ function actionDecks(data, mine = actionsMine, layout = actionsSectionsNow()) {
   // it opens from, as the Stream Deck builds them. Live readings may stand in
   // one, beside the keys, as they can on the deck.
   const looks = new Map((data.looks || []).map((l) => [l.id, l]));
-  const ownDecks = sections.map((section) => ({
+  // Each category's folders together, in its colour (1.4.46), as on the deck.
+  const color = (section) => sectionCategory(section, data.looks || [], data.categories || []).color;
+  const ownDecks = sectionsInOrder(sections, data.looks || [], data.categories || []).map((section) => ({
     id: ACTIONS_SECTION + section.name, title: section.name, section,
     panels: [{ title: section.name, commands: (section.keys || []).map((id) => byId.get(id)).filter(Boolean) }],
   }));
@@ -44967,9 +44969,9 @@ function actionDecks(data, mine = actionsMine, layout = actionsSectionsNow()) {
   for (const deck of decks) {
     const children = ownDecks.filter((d) => d.parent === deck.id);
     if (!children.length) continue;
-    const look = (d) => looks.get(d.section.look) || { id: 'command', color: '#a6bad0' };
+    const look = (d) => looks.get(d.section.look) || { id: 'command' };
     deck.panels.push({ title: tx('Folders'), commands: children.map((d) => ({
-      id: d.id, folder: true, label: d.title, count: d.panels[0].commands.length, appearance: { icon: look(d).id, color: look(d).color },
+      id: d.id, folder: true, label: d.title, count: d.panels[0].commands.length, appearance: { icon: look(d).id, color: color(d.section) },
     })) });
   }
   // Power pips (1.3.78) lead the decks a pilot moves them from: the one the
@@ -45122,6 +45124,8 @@ function renderActions() {
   chips.replaceChildren(...decks.filter((deck) => !deck.parent).map((deck) => {
     const chip = el('button', `actions-deck${deck.section ? ' own' : ''}`, deck.title);
     chip.type = 'button';
+    // His folder's chip carries its category's colour, as its key does.
+    if (deck.section) chip.style.setProperty('--section-color', sectionCategory(deck.section, actionsData?.looks || [], actionsData?.categories || []).color);
     chip.dataset.deck = deck.id;
     chip.setAttribute('aria-pressed', String(deck.id === under));
     return chip;
@@ -46092,7 +46096,7 @@ function renderActionsFolderForm() {
   if (host) where.append(new Option(tx('Inside {deck}', { deck: host.title.replace(/\s+/g, ' ') }), host.section ? host.section.name : host.id));
   if (a.folderForm.editing && before && !Array.from(where.querySelectorAll('option')).some((o) => o.value === before)) where.append(new Option(before, before));
   where.value = before ?? (host ? (host.section ? host.section.name : host.id) : '');
-  $('#actions-folder-looks').replaceChildren(sectionLookPicker(actionsData?.looks || [], a.folderForm.look));
+  $('#actions-folder-looks').replaceChildren(sectionPickers(actionsData?.looks || [], actionsData?.categories || [], a.folderForm, 'look'));
   $('#actions-folder-save').textContent = a.folderForm.editing ? tx('Save folder') : tx('Add folder');
   $('#actions-folder-remove').hidden = !a.folderForm.editing;
 }
@@ -46101,7 +46105,9 @@ function openActionsFolderForm(editing = null) {
   const a = actionsArranging;
   if (!a) return;
   const section = editing ? (a.sections || []).find((s) => s.name === editing) : null;
-  a.folderForm = { editing, editingId: section ? ACTIONS_SECTION + section.name : null, look: section?.look || 'command', where: section ? section.parent || '' : undefined };
+  a.folderForm = { editing, editingId: section ? ACTIONS_SECTION + section.name : null, look: section?.look || 'command',
+    category: section ? sectionCategoryId(section, actionsData?.looks || [], actionsData?.categories || []) : 'other',
+    lookChosen: Boolean(section), categoryChosen: Boolean(section), where: section ? section.parent || '' : undefined };
   $('#actions-folder-name').value = section?.name || '';
   actionsArrangeSay('');
   renderActions();
@@ -46119,7 +46125,7 @@ function saveActionsFolder() {
   const parent = $('#actions-folder-where').value || '';
   if (form.editing) {
     const old = form.editing;
-    a.sections = a.sections.map((s) => (s.name === old ? { ...s, name, look: form.look, parent } : s.parent === old ? { ...s, parent: name } : s));
+    a.sections = a.sections.map((s) => (s.name === old ? { ...s, name, look: form.look, category: form.category, parent } : s.parent === old ? { ...s, parent: name } : s));
     if (old !== name) {
       const from = ACTIONS_SECTION + old, to = ACTIONS_SECTION + name;
       if (a.decks[from]) { a.decks[to] = a.decks[from]; delete a.decks[from]; }
@@ -46131,7 +46137,7 @@ function saveActionsFolder() {
     const deck = actionsDeckOnScreen();
     const grid = deck ? actionsGridShown(deck) : null;
     const picked = a.selected !== null ? grid?.cells[a.selected] : '';
-    a.sections = [...(a.sections || []), { name, look: form.look, parent, keys: [] }];
+    a.sections = [...(a.sections || []), { name, look: form.look, category: form.category, parent, keys: [] }];
     if (picked && !picked.startsWith(ACTIONS_SECTION)) {
       actionsMoveIntoSection(picked, name);
       if (grid) { const cells = [...grid.cells]; cells[a.selected] = ''; a.decks[deck.id] = actionsTrimGrid({ ...grid, cells }); }
@@ -46260,9 +46266,8 @@ $('#actions-arranger')?.addEventListener('click', (event) => {
   if (what === 'folder-save') return saveActionsFolder();
   if (what === 'folder-cancel') { actionsArranging.folderForm = null; actionsArrangeSay(''); return renderActions(); }
   if (what === 'folder-remove') return removeActionsFolder(actionsArranging.folderForm?.editing || '');
-  if (what === 'look') {
-    const look = event.target?.closest?.('[data-look]')?.dataset.look;
-    if (look && actionsArranging.folderForm) actionsArranging.folderForm.look = look;
+  if (what === 'look' || what === 'category') {
+    if (actionsArranging.folderForm) sectionPick(actionsArranging.folderForm, event.target, actionsData?.looks || []);
     return renderActions();
   }
   if (what === 'open') {
@@ -47747,10 +47752,12 @@ let deckParents = {};
    pilot made. Each is { name, look, parent, keys, follow }, the shape
    StreamDeckSections reads; a key named in one stands there instead of in
    its own folder, so the preview, the export and the Actions page agree. */
-let deckSections = [], deckSectionKey = new Map(), deckLooks = [], deckSuggestions = [];
+let deckSections = [], deckSectionKey = new Map(), deckLooks = [], deckSuggestions = [], deckCategories = [];
 function deckSetSections(list) {
   deckSections = (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === 'string' && s.name.trim())
-    .map((s) => ({ name: s.name.trim(), look: s.look || 'command', parent: s.parent || '', keys: Array.isArray(s.keys) ? [...s.keys] : [], ...(Array.isArray(s.follow) && s.follow.length ? { follow: [...s.follow] } : {}) }));
+    // A category only where one was given: one saved before 1.4.46 takes its picture's when the list has come.
+    .map((s) => ({ name: s.name.trim(), look: s.look || 'command', ...(typeof s.category === 'string' && s.category ? { category: s.category } : {}), parent: s.parent || '',
+      keys: Array.isArray(s.keys) ? [...s.keys] : [], ...(Array.isArray(s.follow) && s.follow.length ? { follow: [...s.follow] } : {}) }));
   deckSectionKey = new Map();
   for (const section of deckSections) for (const id of section.keys) if (!deckSectionKey.has(id)) deckSectionKey.set(id, section.name);
 }
@@ -47771,41 +47778,135 @@ function sectionNameProblem(name, { sections = [], editing = null, groups = [] }
   if (sections.some((s) => s.name.toLowerCase() === lower && s.name !== editing)) return tx('You already have a folder called {name}.', { name: clean });
   return '';
 }
+/* A folder's category (1.4.46), from the fixed list the server sends: the
+   way the app already divides its own folders. It gives the folder its
+   colour and the folders it stands with. A folder saved before 1.4.46 has
+   none and takes the one its picture is offered under. */
+const SECTION_OTHER = { id: 'other', title: 'Other', color: '#b2c5e5' };
+function sectionCategoryId(section, looks = [], categories = []) {
+  if (categories.some((c) => c.id === section?.category)) return section.category;
+  return looks.find((l) => l.id === section?.look)?.category || 'other';
+}
+function sectionCategory(section, looks = [], categories = []) {
+  const id = sectionCategoryId(section, looks, categories);
+  return categories.find((c) => c.id === id) || SECTION_OTHER;
+}
 /**
- * The pictures a folder can wear, grouped as the server lists them: the
- * folder icons every profile already carries, so nothing new is drawn and
- * the deck shows what the picker showed.
+ * The folders in the order they stand: each category's together, the
+ * categories in the order their first folder comes, his order inside each -
+ * DeckSections.InOrder, rule for rule, so the deck is the preview.
  */
-function sectionLookPicker(looks, chosen) {
-  const box = el('div', 'section-looks');
-  for (const category of [...new Set(looks.map((l) => l.category))]) {
+function sectionsInOrder(sections, looks = [], categories = []) {
+  const first = new Map();
+  for (const s of sections) { const c = sectionCategoryId(s, looks, categories); if (!first.has(c)) first.set(c, first.size); }
+  return sections.map((s, i) => ({ s, i })).sort((a, b) => first.get(sectionCategoryId(a.s, looks, categories)) - first.get(sectionCategoryId(b.s, looks, categories)) || a.i - b.i).map((p) => p.s);
+}
+/**
+ * A folder's category and picture (1.4.46). The categories are a fixed
+ * list, each in its colour; the pictures are every icon the deck's keys are
+ * drawn with, grouped by the category they are offered under and drawn in
+ * the colour the folder will wear, so the deck shows what the picker shows.
+ * Choosing one fills in the other until the pilot picks it himself.
+ */
+function sectionPickers(looks, categories, form, arrange = '') {
+  const box = el('div', 'section-pickers');
+  const chosen = sectionCategory(form, looks, categories);
+  const kinds = el('div', 'section-categories');
+  kinds.setAttribute('role', 'group');
+  kinds.setAttribute('aria-label', tx('Category'));
+  for (const category of categories) {
+    const button = el('button', 'section-category', tx(category.title));
+    button.type = 'button';
+    button.dataset.category = category.id;
+    if (arrange) button.dataset.arrange = 'category';
+    button.style.setProperty('--section-color', category.color);
+    button.setAttribute('aria-pressed', String(category.id === chosen.id));
+    kinds.append(button);
+  }
+  const pictures = el('div', 'section-looks');
+  // A picture under a category the list does not name still shows, under that name.
+  const known = new Set(categories.map((c) => c.id));
+  const extra = [...new Set(looks.map((l) => l.category).filter((c) => c && !known.has(c)))].map((id) => ({ id, title: id }));
+  for (const category of [...categories, ...extra]) {
     const row = el('div', 'section-look-group');
-    row.append(el('small', null, tx(category)));
-    for (const look of looks.filter((l) => l.category === category)) {
+    const offered = looks.filter((l) => l.category === category.id);
+    if (!offered.length) continue;
+    row.append(el('small', null, tx(category.title)));
+    for (const look of offered) {
       const button = el('button', 'section-look');
       button.type = 'button';
       button.dataset.look = look.id;
-      button.dataset.arrange = 'look';
+      if (arrange) button.dataset.arrange = 'look';
       button.title = tx(look.title);
       button.setAttribute('aria-label', tx(look.title));
-      button.setAttribute('aria-pressed', String(look.id === chosen));
-      button.append(deckIcon({ icon: look.id, color: look.color }));
+      button.setAttribute('aria-pressed', String(look.id === form.look));
+      button.append(deckIcon({ icon: look.id, color: chosen.color }));
       row.append(button);
     }
-    box.append(row);
+    pictures.append(row);
   }
+  box.append(el('span', 'section-picker-label', tx('Category')), kinds, el('span', 'section-picker-label', tx('Picture')), pictures);
   return box;
+}
+/** A click in the pickers: a category or a picture, each filling the other until he picks it himself. */
+function sectionPick(form, target, looks) {
+  const category = target?.closest?.('[data-category]')?.dataset.category;
+  const look = target?.closest?.('[data-look]')?.dataset.look;
+  if (category) {
+    form.category = category;
+    form.categoryChosen = true;
+    if (!form.lookChosen) form.look = looks.find((l) => l.category === category)?.id || form.look;
+    return true;
+  }
+  if (look) {
+    form.look = look;
+    form.lookChosen = true;
+    if (!form.categoryChosen) form.category = looks.find((l) => l.id === look)?.category || form.category;
+    return true;
+  }
+  return false;
+}
+/**
+ * Each folder's key face for the deck (1.4.46), drawn here from the same art
+ * as the preview and sent with the profile: the deck shows only pictures,
+ * and only the 14 folder icons exist as pictures in the profile, so a
+ * scanner or a target in a category's colour has to be drawn by the page.
+ * Black behind the art, as tools/render-streamdeck-art.mjs draws the
+ * folder icons, or the key's rounded corners come out as bright specks.
+ * A folder the page cannot draw - no canvas - is left out and wears the
+ * nearest folder icon.
+ */
+async function sectionFaces(sections, appearance) {
+  const faces = {};
+  for (const section of sections) {
+    try {
+      const canvas = document.createElement('canvas');
+      const context = canvas?.getContext?.('2d');
+      if (!context || typeof Image !== 'function') return faces;
+      canvas.width = 144; canvas.height = 144;
+      const picture = new Image();
+      picture.src = QWDeckArt.svgDataUrl(QWDeckArt.renderFolder({ ...appearance(section), label: '' }));
+      await picture.decode();
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, 144, 144);
+      context.drawImage(picture, 0, 0, 144, 144);
+      faces[section.name] = canvas.toDataURL('image/png');
+    } catch { /* this one wears the nearest folder icon */ }
+  }
+  return faces;
 }
 const deckFolderOf = (c) => deckSectionKey.get(c.id) || c.folder || c.group;
 /** The folder one opens from: the pilot's choice for his own, else the app's. */
 const deckParentOf = (group) => deckSectionNamed(group)?.parent || deckParents[group] || '';
-/** A folder of the pilot's wears the picture he chose, in the colour the app's folder with that picture has. */
+/** A folder of the pilot's wears the picture he chose, in its category's colour (1.4.46). */
 function deckSectionAppearance(name) {
-  const section = deckSectionNamed(name);
+  const section = typeof name === 'string' ? deckSectionNamed(name) : name;
   if (!section) return null;
   const look = deckLooks.find((l) => l.id === section.look);
-  return { icon: look?.id || 'command', color: look?.color || '#a6bad0' };
+  return { icon: look?.id || 'command', color: sectionCategory(section, deckLooks, deckCategories).color };
 }
+/** His folders in the order they stand on the deck: each category's together. */
+const deckSectionsInOrder = () => sectionsInOrder(deckSections, deckLooks, deckCategories);
 /**
  * The folders the deck holds, in the order they first appear, and the one each
  * opens from ('' for the deck's first page) - StreamDeckProfiles.Tree, rule for
@@ -47815,7 +47916,7 @@ function deckSectionAppearance(name) {
  */
 function deckTree(chosen) {
   // The pilot's folders stand even before they hold a key, so there is a page to drop one on.
-  const present = [...new Set([...deckSections.map(s => s.name), ...chosen.map(deckFolderOf)])];
+  const present = [...new Set([...deckSectionsInOrder().map(s => s.name), ...chosen.map(deckFolderOf)])];
   const holds = (parent) => present.includes(parent) || present.filter(g => deckParentOf(g) === parent).length >= 2;
   const folders = [], parent = {};
   for (const group of present) {
@@ -48403,7 +48504,7 @@ function deckShown() {
    a pick that joins a preset folder goes after its keys, not before. */
 /* The pilot's folders first, in his order and each key where he put it; then presets first - StreamDeckProfiles.Build's order. */
 function deckSelected() {
-  const folderRank = new Map(deckSections.map((s, i) => [s.name, i]));
+  const folderRank = new Map(deckSectionsInOrder().map((s, i) => [s.name, i]));
   const keyRank = new Map(deckSections.flatMap(s => s.keys).map((id, i) => [id, i]));
   const rank = (c) => folderRank.get(deckSectionKey.get(c.id)) ?? Infinity;
   return deckCommands.filter(c => deckSelection.has(c.id) && !c.problem)
@@ -48595,6 +48696,7 @@ async function loadStreamDeck() {
     deckSituationList = data.situations || [];
     deckFollowSlots = data.followSlots || deckFollowSlots;
     deckLooks = data.looks || [];
+    deckCategories = data.categories || [];
     deckSuggestions = data.suggestions || [];
     renderDeckSetups();
     if (!deckInitialised && data.ready) { deckSelection = new Set(deckCommands.filter(c => c.preset && !deckOptIn(c.group) && !c.problem).map(c => c.id)); deckInitialised = true; }
@@ -48635,7 +48737,16 @@ function renderDeckSections() {
   const list = $('#deck-sections-list');
   if (!list) return;
   list.textContent = '';
-  for (const section of deckSections) {
+  // Grouped by category (1.4.46), in the order they stand on the deck, each heading in its colour.
+  let heading = null;
+  for (const section of deckSectionsInOrder()) {
+    const category = sectionCategory(section, deckLooks, deckCategories);
+    if (category.id !== heading) {
+      heading = category.id;
+      const head = el('li', 'deck-section-category', tx(category.title));
+      head.style.setProperty('--section-color', category.color);
+      list.append(head);
+    }
     const row = el('li', 'deck-section-row');
     const shown = deckSelected().filter((c) => deckSectionKey.get(c.id) === section.name).length;
     row.append(deckIcon(deckSectionAppearance(section.name)), el('strong', '', section.name),
@@ -48662,12 +48773,14 @@ function renderDeckSections() {
   parent.append(new Option(tx('The first page'), ''));
   for (const f of deckSectionParents(deckSectionForm.editing)) parent.append(new Option(deckGroups.get(f)?.title?.replace(/\s+/g, ' ') || f, f));
   parent.value = before;
-  $('#deck-section-looks').replaceChildren(sectionLookPicker(deckLooks, deckSectionForm.look));
+  $('#deck-section-looks').replaceChildren(sectionPickers(deckLooks, deckCategories, deckSectionForm));
   $('#deck-section-save').textContent = deckSectionForm.editing ? tx('Save folder') : tx('Add folder');
 }
 function openDeckSectionForm(editing = null) {
   const section = editing ? deckSectionNamed(editing) : null;
-  deckSectionForm = { editing, look: section?.look || 'command' };
+  // An existing folder's picture and category are his choices already; a new one's fill each other in.
+  deckSectionForm = { editing, look: section?.look || 'command', category: section ? sectionCategoryId(section, deckLooks, deckCategories) : 'other',
+    lookChosen: Boolean(section), categoryChosen: Boolean(section) };
   $('#deck-section-name').value = section?.name || '';
   $('#deck-section-parent').value = section?.parent || '';
   $('#deck-section-say').textContent = '';
@@ -48684,7 +48797,7 @@ function saveDeckSection() {
   const parent = $('#deck-section-parent').value || '';
   if (form.editing) {
     const old = form.editing;
-    deckSetSections(deckSections.map((s) => s.name === old ? { ...s, name, look: form.look, parent }
+    deckSetSections(deckSections.map((s) => s.name === old ? { ...s, name, look: form.look, category: form.category, parent }
       : s.parent === old ? { ...s, parent: name } : s));
     if (old !== name) {
       for (const model of Object.keys(deckArrangement)) {
@@ -48696,7 +48809,7 @@ function saveDeckSection() {
       if (deckPreviewGroup === old) deckPreviewGroup = name;
     }
   } else {
-    deckSetSections([...deckSections, { name, look: form.look, parent, keys: [] }]);
+    deckSetSections([...deckSections, { name, look: form.look, category: form.category, parent, keys: [] }]);
     // Straight to its page, where commands from the list are dropped.
     deckPreviewTrail = parent ? [{ group: null, offset: 0 }, { group: parent, offset: 0 }] : [{ group: null, offset: 0 }];
     deckPreviewGroup = name; deckPreviewOffset = 0;
@@ -48942,9 +49055,7 @@ $('#deck-section-new')?.addEventListener('click', () => openDeckSectionForm());
 $('#deck-section-cancel')?.addEventListener('click', () => { deckSectionForm = null; renderDeckSections(); });
 $('#deck-section-form')?.addEventListener('submit', (event) => { event.preventDefault?.(); saveDeckSection(); });
 $('#deck-section-looks')?.addEventListener('click', (event) => {
-  const look = event.target?.closest?.('[data-look]')?.dataset.look;
-  if (!look || !deckSectionForm) return;
-  deckSectionForm.look = look;
+  if (!deckSectionForm || !sectionPick(deckSectionForm, event.target, deckLooks)) return;
   renderDeckSections();
 });
 $('#deck-sections-list')?.addEventListener('click', (event) => {
@@ -48973,7 +49084,7 @@ $('#deck-clear')?.addEventListener('click', () => { deckSelection.clear(); rende
 $('#deck-download')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations, sections: deckSections }) });
+    const response = await fetch('/api/streamdeck/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations, sections: deckSections, pictures: await sectionFaces(deckSections, deckSectionAppearance) }) });
     if (!response.ok) { const problem = await response.json(); throw new Error(problem.message || tx('Could not generate the profile.')); }
     const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
     link.href = url; link.download = 'QuantumWake-StarCitizen-' + $('#deck-model').value + '.streamDeckProfile'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -48985,7 +49096,7 @@ $('#deck-download')?.addEventListener('click', async event => {
 $('#deck-open')?.addEventListener('click', async event => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations, sections: deckSections }) });
+    const response = await fetch('/api/streamdeck/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('#deck-model').value, defaults: $('#deck-source').value === 'defaults', actions: deckSelected().map(c => c.id), lamps: deckLampsOn(), pages: deckExportPages(), follow: deckFollowOn(), situations: deckSituations, sections: deckSections, pictures: await sectionFaces(deckSections, deckSectionAppearance) }) });
     const result = await response.json(); $('#deck-status').textContent = tx(result.message);
   } catch (error) { $('#deck-status').textContent = error.message; }
   finally { button.disabled = !deckSelected().length; }

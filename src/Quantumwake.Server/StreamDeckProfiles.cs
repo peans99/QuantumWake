@@ -51,9 +51,11 @@ public sealed record DeckAppearance(string Icon, string Color);
 /// A situation not sent gets its defaults.</param>
 /// <param name="Sections">Folders that are not the app's own (1.4.39): a suggestion's, or ones the pilot made.
 /// Each key named in one stands there instead of in its own folder.</param>
+/// <param name="Pictures">Each of those folders' key face as the page drew it (1.4.46): its picture in its
+/// category's colour, a PNG data URL by folder name. A folder without one wears the nearest folder icon.</param>
 public sealed record DeckExport(string Model, string[] Actions, bool Defaults = false, bool Lamps = true,
     Dictionary<string, string[][]>? Pages = null, bool Follow = false, Dictionary<string, string?[]>? Situations = null,
-    List<DeckSection>? Sections = null);
+    List<DeckSection>? Sections = null, Dictionary<string, string>? Pictures = null);
 
 public static class StreamDeckProfiles
 {
@@ -454,7 +456,7 @@ public static class StreamDeckProfiles
                         .Select(name => new { name, title = FolderTitle(name), appearance = GroupAppearance(name) }),
                     // Folders that are not the app's own (1.4.39): the pictures one can wear, and the
                     // suggested groupings, read against this install's commands. Both pages read these.
-                    looks = StreamDeckSections.Looks, suggestions = StreamDeckSections.Resolve(commands) });
+                    looks = StreamDeckSections.Looks, categories = StreamDeckSections.Categories, suggestions = StreamDeckSections.Resolve(commands) });
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or System.Xml.XmlException)
             { return Results.BadRequest(new { message = "The current keybindings could not be read. Try again after the game finishes saving them." }); }
@@ -471,7 +473,7 @@ public static class StreamDeckProfiles
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
                 return Results.File(Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http),
-                    Follow(request, commands), sections),
+                    Follow(request, commands), sections, SectionPictures(request.Pictures, sections)),
                     "application/octet-stream", $"QuantumWake-StarCitizen-{request.Model}.streamDeckProfile");
             }
             catch (ArgumentException) { return Results.BadRequest(new { message = "Choose a 15-key or XL Stream Deck." }); }
@@ -491,7 +493,7 @@ public static class StreamDeckProfiles
                 if (ids.Count == 0 || selected.Count != ids.Count || selected.Any(c => c.Problem is not null))
                     return Results.BadRequest(new { message = "Select commands with supported bindings. Refresh if your bindings have changed." });
                 var bytes = Build(request.Model, selected, install is null ? null : Path.Combine(install.RootPath, "Bin64", "StarCitizen.exe"), request.Lamps ? StateUrl(http) : null, request.Pages, PressUrl(http), StateUrl(http),
-                    Follow(request, commands), sections);
+                    Follow(request, commands), sections, SectionPictures(request.Pictures, sections));
                 var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "Plugins", "com.nlebel.starcitizen.sdPlugin", "manifest.json");
                 var pluginReady = false;
                 if (File.Exists(manifest))
@@ -732,16 +734,55 @@ public static class StreamDeckProfiles
         return needed > 0 ? null : 0;
     }
 
+    /// <summary>
+    /// The folder faces a request carries (1.4.46), kept only when each is
+    /// what the page draws: a square PNG of a key's size, for a folder of
+    /// this deck, and small. Anything else is dropped and that folder wears
+    /// the nearest folder icon, so a bad picture costs a picture, not the
+    /// profile.
+    /// </summary>
+    public static Dictionary<string, byte[]> SectionPictures(IReadOnlyDictionary<string, string>? pictures, IReadOnlyList<DeckSection> sections)
+    {
+        const string Prefix = "data:image/png;base64,";
+        var kept = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (pictures is null) return kept;
+        foreach (var section in sections)
+        {
+            if (!pictures.TryGetValue(section.Name, out var url) || url is null || !url.StartsWith(Prefix, StringComparison.Ordinal)
+                || url.Length > Prefix.Length + MaxPicture * 4 / 3 + 4) continue;
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(url[Prefix.Length..]); } catch (FormatException) { continue; }
+            if (IsKeyPng(bytes)) kept[section.Name] = bytes;
+        }
+        return kept;
+    }
+
+    private const int MaxPicture = 96 * 1024;
+
+    /// <summary>A PNG whose header says square, 72 to 288 pixels: the sizes a Stream Deck key face comes in.</summary>
+    internal static bool IsKeyPng(byte[] bytes)
+    {
+        ReadOnlySpan<byte> signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        if (bytes.Length < 33 || bytes.Length > MaxPicture || !bytes.AsSpan(0, 8).SequenceEqual(signature)
+            || !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8)) return false;
+        var width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        return width == height && width is >= 72 and <= 288;
+    }
+
     /// <param name="liveUrl">Where live keys read their faces (1.3.55): the state address, whether or not switch keys light.</param>
     /// <param name="follow">The Follow Me keys by situation and slot (1.3.71); null builds no Follow Me folder.</param>
     /// <param name="sections">Folders that are not the app's own (1.4.39), already tidied; the commands
     /// passed already stand in them (<see cref="StreamDeckSections.Apply"/>).</param>
+    /// <param name="pictures">Their key faces as the page drew them (1.4.46), already checked (<see cref="SectionPictures"/>).</param>
     public static byte[] Build(string model, IReadOnlyList<DeckCommand> commands, string? executable, string? stateUrl = null,
         IReadOnlyDictionary<string, string[][]>? pages = null, string? pressUrl = null, string? liveUrl = null,
-        IReadOnlyDictionary<string, DeckCommand?[]>? follow = null, IReadOnlyList<DeckSection>? sections = null)
+        IReadOnlyDictionary<string, DeckCommand?[]>? follow = null, IReadOnlyList<DeckSection>? sections = null,
+        IReadOnlyDictionary<string, byte[]>? pictures = null)
     {
         var (columns, rows, device) = model switch { "15" => (5, 3, "20GAA9902"), "xl" => (8, 4, "20GAT9901"), _ => throw new ArgumentException("model") };
-        sections ??= [];
+        // Each category's folders together (1.4.46), as the pages show them.
+        sections = DeckSections.InOrder(sections ?? []);
         // The pilot's folders lead, in his order and each key where he put it
         // (1.4.39); then presets first (1.2.144): the catalogue comes ahead of
         // them in the list, and once its picks joined preset folders, Utilities
@@ -751,7 +792,13 @@ public static class StreamDeckProfiles
         var keyRank = sections.SelectMany(s => s.Keys ?? []).Select((k, i) => (k, i)).ToDictionary(p => p.k, p => p.i, StringComparer.Ordinal);
         commands = commands.OrderBy(c => folderRank.TryGetValue(c.InFolder, out var r) ? r : int.MaxValue)
             .ThenBy(c => keyRank.TryGetValue(c.Id, out var r) ? r : 0).ThenBy(c => c.Preset ? 0 : 1).ToList();
-        var looks = sections.ToDictionary(s => s.Name, s => LookAppearance(s.Look), StringComparer.Ordinal);
+        var looks = sections.ToDictionary(s => s.Name, StreamDeckSections.Appearance, StringComparer.Ordinal);
+        // A picture the page drew is written beside each page that shows its folder key,
+        // under a name of its own: only those pages need it, and one folder's
+        // face is a few kilobytes against 24 folders on every page.
+        var drawn = sections.Select((s, i) => (s.Name, i)).Where(p => pictures?.ContainsKey(p.Name) == true)
+            .ToDictionary(p => p.Name, p => (Path: $"Images/own{p.i}.png", Bytes: pictures![p.Name]), StringComparer.Ordinal);
+        var faces = new Dictionary<object, (string Path, byte[] Bytes)>(ReferenceEqualityComparer.Instance);
         var capacity = columns * rows;
         using var memory = new MemoryStream();
         using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
@@ -778,11 +825,15 @@ public static class StreamDeckProfiles
             {
                 var (shown, size) = FolderLabel(title);
                 var appearance = looks.TryGetValue(title, out var look) ? look : GroupAppearance(title);
-                return new { ActionID = Id(), LinkedTitle = true, Name = title,
+                var face = !back && !more && drawn.TryGetValue(title, out var own) ? own : default;
+                var image = back ? "Images/back.png" : more ? "Images/next.png" : face.Path ?? $"Images/{appearance.Icon}.png";
+                object folder = new { ActionID = Id(), LinkedTitle = true, Name = title,
                     Settings = back ? (object)new { } : new { ProfileUUID = child }, State = 0,
-                    States = new[] { new { Image = back ? "Images/back.png" : more ? "Images/next.png" : $"Images/{appearance.Icon}.png", ShowTitle = true, Title = shown,
+                    States = new[] { new { Image = image, ShowTitle = true, Title = shown,
                         TitleColor = "#ffffff", FontFamily = FolderFont, FontSize = size, FontStyle = "Bold", TitleAlignment = "bottom" } },
                     UUID = back ? "com.elgato.streamdeck.profile.backtoparent" : "com.elgato.streamdeck.profile.openchild" };
+                if (face.Path is not null) faces[folder] = face;
+                return folder;
             }
             void Page(string id, string title, List<object> items, bool back)
             {
@@ -802,6 +853,8 @@ public static class StreamDeckProfiles
                     Bytes($"Profiles/{id}/Images/{image}.png", Resource(image));
                 foreach (var icon in Palette.Groups.Select(g => g.Icon).Append(Palette.Fallback.Icon).Distinct())
                     Bytes($"Profiles/{id}/Images/{icon}.png", Resource("icon." + icon));
+                foreach (var face in actions.Values.Where(faces.ContainsKey).Select(a => faces[a]).DistinctBy(f => f.Path))
+                    Bytes($"Profiles/{id}/{face.Path}", face.Bytes);
             }
             // A laid-out folder puts each key in its own place and leaves the
             // rest blank: the gap is what makes the shape read as one.

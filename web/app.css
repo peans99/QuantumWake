@@ -10274,6 +10274,16 @@ body.overlay.glance .overlay-strip {
 .section-look { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #2f4a56; border-radius: 4px; background: #0b1820; cursor: pointer; }
 .section-look .deck-command-icon svg { width: 24px; height: 24px; }
 .section-look[aria-pressed="true"] { border-color: #59cee0; box-shadow: inset 0 0 0 1px #59cee0; background: rgba(89, 206, 224, .1); }
+/* A folder's category (1.4.46): a fixed list, each in the colour its folders wear. */
+.section-pickers { display: grid; gap: 6px; }
+.section-picker-label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9ab5bf; }
+.section-categories { display: flex; flex-wrap: wrap; gap: 6px; }
+.section-category { padding: 5px 9px 5px 22px; border: 1px solid #2f4a56; border-radius: 4px; background: #0b1820; color: #cfe0e6; font-size: 12px; cursor: pointer; position: relative; }
+.section-category::before { content: ''; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--section-color, #b2c5e5); }
+.section-category[aria-pressed="true"] { border-color: var(--section-color, #59cee0); box-shadow: inset 0 0 0 1px var(--section-color, #59cee0); color: #fff; }
+.deck-section-category { margin-top: 4px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--section-color, #9ab5bf); border-bottom: 1px solid #1e313a; padding-bottom: 2px; }
+.actions-deck.own { box-shadow: inset 3px 0 var(--section-color, transparent); }
+.actions-deck.own[aria-pressed="true"] { box-shadow: inset 3px 0 var(--section-color, transparent), inset 0 -2px #59cee0; }
 .actions-folder-form { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed #2f4a56; }
 .actions-folder-looks > span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9ab5bf; }
 .actions-empty { color: #9ab5bf; }

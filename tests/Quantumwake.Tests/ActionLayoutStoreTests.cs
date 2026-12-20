@@ -117,4 +117,23 @@ public sealed class ActionLayoutStoreTests : IDisposable
         Assert.Null(layouts[1].Keep);
         Assert.Empty(layouts[1].Sections!);
     }
+
+    /// <summary>
+    /// A folder's category (1.4.46) is kept with the layout; one saved before
+    /// categories, or with one not on the list, belongs to its picture's.
+    /// </summary>
+    [Fact]
+    public void A_folders_category_is_kept_and_one_saved_without_takes_its_pictures()
+    {
+        new ActionLayoutStore(_dir).Save([
+            new ActionLayout("Rocks", null, [
+                new DeckSection("Scanning", "scan", "", ["preset/Scan/ping"], Category: "mining"),
+                new DeckSection("Older", "shield", "", ["preset/Flight/power_shields"]),
+                new DeckSection("Chatter", "radio", "", [], Category: "comms")]),
+        ]);
+
+        var sections = new ActionLayoutStore(_dir).Layouts[0].Sections!;
+        Assert.Equal(["mining", "systems", "flying"], sections.Select(s => s.Category));
+        Assert.Equal(["scan", "shield", "radio"], sections.Select(s => s.Look));
+    }
 }
