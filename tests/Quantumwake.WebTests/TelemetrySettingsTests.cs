@@ -295,6 +295,17 @@ public sealed class TelemetrySettingsTests
     }
 
     [Fact]
+    public void Actions_allowed_in_the_games_options_say_so_and_ask_for_no_line()
+    {
+        var page = LoadActions(actions: true);
+        page.Do("telemetryState.userCfg.actionsBy = 'options'; renderTelemetryActions(telemetryState);");
+
+        Assert.True(page.Truth("__dom.node('#telemetry-actions-add').hidden"));
+        Assert.Contains("the game’s own options", page.NodeText("#telemetry-actions-state"));
+        Assert.Contains("no line is needed", page.NodeText("#telemetry-actions-state"));
+    }
+
+    [Fact]
     public void Allowed_actions_hide_the_button_and_the_kept_list_is_counted()
     {
         var page = LoadActions(actions: true, list: """

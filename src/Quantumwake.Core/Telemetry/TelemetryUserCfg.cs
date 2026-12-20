@@ -71,6 +71,55 @@ public static partial class TelemetryUserCfg
     /// <summary>True when the file turns on Game Telemetry Actions. The game's Options can too, without the file.</summary>
     public static bool ActionsOn(string? text) => Settings(text).GetValueOrDefault(ActionsSetting);
 
+    /// <summary>The profile attribute the game's own Game Telemetry Actions option is saved in.</summary>
+    public const string ActionsAttribute = "GameTelemetryTriggerActions";
+
+    /// <summary>
+    /// Whether the game is let to run actions, and by which of its two
+    /// switches (1.4.33): "userCfg", "options", or null when neither says so.
+    /// </summary>
+    /// <remarks>
+    /// Until 1.4.33 only user.cfg was read. On 2026-12-20 the pilot's user.cfg
+    /// had no actions line, his profile's attributes.xml had
+    /// <c>GameTelemetryTriggerActions = 1</c> from the in-game option, and the
+    /// game had run 8 presses: the app was telling him to add a line he did
+    /// not need. A line in user.cfg is the pilot's own and is believed either
+    /// way; which of the two the game keeps when they disagree has not been
+    /// checked, so an explicit 0 there is read as off.
+    /// </remarks>
+    public static string? ActionsAllowedBy(string? userCfg, string? profileXml)
+    {
+        if (Settings(userCfg).TryGetValue(ActionsSetting, out var line))
+            return line ? "userCfg" : null;
+        return ProfileAttribute(profileXml, ActionsAttribute) == "1" ? "options" : null;
+    }
+
+    /// <summary>The same, reading both files of an install; null when neither could be read as on.</summary>
+    public static string? ActionsAllowedBy(string installRoot) =>
+        ActionsAllowedBy(TryRead(PathIn(installRoot)), TryRead(TelemetryPassphrase.ProfilePath(installRoot)));
+
+    private static string? ProfileAttribute(string? xml, string name)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return null;
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit });
+            return System.Xml.Linq.XDocument.Load(reader).Descendants("Attr")
+                .LastOrDefault(a => string.Equals((string?)a.Attribute("name"), name, StringComparison.OrdinalIgnoreCase))
+                ?.Attribute("value")?.Value;
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryRead(string path)
+    {
+        try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>True when the file switches both on.</summary>
     public static bool IsOn(string? text) => Missing(text).Length == 0;
 

@@ -432,6 +432,17 @@ touching user.cfg, so the user.cfg line cannot show it either. Until then the
 card names the next step: telemetry on, the actions line, start the game,
 press any key once.
 
+Since 1.4.33 the option is read as well as the line
+(`TelemetryUserCfg.ActionsAllowedBy`). The game saves it in the profile,
+`user\client\0\Profiles\default\attributes.xml`, as
+`GameTelemetryTriggerActions`. On 2026-12-20 the pilot's user.cfg had only the
+two telemetry lines, that attribute was 1, and the game had run 8 presses, yet
+the card and Settings offered the line to add. Checked against that install
+after the change: the card reports the switch on and offers 25 keys to take
+off, and Settings says "allowed in the game's own options". A line in user.cfg
+is believed either way; which the game keeps when the two disagree has not
+been tested, so an explicit `= 0` there reads as off.
+
 Checked against the stand-in game and the real install's profile and
 catalogue, read only:
 - no list → read unasked;

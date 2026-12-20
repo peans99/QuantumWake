@@ -66,7 +66,7 @@ public class GameRunsKeysTests : IDisposable
         var proof = new GameProof(DateTimeOffset.UnixEpoch, 1);
 
         Assert.Contains("off in Settings", GameRunsKeys.NotYet(false, known, proof, true));
-        Assert.Contains("does not let it run any", GameRunsKeys.NotYet(true, empty, null, false));
+        Assert.Contains("let it run any", GameRunsKeys.NotYet(true, empty, null, false));
         Assert.Contains("has not said", GameRunsKeys.NotYet(true, empty, null, true));
         Assert.Contains("not the one installed", GameRunsKeys.NotYet(true, known with { Current = false }, null, true));
         // A list alone is not enough: nothing has shown actions are switched on.

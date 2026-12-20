@@ -24360,7 +24360,10 @@ function renderTelemetryActions(state) {
   const cfg = state?.userCfg;
   $('#telemetry-actions-line').textContent = cfg?.actionsLine || 'server.game.telemetry.trigger.actions.enabled = 1';
   $('#telemetry-actions-add').hidden = !cfg?.found || cfg?.actions !== false;
-  $('#telemetry-actions-state').textContent = cfg?.actions
+  // Said where it was allowed (1.4.33): the game's own option needs no line in user.cfg.
+  $('#telemetry-actions-state').textContent = cfg?.actions && cfg.actionsBy === 'options'
+    ? tx('Game actions are allowed in the game’s own options (Game Telemetry Actions), so no line is needed in user.cfg. Star Citizen 5.0 runs landing gear, lights, doors, flight modes and other actions for Quantum Wake without a key bound, when you press or say them. Combat actions are never on the game’s list.')
+    : cfg?.actions
     ? tx('Game actions are allowed in your user.cfg. Star Citizen 5.0 runs landing gear, lights, doors, flight modes and other actions for Quantum Wake without a key bound, when you press or say them. Combat actions are never on the game’s list.')
     : tx('Star Citizen 5.0 can run actions for Quantum Wake without a key bound: landing gear, lights, doors, flight modes. Combat actions are never on its list. Allow it in the game (Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Actions) or with this line in user.cfg:');
   $('#telemetry-actions-list').textContent = gameActionsLine(gameActionsState);

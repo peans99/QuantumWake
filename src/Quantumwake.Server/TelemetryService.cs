@@ -305,6 +305,7 @@ public sealed class TelemetryService : BackgroundService
         var settings = _store.Current;
         var cfgPath = _install is null ? null : TelemetryUserCfg.PathIn(_install.RootPath);
         bool? cfgOn = null, cfgServes = null, cfgMentions = null, cfgActions = null;
+        string? cfgActionsBy = null;
         string[] cfgMissing = [];
         if (cfgPath is not null)
         {
@@ -315,7 +316,9 @@ public sealed class TelemetryService : BackgroundService
                 cfgOn = cfgMissing.Length == 0;
                 cfgServes = TelemetryUserCfg.ServesToday(text);
                 cfgMentions = TelemetryUserCfg.Mentions(text);
-                cfgActions = TelemetryUserCfg.ActionsOn(text);
+                // The game's own option counts as much as the line (1.4.33).
+                cfgActionsBy = TelemetryUserCfg.ActionsAllowedBy(_install!.RootPath);
+                cfgActions = cfgActionsBy is not null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -364,7 +367,7 @@ public sealed class TelemetryService : BackgroundService
                 userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, serves = cfgServes, mentions = cfgMentions,
                     line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing,
                     // Game Telemetry Actions (1.3.52): its own line, its own button.
-                    actions = cfgActions, actionsLine = TelemetryUserCfg.ActionsLine },
+                    actions = cfgActions, actionsBy = cfgActionsBy, actionsLine = TelemetryUserCfg.ActionsLine },
                 // Star Citizen 5.0's passphrase (1.3.34): typed, profile, userCfg or none.
                 passphrase = new
                 {

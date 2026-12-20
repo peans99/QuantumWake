@@ -59,13 +59,13 @@ public static class GameRunsKeys
             return "Game telemetry is off in Settings, so every button presses its key.";
         if (known.Actions.Count == 0)
             return actionsLine == false
-                ? "Star Citizen has not been asked which actions it runs, and its user.cfg does not let it run any. Add the actions line, then start the game: the app asks as soon as telemetry arrives."
+                ? "Star Citizen has not been asked which actions it runs, and neither its options nor its user.cfg let it run any. Turn on Game Telemetry Actions in the game's Comms options or add the actions line, then start the game: the app asks as soon as telemetry arrives."
                 : "Star Citizen has not said which actions it runs yet. Start the game with telemetry on: the app asks as soon as the stream arrives.";
         if (!known.Current)
             return $"The game's list is from build {known.Build ?? "unknown"}, not the one installed. It is read again once the patched game streams.";
         if (proof is null)
             return actionsLine == false
-                ? "The game has not run a press for the app on this build, and its user.cfg does not let it. Add the actions line (or turn on Game Telemetry Actions in the game's Comms options), then press any deck key once in game."
+                ? "The game has not run a press for the app on this build, and neither its options nor its user.cfg let it. Turn on Game Telemetry Actions in the game's Comms options or add the actions line, then press any deck key once in game."
                 : "The game has not run a press for the app on this build yet. Press any deck key or button once in game: the first one the game runs shows Game Telemetry Actions is on.";
         return null;
     }
@@ -95,12 +95,8 @@ public static class GameRunsKeys
         bool? ActionsLine()
         {
             if (install is null) return null;
-            try
-            {
-                var path = TelemetryUserCfg.PathIn(install.RootPath);
-                return File.Exists(path) ? TelemetryUserCfg.ActionsOn(File.ReadAllText(path)) : false;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            // The in-game option counts as much as the line (1.4.33): TelemetryUserCfg.ActionsAllowedBy.
+            return TelemetryUserCfg.ActionsAllowedBy(install.RootPath) is not null;
         }
         // The newest of the two import files when the game has not loaded it
         // yet: the profile changes only once it does, and until then the page
