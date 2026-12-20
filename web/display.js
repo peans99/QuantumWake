@@ -701,6 +701,7 @@ function layOut(present) {
   root.style.gridTemplateColumns = g.columns;
   root.style.gridTemplateRows = g.rows;
   root.style.gridTemplateAreas = g.areas;
+  root.style.justifyContent = g.justify || '';
   $d('message').style.gridArea = g.message;
   // The 3D view is framed for its box, and the box has just changed; a
   // resize frames it once itself (applyShape).
@@ -1008,9 +1009,18 @@ function fitBeside() {
   const panel = Math.min(380, window.innerWidth);
   const k = (window.innerWidth - panel - 8) / window.innerWidth;
   const beside = !!qwd.edit && k >= .45;
+  // A phone has no room beside (1.4.43): until now the panel covered the
+  // whole display there, and a tick could not be seen until it was closed.
+  // The panel becomes a sheet over the lower part and the display is drawn
+  // in what is left above it, still laid out for the whole window.
+  const below = !!qwd.edit && !beside;
   document.body.classList.toggle('setting', beside);
-  document.body.style.setProperty('--k', beside ? k.toFixed(3) : '1');
+  document.body.classList.toggle('setting-below', below);
+  $d('settings').classList.toggle('below', below);
+  document.body.style.setProperty('--k', beside ? k.toFixed(3) : below ? String(SHEET_ABOVE) : '1');
 }
+/* The share of the window's height left to the display above the sheet. */
+const SHEET_ABOVE = .4;
 
 function wireSettings() {
   const still = $d('set-still'), look = $d('set-look');

@@ -402,3 +402,21 @@ built (docs/interface.md).
   Wake's are stored. A tablet's save is refused by LanGuard, and it keeps the
   set in its own browser as *This screen's own*. That POST is the only write
   the page makes, and it still presses nothing (WebTest).
+
+### Two rough edges of stage 6, fixed (1.4.43)
+
+- **A phone.** The display was drawn beside the open panel only when that
+  left it at 0.45 of its size or more; on a 390 px screen the 380 px panel
+  covered it whole. There the panel is now a sheet over the lower 60% and
+  the display is drawn in the 40% above it (`SHEET_ABOVE` in `display.js`),
+  still laid out for the whole window, so a tick shows as it is made.
+  Rendered at 390x844 in a fight and on foot.
+- **A sparse strip.** One column of a strip always took the leftover width.
+  With no headline, gauges or cards in the set that column was a reading's,
+  and stretching it only moved the next region away: on foot in a 1920x320
+  strip the lamp line sat at the right edge, about 1,100 px from the vitals
+  (read off the 1.4.41 render, not measured). Such a set is now centred with
+  nothing stretched (`grid` returns `justify: 'center'`): measured on the
+  same strip, the figure runs from 552 px, the vitals from 847 to 1,124 and
+  the lamp line from 1,146 to 1,368. A strip with gauges, cards or the
+  headline takes the same path through `grid` as before.

@@ -310,7 +310,13 @@ window.QwDisplay = (() => {
       // the gauges, else whatever is nearest the middle, and the lamps or
       // the ship last, so a short selection spreads out rather than
       // huddling at the left, and a strip of warnings alone spans it.
-      const grow = ['head', 'gauges', 'extra', 'right', 'left', 'alerts', 'ship', 'mid'].find(n => cells.includes(n) && (n !== 'head' || !deep));
+      // Unless nothing in it is made to stretch (1.4.43): readings and lamps
+      // are as wide as their words, and stretching one of their columns only
+      // moved the next region to the far end - on foot the vitals sat at the
+      // left and the lamp line 1,100 px away at the right of a 1920 strip. A
+      // set with no headline, gauges or cards is kept together in the middle.
+      const stretchy = cells.length === 1 || cells.some(n => (n === 'head' && !deep) || n === 'gauges' || n === 'extra');
+      const grow = stretchy ? ['head', 'gauges', 'extra', 'right', 'left', 'alerts', 'ship', 'mid'].find(n => cells.includes(n) && (n !== 'head' || !deep)) : null;
       const size = { ship: U(deep ? 28 : 27), left: 'auto', right: 'auto', extra: 'auto', gauges: 'auto', head: `minmax(${U(24)}, 1fr)`, alerts: U(22), mid: 'minmax(0, 1fr)' };
       columns = cells.map(n => (n === grow && n !== 'head' ? (['gauges', 'mid', 'ship'].includes(n) ? 'minmax(0, 1fr)' : 'minmax(auto, 1fr)') : size[n])).join(' ');
       if (deep && has('head')) row('auto', cells.map(() => 'head'));
@@ -320,7 +326,7 @@ window.QwDisplay = (() => {
       const first = cells[0] === 'ship' && cells.length > 1 ? 2 : 1;
       const head = cells.indexOf('head');
       message = `${mid} / ${first} / ${mid + 1} / ${head > first - 1 ? head + 1 : -1}`;
-      return { columns, rows: rows.join(' '), areas: areas.join(' '), message };
+      return { columns, rows: rows.join(' '), areas: areas.join(' '), message, justify: stretchy ? '' : 'center' };
     }
     if (shapeName === 'tall') {
       columns = 'minmax(0, 1fr) minmax(0, 1fr)';

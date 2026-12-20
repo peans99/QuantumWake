@@ -209,7 +209,9 @@ public sealed class CockpitDisplayTests
     /// Every selection in every shape: a region with nothing in it takes no
     /// track, every region that has something gets one, each row of the
     /// template is as wide as the columns, and something takes the leftover
-    /// room so the grid fills the window rather than huddling in a corner.
+    /// room so the grid fills the window rather than huddling in a corner -
+    /// or, in a strip with nothing made to stretch, the set is kept together
+    /// in the middle (1.4.43).
     /// </summary>
     [Fact]
     public void Any_selection_in_any_shape_leaves_no_hole()
@@ -234,7 +236,8 @@ public sealed class CockpitDisplayTests
                   if (want.some(r => !named.has(r)) || [...named].some(n => !present[n])) faults.push(name + ': regions ' + [...named].join('+'));
                   if (rows.length !== tracks(g.rows).length) faults.push(name + ': rows');
                   if (rows.some(r => r.length !== tracks(g.columns).length)) faults.push(name + ': ragged');
-                  if (!/1fr/.test(g.rows + ' ' + g.columns)) faults.push(name + ': nothing grows');
+                  if (!/1fr/.test(g.rows + ' ' + g.columns) && g.justify !== 'center') faults.push(name + ': nothing grows');
+                  if (g.justify === 'center' && /1fr/.test(g.columns)) faults.push(name + ': centred and stretched');
                   if (!/^\d+ \/ \d+ \/ \d+ \/ -?\d+$/.test(g.message)) faults.push(name + ': message ' + g.message);
                 }
               };
@@ -247,6 +250,60 @@ public sealed class CockpitDisplayTests
             })()
             """);
         Assert.Equal("", faults);
+    }
+
+    /// <summary>
+    /// On foot in a 1920 strip with only the figure, the vitals and the lamp
+    /// line, the stretched vitals column put the lamps 1,100 px from them
+    /// (1.4.41). Nothing in that set is made to stretch, so it sits together.
+    /// </summary>
+    [Fact]
+    public void A_strip_of_readings_and_lamps_alone_sits_together_in_the_middle()
+    {
+        var page = Display();
+        page.Do("globalThis.__g = (present, deep) => QwDisplay.grid('strip', present, { deep: !!deep });");
+
+        Assert.Equal("center", page.Text("__g({ ship: 1, left: 1, right: 1, alerts: 1 }).justify"));
+        Assert.DoesNotContain("1fr", page.Text("__g({ ship: 1, left: 1, right: 1, alerts: 1 }).columns"));
+        // Gauges, cards or the headline stretch as they did, and so does anything alone.
+        Assert.Equal("", page.Text("__g({ ship: 1, left: 1, gauges: 1, alerts: 1 }).justify"));
+        Assert.Equal("", page.Text("__g({ ship: 1, left: 1, extra: 1 }).justify"));
+        Assert.Equal("", page.Text("__g({ head: 1, left: 1, alerts: 1 }).justify"));
+        Assert.Equal("", page.Text("__g({ alerts: 1 }).justify"));
+        Assert.Contains("1fr", page.Text("__g({ alerts: 1 }).columns"));
+        // A deep strip's headline has its own row and stretches nothing in this one.
+        Assert.Equal("center", page.Text("__g({ head: 1, left: 1, alerts: 1 }, true).justify"));
+        // The other shapes are untouched.
+        Assert.True(page.Truth("QwDisplay.grid('wide', { left: 1, alerts: 1 }).justify === undefined"));
+    }
+
+    /// <summary>
+    /// A phone has no room beside the panel (1.4.43): it becomes a sheet
+    /// below and the display is drawn above it, where until now the panel
+    /// covered the display and a tick could not be seen.
+    /// </summary>
+    [Fact]
+    public void On_a_narrow_screen_the_settings_are_a_sheet_under_the_display()
+    {
+        var page = Display();
+        page.Do("window.innerWidth = 390; window.innerHeight = 844;");
+        page.Load("display.js", "bootDisplay();");
+        // The stub's style keeps no custom properties, so the scale is caught as it is set.
+        page.Do("globalThis.__k = null; document.body.style.setProperty = (name, value) => { if (name === '--k') __k = value; };");
+        page.Do("openSettings();");
+        Assert.True(page.Truth("document.body.classList.contains('setting-below')"));
+        Assert.False(page.Truth("document.body.classList.contains('setting')"));
+        Assert.True(page.Truth("$d('settings').classList.contains('below')"));
+        Assert.Equal("0.4", page.Text("__k"));
+
+        page.Do("closeSettings();");
+        Assert.False(page.Truth("document.body.classList.contains('setting-below')"));
+        Assert.Equal("1", page.Text("__k"));
+
+        // With room beside, it is beside as before.
+        page.Do("window.innerWidth = 1600; window.innerHeight = 900; openSettings();");
+        Assert.True(page.Truth("document.body.classList.contains('setting')"));
+        Assert.False(page.Truth("$d('settings').classList.contains('below')"));
     }
 
     [Fact]
