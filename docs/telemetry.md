@@ -1016,6 +1016,32 @@ the evening's proximity warnings appear 21 times instead of 39, thrusters
 unchanged; the file still keeps every change. HIT never lit, and the tracked
 contract and crime stat were never sent once in the 3 h 15.
 
+**"Pull up" (1.4.30).** `TelemetryWatch.TerrainCloses` says it when the ship
+sinks at 30 m/s or more and would need over 0.75 g to stop before the ground:
+`vertical_speed_indicator`² ÷ (2 × `radar_altitude`). Seconds-to-impact was
+tried first and is useless: all ten landings in the 2026-12-19 recording pass
+under five seconds at walking pace. The figures that set the rule, from that
+recording's 69,600 in-ship frames:
+
+- Both are metres: over 18.9 s (03:22:20 to 03:22:38 UTC) the radar altitude
+  fell 1,402 m, 74.2 m/s, against a mean vertical speed of −74.1.
+- The firmest approach, 67 m/s down at 495 m with the gear coming out, needed
+  0.47 g. Under 275 m no landing sank faster than 28.1 m/s; all ten touchdowns
+  passed under five seconds to impact.
+- Replayed at the callout service's 150 ms, the evening says nothing at
+  0.75 g or at 0.5 g with the 30 m/s floor; at 0.4 g it speaks once.
+- Radar altitude jumps: 2,122 m to 495 m in one second over a structure, and
+  21.7 m for a single 50 ms frame on leaving quantum (04:04:59.81 UTC),
+  between FLT_MAX and 5.9e10. So the condition must hold 300 ms, and anything
+  past 250 km is not a height (1.4.20).
+- Far from a body the vertical speed equals the speed, signed (−629 m/s at
+  04:05:12 UTC with no ground under 250 km), which is why the ceiling matters.
+
+Not seen yet: a real crash, so the warning has never fired against the game.
+The stream has no pitch and no terrain ahead; level flight into a hillside is
+not warned of. What a hull can brake at is not sent, so 0.75 g is one pilot's
+evening, not a ship's thrust.
+
 Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
 shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 

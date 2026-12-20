@@ -34,6 +34,8 @@ public static class Callouts
     [
         new("online", Ship, "Ship HUD online", "Quantum Wake system online"),
         new(TelemetryWatch.FuelKind, Ship, "Hydrogen low (game telemetry)", TelemetryWatch.FuelText),
+        // Sinking too fast to stop before the ground (1.4.30): TelemetryWatch.TerrainCloses.
+        new(TelemetryWatch.TerrainKind, Ship, "Pull up: sinking too fast to stop before the ground (game telemetry)", TelemetryWatch.TerrainText),
         new(TelemetryWatch.OxygenKind, Ship, "Oxygen low (game telemetry)", TelemetryWatch.OxygenLines[0]),
         new(TelemetryWatch.SuitKind, Ship, "Outside your suit's range (game telemetry)", TelemetryWatch.ColdLines[0]),
         new(TelemetryWatch.HydrationKind, Ship, "Hydration low (game telemetry)", TelemetryWatch.HydrationLines[0]),

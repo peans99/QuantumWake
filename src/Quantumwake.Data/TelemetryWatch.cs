@@ -52,6 +52,8 @@ public sealed class TelemetryWatch
     public const string ArrivalKind = "quantum-arrival";
     public const string QuantumFuelKind = "quantum-fuel";
     public const string ContractEndingKind = "contract-ending";
+    public const string TerrainKind = "terrain";
+    public const string TerrainText = "Pull up";
 
     /// <summary>
     /// Every kind this watch says, so the voice-pack test cannot miss one:
@@ -60,7 +62,7 @@ public sealed class TelemetryWatch
     /// </summary>
     public static readonly string[] Kinds =
         [MissileKind, HitKind, FuelKind, HullKind, CountermeasureKind, OxygenKind, SuitKind, HydrationKind, NutritionKind,
-         CrimeKind, ArmisticeKind, ArrivalKind, QuantumFuelKind, ContractEndingKind];
+         CrimeKind, ArmisticeKind, ArrivalKind, QuantumFuelKind, ContractEndingKind, TerrainKind];
 
     /// <summary>
     /// At or below this many, decoys or noise are low (1.3.67): the count at
@@ -168,12 +170,60 @@ public sealed class TelemetryWatch
     /// </summary>
     public const float ArrivalEtaSeconds = 15f;
 
+    /// <summary>
+    /// "Pull up" (1.4.30): the ship is sinking too fast to stop before the
+    /// ground. Asked for by Nicolas on 2026-12-20 as "rate of descent and
+    /// speed and altitude converge on a planetary crash".
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The obvious test, seconds to impact, cannot be used: every one of the
+    /// ten landings in the 2026-12-19 recording passes under five seconds at
+    /// walking pace. What separates a crash from an approach is how hard the
+    /// ship would have to brake: sink² ÷ (2 × radar altitude), the steady
+    /// deceleration that stops it exactly at the ground. The firmest real
+    /// approach that evening, 67 m/s down at 495 m with the gear coming out,
+    /// needed 0.47 g; the warning is at <see cref="TerrainG"/>, 1.6 times
+    /// that, and only at <see cref="TerrainSink"/> m/s or faster: under 275 m
+    /// no landing that evening sank faster than 28.1 m/s. Replayed at this service's
+    /// 150 ms, the whole evening says nothing. It comes about 6.8 s before
+    /// the ground at 100 m/s (680 m), 3.4 s at 50 m/s.
+    /// </para>
+    /// <para>
+    /// Both figures are the game's and in metres: over 18.9 s the radar
+    /// altitude fell 1,402 m, 74.2 m/s, against a mean vertical speed of
+    /// −74.1. Radar altitude jumps - it read 21.7 m for one 50 ms frame on
+    /// leaving quantum at 04:04:59 UTC, between FLT_MAX and 5.9e10 - so the
+    /// condition has to hold for <see cref="TerrainHold"/> before it is said.
+    /// </para>
+    /// <para>
+    /// What it cannot see: the stream has no pitch and no terrain ahead, so
+    /// flying level into a mountainside is not warned of, and the radar
+    /// altitude is to whatever is under the ship, a tower included. What a
+    /// hull can actually brake at is not sent either; three-quarters of a g
+    /// is chosen from one pilot's evening, not from any ship's thrust.
+    /// </para>
+    /// </remarks>
+    public const float TerrainSink = 30f, TerrainG = 0.75f;
+
+    /// <summary>Past this the radar altitude is not a height above ground (1.4.20's ceiling).</summary>
+    public const float TerrainCeiling = 250_000f;
+    public static readonly TimeSpan TerrainHold = TimeSpan.FromMilliseconds(300);
+    public static readonly TimeSpan TerrainRearm = TimeSpan.FromSeconds(5);
+
+    /// <summary>Whether a frame's sink and height are inside the warning: public so the page and the tests share one rule.</summary>
+    public static bool TerrainCloses(float? radarAltitude, float? verticalSpeed, bool landed) =>
+        !landed && radarAltitude is > 0f and < TerrainCeiling && verticalSpeed is { } sink && sink <= -TerrainSink
+        && sink * sink / (2f * radarAltitude.Value) >= TerrainG * 9.81f;
+
     /// <summary>How long a warning light must stay dark before it may be said again.</summary>
     public static readonly TimeSpan MissileRearm = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan HitRearm = TimeSpan.FromSeconds(15);
 
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
+    private readonly Lamp _terrain = new(TerrainKind, TerrainText, TerrainRearm);
+    private DateTimeOffset? _terrainSince;
     private readonly Stock _decoys = new("DECOY", DecoyText), _noise = new("NOISE", NoiseText);
     private bool _fuelSaid, _oxygenSaid, _suitSaid, _hullSaid, _hullPoints;
     private int _oxygenNext, _coldNext, _hotNext;
@@ -217,12 +267,19 @@ public sealed class TelemetryWatch
             _quantumFuelSaid = false;
             _travelling = false;
             _lastEta = null;
+            _terrainSince = null;
         }
 
         if (ship is not null)
         {
             _missile.See(Lit(frame.Text("vehicle.state.annunciators.misl")), at, said);
             _hit.See(Lit(frame.Text("vehicle.state.annunciators.hit")), at, said);
+
+            // Held before it counts: one look inside is as likely a radar blip as a dive.
+            var closing = TerrainCloses(frame.Float("vehicle.state.flight.instruments.radar_altitude"),
+                frame.Float("vehicle.state.flight.instruments.vertical_speed_indicator"), frame.Bool("vehicle.state.flight.state.is_landed"));
+            _terrainSince = closing ? _terrainSince ?? at : null;
+            _terrain.See(closing && at - _terrainSince >= TerrainHold, at, said);
 
             // Only from a value that arrived. A missing one could be an empty
             // tank the game left out as 0, but it is as likely a vehicle with

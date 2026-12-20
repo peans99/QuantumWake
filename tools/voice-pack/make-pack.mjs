@@ -74,6 +74,8 @@ const phrases = [
   // 1.3.67: decoys and noise down to three (TelemetryWatch.Stock), and the
   // 1.3.44 hull call, which was left out here and spoken by Windows until now.
   'Hull critical', 'Decoys low', 'Noise low',
+  // 1.4.30: sinking too fast to stop before the ground (TelemetryWatch.TerrainText).
+  'Pull up',
   // 1.4.9: crime stat, armistice, quantum arrival, quantum fuel and contract
   // deadline, plain and playful (CalloutLines.All, which the clip test checks).
   'Crime stat one.',

@@ -124,6 +124,83 @@ public class TelemetryWatchTests
         Assert.Empty(Said(watch, Ship(misl: "MAJOR_ON"), 2));
     }
 
+    private static TelemetryFrame Flying(float radarAltitude, float verticalSpeed, bool landed = false, string name = "RSI_Constellation_Mk5_Centaurus_1")
+    {
+        var values = new Dictionary<string, object>
+        {
+            ["vehicle.state.name"] = name,
+            ["vehicle.state.flight.instruments.radar_altitude"] = radarAltitude,
+        };
+        // proto3 leaves a zero out, as the stream does for a ship standing still.
+        if (verticalSpeed != 0f) values["vehicle.state.flight.instruments.vertical_speed_indicator"] = verticalSpeed;
+        if (landed) values["vehicle.state.flight.state.is_landed"] = true;
+        return TelemetryFrame.Decode(TelemetryEncoder.Encode(values, ["vehicle.state.flight.instruments"]));
+    }
+
+    [Fact]
+    public void A_dive_too_fast_to_stop_before_the_ground_is_one_pull_up()
+    {
+        var watch = new TelemetryWatch();
+
+        // 100 m/s down: 0.75 g stops it in 680 m. At 700 m it still can.
+        Assert.Empty(Said(watch, Flying(700, -100), 0));
+        // Inside, but not yet for the hold.
+        Assert.Empty(Said(watch, Flying(650, -100), 0.15));
+        Assert.Empty(Said(watch, Flying(635, -100), 0.30));
+        Assert.Equal(["Pull up"], Said(watch, Flying(620, -100), 0.45));
+        Assert.Empty(Said(watch, Flying(500, -100), 1.5));
+
+        // Pulled out for over five seconds, then another dive is another call.
+        Assert.Empty(Said(watch, Flying(900, 20), 3));
+        Assert.Empty(Said(watch, Flying(900, 20), 8.5));
+        Assert.Empty(Said(watch, Flying(300, -80), 9));
+        Assert.Equal(["Pull up"], Said(watch, Flying(280, -80), 9.3));
+    }
+
+    /// <summary>
+    /// The 2026-12-19 recording's firmest approach and its last metres, as the
+    /// stream sent them (UTC): quick, gear out, and landed. None of it may warn.
+    /// </summary>
+    [Theory]
+    [InlineData(2122f, -81.0f)]   // 03:22:38
+    [InlineData(495f, -67.4f)]    // 03:22:39, the radar altitude having jumped 1,600 m in a second
+    [InlineData(400f, -53.8f)]
+    [InlineData(342f, -40.4f)]
+    [InlineData(304f, -33.3f)]
+    [InlineData(87f, -24.8f)]     // 03:22:56
+    [InlineData(38f, -22.5f)]
+    [InlineData(16f, -19.4f)]     // 03:22:59, a second before is_landed
+    public void A_real_approach_says_nothing(float radarAltitude, float verticalSpeed)
+    {
+        var watch = new TelemetryWatch();
+
+        for (var i = 0; i < 6; i++)
+            Assert.Empty(Said(watch, Flying(radarAltitude, verticalSpeed), i * 0.15));
+        Assert.False(TelemetryWatch.TerrainCloses(radarAltitude, verticalSpeed, landed: false));
+    }
+
+    [Fact]
+    public void One_wild_radar_reading_no_ground_or_a_landed_ship_says_nothing()
+    {
+        var watch = new TelemetryWatch();
+
+        // 04:04:59.81 UTC, leaving quantum: 21.7 m for one 50 ms frame between FLT_MAX and 5.9e10.
+        Assert.Empty(Said(watch, Flying(float.MaxValue, 156.9f), 0));
+        Assert.Empty(Said(watch, Flying(21.702095f, -168.5823f), 0.15));
+        Assert.Empty(Said(watch, Flying(5.9462136e10f, -168.8404f), 0.30));
+        Assert.Empty(Said(watch, Flying(5.9462136e10f, -169.2f), 0.45));
+        // The blip did not start the hold for a later dive either.
+        Assert.Empty(Said(watch, Flying(600, -100), 0.60));
+
+        // Past the ceiling the figure is not a height, however fast the ship falls toward the body.
+        Assert.False(TelemetryWatch.TerrainCloses(TelemetryWatch.TerrainCeiling, -1000f, landed: false));
+        // On the pad the game can report a sink it does not have.
+        Assert.False(TelemetryWatch.TerrainCloses(14f, -60f, landed: true));
+        // No reading is not zero metres.
+        Assert.False(TelemetryWatch.TerrainCloses(null, -200f, landed: false));
+        Assert.False(TelemetryWatch.TerrainCloses(500f, null, landed: false));
+    }
+
     [Fact]
     public void Every_telemetry_callout_has_a_row_and_a_recorded_clip()
     {
