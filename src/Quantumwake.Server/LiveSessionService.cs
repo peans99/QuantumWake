@@ -39,6 +39,13 @@ public sealed record NowState
     public string? ShipRole { get; init; }
 
     /// <summary>
+    /// The ship's record, display name, maker and picture from the game files
+    /// (1.4.11), for the Now headline; null when the ship text resolves to no
+    /// vehicle the files know and the stream names no maker.
+    /// </summary>
+    public NowShip? ShipFacts { get; init; }
+
+    /// <summary>
     /// The air the game reports around the pilot and whether the worn suit
     /// copes (1.2.78); null without fresh telemetry.
     /// </summary>
@@ -49,6 +56,23 @@ public sealed record NowState
     /// fuel, warning lights, guns, health, nutrition. Null without a frame.
     /// </summary>
     public SeatNow? Seat { get; init; }
+
+    /// <summary>
+    /// What the pilot is doing, from fresh telemetry (1.4.4): flight, combat,
+    /// mining, salvage, scan, ground or foot - the same reading the deck's
+    /// Follow Me keys and the Actions tab follow. Null without a frame.
+    /// </summary>
+    public string? Situation { get; init; }
+
+    /// <summary>Place, law, crime stat and tracked contract as 5.0's telemetry states them (1.4.4); null without.</summary>
+    public GameSays? GameSays { get; init; }
+
+    /// <summary>
+    /// Main menu, loading or in game, the pause menu and the game mode, as 5.0
+    /// states them (1.4.6); null without a fresh frame or from a stream with no
+    /// game block, when the page goes by the log as before.
+    /// </summary>
+    public Quantumwake.Core.Telemetry.GamePhase? Game { get; init; }
     public DateTimeOffset? SessionStarted { get; init; }
     public int Incapacitations { get; init; }
 
@@ -844,10 +868,15 @@ public sealed partial class LiveSessionService : BackgroundService
             Ship = game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
             ShipFromGame = game is not null,
             ShipRole = game?.Role,
+            ShipFacts = NowShip.Of(game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip, frame,
+                _library.GameCommodities.Vehicle, cls => _library.GameCommodities.Item(cls)?.Manufacturer),
             Environment = frame is null ? null : SuitCheck.Now(frame, SuitCheck.Worn(summary.Loadout,
                 _library.GameCommodities.Armoury.Armour,
                 _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
             Seat = SeatNow.From(frame),
+            Situation = StreamDeckSituation.Of(frame),
+            GameSays = GameSays.From(frame, _telemetry?.Contract()),
+            Game = Quantumwake.Core.Telemetry.GamePhase.Of(frame),
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,
@@ -911,6 +940,19 @@ public sealed partial class LiveSessionService : BackgroundService
         if (_eventPay is not { } cached || !ReferenceEquals(cached.Catalogue, catalogue))
             _eventPay = cached = (catalogue, EventPay.For(catalogue));
         return cached.Pay;
+    }
+
+    /// <summary>
+    /// The whole session's timeline, oldest first and named as the feed names
+    /// it, for Tonight so far (1.4.38). The feed keeps the newest 40 lines;
+    /// on the first real 5.0 evening (2026-12-19) the session had 53, and the
+    /// 13 it dropped ran from 21:19 to 22:36, the first purchase among them.
+    /// </summary>
+    public IReadOnlyList<TimelineEntry> Evening()
+    {
+        SessionSummary summary;
+        lock (_gate) summary = _builder.Build();
+        return [.. summary.Timeline.Select(Named).Select(Plain)];
     }
 
     private IReadOnlyList<TimelineEntry> Feed() =>

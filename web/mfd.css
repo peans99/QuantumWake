@@ -97,7 +97,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    legend keeps the lamp's height when it has none, so the row stays level. */
 .menu-key:not(:has(.lamp))::after { content: ''; height: .9cqmin; min-height: 3px; }
 .menu-key .lamp { width: 2.4cqmin; height: .9cqmin; min-width: 8px; min-height: 3px; border-radius: 1px; background: var(--line-hot); }
-.menu-key .lamp.on { background: #6dffb0; box-shadow: 0 0 6px #6dffb0; }
+.menu-key .lamp.on { background: #6dffb0; }
 .menu-board { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: .6cqmin; }
 .menu-line { display: grid; grid-template-columns: 29% minmax(0, 1fr); align-items: baseline; gap: 1.6cqmin;
   padding: 1.35cqmin 1cqmin; border: 0; border-radius: 1cqmin; background: transparent; text-align: left;
@@ -257,17 +257,18 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #target-view { margin: 2% 0 0; flex: 0 0 auto; text-align: center; }
 #target-view[hidden] { display: none; }
 #target-shape { width: 100%; max-width: 30cqh; aspect-ratio: 1.6; margin: 0 auto; background: var(--glow);
-  -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
-  filter: drop-shadow(0 0 6px var(--glow)); }
+  -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat; }
 #target-shape[hidden] { display: none; }
-#target-view.hostile #target-shape { background: #ff5a4d; filter: drop-shadow(0 0 8px #ff5a4d); }
+#target-view.hostile #target-shape { background: #ff5a4d; }
 #target-view.likely #target-shape { opacity: .7; }
 #target-render { display: block; width: 100%; max-width: 34cqh; margin: 0 auto; image-rendering: auto; }
 #target-render[hidden] { display: none; }
 #target-view.likely #target-render { opacity: .7; }
 /* A render keeps the game's colours, so a hostile one is ringed in red rather
-   than tinted. */
-#target-view.hostile #target-render { filter: drop-shadow(0 0 6px #ff5a4d); }
+   than tinted. The ring is a line, two 1px shadows as the stores page draws
+   its outline, not the 6px blur it was until 1.4.36: on a render the ring is
+   the only red, so it stays, crisp. */
+#target-view.hostile #target-render { filter: drop-shadow(0 0 1px #ff5a4d) drop-shadow(0 0 1px #ff5a4d); }
 #target-note { font-size: clamp(7px, 1.7cqw, 13px); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-top: 2%; }
 /* A page showing a picture leads with it (1.2.98, every drawn page from
    1.2.99): the picture is the reason to look at the page, and the one row
@@ -303,7 +304,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    is the whole point of putting a spoken line on the glass. */
 #callout { position: absolute; inset: 14% 3% 3%; z-index: 5; display: flex; flex-direction: column; justify-content: center;
   gap: 4%; padding: 5% 6%; border: 1px solid var(--glow); background: rgba(4, 7, 12, .985);
-  box-shadow: 0 0 0 1px rgba(53, 200, 240, .25), inset 0 0 40px rgba(53, 200, 240, .12); animation: callout-in .18s ease-out; }
+  box-shadow: 0 0 0 1px rgba(53, 200, 240, .25); animation: callout-in .18s ease-out; }
 #callout[hidden] { display: none; }
 .callout-head { display: flex; justify-content: space-between; gap: 1em; font-family: var(--mono);
   font-size: clamp(7px, 1.8cqw, 13px); letter-spacing: .18em; color: var(--glow); }
@@ -322,7 +323,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    the page reads is covered and the readings move by a line at most. */
 .display > header { order: -2; }
 #callout.strip { position: static; inset: auto; order: -1; flex: 0 0 auto; justify-content: flex-start; gap: .25em;
-  margin: 2% 0 1.5%; padding: 1.4% 3% 1.6%; border-left-width: 3px; box-shadow: inset 0 0 18px rgba(53, 200, 240, .14); }
+  margin: 2% 0 1.5%; padding: 1.4% 3% 1.6%; border-left-width: 3px; box-shadow: none; }
 #callout.strip #callout-text { font-size: calc(clamp(11px, 3.1cqw, 24px) * var(--text-scale)); line-height: 1.15;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #callout.strip #callout-earlier { display: none; }
@@ -338,7 +339,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #target-model.loading { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
 #target-model .v3d-stage { position: absolute; inset: 0; }
 #target-model canvas { display: block; width: 100%; height: 100%; }
-#target-view.hostile.modelled #target-model { filter: drop-shadow(0 0 10px rgba(255, 90, 77, .55)); }
+#target-view.hostile.modelled #target-model { filter: drop-shadow(0 0 1px #ff5a4d) drop-shadow(0 0 1px #ff5a4d); }
 #target-view.likely #target-model { opacity: .75; }
 /* FLIGHT and POWER (1.2.83). A switch that is on has its legend boxed, the
    F/A-18 way; one on its way blinks; one with no key in the game is dimmed
@@ -352,9 +353,9 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    itself - landing, mining, on foot. Lit and glowing for a few seconds, then
    steady while the reason lasts; never moved to. */
 .edge button.cue { color: var(--hot); }
-.edge button.cue b { outline: 2px solid currentColor; outline-offset: .2em; box-shadow: 0 0 .6em rgb(89 206 224 / .55); }
+.edge button.cue b { outline: 2px solid currentColor; outline-offset: .2em; }
 .edge button.cue-blink b { animation: osb-cue 1.1s ease-in-out infinite; }
-@keyframes osb-cue { 50% { outline-color: transparent; box-shadow: none; } }
+@keyframes osb-cue { 50% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .edge button.cue-blink b { animation: none; } }
 .edge button.no-key { opacity: .45; border: 1px dashed var(--line-hot); }
 
@@ -363,6 +364,13 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #mfd[data-screen="fly"] #title, #mfd[data-screen="power"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
 #instrument.power svg.instruments { max-height: 30cqh; }
 #instrument.flight svg.instruments { max-height: 42cqh; }
+/* The packed page (1.4.16) is the one left up all flight: it takes what the
+   page has left, as LOADOUT does, and scales into it rather than scrolling
+   when the lamps at its foot light. */
+#mfd[data-screen="fly"]:has(#instrument.flight) #content { display: flex; flex-direction: column; }
+#mfd[data-screen="fly"] #instrument.flight { flex: 1 1 0; min-height: 0; gap: 1cqh; }
+#instrument.flight svg.instruments.packed { flex: 1 1 0; min-height: 20cqh; max-height: 56cqh; height: auto; }
+#instrument svg.instruments.flight-alerts { max-height: none; }
 #instrument[hidden] { display: none; }
 #instrument .instrument-message { color: var(--muted); font-size: clamp(10px, 3cqw, 22px); line-height: 1.4; margin: 6cqh 4% 0; text-align: center; }
 #instrument .instrument-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center;
@@ -382,7 +390,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
   font-size: clamp(8px, 2.3cqmin, 17px); font-weight: 700; border: 1px solid var(--line); color: var(--dim); background: #050a0c; }
 #instrument .lamp.nominal { color: #5fbf8a; border-color: #1f4a35; }
 #instrument .lamp.minor { color: #1a1000; background: #ffb054; border-color: #ffb054; }
-#instrument .lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
+#instrument .lamp.major { color: #fff; background: #d93a2f; border-color: #ff5a4d; }
 .compact #instrument.power .lamps { order: -1; }
 .compact #instrument.power svg.instruments { overflow: hidden; }
 .compact[data-screen="power"] #content { overflow-x: hidden; }
@@ -422,8 +430,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    frame's cyan the way Target tints a lock that is not hostile. */
 #instrument .ship-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4%; align-items: center; }
 #instrument .ship-shape { width: 100%; aspect-ratio: 1.4; max-height: 22cqh; background: var(--glow);
-  -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
-  filter: drop-shadow(0 0 6px var(--glow)); }
+  -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat; }
 #instrument .ship-picture { display: flex; align-items: center; justify-content: center; min-height: 14cqh; }
 #instrument .ship-render { display: block; width: 100%; max-height: 22cqh; object-fit: contain; }
 #instrument .ship-mark { width: 50%; max-height: 18cqh; fill: none; stroke: var(--glow); stroke-width: 1.2;
@@ -431,6 +438,20 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 #instrument.ship svg.ship-figures { max-height: 22cqh; }
 #instrument.ship svg.claim { max-height: 14cqh; }
 #instrument.session svg.instruments { max-height: 30cqh; }
+
+/* ---------- crisp, not hazy (1.3.72) ----------
+   "are our mfd live now bit hazy did we give it a glow" (Nicolas,
+   2026-12-19). 1.3.59 put a cyan blur under nearly every figure, arc,
+   needle, legend and icon, and a halo round the screen. A blur the colour of
+   the thing it sits under reads as soft focus, and a real MFD's light is the
+   lit symbol itself. So readings, legends and icons draw sharp, and a glow
+   is kept only where it says something: a switch that is on, a caution,
+   danger, a hostile target, a lit lamp, the live dot and the game's answer
+   to a press. The model's 1px outline stays - it is the outline, not a glow.
+   Those kept glows went too (1.4.23 the lit legends, 1.4.36 the rest):
+   each meaning was already carried by a fill, a border or a blink, so the
+   blur only softened it. What is left is the frame's own lighting - the
+   glass tint and the dark vignette - which sits under no symbol. */
 
 /* ---------- the look (1.3.59) ----------
    Layered over the layout above, which it leaves where it is. Depth rather
@@ -448,7 +469,7 @@ html, body { background: radial-gradient(120% 85% at 50% 0%, #0b1a22 0%, var(--v
   background-size: 4cqmin 4cqmin; -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 35%, transparent 80%); mask-image: radial-gradient(circle at 50% 45%, #000 35%, transparent 80%); }
 .display { z-index: 1; border: 1px solid rgb(89 206 224 / .24); border-radius: 3cqmin;
   background: radial-gradient(ellipse 90% 45% at 50% -8%, rgb(89 206 224 / .16), transparent 70%), linear-gradient(180deg, #0b1820, #05090d 70%);
-  box-shadow: 0 0 0 1px #01040a, 0 0 4cqmin rgb(89 206 224 / .08), inset 0 1px 0 rgb(182 240 245 / .16), inset 0 0 7cqmin rgb(0 0 0 / .5); }
+  box-shadow: 0 0 0 1px #01040a, inset 0 1px 0 rgb(182 240 245 / .16), inset 0 0 7cqmin rgb(0 0 0 / .5); }
 /* Corner brackets, the cockpit's way of framing a screen. */
 .display::after { content: ''; position: absolute; inset: 1.3cqmin; pointer-events: none; opacity: .55;
   --c: var(--glow); --l: 3.2cqmin;
@@ -458,45 +479,48 @@ html, body { background: radial-gradient(120% 85% at 50% 0%, #0b1a22 0%, var(--v
     linear-gradient(var(--c), var(--c)) bottom right / var(--l) 1.5px, linear-gradient(var(--c), var(--c)) bottom right / 1.5px var(--l);
   background-repeat: no-repeat; }
 .feed-health[data-health="live"]::before { content: ''; display: inline-block; width: .6em; height: .6em; margin-right: .45em; border-radius: 50%;
-  background: #6dffb0; box-shadow: 0 0 .6em #6dffb0; vertical-align: .05em; animation: qw-live 2s ease-in-out infinite; }
+  background: #6dffb0; vertical-align: .05em; animation: qw-live 2s ease-in-out infinite; }
 @keyframes qw-live { 50% { opacity: .35; } }
-h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 0 .35em rgb(89 206 224 / .25)); }
+h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* Legends are words by the bezel, not drawn buttons (1.3.63). 1.3.59 framed
    each one as a rounded keycap, and beside a Cougar's own buttons that put a
    drawn button next to every real one: "the square rounded button ... clash"
    (Nicolas, 2026-12-18). A real MFD prints the legend and boxes it only when
-   it means something, so only the glow on the words is kept. */
+   it means something. The glow kept on the words went too (1.3.72): see
+   "crisp, not hazy" above. */
 .edge button:not(:disabled) { color: #b4ccd4; }
-.edge button:not(:disabled) svg { filter: drop-shadow(0 0 .3em rgb(89 206 224 / .4)); }
-.edge button:not(:disabled) b { text-shadow: 0 0 .5em rgb(89 206 224 / .35); }
 /* A switch that is on: still boxed the F/A-18 way, now lit green as the
-   deck's lamp is - amber stays the caution. Moving blinks amber. */
+   deck's lamp is - amber stays the caution. Moving blinks amber.
+   No halo (1.4.23): 1.3.72 kept a glow round a switch that was on, and on
+   the first real 5.0 evening the lit legends were the only soft things left
+   on the frame - "the quantum, safe, VTOL and map button still have the
+   glow we removed on others" (Nicolas, 2026-12-19). Lit is the box, the
+   fill and the colour; the box's 1px edge is drawn inset, so it is a line
+   and not a blur. */
 .edge button.on { color: #c9ffe0; }
-.edge button.on b { outline: none; padding: .1em .45em; border-radius: 0; color: #d8ffe9;
-  background: linear-gradient(180deg, rgb(95 240 160 / .32), rgb(95 240 160 / .1));
-  box-shadow: inset 0 0 0 1px rgb(95 240 160 / .75), 0 0 .9em rgb(95 240 160 / .35); }
-.edge button.on svg { stroke: #6dffb0; filter: drop-shadow(0 0 .35em rgb(95 240 160 / .6)); }
+.edge button.on b { outline: none; padding: .1em .45em; border-radius: 0; color: #e4fff0;
+  background: linear-gradient(180deg, rgb(95 240 160 / .4), rgb(95 240 160 / .16));
+  box-shadow: inset 0 0 0 1px rgb(95 240 160 / .85); }
+.edge button.on svg { stroke: #6dffb0; }
 .edge button.moving b { outline: none; padding: .1em .45em; border-radius: 0; color: #ffe2b8;
-  box-shadow: inset 0 0 0 1px #ffb054, 0 0 .9em rgb(255 176 84 / .45); background: rgb(255 176 84 / .18); }
+  box-shadow: inset 0 0 0 1px #ffb054; background: rgb(255 176 84 / .18); }
 .edge button.cue b { outline: none; padding: .1em .45em; border-radius: 0;
-  box-shadow: inset 0 0 0 1px var(--hot), 0 0 .9em rgb(89 206 224 / .55); }
+  box-shadow: inset 0 0 0 1px var(--hot); }
 @keyframes osb-cue { 50% { box-shadow: inset 0 0 0 1px transparent; } }
-.edge button.low svg { stroke: #ffb054; filter: drop-shadow(0 0 .35em rgb(255 176 84 / .55)); }
+.edge button.low svg { stroke: #ffb054; }
 /* What the game made of a press, on the legend itself (1.3.59). */
 .edge button { position: relative; }
 .edge button.answer-ok::after, .edge button.answer-no::after { content: attr(data-answer); position: absolute; left: 6%; right: 6%; bottom: 6%;
   padding: .2em 0; border-radius: 0; font-weight: 800; letter-spacing: .06em; font-size: .82em; color: #fff; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; animation: qw-answer 1.4s ease-out forwards; }
-.edge button.answer-ok::after { background: linear-gradient(180deg, #37b86c, #23894d); box-shadow: 0 0 .9em rgb(55 184 108 / .6); }
-.edge button.answer-no::after { background: linear-gradient(180deg, #f0a43a, #c9781a); box-shadow: 0 0 .9em rgb(240 164 58 / .6); }
+.edge button.answer-ok::after { background: linear-gradient(180deg, #37b86c, #23894d); }
+.edge button.answer-no::after { background: linear-gradient(180deg, #f0a43a, #c9781a); }
 
 @keyframes qw-answer { 0% { opacity: 0; transform: translateY(.3em); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 /* The top menu's keys and board. */
 .menu-keys { border-top-color: rgb(89 206 224 / .35); background: linear-gradient(rgb(89 206 224 / .1), transparent); }
-.menu-key svg { filter: drop-shadow(0 0 .35em rgb(89 206 224 / .5)); }
 .menu-key .lamp.on { background: linear-gradient(90deg, #4fd48a, #9dffc8); }
 .menu-line { transition: background-color 120ms ease; }
 .menu-line:nth-child(odd) { background: rgb(89 206 224 / .028); }
@@ -508,34 +532,33 @@ h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-backgrou
 #action { background: linear-gradient(180deg, rgb(89 206 224 / .06), transparent); }
 #callout { background: radial-gradient(ellipse at 50% 0%, rgb(89 206 224 / .14), transparent 65%), rgba(4, 7, 12, .985); border-radius: 2cqmin; }
 
-/* Drawn instruments: a gradient along each reading arc, a glow under it,
-   figures that catch the light. Warn and danger keep their own colours, and
+/* Drawn instruments: a gradient along each reading arc and figures that
+   catch the light. Warn and danger keep their own colours, and
    danger beats so it is seen from the corner of an eye. */
 #instrument .instruments .track { stroke: #0d2631; }
-#instrument .instruments .arc:not(.warn):not(.danger) { stroke: url(#qw-arc) var(--glow); filter: drop-shadow(0 0 4px rgb(89 206 224 / .6)); }
+#instrument .instruments .arc:not(.warn):not(.danger) { stroke: url(#qw-arc) var(--glow); }
 #instrument .instruments .arc.danger, #instrument .instruments text.danger { animation: qw-danger 1.1s ease-in-out infinite; }
 @keyframes qw-danger { 50% { opacity: .45; } }
-#instrument .instruments text.big { fill: url(#qw-figure) #e1f6ff; filter: drop-shadow(0 0 5px rgb(89 206 224 / .45)); }
-#instrument .instruments .needle { filter: drop-shadow(0 0 3px rgb(182 240 245 / .8)); }
+#instrument .instruments text.big { fill: url(#qw-figure) #e1f6ff; }
 #instrument .instruments .hull { fill: url(#qw-hull) #16313d; }
-#instrument .instruments .fill:not(.warn):not(.sold):not(.dim) { filter: drop-shadow(0 0 3px rgb(89 206 224 / .5)); }
 #instrument .instruments .cell, #instrument .instruments .gun-row, #instrument .instruments .tape { fill: rgb(10 30 40 / .7); }
 /* Status words as pills. */
-#instrument .instrument-status .state { text-shadow: 0 0 .6em rgb(89 206 224 / .5); }
-#instrument .instrument-status .warning { background: linear-gradient(180deg, #ffc777, #f29a2e); box-shadow: 0 0 .8em rgb(255 176 84 / .45); border-radius: .35em; }
+#instrument .instrument-status .warning { background: linear-gradient(180deg, #ffc777, #f29a2e); border-radius: .35em; }
 #instrument .instrument-status .mode { border-radius: .35em; background: rgb(89 206 224 / .1); border-color: rgb(89 206 224 / .45); }
-/* The caution panel: lit like lamps, the major ones glowing. A lamp the
-   game flashes flashes, once a second (1.3.59). */
+/* The caution panel: lit like lamps. A lamp the game flashes flashes, once a
+   second (1.3.59). Lit is the fill and the border, not a halo (1.4.36): the
+   amber and red halos were the last blur on POWER, and a caution is already
+   an amber block among dark ones. */
 #instrument .lamp { border-radius: 1px; background: linear-gradient(180deg, #0b161c, #050a0c); box-shadow: inset 0 1px 0 rgb(255 255 255 / .04); }
 #instrument .lamp.nominal { color: #84ebb0; border-color: rgb(79 212 138 / .38); background: linear-gradient(180deg, rgb(79 212 138 / .2), rgb(79 212 138 / .05)); }
-#instrument .lamp.minor { color: #2a1700; border-color: #ffc777; background: linear-gradient(180deg, #ffc777, #f29a2e); box-shadow: 0 0 .8em rgb(255 176 84 / .5); }
-#instrument .lamp.major { border-color: #ff8a7e; background: linear-gradient(180deg, #ff6f61, #c8281e); box-shadow: 0 0 1em rgb(255 90 77 / .65); }
+#instrument .lamp.minor { color: #2a1700; border-color: #ffc777; background: linear-gradient(180deg, #ffc777, #f29a2e); }
+#instrument .lamp.major { border-color: #ff8a7e; background: linear-gradient(180deg, #ff6f61, #c8281e); }
 #instrument .lamp.flash { animation: qw-lamp-flash 1s steps(1, end) infinite; }
-@keyframes qw-lamp-flash { 50% { background: #0b161c; color: var(--dim); box-shadow: none; } }
+@keyframes qw-lamp-flash { 50% { background: #0b161c; color: var(--dim); } }
 
 
 /* LOADOUT (1.3.60): the F/A-18 stores page. The ship is a flat planform with
-   its outline glowing (the drop-shadows draw the outline: the canvas is
+   its outline lit (the 1px drop-shadows draw the outline: the canvas is
    transparent round the silhouette); stations are boxes round it with a
    line to the hardpoint. Green ready, amber powered and not ready, dim off,
    a dashed box for a station the stream does not list; the weapon group's
@@ -549,7 +572,7 @@ h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-backgrou
 .loadout { position: relative; flex: 1 1 0; min-height: 24cqh; }
 #mfd[data-screen="loadout"] #title, #mfd[data-screen="missiles"] #title { font-size: clamp(11px, 3cqw, 22px); margin: 0; }
 .loadout-model { position: absolute; left: 27%; width: 46%; top: 0; bottom: 0; }
-.loadout-model canvas { filter: drop-shadow(0 0 1px #8fe6f2) drop-shadow(0 0 1px #59cee0) drop-shadow(0 0 6px rgb(89 206 224 / .45)); }
+.loadout-model canvas { filter: drop-shadow(0 0 1px #8fe6f2) drop-shadow(0 0 1px #59cee0); }
 .loadout-stations { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; font-family: inherit; }
 .loadout.empty { display: flex; align-items: center; justify-content: center; height: auto; min-height: 16cqh; }
 .loadout-note { color: var(--muted); text-align: center; font-size: clamp(9px, 2.6cqmin, 18px); margin: 0 6%; }
@@ -559,12 +582,12 @@ h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-backgrou
 .loadout-stations .station.mixed { stroke: #ffb054; stroke-dasharray: 5 3; }
 .loadout-stations .station.unlisted { stroke-dasharray: 3 4; opacity: .7; }
 .loadout-stations .station.rack { stroke: #4b7d93; }
-.loadout-stations .station.group { stroke-width: 2.6; filter: drop-shadow(0 0 4px rgb(79 212 138 / .7)); }
+.loadout-stations .station.group { stroke-width: 2.6; }
 .loadout-stations .leader { fill: none; stroke: #3f6b7d; stroke-width: 1; }
 .loadout-stations .leader.ready { stroke: rgb(79 212 138 / .7); }
 .loadout-stations .leader.held, .loadout-stations .leader.mixed { stroke: rgb(255 176 84 / .7); }
 .loadout-stations .hardpoint { fill: #0d1c22; stroke: #6f9fb3; stroke-width: 1.2; }
-.loadout-stations .hardpoint.ready { fill: #4fd48a; stroke: none; filter: drop-shadow(0 0 3px #4fd48a); }
+.loadout-stations .hardpoint.ready { fill: #4fd48a; stroke: none; }
 .loadout-stations .hardpoint.held, .loadout-stations .hardpoint.mixed { fill: #ffb054; stroke: none; }
 .loadout-stations .hardpoint.rack { fill: #12313d; stroke: var(--glow); }
 .loadout-stations text { stroke: none; fill: var(--ink); font-weight: 700; letter-spacing: .04em; }
@@ -573,7 +596,7 @@ h1 { background: linear-gradient(180deg, #ffffff 20%, #9fe3ee); -webkit-backgrou
 .loadout-stations text.sta-state.ready { fill: #4fd48a; }
 .loadout-stations text.sta-state.held, .loadout-stations text.sta-state.mixed { fill: #ffb054; }
 p.read-line.loadout-foot { justify-content: center; }
-.loadout-stations .missile-dot { fill: #c9f7fb; stroke: #0a1a20; stroke-width: 1; filter: drop-shadow(0 0 2px rgb(89 206 224 / .8)); }
+.loadout-stations .missile-dot { fill: #c9f7fb; stroke: #0a1a20; stroke-width: 1; }
 
 /* A crowded menu (more than five entries, 1.3.61) keeps to one row of
    legends and tighter lines, so Live's eight fit without a scroll. */

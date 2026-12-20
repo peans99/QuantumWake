@@ -65,6 +65,15 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
     /// </summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// <see cref="Wait"/>, unless a test says otherwise. A property rather
+    /// than a constant because the tests' stand-in for the game is a real
+    /// HTTP/2 server: on a slow CI runner (run 50636009449, the suite at
+    /// 1 m 48 s instead of 1 m 10 s) its first answer took over a second, and
+    /// two tests about what the game answered failed on the fallback instead.
+    /// </summary>
+    public TimeSpan WaitFor { get; init; } = Wait;
+
     /// <summary>The list is read again at most this often when a press finds it missing or from another build.</summary>
     public static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
 
@@ -104,8 +113,50 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
     }
 
     /// <summary>The route against the list as kept, without asking the game anything.</summary>
+    /// <remarks>
+    /// This is where a press is sent first, and nothing more: the list says
+    /// what the game <em>can</em> run, not that it will. The pages ask
+    /// <see cref="Runs"/> before they promise a command needs no key.
+    /// </remarks>
     public RouteChoice Offer(string map, string name, double holdSeconds = 0) =>
         Choose(actions.Enabled, actions.Known(), map, name, holdSeconds);
+
+    /// <summary>The game has run a press for the app on the installed build (<see cref="TelemetryActionService.Proof"/>).</summary>
+    public bool Proven => actions.Proof() is not null;
+
+    /// <summary>
+    /// Whether a page may say the game runs this, so it needs no key (1.4.21):
+    /// on the list as it is pressed, <b>and</b> proven on this build.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The list alone is not enough. On the first real 5.0 evening
+    /// (2026-12-19) the game answered <c>ListTriggerableActions</c> with all
+    /// 191 actions, the doors among them, while its user.cfg had no actions
+    /// line and Game Telemetry Actions had never run a press. The pages took
+    /// the list at its word: the free-key finder offered the doors no key, the
+    /// deck marked them GAME, and every press went to a game that would not run
+    /// it and then to a key that did not exist. "Still can't map the door"
+    /// (Nicolas). 1.4.3 already asked for proof before taking keys
+    /// <em>off</em> (<see cref="GameRunsKeys.NotYet"/>); this asks for the
+    /// same before withholding one.
+    /// </para>
+    /// <para>
+    /// A key given before the proof is then one of the app's chords on an
+    /// action the game runs, which the "Pressed by the game" card finds and
+    /// offers to take off (<see cref="GameRunsKeys.Find"/>).
+    /// </para>
+    /// </remarks>
+    public bool Runs(string map, string name, double holdSeconds = 0) =>
+        Offer(map, name, holdSeconds).Game && Proven;
+
+    /// <summary>On the list but not proven yet (1.4.21): the game can run it once Game Telemetry Actions is on.</summary>
+    public bool OnceSwitchedOn(string map, string name, double holdSeconds = 0) =>
+        Offer(map, name, holdSeconds).Game && !Proven;
+
+    /// <summary>The way to let the game run actions, in the words the pages use (1.4.21).</summary>
+    public const string SwitchHelp =
+        "turn on Game Telemetry Actions in Star Citizen (Options, Comms, FOIP, VR & Head Tracking), or add the actions line to its user.cfg";
 
     /// <summary>
     /// Has the game run the action if it can. <see cref="GameRun.UseKey"/> means
@@ -128,7 +179,7 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
             return GameRunResult.Key("the game's telemetry is not streaming");
 
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        wait.CancelAfter(Wait);
+        wait.CancelAfter(WaitFor);
         TriggerOutcome outcome;
         try
         {
@@ -155,10 +206,14 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
             default:
                 // FAILED, HOLD_NOT_ALLOWED or no status: the game did not run
                 // it, so the key is pressed. What FAILED covers is not
-                // documented; a game with Game Telemetry Actions off has not
-                // been seen answering yet (docs/telemetry.md).
+                // documented, and what a game with Game Telemetry Actions off
+                // answers has still not been seen (docs/telemetry.md). So when
+                // nothing has ever run on this build, the likeliest reason is
+                // the switch, and the answer says so - an assumption, worded
+                // as one, until a real refusal is recorded.
                 logger.LogInformation("Game action {Action} answered {Status}; pressing the key instead", choice.Name, outcome.Status);
-                return GameRunResult.Key(outcome.Message);
+                return GameRunResult.Key(Proven ? outcome.Message
+                    : $"the game did not run it ({outcome.Status?.ToString() ?? "no status"}), and it has never run one for the app on this build: Game Telemetry Actions is probably off. To let it, {SwitchHelp}");
         }
     }
 
@@ -170,6 +225,28 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
         TriggerStatus.RateLimited => "too soon",
         _ => "refused",
     };
+
+    /// <summary>
+    /// Reads the list while the game streams, when it is missing or from
+    /// another build (1.4.3). Until then it was read only when a press found it
+    /// so, and an install whose pilot never pressed anything with the stream up
+    /// kept no list at all: the deck page offered keys for every command, the
+    /// game's own included. Asking for the list is not a game action, so the
+    /// rule against anything on a timer does not reach it.
+    /// </summary>
+    /// <summary>
+    /// Telemetry is on but the game's list is missing or from another build
+    /// (1.4.3): which commands need a key cannot be told yet, so pages say so
+    /// before handing out chords the game may not need.
+    /// </summary>
+    public bool ListUnknown => actions.Enabled && actions.Known() is var k && (k.Actions.Count == 0 || !k.Current);
+
+    public void ReadListWhileStreaming()
+    {
+        if (!actions.Enabled || telemetry?.Fresh() is null) return;
+        var known = actions.Known();
+        if (known.Actions.Count == 0 || !known.Current) RefreshSoon();
+    }
 
     private void RefreshSoon()
     {
@@ -190,5 +267,18 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
                 logger.LogDebug(e, "Reading the game's action list again failed");
             }
         });
+    }
+}
+
+/// <summary>Looks every few seconds whether the game's list wants reading (1.4.3); see <see cref="GameRoute.ReadListWhileStreaming"/>.</summary>
+public sealed class GameListWatch(GameRoute route, TimeProvider? clock = null) : BackgroundService
+{
+    public static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Every, clock ?? TimeProvider.System);
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            route.ReadListWhileStreaming();
     }
 }

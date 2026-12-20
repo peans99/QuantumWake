@@ -1,0 +1,158 @@
+guns	seat_general/v_toggle_guns_mode	gun mode
+guns	seat_general/v_toggle_guns_mode	[switch to|go to|enter|set|engage] (gun|guns|gunnery|weapon|weapons) mode
+guns	seat_general/v_toggle_guns_mode	weapons hot
+mining	seat_general/v_toggle_mining_mode	mining mode
+mining	seat_general/v_toggle_mining_mode	[switch to|go to|enter|set|engage] mining mode
+mining	seat_general/v_toggle_mining_mode	switch to mining
+salvage	seat_general/v_toggle_salvage_mode	salvage mode
+salvage	seat_general/v_toggle_salvage_mode	[switch to|go to|enter|set|engage] salvage mode
+salvage	seat_general/v_toggle_salvage_mode	switch to salvage
+industrial	seat_general/v_cycle_industrial_mode	next mode
+industrial	seat_general/v_cycle_industrial_mode	next [industrial|operator] mode
+industrial	seat_general/v_cycle_industrial_mode	(cycle|change|switch) [the] (industrial|operator) (mode|modes)
+industrial	seat_general/v_cycle_industrial_mode	cycle (mode|modes)
+industrial	seat_general/v_cycle_industrial_mode	industrial mode
+scanmode	seat_general/v_toggle_scan_mode	scan mode
+scanmode	seat_general/v_toggle_scan_mode	[switch to|go to|enter|set|engage] (scan|scanning) mode
+scanmode	seat_general/v_toggle_scan_mode	switch to scanning
+quantum	seat_general/v_toggle_quantum_mode	quantum mode
+quantum	seat_general/v_toggle_quantum_mode	[switch to|go to|enter|set|engage] quantum [drive] mode
+quantum	seat_general/v_toggle_quantum_mode	switch to quantum
+combat	spaceship_movement/v_master_mode_set_scm	combat mode
+combat	spaceship_movement/v_master_mode_set_scm	[switch to|go to|enter|set|engage] (combat|S C M) mode
+combat	spaceship_movement/v_master_mode_set_scm	switch to (combat|S C M)
+combat	spaceship_movement/v_master_mode_set_scm	S C M
+nav	spaceship_movement/v_master_mode_set_nav	nav mode
+nav	spaceship_movement/v_master_mode_set_nav	[switch to|go to|enter|set|engage] (nav|navigation) mode
+nav	spaceship_movement/v_master_mode_set_nav	switch to (nav|navigation)
+ping	spaceship_radar/v_invoke_ping	ping
+ping	spaceship_radar/v_invoke_ping	[radar] ping
+ping	spaceship_radar/v_invoke_ping	send [a|out a] [radar] ping
+ping	spaceship_radar/v_invoke_ping	scan [the] area
+ping	spaceship_radar/v_invoke_ping	scan
+scanobject	spaceship_scanning/v_scanning_trigger_scan	scan target
+scanobject	spaceship_scanning/v_scanning_trigger_scan	scan [the|that] (target|object|contact|ship)
+laser	spaceship_mining/v_toggle_mining_laser_fire	toggle laser
+laser	spaceship_mining/v_toggle_mining_laser_fire	(toggle|fire|stop|start) [the] [mining] laser
+laser	spaceship_mining/v_toggle_mining_laser_fire	[mining] laser (on|off)
+lasertype	spaceship_mining/v_toggle_mining_laser_type	switch laser
+lasertype	spaceship_mining/v_toggle_mining_laser_type	switch [the] laser [type|mode]
+lasertype	spaceship_mining/v_toggle_mining_laser_type	(fracture|fracturing|extraction|extract) mode
+lasertype	spaceship_mining/v_toggle_mining_laser_type	switch to (fracture|fracturing|extraction)
+beam	spaceship_mining/v_mining_use_permanent_modifier	toggle beam
+beam	spaceship_mining/v_mining_use_permanent_modifier	(toggle|switch) [the] beam
+beam	spaceship_mining/v_mining_use_permanent_modifier	beam (high|low)
+module1	spaceship_mining/v_mining_use_consumable1	module one
+module1	spaceship_mining/v_mining_use_consumable1	[activate|use|fire|trigger] [mining] module one
+module1	spaceship_mining/v_mining_use_consumable1	first module
+module2	spaceship_mining/v_mining_use_consumable2	module two
+module2	spaceship_mining/v_mining_use_consumable2	[activate|use|fire|trigger] [mining] module two
+module2	spaceship_mining/v_mining_use_consumable2	second module
+module3	spaceship_mining/v_mining_use_consumable3	module three
+module3	spaceship_mining/v_mining_use_consumable3	[activate|use|fire|trigger] [mining] module three
+module3	spaceship_mining/v_mining_use_consumable3	third module
+powerup	spaceship_mining/v_increase_mining_throttle	more power
+powerup	spaceship_mining/v_increase_mining_throttle	(more|increase|raise) [laser|mining] power
+powerup	spaceship_mining/v_increase_mining_throttle	(laser|mining) power up
+powerup	spaceship_mining/v_increase_mining_throttle	increase [the] [laser|mining] throttle
+powerdown	spaceship_mining/v_decrease_mining_throttle	less power
+powerdown	spaceship_mining/v_decrease_mining_throttle	(less|decrease|reduce) [laser|mining] power
+powerdown	spaceship_mining/v_decrease_mining_throttle	(laser|mining) power down
+powerdown	spaceship_mining/v_decrease_mining_throttle	decrease [the] [laser|mining] throttle
+jettison	spaceship_mining/v_jettison_volatile_cargo	jettison cargo
+jettison	spaceship_mining/v_jettison_volatile_cargo	(jettison|dump|eject|drop) [the|all|all the|our] cargo
+opendoors	spaceship_general/v_open_all_doors	open all doors
+opendoors	spaceship_general/v_open_all_doors	open [all] [the] doors
+opendoors	spaceship_general/v_open_all_doors	open all the doors
+closedoors	spaceship_general/v_close_all_doors	close all doors
+closedoors	spaceship_general/v_close_all_doors	(close|shut) [all] [the] doors
+closedoors	spaceship_general/v_close_all_doors	(close|shut) all the doors
+atc	spaceship_movement/v_atc_request	request landing
+atc	spaceship_movement/v_atc_request	request (landing|departure|takeoff|take off|clearance|landing clearance|permission to land)
+atc	spaceship_movement/v_atc_request	(call|contact|hail) [the] tower
+geardown	spaceship_movement/v_deploy_landing_system	gear down
+geardown	spaceship_movement/v_deploy_landing_system	[landing] gear down
+geardown	spaceship_movement/v_deploy_landing_system	(deploy|lower|drop) [the] [landing] gear
+gearup	spaceship_movement/v_retract_landing_system	gear up
+gearup	spaceship_movement/v_retract_landing_system	[landing] gear up
+gearup	spaceship_movement/v_retract_landing_system	(retract|raise) [the] [landing] gear
+geartoggle	spaceship_movement/v_toggle_landing_system	toggle landing gear
+geartoggle	spaceship_movement/v_toggle_landing_system	toggle [the] [landing] gear
+shields	spaceship_power/v_engineering_assignment_shields_max	power to shields
+shields	spaceship_power/v_engineering_assignment_shields_max	[full|max|maximum|all] power to [the] (shield|shields)
+shields	spaceship_power/v_engineering_assignment_shields_max	(shield|shields) to (max|maximum|full)
+shields	spaceship_power/v_engineering_assignment_shields_max	(max|maximum|full|maximize) [the] (shield|shields)
+shieldsup	spaceship_power/v_engineering_assignment_shields_increase	increase shields
+shieldsup	spaceship_power/v_engineering_assignment_shields_increase	(increase|raise|boost) [the] (shield|shields) [power]
+shieldsup	spaceship_power/v_engineering_assignment_shields_increase	more power to [the] (shield|shields)
+shieldsup	spaceship_power/v_engineering_assignment_shields_increase	more (shield|shields)
+shieldsup	spaceship_power/v_engineering_assignment_shields_increase	(shield|shields) (up|power up)
+shieldsdown	spaceship_power/v_engineering_assignment_shields_decrease	decrease shields
+shieldsdown	spaceship_power/v_engineering_assignment_shields_decrease	(decrease|lower|reduce) [the] (shield|shields) [power]
+shieldsdown	spaceship_power/v_engineering_assignment_shields_decrease	less power to [the] (shield|shields)
+shieldsdown	spaceship_power/v_engineering_assignment_shields_decrease	less (shield|shields)
+shieldsdown	spaceship_power/v_engineering_assignment_shields_decrease	(shield|shields) (down|power down)
+shieldsmin	spaceship_power/v_engineering_assignment_shields_min	minimum shields
+shieldsmin	spaceship_power/v_engineering_assignment_shields_min	(min|minimum|minimize) [the] (shield|shields)
+shieldsmin	spaceship_power/v_engineering_assignment_shields_min	(shield|shields) to (min|minimum)
+shieldsmin	spaceship_power/v_engineering_assignment_shields_min	minimum power to [the] (shield|shields)
+weapons	spaceship_power/v_engineering_assignment_weapons_max	power to weapons
+weapons	spaceship_power/v_engineering_assignment_weapons_max	[full|max|maximum|all] power to [the] (weapon|weapons|guns)
+weapons	spaceship_power/v_engineering_assignment_weapons_max	(weapon|weapons) to (max|maximum|full)
+weaponsup	spaceship_power/v_engineering_assignment_weapons_increase	more power to weapons
+weaponsup	spaceship_power/v_engineering_assignment_weapons_increase	more power to [the] (weapon|weapons|guns)
+weaponsup	spaceship_power/v_engineering_assignment_weapons_increase	(increase|boost) [the] (weapon|weapons) power
+weaponsdown	spaceship_power/v_engineering_assignment_weapons_decrease	less power to weapons
+weaponsdown	spaceship_power/v_engineering_assignment_weapons_decrease	less power to [the] (weapon|weapons|guns)
+weaponsdown	spaceship_power/v_engineering_assignment_weapons_decrease	(decrease|reduce|lower) [the] (weapon|weapons) power
+engines	spaceship_power/v_engineering_assignment_engine_max	power to engines
+engines	spaceship_power/v_engineering_assignment_engine_max	[full|max|maximum|all] power to [the] (engine|engines|thrusters)
+engines	spaceship_power/v_engineering_assignment_engine_max	(engine|engines) to (max|maximum|full)
+enginesup	spaceship_power/v_engineering_assignment_engine_increase	more power to engines
+enginesup	spaceship_power/v_engineering_assignment_engine_increase	more power to [the] (engine|engines|thrusters)
+enginesup	spaceship_power/v_engineering_assignment_engine_increase	(increase|boost) [the] (engine|engines) power
+enginesdown	spaceship_power/v_engineering_assignment_engine_decrease	less power to engines
+enginesdown	spaceship_power/v_engineering_assignment_engine_decrease	less power to [the] (engine|engines|thrusters)
+enginesdown	spaceship_power/v_engineering_assignment_engine_decrease	(decrease|reduce|lower) [the] (engine|engines) power
+powerreset	spaceship_power/v_engineering_assignment_reset	balance power
+powerreset	spaceship_power/v_engineering_assignment_reset	(reset|balance|equalize) [the] power
+powerreset	spaceship_power/v_engineering_assignment_reset	reset [the] [power] assignments
+powerreset	spaceship_power/v_engineering_assignment_reset	power (reset|balanced)
+shieldfront	spaceship_defensive/v_shield_raise_level_forward	front shields
+shieldfront	spaceship_defensive/v_shield_raise_level_forward	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] [power to] [the] (front|forward|fore|nose|frontal) (shield|shields)
+shieldfront	spaceship_defensive/v_shield_raise_level_forward	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] (shield|shields) [power] [to] [the] (front|forward|fore|nose|frontal)
+shieldback	spaceship_defensive/v_shield_raise_level_back	rear shields
+shieldback	spaceship_defensive/v_shield_raise_level_back	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] [power to] [the] (back|rear|aft|stern) (shield|shields)
+shieldback	spaceship_defensive/v_shield_raise_level_back	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] (shield|shields) [power] [to] [the] (back|rear|aft|stern)
+shieldleft	spaceship_defensive/v_shield_raise_level_left	left shields
+shieldleft	spaceship_defensive/v_shield_raise_level_left	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] [power to] [the] (left|port) (shield|shields)
+shieldleft	spaceship_defensive/v_shield_raise_level_left	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] (shield|shields) [power] [to] [the] (left|port)
+shieldright	spaceship_defensive/v_shield_raise_level_right	right shields
+shieldright	spaceship_defensive/v_shield_raise_level_right	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] [power to] [the] (right|starboard) (shield|shields)
+shieldright	spaceship_defensive/v_shield_raise_level_right	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] (shield|shields) [power] [to] [the] (right|starboard)
+shieldtop	spaceship_defensive/v_shield_raise_level_up	top shields
+shieldtop	spaceship_defensive/v_shield_raise_level_up	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] [power to] [the] (top|dorsal|upper) (shield|shields)
+shieldtop	spaceship_defensive/v_shield_raise_level_up	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] (shield|shields) [power] [to] [the] (top|dorsal|upper)
+shieldbottom	spaceship_defensive/v_shield_raise_level_down	bottom shields
+shieldbottom	spaceship_defensive/v_shield_raise_level_down	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] [power to] [the] (bottom|belly|ventral|underside) (shield|shields)
+shieldbottom	spaceship_defensive/v_shield_raise_level_down	[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move] (shield|shields) [power] [to] [the] (bottom|belly|ventral|underside)
+shieldreset	spaceship_defensive/v_shield_reset_level	balance shields
+shieldreset	spaceship_defensive/v_shield_reset_level	(reset|balance|equalize|center|centre|level) [the] (shield|shields) [faces|levels]
+shieldreset	spaceship_defensive/v_shield_reset_level	even out [the] (shield|shields)
+shieldreset	spaceship_defensive/v_shield_reset_level	(shield|shields) (reset|balanced|even)
+shieldson	spaceship_power/v_power_set_shields_on	shields on
+shieldson	spaceship_power/v_power_set_shields_on	(shield|shields) (on|online)
+shieldson	spaceship_power/v_power_set_shields_on	turn [the] (shield|shields) on
+shieldson	spaceship_power/v_power_set_shields_on	turn on [the] (shield|shields)
+shieldson	spaceship_power/v_power_set_shields_on	(enable|activate) [the] (shield|shields)
+shieldsoff	spaceship_power/v_power_set_shields_off	shields off
+shieldsoff	spaceship_power/v_power_set_shields_off	(shield|shields) (off|offline)
+shieldsoff	spaceship_power/v_power_set_shields_off	turn [the] (shield|shields) off
+shieldsoff	spaceship_power/v_power_set_shields_off	turn off [the] (shield|shields)
+shieldsoff	spaceship_power/v_power_set_shields_off	(disable|deactivate|kill|drop) [the] (shield|shields)
+shieldstoggle	spaceship_power/v_power_toggle_shields	toggle shields
+shieldstoggle	spaceship_power/v_power_toggle_shields	toggle [the] (shield|shields)
+selfdestruct	spaceship_general/v_self_destruct	self destruct
+selfdestruct	spaceship_general/v_self_destruct	[initiate|start|begin|activate|engage] self destruct [sequence]
+abortdestruct	spaceship_general/v_self_destruct	abort self destruct
+abortdestruct	spaceship_general/v_self_destruct	(abort|stop|cancel|halt) [the] self destruct [sequence]

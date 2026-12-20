@@ -171,10 +171,16 @@ public sealed class VoiceCommandService(
             return;
         }
 
+        // The same words press the on-foot or driving map's action where the
+        // pilot is (1.4.61): the game's route is asked by map, and the seat's
+        // mobiGlas is not one it runs for a pilot standing in a hangar.
+        var frame = telemetry?.Fresh();
+        command = command.In(StreamDeckSituation.Of(frame));
+
         // With telemetry on and fresh, a command whose result the game reports
         // checks it first (1.2.72): already there presses nothing, and the
         // other way may use the toggle when its own action has no key.
-        var chosen = VoiceStateGuards.Choose(command, telemetry?.Fresh(), PlanFor);
+        var chosen = VoiceStateGuards.Choose(command, frame, PlanFor);
         if (chosen.Plan is not { } plan)
         {
             Say(settings, command.Reply);
@@ -212,10 +218,20 @@ public sealed class VoiceCommandService(
         PressKey(heard, settings, command, plan, via, "");
     }
 
-    /// <summary>Whether the game's list, as kept, runs this command as voice presses it (1.3.54).</summary>
+    /// <summary>
+    /// Whether the game runs this command as voice presses it (1.3.54): on its
+    /// list and proven on this build (1.4.21, <see cref="GameRoute.Runs"/>), so
+    /// a command the list names while the game's actions are off is still
+    /// offered a key.
+    /// </summary>
     private bool ByGame(VoiceCommand c) =>
-        route is not null && route.Offer(c.ActionMap, c.Action,
-            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds)).Game;
+        route is not null && route.Runs(c.ActionMap, c.Action,
+            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds));
+
+    /// <summary>On the game's list, not yet proven (1.4.21): the game can run it once Game Telemetry Actions is on.</summary>
+    private bool OnceSwitchedOn(VoiceCommand c) =>
+        route is not null && route.OnceSwitchedOn(c.ActionMap, c.Action,
+            VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds));
 
     private static (string Map, string Name)? SplitAction(string? id)
     {
@@ -274,9 +290,19 @@ public sealed class VoiceCommandService(
     public KeyPlan PlanFor(VoiceCommand command) =>
         VoiceBinding.Plan(command, library.GameCommodities.Controls.Catalogue, Profile()) with { Action = $"{command.ActionMap}/{command.Action}" };
 
-    /// <summary>Keys proposed for the commands that have none; nothing is written until the page sends them to /api/controls/bindings.</summary>
-    public IReadOnlyList<SpareKey> SpareKeys() =>
-        VoiceBinding.SpareKeys(VoiceCommands.All, library.GameCommodities.Controls.Catalogue, Profile(), Promised());
+    /// <summary>
+    /// Keys proposed for the commands that have none; nothing is written until
+    /// the page sends them to /api/controls/bindings. Only commands switched on
+    /// and not run by the game itself (1.4.61): with 142 commands a pass over
+    /// all of them gave chords to commands the game runs, which the page then
+    /// dropped, and ran the free list down for the ones that needed them.
+    /// </summary>
+    public IReadOnlyList<SpareKey> SpareKeys()
+    {
+        var settings = store.Current;
+        return VoiceBinding.SpareKeys(VoiceCommands.All.Where(c => !settings.IsOff(c.Id) && !ByGame(c)),
+            library.GameCommodities.Controls.Catalogue, Profile(), Promised());
+    }
 
     /// <summary>The live keybinding profile, for the MFD's check of which Cougar buttons the game reads (1.2.80).</summary>
     public ControlProfile? CurrentProfile() => Profile();
@@ -373,7 +399,8 @@ public sealed class VoiceCommandService(
             heard = [.. _log];
         }
         // Not offered a key when the game runs it for itself (1.3.54).
-        var spare = SpareKeys().Where(k => !ByGame(k.Command)).ToList();
+        var spare = SpareKeys().ToList();
+        var spareFor = spare.ToDictionary(k => k.Command.Id, k => k.Shown);
         var stick = settings.ButtonDevice is { } guid && joysticks.Available
             ? joysticks.Devices().FirstOrDefault(d => string.Equals(d.Guid, guid, StringComparison.OrdinalIgnoreCase))
             : null;
@@ -408,6 +435,7 @@ public sealed class VoiceCommandService(
                 return new
                 {
                     c.Id,
+                    c.Group,
                     c.Phrase,
                     also = c.Examples(),
                     c.Confirm,
@@ -416,11 +444,13 @@ public sealed class VoiceCommandService(
                     key = plan.Shown,
                     canPress = plan.CanPress,
                     game = ByGame(c),
+                    gameOnceOn = OnceSwitchedOn(c),
                     why = plan.Why,
                     fromProfile = plan.FromProfile,
                     says = SpokenFor(c),
                     voice = voice?.VoiceFor(SpokenFor(c)),
                     guard = Guard(c),
+                    spare = spareFor.GetValueOrDefault(c.Id),
                 };
             }),
             heard = heard.Select(h => new { at = h.At, h.Text, confidence = Math.Round(h.Confidence, 2), h.Outcome, h.Command }),
@@ -439,7 +469,8 @@ public sealed record VoiceSettingsBody(
     double? MinConfidence = null,
     bool? Replies = null,
     string? Command = null,
-    bool? On = null);
+    bool? On = null,
+    IReadOnlyList<string>? Commands = null);
 
 public static class VoiceCommandEndpoints
 {
@@ -453,16 +484,21 @@ public static class VoiceCommandEndpoints
                 return Results.Problem($"no trigger called '{t}'", statusCode: 400);
             if (body.Command is { } id && VoiceCommands.Find(id) is null)
                 return Results.Problem($"no command called '{id}'", statusCode: 400);
+            if (body.Commands?.FirstOrDefault(c => VoiceCommands.Find(c) is null) is { } unknown)
+                return Results.Problem($"no command called '{unknown}'", statusCode: 400);
             if (body.Key is { Length: > 0 } key && !GameKeys.CanPress(key))
                 return Results.Problem($"no key called '{key}'", statusCode: 400);
             store.Change(s =>
             {
                 var off = (s.Off ?? []).ToList();
-                if (body.Command is { } c && body.On is { } on)
-                {
-                    off.Remove(c);
-                    if (!on) off.Add(c);
-                }
+                // One command, or a whole folder at once from the page (1.4.61).
+                var named = (body.Commands ?? []).Concat(body.Command is { } one ? [one] : []);
+                if (body.On is { } on)
+                    foreach (var c in named)
+                    {
+                        off.Remove(c);
+                        if (!on) off.Add(c);
+                    }
                 return s with
                 {
                     // A yes on a copy that cannot listen or press is kept as a no,

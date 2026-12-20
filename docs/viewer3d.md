@@ -132,10 +132,91 @@ drawing one for every display refresh - as the view first did - kept up to
 moving. The view now draws on change only; left still, it draws nothing, which
 leaves the card to the game when both are running.
 
+## The outline traced from a model
+
+A hull whose files carry no picture of its own (36 names on 5.0, the
+Constellation Mk V Centaurus among them, docs/datacore.md) is drawn on the
+Now page, the MFD's FLIGHT, SHIELDS, SHIP and Target pages, the cockpit
+display (its ship and its Target card), and the Fleet, Hangar gallery and
+Garage cards (1.4.48) by an outline traced from this same model: `HullSilhouette` in
+`Quantumwake.Core/GameData`, served by `/api/fleet/outline/<class>`. It reads
+the packed meshes above, assembles the stock loadout the way `attach` does
+(a port's helper name first, then its own; an empty mount passes its parts
+down; the scene endpoint's rule for which parts show) and fills the
+triangles from above. It is made on the server and kept, not drawn in the
+page: the outline is on tablets, phones and a window beside the game, where
+a 50 MB hull and a WebGL context for a 236-pixel shape would cost more than
+the shape, and the digest never opens a model. Node parents can come after
+their children - the Mk V's `geo_body`, node 0, hangs from node 151 - so
+transforms are resolved by following the parent, not by table order.
+
+A target is drawn by it only when the reader gives the lock a class: a
+printed name, or a guess at 60% or better, the rule the Target page already
+had for icons. A guess is drawn fainter on the MFD (70%) and the cockpit
+display (60%), beside words that say "Likely"; odds closer than that give no
+class, and the plain mark or no picture stays. A Fleet card learns from
+`X-Outline-From` whether it got a trace and says so in its title rather than
+calling it the game's silhouette.
+
+### Many at once
+
+The Fleet page asks for every card's outline together. On a copy of a real
+install's data (23 hulls flown, 12 without an icon), all twelve first traces
+at once, with the model catalogue already loaded, took 2.0 s and put the
+server's working set up 1.0 GB (1.46 to 2.46 GB); four at a time 3.0 s and
+0.7 GB; two at a time 4.9 s and 0.5 GB (1.28 to 1.82). With the catalogue
+still to load the first time, about 5 s of the wait whatever the limit, it
+was 10.6 s and 3.1 GB all at once against 9.2 s and 1.8 GB two at a time.
+One at a time, a first trace of those twelve took 0.25 to 1.26 s. Nothing
+else waited in any run: a status request polled every 100 ms never took over
+213 ms. It happens once per hull per patch, on a machine that may be running
+the game, so `ModelLibrary` traces two at a time (`OnceEach`, 1.4.48): a
+fleet of dozens costs seconds, not gigabytes. A hull traced before is a file
+and skips the queue; the second visit answered all twelve in under 30 ms.
+
+### Not on the Hangar's scale drawing
+
+The Hangar's *To scale* view fits each picture into the bounding box the
+game files give the hull (length by beam), as it does an icon. The trace is
+the model as it is posed, with its stock loadout, so whether it agrees with
+that box is the hull's luck. Measured against the trace's own extent in
+metres, the twelve hulls of that fleet without an icon:
+
+| Hull | Trace, m | Game's box, m | Fitted, drawn length |
+|---|---|---|---|
+| Constellation Mk V Centaurus | 82.2 × 46.7 | 82.5 × 47.5 | 82.5 |
+| Intrepid | 23.1 × 20.3 | 23.1 × 20.2 | 22.9 |
+| Meteor | 29.7 × 16.8 | 30 × 17 | 30 |
+| Skylark | 6.8 × 6.1 | 7 × 6.5 | 7 |
+| Spirit C1 | 46.7 × 45.2 | 44 × 47.5 | 44 |
+| Ironclad | 119.1 × 42.8 | 117 × 50 | 117 |
+| Aurora Mk II | 27.4 × 10.7 | 27.4 × 27.7 | 27.4 |
+| Hermes | 67.3 × 55.1 | 58 × 73 | 58 |
+| Command Module | 26.9 × 10.5 | 20 × 16 | 20 |
+| Pulse | 2.5 × 0.8 | 3.5 × 1.5 | 3.5 |
+| Hull B | 46.8 × 16.7 | 71 × 16.7 | **46.7** |
+| Clipper | 25.1 × 49.5 | 26.5 × 18 | **9.1** |
+
+Ten come out at the length printed under them, but the two that do not are
+badly wrong, and seven of the twelve disagree with the box by 14% or more on
+one side or the other. The Clipper's trace has its wings out (49.5 m) where
+the box is 18 m wide, the wings folded as the files give it, so fitted it
+would be drawn 9.1 m long under a label saying 26.5. The Hull B's trace is
+46.8 m long against 71, so it would be drawn a third short. The page cannot tell which case it has until the
+picture has loaded, so the scale drawing keeps to the game's icons and says
+so in its legend; the hulls without one are listed under it, as before, with
+a line saying why Fleet's outline is not used. For comparison, the game's own
+icons of that fleet already miss their box by up to a fifth: the ARGO
+MPUV 1T's is drawn 19% short, the Corsair's 17%; and the C.O. Nomad's box is
+wider (27 m) than long (19 m) while its icon and its trace are both half
+again as long as they are wide.
+
 ## What is tested
 
 - `Quantumwake.Tests/ModelReadingTests` - the server side: catalogue, packing,
   materials.
+- `Quantumwake.Tests/HullSilhouetteTests` - the traced outline: which way
+  round it comes out, parts on their ports, pinholes against real openings.
 - `Quantumwake.WebTests/ModelViewTests` - the dashboard's side: the makers
   page, search, the hand-off of a Garage build's changed ports and an Armoury
   fit's attachments.

@@ -1,0 +1,579 @@
+[
+{"at":"2026-12-20T02:19:03.0474866+00:00","topic":"stream","value":"on"},
+{"at":"2026-12-20T02:19:03.0474866+00:00","topic":"game","value":"loading \u00B7 SC_Frontend"},
+{"at":"2026-12-20T02:19:04.1323375+00:00","topic":"game","value":"front end \u00B7 SC_Frontend"},
+{"at":"2026-12-20T02:19:13.6359632+00:00","topic":"game","value":"front end"},
+{"at":"2026-12-20T02:19:13.79+00:00","topic":"game","value":"loading"},
+{"at":"2026-12-20T02:20:27.6330239+00:00","topic":"game","value":"loading \u00B7 SC_Default"},
+{"at":"2026-12-20T02:20:48.0637971+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T02:20:48.0637971+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech \u003E New Babbage"},
+{"at":"2026-12-20T02:20:53.0369068+00:00","topic":"game","value":"in game \u00B7 SC_Default"},
+{"at":"2026-12-20T02:20:53.0889215+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:04:37.0943257+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:04:37.0943257+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:04:42.4964391+00:00","topic":"ship","value":"RSI_Constellation_Mk5_Centaurus"},
+{"at":"2026-12-20T03:04:42.4964391+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T03:04:42.4964391+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:04:42.4964391+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:04:42.4964391+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:04:42.4964391+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T03:04:42.5455758+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:04:42.7545058+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T03:04:45.3579812+00:00","topic":"lights","value":"shld MAJOR_ON"},
+{"at":"2026-12-20T03:04:45.407408+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MAJOR_ON"},
+{"at":"2026-12-20T03:04:45.6127775+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:04:46.7529748+00:00","topic":"lights","value":"shld MAJOR_ON, thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:04:46.8549538+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:04:53.0525549+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:05:35.2835271+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:05:35.3347744+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:05:40.2840832+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:05:43.3113163+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:06:12.3988883+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T03:06:12.6586144+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:06:12.7099272+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:06:12.973222+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T03:07:25.6577486+00:00","topic":"quantum","value":"ALIGNING to Port Tressler"},
+{"at":"2026-12-20T03:07:26.8561678+00:00","topic":"quantum","value":"TRAVELING to Port Tressler"},
+{"at":"2026-12-20T03:07:27.1683819+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:07:27.1683819+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:07:27.9626032+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T03:07:28.0447805+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:07:28.0447805+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T03:07:29.2902073+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:07:32.7567243+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech"},
+{"at":"2026-12-20T03:07:38.8768547+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:07:39.1900622+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:07:39.3475394+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:08:19.0402601+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech \u003E Port Tressler"},
+{"at":"2026-12-20T03:08:35.0328295+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:10:21.9080506+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:10:22.0129916+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:10:28.7905067+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:10:28.8432781+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:10:29.0056632+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:10:34.4616856+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:11:31.1495012+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T03:11:31.1495012+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:11:31.1495012+00:00","topic":"quantum","value":null},
+{"at":"2026-12-20T03:11:31.1495012+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T03:11:31.1495012+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T03:11:34.104062+00:00","topic":"game","value":"in game \u00B7 SC_Default \u00B7 menu open"},
+{"at":"2026-12-20T03:11:36.7046199+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T03:11:36.7046199+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T03:12:43.5771558+00:00","topic":"game","value":"in game \u00B7 SC_Default"},
+{"at":"2026-12-20T03:18:24.1063091+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:18:24.1063091+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:18:29.4607348+00:00","topic":"ship","value":"RSI_Constellation_Mk5_Centaurus"},
+{"at":"2026-12-20T03:18:29.4607348+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T03:18:29.4607348+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:18:29.4607348+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:18:29.4607348+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:18:29.4607348+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T03:18:29.520125+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:18:29.7176762+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T03:18:58.0724326+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:18:58.2295901+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:18:59.7910734+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:19:03.8463612+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:19:10.8577977+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:19:12.4133755+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:19:13.1894674+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:19:13.6037053+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:19:15.9410071+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:19:35.4447216+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T03:19:35.6514416+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:19:46.0818678+00:00","topic":"quantum","value":"TRAVELING to microTech"},
+{"at":"2026-12-20T03:19:46.3393378+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:19:46.3912221+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T03:19:46.6525903+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:19:46.6525903+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T03:19:46.70446+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:19:46.70446+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:19:48.6233762+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech"},
+{"at":"2026-12-20T03:20:02.1072988+00:00","topic":"quantum","value":"ALIGNING to New Babbage"},
+{"at":"2026-12-20T03:20:06.2056851+00:00","topic":"quantum","value":"TRAVELING to New Babbage"},
+{"at":"2026-12-20T03:20:06.4644829+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T03:20:18.7089141+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:20:20.8347006+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:20:21.1467005+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T03:20:21.1984763+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:20:21.9800547+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:20:58.1777462+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech \u003E New Babbage"},
+{"at":"2026-12-20T03:21:26.7874998+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:21:27.0993799+00:00","topic":"lights","value":"shld MAJOR_ON"},
+{"at":"2026-12-20T03:21:27.1505522+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:22:51.7506812+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:22:53.9330113+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:22:57.6440299+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:22:57.6960659+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON"},
+{"at":"2026-12-20T03:22:58.3245208+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:23:00.4640003+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:23:03.0146087+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T03:23:03.0146087+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:23:03.0146087+00:00","topic":"quantum","value":null},
+{"at":"2026-12-20T03:23:03.0146087+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T03:23:03.0146087+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T03:23:03.0146087+00:00","topic":"event","value":"ACTOR_LEAVE_SEAT"},
+{"at":"2026-12-20T03:23:08.5335642+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T03:23:08.5335642+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T03:28:25.6851816+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:28:25.6851816+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:28:31.0400805+00:00","topic":"ship","value":"RSI_Constellation_Mk5_Centaurus"},
+{"at":"2026-12-20T03:28:31.0400805+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T03:28:31.0400805+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:28:31.0400805+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:28:31.0400805+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:28:31.0400805+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T03:28:31.195146+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:31.2457169+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:28:31.2970423+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T03:28:33.6918478+00:00","topic":"lights","value":"shld MINOR_ON, thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:35.7215361+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:43.6765164+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:43.7312472+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:44.818222+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:55.4648683+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:57.8011691+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:28:58.9436497+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:59.0059782+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:28:59.0456998+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:29:02.2687979+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:30:11.219043+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T03:30:11.3240564+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:30:12.1034063+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:30:53.6605167+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech"},
+{"at":"2026-12-20T03:31:23.2767841+00:00","topic":"quantum","value":"ALIGNING to Port Tressler"},
+{"at":"2026-12-20T03:31:23.3283403+00:00","topic":"quantum","value":"TRAVELING to Port Tressler"},
+{"at":"2026-12-20T03:31:23.6902927+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:31:23.7418157+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T03:31:24.316033+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:31:24.316033+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T03:31:42.6541834+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:31:42.860998+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T03:31:42.9664131+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:31:43.2243534+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:31:54.9594968+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E microTech \u003E Port Tressler"},
+{"at":"2026-12-20T03:32:12.5437255+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:33:48.1621825+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:33:48.6840828+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:33:59.6716994+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:34:04.6134587+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:34:11.1114096+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:34:11.5813651+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:34:14.1316428+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T03:34:14.1316428+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:34:14.1316428+00:00","topic":"quantum","value":null},
+{"at":"2026-12-20T03:34:14.1316428+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T03:34:14.1316428+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T03:34:14.1316428+00:00","topic":"event","value":"ACTOR_LEAVE_SEAT"},
+{"at":"2026-12-20T03:34:19.6943355+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T03:34:19.6943355+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T03:35:06.9405892+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:44:38.7325452+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:45:21.8094831+00:00","topic":"law","value":"microTech \u00B7 armistice"},
+{"at":"2026-12-20T03:48:20.9479751+00:00","topic":"law","value":"microTech"},
+{"at":"2026-12-20T03:58:22.9003084+00:00","topic":"law","value":"UEE"},
+{"at":"2026-12-20T03:59:20.2128679+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T03:59:20.2128679+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T03:59:25.6009793+00:00","topic":"ship","value":"RSI_Constellation_Mk5_Centaurus"},
+{"at":"2026-12-20T03:59:25.6009793+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T03:59:25.6009793+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T03:59:25.6009793+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T03:59:25.6009793+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T03:59:25.6009793+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T03:59:25.6532079+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 5"},
+{"at":"2026-12-20T03:59:25.7576873+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:59:25.7576873+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T03:59:27.3215329+00:00","topic":"lights","value":"shld MINOR_ON, thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:59:29.3401973+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T03:59:32.6717164+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:00:25.9399825+00:00","topic":"lights","value":"prox MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:00:33.3071308+00:00","topic":"law","value":"UEE \u00B7 armistice"},
+{"at":"2026-12-20T04:00:36.0556755+00:00","topic":"lights","value":"prox MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:00:36.1067616+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:00:58.7982025+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T04:00:58.8497085+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:00:58.9005713+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T04:00:59.1093219+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T04:00:59.2640657+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:01:09.072397+00:00","topic":"quantum","value":"TRAVELING to ArcCorp"},
+{"at":"2026-12-20T04:01:09.229463+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:01:09.9523282+00:00","topic":"law","value":"UEE"},
+{"at":"2026-12-20T04:01:12.6435226+00:00","topic":"place","value":"Stanton System"},
+{"at":"2026-12-20T04:01:15.7022924+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:01:21.239576+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:01:33.1303043+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:01:48.7258901+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:02:33.1661373+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:04:14.9712396+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:04:35.8676642+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:04:42.3997376+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:04:54.0421031+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T04:04:54.9792266+00:00","topic":"law","value":"ArcCorp"},
+{"at":"2026-12-20T04:04:55.3443125+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E ArcCorp"},
+{"at":"2026-12-20T04:04:55.3443125+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T04:04:55.3443125+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:05:04.8331011+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T04:05:28.7858451+00:00","topic":"quantum","value":"ALIGNING to Area18"},
+{"at":"2026-12-20T04:05:32.717701+00:00","topic":"quantum","value":"TRAVELING to Area18"},
+{"at":"2026-12-20T04:05:32.8737695+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:05:48.9618863+00:00","topic":"law","value":"ArcCorp \u00B7 armistice"},
+{"at":"2026-12-20T04:05:54.4165216+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T04:05:54.5726845+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T04:05:54.5726845+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:05:57.2768252+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T04:06:36.5493601+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E ArcCorp \u003E Area18"},
+{"at":"2026-12-20T04:08:28.7034985+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T04:08:28.912393+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:08:29.0701287+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:09:50.4177838+00:00","topic":"lights","value":"prox MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:09:51.7223146+00:00","topic":"lights","value":"prox MINOR_ON, radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:09:51.9314577+00:00","topic":"lights","value":"prox MAJOR_ON, radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:09:58.3674032+00:00","topic":"law","value":"ArcCorp"},
+{"at":"2026-12-20T04:09:59.1981169+00:00","topic":"lights","value":"radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:09:59.7761929+00:00","topic":"lights","value":"prox MAJOR_ON, radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:10:01.0819736+00:00","topic":"lights","value":"radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:10:01.3410729+00:00","topic":"lights","value":"prox MAJOR_ON, radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:10:02.1742752+00:00","topic":"lights","value":"radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:10:02.2261703+00:00","topic":"lights","value":"prox MAJOR_ON, radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:10:05.5022901+00:00","topic":"lights","value":"radr MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T04:10:08.5010887+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T04:10:08.5010887+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:10:08.5010887+00:00","topic":"quantum","value":null},
+{"at":"2026-12-20T04:10:08.5010887+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T04:10:08.5010887+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T04:10:14.0096607+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T04:10:14.0096607+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T04:12:29.0512327+00:00","topic":"law","value":"ArcCorp \u00B7 armistice"},
+{"at":"2026-12-20T04:33:17.3514704+00:00","topic":"law","value":"ArcCorp"},
+{"at":"2026-12-20T04:37:51.8890464+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:37:51.8890464+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T04:37:56.8285588+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T04:37:56.8285588+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T04:37:56.8285588+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T04:38:57.8486584+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:38:57.8486584+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T04:39:00.8089889+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T04:39:00.8089889+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T04:40:54.2050926+00:00","topic":"game","value":"in game \u00B7 SC_Default \u00B7 menu open"},
+{"at":"2026-12-20T04:41:21.3591223+00:00","topic":"game","value":"in game \u00B7 SC_Default"},
+{"at":"2026-12-20T04:44:58.4722572+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:44:58.4722572+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T04:45:00.2395345+00:00","topic":"ship","value":"MRAI_Pulse"},
+{"at":"2026-12-20T04:45:00.2395345+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T04:45:00.2395345+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T04:45:00.2395345+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T04:45:02.3113507+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T04:45:02.4681332+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T04:45:05.3745214+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T04:45:06.9769998+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T04:45:25.1858118+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T04:45:25.1858118+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:45:25.1858118+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T04:45:25.1858118+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T04:45:26.589379+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T04:45:26.589379+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T04:47:20.1676581+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:47:20.1676581+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T04:47:24.661232+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T04:47:24.661232+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T04:47:24.661232+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T04:47:24.6922045+00:00","topic":"countermeasures","value":"DECOY 25 \u00B7 NOISE 10"},
+{"at":"2026-12-20T04:47:42.8377702+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:47:42.8377702+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T04:47:46.5474682+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T04:47:46.5474682+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T04:49:31.5133959+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:49:31.5133959+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T04:49:35.9811625+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T04:49:35.9811625+00:00","topic":"countermeasures","value":"DECOY 25 \u00B7 NOISE 10"},
+{"at":"2026-12-20T04:50:21.1098178+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T04:50:21.1098178+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T04:50:21.1098178+00:00","topic":"event","value":"ACTOR_LEAVE_SEAT"},
+{"at":"2026-12-20T04:50:24.8232823+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T04:50:24.8232823+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T04:52:31.6268126+00:00","topic":"game","value":"front end \u00B7 SC_Default"},
+{"at":"2026-12-20T04:52:33.594622+00:00","topic":"game","value":"front end"},
+{"at":"2026-12-20T04:52:33.594622+00:00","topic":"seat","value":null},
+{"at":"2026-12-20T04:52:33.594622+00:00","topic":"place","value":null},
+{"at":"2026-12-20T04:52:33.594622+00:00","topic":"law","value":null},
+{"at":"2026-12-20T04:52:33.8533456+00:00","topic":"game","value":"loading"},
+{"at":"2026-12-20T04:52:36.3347466+00:00","topic":"game","value":"loading \u00B7 SC_Frontend"},
+{"at":"2026-12-20T04:52:38.1492734+00:00","topic":"game","value":"front end \u00B7 SC_Frontend"},
+{"at":"2026-12-20T04:52:46.5482689+00:00","topic":"game","value":"front end"},
+{"at":"2026-12-20T04:52:46.6001183+00:00","topic":"game","value":"loading"},
+{"at":"2026-12-20T04:54:03.4515335+00:00","topic":"game","value":"loading \u00B7 SC_Default"},
+{"at":"2026-12-20T04:54:17.501124+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T04:54:17.501124+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E ArcCorp \u003E Area18"},
+{"at":"2026-12-20T04:54:17.501124+00:00","topic":"law","value":"? \u00B7 armistice"},
+{"at":"2026-12-20T04:54:27.3692802+00:00","topic":"law","value":"ArcCorp \u00B7 armistice"},
+{"at":"2026-12-20T04:54:27.68478+00:00","topic":"game","value":"in game \u00B7 SC_Default"},
+{"at":"2026-12-20T05:00:23.5899692+00:00","topic":"law","value":"ArcCorp"},
+{"at":"2026-12-20T05:01:26.407257+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T05:01:26.407257+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:01:33.1378437+00:00","topic":"ship","value":"ANVL_Hornet_F7CM_Mk2"},
+{"at":"2026-12-20T05:01:33.1378437+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T05:01:33.1378437+00:00","topic":"quantum","value":"OFF"},
+{"at":"2026-12-20T05:01:33.1378437+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:01:33.1378437+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T05:01:33.2420481+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T05:01:33.2935313+00:00","topic":"countermeasures","value":"DECOY 96 \u00B7 NOISE 10"},
+{"at":"2026-12-20T05:01:35.6820114+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:01:35.7859202+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:01:37.2393428+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MAJOR_ON"},
+{"at":"2026-12-20T05:01:37.4458351+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:01:44.4077264+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:01:59.2944216+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:02:02.6767294+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T05:02:02.6767294+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T05:02:02.6767294+00:00","topic":"quantum","value":null},
+{"at":"2026-12-20T05:02:02.6767294+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T05:02:02.6767294+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T05:02:10.0943664+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T05:02:10.0943664+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T05:02:17.3110708+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T05:02:17.3110708+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:02:23.9864194+00:00","topic":"ship","value":"ANVL_Hornet_F7CM_Mk2"},
+{"at":"2026-12-20T05:02:23.9864194+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T05:02:23.9864194+00:00","topic":"quantum","value":"OFF"},
+{"at":"2026-12-20T05:02:23.9864194+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:02:23.9864194+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T05:02:23.9864194+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T05:02:24.140794+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T05:02:24.192881+00:00","topic":"countermeasures","value":"DECOY 96 \u00B7 NOISE 10"},
+{"at":"2026-12-20T05:02:27.4113218+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:02:27.4632844+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:02:28.4981354+00:00","topic":"lights","value":"shld MAJOR_ON"},
+{"at":"2026-12-20T05:02:28.6525255+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:02:35.6642186+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:01.1361557+00:00","topic":"lights","value":"shld MINOR_ON, thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:01.2907404+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:54.0409206+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:54.0917474+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:54.246772+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:54.7105222+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:55.0211231+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:55.3362856+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:03:55.7005877+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:05.1637303+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:05.4236809+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:06.0449826+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:28.789182+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:29.9318542+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:30.7106477+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:31.4371382+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:35.0629306+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:35.2715943+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:45.80067+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:04:45.80067+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:04:45.9040614+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:04:46.0588896+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:48.7067218+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:04:48.861602+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:49.6902041+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:04:49.8454069+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:50.2234606+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:04:50.3613662+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:54.0574249+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:54.3699395+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:59.6455749+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:04:59.7784653+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:00.0880053+00:00","topic":"lights","value":"prox MINOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:00.1397218+00:00","topic":"lights","value":"prox MAJOR_ON, shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:00.6618976+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:03.2585545+00:00","topic":"law","value":"ArcCorp \u00B7 armistice"},
+{"at":"2026-12-20T05:05:29.0370559+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:05:29.1367961+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:38.3143992+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:05:38.4690154+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:42.9722726+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:05:43.0893819+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:05:59.801986+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:05:59.9579789+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:06:00.1133901+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:06:09.8293643+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E ArcCorp"},
+{"at":"2026-12-20T05:06:35.6925476+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:06:35.8492483+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:03.4311369+00:00","topic":"quantum","value":"TRAVELING to Crusader"},
+{"at":"2026-12-20T05:07:03.5860482+00:00","topic":"lights","value":"thr MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:03.8980729+00:00","topic":"law","value":"ArcCorp"},
+{"at":"2026-12-20T05:07:05.3473518+00:00","topic":"place","value":"Stanton System"},
+{"at":"2026-12-20T05:07:05.9677676+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:09.2295943+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:07:09.3336622+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:07:13.1213341+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:07:15.6601083+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:07:15.7637758+00:00","topic":"lights","value":"shld MAJOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:15.8673761+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:15.9705223+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:07:16.1255338+00:00","topic":"lights","value":"wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:16.5405971+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:07:16.6434343+00:00","topic":"lights","value":"shld MINOR_ON, wpn MINOR_ON"},
+{"at":"2026-12-20T05:07:58.8446773+00:00","topic":"ship","value":null},
+{"at":"2026-12-20T05:07:58.8446773+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T05:07:58.8446773+00:00","topic":"quantum","value":null},
+{"at":"2026-12-20T05:07:58.8446773+00:00","topic":"lights","value":null},
+{"at":"2026-12-20T05:07:58.8446773+00:00","topic":"countermeasures","value":null},
+{"at":"2026-12-20T05:08:01.8610181+00:00","topic":"seat","value":"EVA"},
+{"at":"2026-12-20T05:08:01.8610181+00:00","topic":"mode","value":null},
+{"at":"2026-12-20T05:08:02.7968534+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T05:08:02.8495984+00:00","topic":"seat","value":"EVA"},
+{"at":"2026-12-20T05:08:03.263583+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T05:08:03.3150351+00:00","topic":"seat","value":"EVA"},
+{"at":"2026-12-20T05:08:04.1946558+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T05:08:04.2458017+00:00","topic":"seat","value":"EVA"},
+{"at":"2026-12-20T05:08:11.7697601+00:00","topic":"seat","value":"ON_FOOT"},
+{"at":"2026-12-20T05:08:13.9015378+00:00","topic":"seat","value":"SEATED"},
+{"at":"2026-12-20T05:08:13.9015378+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:08:18.5242334+00:00","topic":"ship","value":"ANVL_Hornet_F7CM_Mk2"},
+{"at":"2026-12-20T05:08:18.5242334+00:00","topic":"seat","value":"SEATED \u00B7 PILOT"},
+{"at":"2026-12-20T05:08:18.5242334+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:08:18.5242334+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T05:08:18.5242334+00:00","topic":"countermeasures","value":"DECOY 0 \u00B7 NOISE 0"},
+{"at":"2026-12-20T05:08:18.5242334+00:00","topic":"event","value":"ACTOR_ENTER_SEAT"},
+{"at":"2026-12-20T05:08:18.6272081+00:00","topic":"countermeasures","value":"DECOY 48 \u00B7 NOISE 5"},
+{"at":"2026-12-20T05:08:18.7300709+00:00","topic":"countermeasures","value":"DECOY 96 \u00B7 NOISE 10"},
+{"at":"2026-12-20T05:08:27.6108779+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:08:27.6633458+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:08:30.2584925+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:08:30.3609315+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T05:08:36.0585908+00:00","topic":"mode","value":"MISSILE"},
+{"at":"2026-12-20T05:08:42.4877013+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:08:45.4334021+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:08:45.7984284+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:08:46.0122434+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:08:46.5739413+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T05:08:46.6270914+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:08:49.2232335+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:09:01.3170362+00:00","topic":"quantum","value":"ALIGNING"},
+{"at":"2026-12-20T05:09:01.3686022+00:00","topic":"quantum","value":"TRAVELING"},
+{"at":"2026-12-20T05:09:01.4718585+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:09:04.37508+00:00","topic":"law","value":"UEE"},
+{"at":"2026-12-20T05:09:24.2346121+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:11:30.8274353+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:11:30.9826845+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:11:39.4306511+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:11:50.2097676+00:00","topic":"quantum","value":"ALIGNING"},
+{"at":"2026-12-20T05:11:50.7279698+00:00","topic":"quantum","value":"TRAVELING"},
+{"at":"2026-12-20T05:11:50.8319164+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:12:52.0407646+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:12:57.3464109+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:12:57.5543844+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:13:05.8622918+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:13:24.012579+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:13:24.2131111+00:00","topic":"lights","value":"shld MAJOR_ON"},
+{"at":"2026-12-20T05:13:24.2655093+00:00","topic":"lights","value":"shld MINOR_ON"},
+{"at":"2026-12-20T05:13:24.3166527+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:14:15.6735085+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:14:15.9314343+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:14:16.5122442+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:14:17.2249048+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:14:19.5192485+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:14:19.6726703+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:14:20.1637082+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:14:21.0728991+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:14:21.9611519+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:14:27.527997+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:14:28.0506072+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:22:43.8159908+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:22:44.2318247+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:22:44.5433068+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:22:44.8025554+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:22:45.7321034+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:22:45.7845231+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:22:46.5095183+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:28:27.5657531+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:28:36.1554904+00:00","topic":"quantum","value":"TRAVELING to Crusader"},
+{"at":"2026-12-20T05:28:36.3128451+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:28:44.0568646+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:28:46.1810694+00:00","topic":"law","value":"Crusader Industries"},
+{"at":"2026-12-20T05:28:48.777597+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:28:48.9331246+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:28:49.1919582+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader"},
+{"at":"2026-12-20T05:28:53.1411844+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:30:09.5608789+00:00","topic":"quantum","value":"ALIGNING"},
+{"at":"2026-12-20T05:30:10.1858124+00:00","topic":"quantum","value":"TRAVELING"},
+{"at":"2026-12-20T05:30:10.3428799+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:30:11.5928162+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:30:11.7492962+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:30:11.7492962+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:30:12.1110855+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:30:21.9063027+00:00","topic":"quantum","value":"TRAVELING"},
+{"at":"2026-12-20T05:30:22.0627711+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:30:23.7267772+00:00","topic":"place","value":"Stanton System"},
+{"at":"2026-12-20T05:30:24.8648675+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:30:26.0602921+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:30:26.3741339+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:30:27.1463119+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader \u003E Cellin \u003E Comm Array ST2-28"},
+{"at":"2026-12-20T05:30:27.4560984+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:31:02.1803913+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader \u003E Cellin"},
+{"at":"2026-12-20T05:31:23.4301348+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader \u003E Cellin \u003E Comm Array ST2-28"},
+{"at":"2026-12-20T05:31:31.1349242+00:00","topic":"lights","value":"misl MAJOR_ON"},
+{"at":"2026-12-20T05:31:31.6004592+00:00","topic":"lights","value":"misl MAJOR_FLASHING"},
+{"at":"2026-12-20T05:31:33.8747478+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:31:34.0314928+00:00","topic":"lights","value":"misl MAJOR_FLASHING, shld MAJOR_ON"},
+{"at":"2026-12-20T05:31:34.0832592+00:00","topic":"lights","value":"misl MAJOR_FLASHING, shld MINOR_ON"},
+{"at":"2026-12-20T05:31:34.1348036+00:00","topic":"lights","value":"misl MAJOR_FLASHING"},
+{"at":"2026-12-20T05:31:36.5618213+00:00","topic":"countermeasures","value":"DECOY 94 \u00B7 NOISE 10"},
+{"at":"2026-12-20T05:31:37.2346408+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:31:37.2346408+00:00","topic":"countermeasures","value":"DECOY 94 \u00B7 NOISE 8"},
+{"at":"2026-12-20T05:31:40.9695257+00:00","topic":"lights","value":"radr MINOR_ON"},
+{"at":"2026-12-20T05:31:42.0179173+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:32:06.6869022+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader \u003E Cellin"},
+{"at":"2026-12-20T05:32:37.8653439+00:00","topic":"mode","value":"QUANTUM_NAVIGATION"},
+{"at":"2026-12-20T05:32:47.7132477+00:00","topic":"quantum","value":"TRAVELING"},
+{"at":"2026-12-20T05:32:47.8706629+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:32:49.066137+00:00","topic":"place","value":"Stanton System"},
+{"at":"2026-12-20T05:32:49.1172156+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:32:49.9462982+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:32:51.7093608+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:32:51.8643842+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:32:51.8643842+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:32:52.2791479+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader"},
+{"at":"2026-12-20T05:32:52.9013838+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:33:02.153382+00:00","topic":"quantum","value":"TRAVELING to Seraphim Station"},
+{"at":"2026-12-20T05:33:02.3094477+00:00","topic":"lights","value":"thr MAJOR_ON"},
+{"at":"2026-12-20T05:33:03.8072751+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:33:04.476528+00:00","topic":"quantum","value":"COOLDOWN"},
+{"at":"2026-12-20T05:33:04.476528+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:33:05.0253397+00:00","topic":"quantum","value":"IDLE"},
+{"at":"2026-12-20T05:33:05.5647025+00:00","topic":"place","value":"Stanton System \u003E Stanton \u003E Crusader \u003E Seraphim Station"},
+{"at":"2026-12-20T05:33:19.4696875+00:00","topic":"mode","value":"COMBAT"},
+{"at":"2026-12-20T05:33:19.6255796+00:00","topic":"lights","value":"shld MAJOR_ON"},
+{"at":"2026-12-20T05:33:19.8671584+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:33:36.3731087+00:00","topic":"law","value":"Crusader Industries \u00B7 armistice"},
+{"at":"2026-12-20T05:34:27.5621935+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:27.9777437+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:34:28.2375694+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:28.650752+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:31.6551006+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:32.0181436+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:33.5727576+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:33.984737+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:37.5163792+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:37.7764272+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:38.2412996+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:38.2933617+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:38.3976641+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:39.2263151+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:39.3286658+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:39.5833697+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:40.2563795+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:40.4625809+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:40.8705502+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:41.0788732+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:41.2355389+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:41.756623+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:43.2634773+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:34:43.3667338+00:00","topic":"law","value":"Crusader Industries"},
+{"at":"2026-12-20T05:34:44.0433975+00:00","topic":"lights","value":"prox MINOR_ON"},
+{"at":"2026-12-20T05:34:44.5287793+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:34:46.0688098+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:46.6411085+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:34:46.901691+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:47.0099072+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:34:47.0571767+00:00","topic":"lights","value":"none"},
+{"at":"2026-12-20T05:34:47.9923806+00:00","topic":"lights","value":"prox MAJOR_ON"},
+{"at":"2026-12-20T05:34:48.0423825+00:00","topic":"lights","value":"none"}
+]

@@ -57,6 +57,8 @@ public sealed class TelemetryService : BackgroundService
     private static readonly TimeSpan RetryAfterEnd = TimeSpan.FromSeconds(1);
 
     private readonly TelemetryStore _store;
+    private readonly TelemetryRecorder? _recorder;
+    private readonly TelemetryLogbook? _logbook;
     private readonly ILogger<TelemetryService> _logger;
     private readonly GameInstall? _install;
     private readonly Func<bool> _gameRunning;
@@ -69,6 +71,7 @@ public sealed class TelemetryService : BackgroundService
     private string? _message;
     private DateTimeOffset? _linkSince;
     private TelemetryFrame? _frame;
+    private TrackedContract? _contract;
     private readonly TelemetryDowned _downed = new();
     private readonly TelemetryGuns _guns = new();
     private DateTimeOffset? _frameAt;
@@ -78,8 +81,11 @@ public sealed class TelemetryService : BackgroundService
     private double _rate;
 
     public TelemetryService(TelemetryStore store, ILogger<TelemetryService> logger, GameInstall? install = null,
-        Func<bool>? gameRunning = null, TimeProvider? clock = null, TimeSpan? stallAfter = null)
+        Func<bool>? gameRunning = null, TimeProvider? clock = null, TimeSpan? stallAfter = null,
+        TelemetryRecorder? recorder = null, TelemetryLogbook? logbook = null)
     {
+        _recorder = recorder;
+        _logbook = logbook;
         _stallAfter = stallAfter ?? TimeSpan.FromSeconds(10);
         _store = store;
         _logger = logger;
@@ -111,6 +117,13 @@ public sealed class TelemetryService : BackgroundService
     public DateTimeOffset? DownedSince()
     {
         lock (_gate) return _downed.Since(_clock.GetUtcNow());
+    }
+
+    /// <summary>The contract the pilot tracks, kept across frames (1.4.5); null without a fresh frame or a contract.</summary>
+    public TrackedContract? Contract()
+    {
+        lock (_gate)
+            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _contract : null;
     }
 
     public TelemetryFrame? Fresh()
@@ -166,10 +179,34 @@ public sealed class TelemetryService : BackgroundService
         try
         {
             var first = true;
+            // Each connection is sent the tracked contract's details afresh.
+            var contracts = new ContractMemory();
             await foreach (var message in client.StreamAsync(() => Set(TelemetryLink.Quiet, null), connection.Token))
             {
                 var frame = TelemetryFrame.Decode(message);
                 Take(frame);
+                var contract = contracts.Take(frame);
+                lock (_gate) _contract = contract;
+                // The message as the game sent it (1.3.81), when the pilot asked for a recording.
+                // A recorder fault must never cost the stream either (1.4.52): thrown from
+                // here it reads as the game dropping the connection, and the link restarts.
+                try
+                {
+                    _recorder?.Offer(message, frame, _clock.GetUtcNow());
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Telemetry recorder skipped a frame.");
+                }
+                // What changed, kept for looking back (1.4.2). A logbook fault must never cost the stream.
+                try
+                {
+                    _logbook?.Take(frame, _clock.GetUtcNow());
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Telemetry logbook skipped a frame.");
+                }
                 if (first)
                 {
                     Set(TelemetryLink.Streaming, null);
@@ -277,6 +314,7 @@ public sealed class TelemetryService : BackgroundService
         var settings = _store.Current;
         var cfgPath = _install is null ? null : TelemetryUserCfg.PathIn(_install.RootPath);
         bool? cfgOn = null, cfgServes = null, cfgMentions = null, cfgActions = null;
+        string? cfgActionsBy = null;
         string[] cfgMissing = [];
         if (cfgPath is not null)
         {
@@ -287,7 +325,9 @@ public sealed class TelemetryService : BackgroundService
                 cfgOn = cfgMissing.Length == 0;
                 cfgServes = TelemetryUserCfg.ServesToday(text);
                 cfgMentions = TelemetryUserCfg.Mentions(text);
-                cfgActions = TelemetryUserCfg.ActionsOn(text);
+                // The game's own option counts as much as the line (1.4.33).
+                cfgActionsBy = TelemetryUserCfg.ActionsAllowedBy(_install!.RootPath);
+                cfgActions = cfgActionsBy is not null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -336,7 +376,7 @@ public sealed class TelemetryService : BackgroundService
                 userCfg = new { found = cfgPath is not null, path = cfgPath, on = cfgOn, serves = cfgServes, mentions = cfgMentions,
                     line = string.Join("\n", TelemetryUserCfg.Lines), lines = TelemetryUserCfg.Lines, missing = cfgMissing,
                     // Game Telemetry Actions (1.3.52): its own line, its own button.
-                    actions = cfgActions, actionsLine = TelemetryUserCfg.ActionsLine },
+                    actions = cfgActions, actionsBy = cfgActionsBy, actionsLine = TelemetryUserCfg.ActionsLine },
                 // Star Citizen 5.0's passphrase (1.3.34): typed, profile, userCfg or none.
                 passphrase = new
                 {
@@ -377,9 +417,63 @@ public static class TelemetryEndpoints
     private static IResult NotOffered() =>
         Results.Conflict(new { error = "This version of Quantum Wake does not read the game's telemetry." });
 
+    /// <summary>How many lines the Logbook page lists, and how many an evening may hold: 20,000 is over a hundred hours at the first real evening's 177 an hour.</summary>
+    public const int LogbookListed = 1000, LogbookEvening = 20_000;
+
     public static void Map(WebApplication app, GameInstall? install)
     {
         app.MapGet("/api/telemetry", (TelemetryService service, LogLibrary lib) => Results.Ok(service.Describe(lib.ItemName)));
+
+        // The recorder (1.3.81): its state, its switch, and taking a file away.
+        // The folder is this PC's, with the Windows user's name in it: a
+        // tablet is told the folder's own name and not the way to it (1.4.52).
+        app.MapGet("/api/telemetry/recording", (TelemetryRecorder recorder, HttpContext ctx) =>
+        {
+            var state = recorder.State();
+            return Results.Ok(TabletEndpoints.Here(ctx) ? state : state with { Folder = Path.GetFileName(state.Folder) });
+        });
+
+        // The logbook (1.4.2): what changed over the last days, newest first,
+        // with where it is kept and since when.
+        //
+        // ?since= (Unix ms) asks for everything from a moment on, which is how
+        // Tonight so far reads an evening (1.4.52). The newest 1,000 lines are
+        // the Logbook page's list, but an evening is not a list: the first real
+        // one wrote 577 lines in 3 h 15, so about five and a half hours of play
+        // lost its start, and since a ship or a seat is written only when it
+        // changes, a cut mid-flight told the rest of that flight as on foot.
+        // `cut` says when lines were left out all the same, so nothing is told
+        // as the whole of what was kept.
+        app.MapGet("/api/telemetry/logbook", (TelemetryLogbook logbook, LogLibrary lib, HttpContext ctx, int? days, long? since) =>
+        {
+            var span = Math.Clamp(days ?? 1, 1, 90);
+            var now = DateTimeOffset.UtcNow;
+            var from = since is { } ms && ms > now.AddDays(-90).ToUnixTimeMilliseconds() && ms <= now.ToUnixTimeMilliseconds()
+                ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
+                : now.AddDays(-span);
+            var entries = logbook.Read(from);
+            var (kept, bytes) = logbook.Size();
+            var shown = entries.AsEnumerable().Reverse().Take(since is null ? LogbookListed : LogbookEvening).ToArray();
+            return Results.Ok(new
+            {
+                days = span,
+                count = entries.Count,
+                cut = entries.Count > shown.Length,
+                entries = shown,
+                // The logbook keeps the class ("RSI_Constellation_Mk5_Centaurus");
+                // Tonight so far (1.4.38) says the name the Reference pages use.
+                ships = shown.Where(e => e.Topic == "ship" && e.Value is { Length: > 0 }).Select(e => e.Value!).Distinct()
+                    .Select(c => (Class: c, Name: LiveSessionService.ShipName(lib, c))).Where(s => s.Name is not null)
+                    .ToDictionary(s => s.Class, s => s.Name!),
+                folder = TabletEndpoints.Here(ctx) ? logbook.Folder : Path.GetFileName(logbook.Folder),
+                since = kept,
+                bytes,
+            });
+        });
+        app.MapPost("/api/telemetry/recording", (TelemetryRecordingBody body, TelemetryRecorder recorder) =>
+            Results.Ok(recorder.Switch(body.On)));
+        app.MapDelete("/api/telemetry/recordings/{name}", (string name, TelemetryRecorder recorder) =>
+            recorder.Delete(name) ? Results.Ok(recorder.State()) : Results.NotFound(new { message = "No such recording, or it is being written or read just now." }));
 
         // The switch, and the address for pointing it at a mock. An address off
         // this machine is refused rather than stored.
@@ -448,3 +542,5 @@ public static class TelemetryEndpoints
         });
     }
 }
+
+public sealed record TelemetryRecordingBody(bool On);

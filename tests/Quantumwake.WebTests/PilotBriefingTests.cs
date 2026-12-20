@@ -69,10 +69,11 @@ public class PilotBriefingTests
         page.Do("initNowCardCollapsers(); __dom.node('#now-briefing-card').byClass('now-hide')[0].fire('click');");
 
         Assert.True(page.Truth("__dom.node('#now-briefing-card').classList.contains('user-hidden')"));
-        Assert.Contains("Show briefing", page.NodeText("#now-hidden-card-list"));
+        Assert.Contains("briefing", page.NodeText("#now-hidden-card-list"));
         Assert.Contains("briefing", page.Text("localStorage.getItem('qw-now-hidden-cards')"));
 
-        page.Do("__dom.node('#now-hidden-card-list').byClass('ghost')[0].fire('click');");
+        // Quantum Wake's layout (1.4.11) keeps other cards in the tray too: restore this one's.
+        page.Do("__dom.node('#now-hidden-card-list').byClass('now-add-card').find((b) => b.textContent.includes('briefing')).fire('click');");
 
         Assert.False(page.Truth("__dom.node('#now-briefing-card').classList.contains('user-hidden')"));
     }

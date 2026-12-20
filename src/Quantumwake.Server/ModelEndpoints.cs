@@ -98,6 +98,95 @@ public sealed class ModelLibrary(GameInstall? install)
         return mesh;
     }
 
+    /// <summary>
+    /// Traces at once. The Fleet page asks for every card's outline together,
+    /// and on a real fleet of 23 hulls twelve have no picture in the files. All
+    /// twelve at once took 2.0 s and put the server's working set up by
+    /// 1.0 GB (1.46 to 2.46); four at a time 3.0 s and 0.7 GB; two at a time
+    /// 4.9 s and 0.5 GB (1.28 to 1.82), on a sixteen-thread machine. It is
+    /// once per hull per patch, on a machine that may be running the game,
+    /// so memory wins: a fleet of dozens costs more seconds, not more
+    /// gigabytes. With the model catalogue not yet loaded the first time
+    /// (about 5 s of the wait whatever the limit) it was 10.6 s and 3.1 GB
+    /// all at once against 9.2 s and 1.8 GB two at a time. Nothing else
+    /// waited: a status request polled throughout never took over 213 ms.
+    /// A hull already traced is a file and does not wait for a slot.
+    /// </summary>
+    internal const int TracesAtOnce = 2;
+
+    private readonly OnceEach<byte[]?> _outlines = new(TracesAtOnce);
+
+    /// <summary>
+    /// A hull's outline traced from its own model (<see cref="HullSilhouette"/>),
+    /// as a PNG, or null when the install has no model for it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Made here, on the first request, rather than in the page or with the
+    /// game-file digest. The page could render it from the model, as the 3D
+    /// look does, but the outline is drawn on the MFD, the cockpit display
+    /// and the overlay too - tablets, phones, a window beside the game -
+    /// where a hull's 50 MB mesh and a WebGL context to draw a 236-pixel
+    /// shape would cost far more than the shape is worth, and not every one
+    /// has WebGL. The digest is built for every hull at once from the
+    /// DataCore and never opens a model; tracing all 36 hulls without a
+    /// picture would pack every one of their meshes (seconds each, tens of
+    /// megabytes on disk) for the one or two a pilot flies.
+    /// </para>
+    /// <para>
+    /// So it is traced once, for the hull asked about, from the meshes the
+    /// 3D view reads and keeps on disk, and kept beside them under the
+    /// archive's stamp: a patch traces again and the old ones are pruned
+    /// with the meshes. Two pages asking at once share one trace, and no
+    /// more than <see cref="TracesAtOnce"/> hulls are traced together.
+    /// </para>
+    /// </remarks>
+    public Task<byte[]?> Outline(string cls)
+    {
+        if (!Available || Catalogue.Find(cls) is not { Vehicle: true } entity) return Task.FromResult<byte[]?>(null);
+        // Asked for already this run, traced or being traced: that answer.
+        if (_outlines.Asked(entity.Class) is { } asked) return asked;
+        var file = OutlineFile(entity);
+        try
+        {
+            if (File.Exists(file)) return Task.FromResult<byte[]?>(File.ReadAllBytes(file));
+        }
+        catch (IOException) { }
+        return _outlines.Get(entity.Class, () => TraceOutline(entity, file));
+    }
+
+    private string OutlineFile(ModelEntity entity) => Path.Combine(AppPaths.ForChannel(install!.RootPath), "models",
+        $"{Stamp}-{ModelMesh.Version}", $"outline-{HullSilhouette.Version}-{entity.Class}.png");
+
+    private byte[]? TraceOutline(ModelEntity entity, string file)
+    {
+        var dir = Path.GetDirectoryName(file)!;
+        VehicleIcon? picture;
+        try
+        {
+            picture = HullSilhouette.Draw(entity, Catalogue.Find, Mesh, ServerHost.Visible);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+            or ArgumentException or InvalidOperationException or IndexOutOfRangeException or FormatException)
+        {
+            // The answer is kept for the run, and a fault kept would be a 500 for
+            // that hull until the app restarts (1.4.52): an archive read while the
+            // launcher patches it, a mesh this build cannot parse. No outline is
+            // the honest answer, and the page draws its plain one.
+            return null;
+        }
+        if (picture is null) return null;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var temp = $"{file}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllBytes(temp, picture.Png);
+            File.Move(temp, file, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return picture.Png;
+    }
+
     private int _pruned;
 
     /// <summary>
@@ -134,7 +223,7 @@ public static partial class ServerHost
         "ToolArm", "SalvageHead", "SalvageModifier", "MiningModifier", "WeaponAttachment", "DockingCollar",
     };
 
-    static bool Visible(string? type, string? geometry) =>
+    internal static bool Visible(string? type, string? geometry) =>
         type?.Split('/')[0] is { } kind && VisibleKinds.Contains(kind)
         || geometry?.Replace('\\', '/').Contains("/exterior/", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -401,5 +490,31 @@ public static partial class ServerHost
             if (parts.Count > 1 && model is not null && parts[0].Equals(model, StringComparison.OrdinalIgnoreCase)) parts.RemoveAt(0);
             return string.Join(' ', parts);
         }
+    }
+}
+
+/// <summary>
+/// Work done once for each key and kept, no more than a few pieces at a time:
+/// a second caller for the same key gets the first one's result, and a caller
+/// for another key waits for a slot rather than piling onto the processor.
+/// </summary>
+internal sealed class OnceEach<T>(int atOnce)
+{
+    private readonly ConcurrentDictionary<string, Lazy<Task<T>>> _kept = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _slots = new(atOnce, atOnce);
+
+    /// <summary>The work for <paramref name="key"/> if it was asked for before, done or not; else null.</summary>
+    public Task<T>? Asked(string key) => _kept.TryGetValue(key, out var kept) ? kept.Value : null;
+
+    public Task<T> Get(string key, Func<T> make) =>
+        _kept.GetOrAdd(key, _ => new Lazy<Task<T>>(() => Run(make))).Value;
+
+    private async Task<T> Run(Func<T> make)
+    {
+        // Waited for without holding a thread: a request queued behind two
+        // traces costs the pool nothing while it waits.
+        await _slots.WaitAsync().ConfigureAwait(false);
+        try { return await Task.Run(make).ConfigureAwait(false); }
+        finally { _slots.Release(); }
     }
 }

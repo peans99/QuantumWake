@@ -36,6 +36,29 @@ public sealed record VoiceCommand(
     /// <summary>Every pattern it is listened for, the main phrase first.</summary>
     public IEnumerable<string> Phrases => Also.Prepend(Phrase);
 
+    /// <summary>
+    /// The Stream Deck folder the command stands in (1.4.61), so the Voice page
+    /// lists it where a pilot who uses the deck already looks for it.
+    /// </summary>
+    public string Group { get; init; } = "";
+
+    /// <summary>
+    /// The same action filed under another action map in another situation
+    /// (1.4.61): mobiGlas is <c>spaceship_hud/mobiglas</c> in a seat and
+    /// <c>player/mobiglas</c> on foot. Keyed by situation, as the deck's Follow
+    /// Me reads it from telemetry - <c>foot</c>, <c>ground</c>. The key is the
+    /// same in every map by default, so only the game's own route needs to be
+    /// told which one: it is asked by map, and the seat's mobiGlas is not one
+    /// it runs for a pilot standing in a hangar.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? MapIn { get; init; }
+
+    /// <summary>This command as it is pressed where the pilot is; itself when the situation is unknown or the same.</summary>
+    public VoiceCommand In(string? situation) =>
+        situation is not null && MapIn is not null && MapIn.TryGetValue(situation, out var map) && map != ActionMap
+            ? this with { ActionMap = map }
+            : this;
+
     /// <summary>A few of the wordings it understands, for the page; the main phrase is not among them.</summary>
     public IReadOnlyList<string> Examples(int count = 4) =>
         [.. Phrases.Skip(1).SelectMany(p => PhrasePattern.Parse(p).Examples(2))
@@ -84,6 +107,11 @@ public static class VoiceCommands
     private const string Switch = "[switch to|go to|enter|set|engage]";
     private const string FaceVerb = "[raise|boost|increase|reinforce|full|max|maximum|more|divert|angle|shift|focus|move]";
 
+    // A toggle said either way (1.4.61): "lights on" and "lights off" both
+    // press the one key, which only flips. The words say what the pilot
+    // usually means; the game keeps the state, as with the mining laser.
+    private const string OnOff = "(on|off)";
+
     /// <summary>
     /// Raising one shield face, said either way round: "boost the rear
     /// shields", "full power to the front shields", "shields to the right",
@@ -95,82 +123,271 @@ public static class VoiceCommands
             [$"{FaceVerb} [power to] [the] {direction} {Shield}", $"{FaceVerb} {Shield} [power] [to] [the] {direction}"],
             "spaceship_defensive", action, reply);
 
+    /// <summary>Commands standing in one deck folder.</summary>
+    private static IEnumerable<VoiceCommand> In(string group, params VoiceCommand[] commands) =>
+        commands.Select(c => c with { Group = group });
+
+    // The same action in another seat's map, by situation (VoiceCommand.MapIn).
+    private static readonly Dictionary<string, string> OnFoot = new() { ["foot"] = "player" };
+    private static readonly Dictionary<string, string> OnFootOrDriving = new() { ["foot"] = "player", ["ground"] = "vehicle_general" };
+    private static readonly Dictionary<string, string> Driving = new() { ["ground"] = "vehicle_general" };
+
+    /// <summary>
+    /// Every command, by the Stream Deck folder it stands in. The 48 from the
+    /// 1.2 line keep every wording they had (a test holds them to the 1.4.59
+    /// list); 1.4.61 added the rest of what the deck presses, so a command on
+    /// a key can be said as well. What the deck has and voice does not is in
+    /// <see cref="Unspoken"/>, each with its reason, and a test fails when a
+    /// deck key is in neither.
+    /// </summary>
     public static readonly IReadOnlyList<VoiceCommand> All =
     [
-        new("guns", "gun mode", [$"{Switch} (gun|guns|gunnery|weapon|weapons) mode", "weapons hot"], "seat_general", "v_toggle_guns_mode", "Guns"),
-        new("mining", "mining mode", [$"{Switch} mining mode", "switch to mining"], "seat_general", "v_toggle_mining_mode", "Mining mode"),
-        new("salvage", "salvage mode", [$"{Switch} salvage mode", "switch to salvage"], "seat_general", "v_toggle_salvage_mode", "Salvage mode"),
-        new("industrial", "next mode", ["next [industrial|operator] mode", "(cycle|change|switch) [the] (industrial|operator) (mode|modes)", "cycle (mode|modes)", "industrial mode"], "seat_general", "v_cycle_industrial_mode", "Next mode"),
-        new("scanmode", "scan mode", [$"{Switch} (scan|scanning) mode", "switch to scanning"], "seat_general", "v_toggle_scan_mode", "Scan mode"),
-        new("quantum", "quantum mode", [$"{Switch} quantum [drive] mode", "switch to quantum"], "seat_general", "v_toggle_quantum_mode", "Quantum mode"),
-        new("combat", "combat mode", [$"{Switch} (combat|S C M) mode", "switch to (combat|S C M)", "S C M"], "spaceship_movement", "v_master_mode_set_scm", "Combat mode"),
-        new("nav", "nav mode", [$"{Switch} (nav|navigation) mode", "switch to (nav|navigation)"], "spaceship_movement", "v_master_mode_set_nav", "Nav mode"),
-        new("ping", "ping", ["[radar] ping", "send [a|out a] [radar] ping", "scan [the] area", "scan"], "spaceship_radar", "v_invoke_ping", "Ping", HoldSeconds: 0.2),
-        // Scanning runs while the key is held; three seconds is a first guess
-        // at a scan that finishes on a ship close by, not a measured figure.
-        new("scanobject", "scan target", ["scan [the|that] (target|object|contact|ship)"], "spaceship_scanning", "v_scanning_trigger_scan", "Scanning", HoldSeconds: 3),
-        // Mining, from the mining seat. The laser and its type are toggles the
-        // game keeps the state of, so "fire laser" while it is firing stops
-        // it: the phrases say what they usually mean, the key only flips.
-        new("laser", "toggle laser", ["(toggle|fire|stop|start) [the] [mining] laser", "[mining] laser (on|off)"], "spaceship_mining", "v_toggle_mining_laser_fire", "Laser"),
-        new("lasertype", "switch laser", ["switch [the] laser [type|mode]", "(fracture|fracturing|extraction|extract) mode", "switch to (fracture|fracturing|extraction)"], "spaceship_mining", "v_toggle_mining_laser_type", "Switching laser"),
-        new("beam", "toggle beam", ["(toggle|switch) [the] beam", "beam (high|low)"], "spaceship_mining", "v_mining_use_permanent_modifier", "Beam switched"),
-        new("module1", "module one", ["[activate|use|fire|trigger] [mining] module one", "first module"], "spaceship_mining", "v_mining_use_consumable1", "Module one"),
-        new("module2", "module two", ["[activate|use|fire|trigger] [mining] module two", "second module"], "spaceship_mining", "v_mining_use_consumable2", "Module two"),
-        new("module3", "module three", ["[activate|use|fire|trigger] [mining] module three", "third module"], "spaceship_mining", "v_mining_use_consumable3", "Module three"),
-        new("powerup", "more power", ["(more|increase|raise) [laser|mining] power", "(laser|mining) power up", "increase [the] [laser|mining] throttle"], "spaceship_mining", "v_increase_mining_throttle", "More power"),
-        new("powerdown", "less power", ["(less|decrease|reduce) [laser|mining] power", "(laser|mining) power down", "decrease [the] [laser|mining] throttle"], "spaceship_mining", "v_decrease_mining_throttle", "Less power"),
-        // Throws the hold's ore away, so it waits for "confirm" like self destruct.
-        new("jettison", "jettison cargo", ["(jettison|dump|eject|drop) [the|all|all the|our] cargo"], "spaceship_mining", "v_jettison_volatile_cargo", "Cargo jettisoned", Confirm: true, Prompt: "Confirm jettison?"),
+        .. In("Flight",
+            new("flightready", "flight ready", ["[set|go] flight ready", "systems ready", "(power|start) up [the] (ship|vehicle)", "start [the] (vehicle|engine|engines)"],
+                "spaceship_general", "v_flightready", "Flight ready") { MapIn = Driving },
+            // Landing gear: deploy and retract are separate actions with no key
+            // by default, so they need the spare keys; the toggle is on N.
+            new("geardown", "gear down", ["[landing] gear down", "(deploy|lower|drop) [the] [landing] gear"], "spaceship_movement", "v_deploy_landing_system", "Gear down"),
+            new("gearup", "gear up", ["[landing] gear up", "(retract|raise) [the] [landing] gear"], "spaceship_movement", "v_retract_landing_system", "Gear up"),
+            new("geartoggle", "toggle landing gear", ["toggle [the] [landing] gear"], "spaceship_movement", "v_toggle_landing_system", "Landing gear"),
+            new("mastermode", "cycle master mode", ["(switch|change|toggle|next) [the] master mode", "master mode"], "spaceship_movement", "v_master_mode_cycle_long", "Master mode"),
+            new("combat", "combat mode", [$"{Switch} (combat|S C M) mode", "switch to (combat|S C M)", "S C M"], "spaceship_movement", "v_master_mode_set_scm", "Combat mode"),
+            new("nav", "nav mode", [$"{Switch} (nav|navigation) mode", "switch to (nav|navigation)"], "spaceship_movement", "v_master_mode_set_nav", "Nav mode"),
+            new("quantum", "quantum mode", [$"{Switch} quantum [drive] mode", "switch to quantum"], "seat_general", "v_toggle_quantum_mode", "Quantum mode"),
+            new("quantumjump", "quantum jump", ["(engage|activate|spool|start) [the] quantum drive", "(engage|start) [a] quantum jump", "jump to quantum"],
+                "spaceship_quantum", "v_toggle_qdrive_engagement", "Quantum jump"),
+            new("atc", "request landing", ["request (landing|departure|takeoff|take off|clearance|landing clearance|permission to land)", "(call|contact|hail) [the] tower"], "spaceship_movement", "v_atc_request", "Requesting clearance"),
+            new("jumprequest", "request jump", ["request [a] jump [point|tunnel]", "open [a|the] jump (point|tunnel)"], "spaceship_movement", "v_toggle_jump_request", "Requesting jump"),
+            new("dock", "request docking", ["(request|start|begin|initiate) docking", "undock [the] [ship]"], "spaceship_docking", "v_toggle_docking_request", "Docking"),
+            // Out of the pilot's seat in flight the ship flies on without
+            // anyone in it, so leaving waits on "confirm" (1.4.61). Parked, the
+            // confirm is one word more; telemetry could tell the two apart,
+            // but a guard that is wrong once leaves a ship in the black.
+            new("exitseat", "exit seat", ["(exit|leave) [the|my] (seat|cockpit|vehicle)", "get out of [the|my] (seat|vehicle)"],
+                "default", "pl_exit", "Exiting seat", Confirm: true, Prompt: "Confirm exit seat?"),
+            new("speedlimiter", "toggle speed limiter", ["toggle [the] speed (limiter|limit)", $"speed limiter {OnOff}"], "spaceship_movement", "v_ifcs_speed_limiter_toggle", "Speed limiter"),
+            new("accelup", "acceleration limit up", ["(raise|increase) [the] acceleration (limit|limiter)"], "spaceship_movement", "v_accel_range_increment", "Acceleration up"),
+            new("acceldown", "acceleration limit down", ["(lower|decrease|reduce) [the] acceleration (limit|limiter)"], "spaceship_movement", "v_accel_range_decrement", "Acceleration down"),
+            new("gsafe", "toggle G safe", ["toggle [the] (G safe|G safety|G force safety)"], "spaceship_movement", "v_ifcs_toggle_gforce_safety", "G safe"),
+            new("esp", "toggle E S P", ["toggle [the] stick precision", $"stick precision {OnOff}"], "spaceship_movement", "v_ifcs_toggle_esp", "Stick precision"),
+            new("proximity", "toggle proximity assist", [$"proximity assist {OnOff}", "toggle [the] proximity (assist|assistant)"], "spaceship_movement", "v_ifcs_proximity_assist_toggle", "Proximity assist")),
+
+        .. In("Combat",
+            new("guns", "gun mode", [$"{Switch} (gun|guns|gunnery|weapon|weapons) mode", "weapons hot"], "seat_general", "v_toggle_guns_mode", "Guns"),
+            new("missilemode", "missile mode", [$"{Switch} (missile|missiles) mode", "switch to missiles"], "seat_general", "v_set_missile_mode", "Missile mode"),
+            // Next Operator Mode, which the deck labels Guns / Missile. "Next
+            // operator mode" was already the industrial cycle's (1.2.25).
+            new("operatorcycle", "guns or missiles", ["(swap|switch|toggle|cycle) [between] (guns|weapons) and missiles"], "seat_general", "v_operator_mode_cycle_forward", "Next mode"),
+            new("gimbal", "toggle gimbals", ["toggle [the] (gimbal|gimbals)", "(lock|unlock) [the] (gimbal|gimbals)"], "spaceship_weapons", "v_weapon_gimbals_state_toggle", "Gimbals"),
+            new("targetall", "next target", ["(cycle|change|switch) [the] (target|targets)", "target next"], "spaceship_targeting_advanced", "v_target_cycle_all_fwd", "Next target"),
+            new("targetview", "target in view", ["(next|cycle) target in view", "target (ahead|in front)"], "spaceship_targeting_advanced", "v_target_cycle_in_view_fwd", "Target in view"),
+            new("targethostile", "target hostile", ["(next|target) [the] (hostile|hostiles|enemy|bandit)", "(cycle|next) hostile target"], "spaceship_targeting_advanced", "v_target_cycle_hostile_fwd", "Hostile targeted"),
+            new("targetattacker", "target attacker", ["target [the|my] (attacker|attackers)", "next attacker", "target whoever is shooting [at] (me|us)"], "spaceship_targeting_advanced", "v_target_cycle_attacker_fwd", "Attacker targeted"),
+            new("targetfriendly", "target friendly", ["(next|target) [the] (friendly|friendlies)", "(cycle|next) friendly target"], "spaceship_targeting_advanced", "v_target_cycle_friendly_fwd", "Friendly targeted"),
+            new("targetsub", "next subtarget", ["target [the] (subcomponent|subcomponents|subsystem|subsystems|component|components)", "(cycle|next) (subcomponent|subcomponents|subsystem|subsystems|component|components)"],
+                "spaceship_targeting_advanced", "v_target_cycle_subitem_fwd", "Next component"),
+            new("targetunlock", "unlock target", ["(unlock|drop|clear|release) [the] target", "target unlock"], "spaceship_targeting", "v_target_unlock", "Target unlocked"),
+            new("unpin", "clear pins", ["(clear|remove) [all] [the] (pin|pins|pinned targets)", "unpin all [targets]"], "spaceship_targeting", "v_target_remove_all_pins", "Pins cleared"),
+            new("hail", "hail target", ["hail [the|that] (target|ship|contact)"], "spaceship_target_hailing", "v_target_hail", "Hailing"),
+            // A tap launches a burst and a hold sets its size first: the game's
+            // rule would have the key held past 0.25 s, so voice taps instead.
+            new("decoy", "launch decoy", ["(launch|fire|drop|deploy|pop) [a|the] (decoy|decoys|flare|flares)", "(decoy|decoys|flares)"],
+                "spaceship_defensive", "v_weapon_countermeasure_decoy_launch", "Decoy", HoldSeconds: VoiceBinding.TapSeconds),
+            new("noise", "launch noise", ["(launch|fire|drop|deploy|pop) [the] (noise|chaff)", "chaff"], "spaceship_defensive", "v_weapon_countermeasure_noise_launch", "Noise"),
+            new("decoupled", "decoupled mode", [$"(toggle|engage|enter) decoupled [mode]", "go decoupled", "decouple", $"decoupled {OnOff}", "coupled mode"], "spaceship_movement", "v_ifcs_vector_decoupling_toggle", "Decoupled"),
+            new("missilesup", "arm missile", ["arm [another|one more|a] missile", "increase [armed] missiles", "add [a] missile"], "spaceship_missiles", "v_weapon_increase_max_missiles", "Missile armed"),
+            new("missilesreset", "reset missiles", ["(reset|disarm|clear) [the] [armed] missiles", "missiles reset"], "spaceship_missiles", "v_weapon_reset_max_missiles", "Missiles reset")),
+
+        .. In("Ship Systems",
+            // Power - All is one toggle for the whole ship: a misheard "power
+            // on" in flight would switch everything off, so it waits on
+            // "confirm" (1.4.61). Flight ready is the usual way to start up.
+            new("power", "toggle power", ["(toggle|cycle) [all] [the] power", $"[all] power {OnOff}", $"turn [all] [the] power {OnOff}", $"turn {OnOff} [all] [the] power"],
+                "spaceship_power", "v_power_toggle", "Power toggled", Confirm: true, Prompt: "Confirm power toggle?"),
+            new("enginestoggle", "toggle engines", ["toggle [the] (engine|engines|thrusters)", $"(engine|engines|thrusters) {OnOff}", $"turn [the] (engines|thrusters) {OnOff}", $"turn {OnOff} [the] (engines|thrusters)"],
+                "spaceship_power", "v_power_toggle_thrusters", "Engines toggled"),
+            new("weaponstoggle", "toggle weapons", ["toggle [the] (weapon|weapons|guns) [power]", $"(weapon|weapons) power {OnOff}"], "spaceship_power", "v_power_toggle_weapons", "Weapons toggled"),
+            // Shield power itself. On and off are a sound apart, so off waits on
+            // "confirm": a misheard "on" must not drop them in a fight.
+            new("shieldson", "shields on", [$"{Shield} (on|online)", $"turn [the] {Shield} on", $"turn on [the] {Shield}", $"(enable|activate) [the] {Shield}"], "spaceship_power", "v_power_set_shields_on", "Shields on"),
+            new("shieldsoff", "shields off", [$"{Shield} (off|offline)", $"turn [the] {Shield} off", $"turn off [the] {Shield}", $"(disable|deactivate|kill|drop) [the] {Shield}"], "spaceship_power", "v_power_set_shields_off", "Shields off", Confirm: true, Prompt: "Confirm shields off?"),
+            new("shieldstoggle", "toggle shields", [$"toggle [the] {Shield}"], "spaceship_power", "v_power_toggle_shields", "Shields toggled")),
+
+        // Power to shields: the engineering assignment, F7 and LAlt+F7 by
+        // default - a tap moves a pip, a hold goes to the end.
+        .. In("Power",
+            new("shields", "power to shields", [$"[full|max|maximum|all] power to [the] {Shield}", $"{Shield} to (max|maximum|full)", $"(max|maximum|full|maximize) [the] {Shield}"], "spaceship_power", "v_engineering_assignment_shields_max", "Shields to max"),
+            new("shieldsup", "increase shields", [$"(increase|raise|boost) [the] {Shield} [power]", $"more power to [the] {Shield}", $"more {Shield}", $"{Shield} (up|power up)"], "spaceship_power", "v_engineering_assignment_shields_increase", "Shields up"),
+            new("shieldsdown", "decrease shields", [$"(decrease|lower|reduce) [the] {Shield} [power]", $"less power to [the] {Shield}", $"less {Shield}", $"{Shield} (down|power down)"], "spaceship_power", "v_engineering_assignment_shields_decrease", "Shields down"),
+            new("shieldsmin", "minimum shields", [$"(min|minimum|minimize) [the] {Shield}", $"{Shield} to (min|minimum)", $"minimum power to [the] {Shield}"], "spaceship_power", "v_engineering_assignment_shields_min", "Shields to minimum"),
+            new("weapons", "power to weapons", ["[full|max|maximum|all] power to [the] (weapon|weapons|guns)", "(weapon|weapons) to (max|maximum|full)"], "spaceship_power", "v_engineering_assignment_weapons_max", "Weapons to max"),
+            new("weaponsup", "more power to weapons", ["more power to [the] (weapon|weapons|guns)", "(increase|boost) [the] (weapon|weapons) power"], "spaceship_power", "v_engineering_assignment_weapons_increase", "Weapons up"),
+            new("weaponsdown", "less power to weapons", ["less power to [the] (weapon|weapons|guns)", "(decrease|reduce|lower) [the] (weapon|weapons) power"], "spaceship_power", "v_engineering_assignment_weapons_decrease", "Weapons down"),
+            new("engines", "power to engines", ["[full|max|maximum|all] power to [the] (engine|engines|thrusters)", "(engine|engines) to (max|maximum|full)"], "spaceship_power", "v_engineering_assignment_engine_max", "Engines to max"),
+            new("enginesup", "more power to engines", ["more power to [the] (engine|engines|thrusters)", "(increase|boost) [the] (engine|engines) power"], "spaceship_power", "v_engineering_assignment_engine_increase", "Engines up"),
+            new("enginesdown", "less power to engines", ["less power to [the] (engine|engines|thrusters)", "(decrease|reduce|lower) [the] (engine|engines) power"], "spaceship_power", "v_engineering_assignment_engine_decrease", "Engines down"),
+            new("powerreset", "balance power", ["(reset|balance|equalize) [the] power", "reset [the] [power] assignments", "power (reset|balanced)"], "spaceship_power", "v_engineering_assignment_reset", "Power balanced"),
+            new("throttleup", "power throttle up", ["(increase|raise) [the] power throttle"], "spaceship_power", "v_power_throttle_up", "Power throttle up"),
+            new("throttledown", "power throttle down", ["(decrease|reduce) [the] power throttle"], "spaceship_power", "v_power_throttle_down", "Power throttle down")),
+
+        // Shield faces. In the controls file and unbound by default; whether a
+        // given ship still has faces to raise is the game's to say, not ours.
+        .. In("Shields",
+            Face("shieldfront", "front shields", "(front|forward|fore|nose|frontal)", "v_shield_raise_level_forward", "Front shields"),
+            Face("shieldback", "rear shields", "(back|rear|aft|stern)", "v_shield_raise_level_back", "Rear shields"),
+            Face("shieldleft", "left shields", "(left|port)", "v_shield_raise_level_left", "Left shields"),
+            Face("shieldright", "right shields", "(right|starboard)", "v_shield_raise_level_right", "Right shields"),
+            Face("shieldtop", "top shields", "(top|dorsal|upper)", "v_shield_raise_level_up", "Top shields"),
+            Face("shieldbottom", "bottom shields", "(bottom|belly|ventral|underside)", "v_shield_raise_level_down", "Bottom shields"),
+            new("shieldreset", "balance shields", [$"(reset|balance|equalize|center|centre|level) [the] {Shield} [faces|levels]", $"even out [the] {Shield}", $"{Shield} (reset|balanced|even)"], "spaceship_defensive", "v_shield_reset_level", "Shields balanced")),
+
         // spaceship_general is LIVE 4.10's group for the doors; 5.0 moves all
         // nine door and port-lock actions to seat_general. Find falls back by
         // action name and the pilot's binding is matched under either group,
         // so both versions press the same key - change this when 5.0 is LIVE.
-        new("opendoors", "open all doors", ["open [all] [the] doors", "open all the doors"], "spaceship_general", "v_open_all_doors", "Doors open"),
-        new("closedoors", "close all doors", ["(close|shut) [all] [the] doors", "(close|shut) all the doors"], "spaceship_general", "v_close_all_doors", "Doors closed"),
-        new("atc", "request landing", ["request (landing|departure|takeoff|take off|clearance|landing clearance|permission to land)", "(call|contact|hail) [the] tower"], "spaceship_movement", "v_atc_request", "Requesting clearance"),
-        // Landing gear: deploy and retract are separate actions with no key
-        // by default, so they need the spare keys; the toggle is on N.
-        new("geardown", "gear down", ["[landing] gear down", "(deploy|lower|drop) [the] [landing] gear"], "spaceship_movement", "v_deploy_landing_system", "Gear down"),
-        new("gearup", "gear up", ["[landing] gear up", "(retract|raise) [the] [landing] gear"], "spaceship_movement", "v_retract_landing_system", "Gear up"),
-        new("geartoggle", "toggle landing gear", ["toggle [the] [landing] gear"], "spaceship_movement", "v_toggle_landing_system", "Landing gear"),
+        .. In("Doors",
+            new("opendoors", "open all doors", ["open [all] [the] doors", "open all the doors"], "spaceship_general", "v_open_all_doors", "Doors open"),
+            new("closedoors", "close all doors", ["(close|shut) [all] [the] doors", "(close|shut) all the doors"], "spaceship_general", "v_close_all_doors", "Doors closed"),
+            new("doorstoggle", "toggle doors", ["toggle [all] [the] doors"], "spaceship_general", "v_toggle_all_doors", "Doors toggled"),
+            new("lockdoors", "lock doors", ["lock [all] [the] doors"], "spaceship_general", "v_lock_all_doors", "Doors locked"),
+            new("unlockdoors", "unlock doors", ["unlock [all] [the] doors"], "spaceship_general", "v_unlock_all_doors", "Doors unlocked"),
+            new("doorlocks", "toggle door locks", ["toggle [all] [the] door locks"], "spaceship_general", "v_toggle_all_doorlocks", "Door locks toggled")),
 
-        // Power to shields: the engineering assignment, F7 and LAlt+F7 by
-        // default - a tap moves a pip, a hold goes to the end.
-        new("shields", "power to shields", [$"[full|max|maximum|all] power to [the] {Shield}", $"{Shield} to (max|maximum|full)", $"(max|maximum|full|maximize) [the] {Shield}"], "spaceship_power", "v_engineering_assignment_shields_max", "Shields to max"),
-        new("shieldsup", "increase shields", [$"(increase|raise|boost) [the] {Shield} [power]", $"more power to [the] {Shield}", $"more {Shield}", $"{Shield} (up|power up)"], "spaceship_power", "v_engineering_assignment_shields_increase", "Shields up"),
-        new("shieldsdown", "decrease shields", [$"(decrease|lower|reduce) [the] {Shield} [power]", $"less power to [the] {Shield}", $"less {Shield}", $"{Shield} (down|power down)"], "spaceship_power", "v_engineering_assignment_shields_decrease", "Shields down"),
-        new("shieldsmin", "minimum shields", [$"(min|minimum|minimize) [the] {Shield}", $"{Shield} to (min|minimum)", $"minimum power to [the] {Shield}"], "spaceship_power", "v_engineering_assignment_shields_min", "Shields to minimum"),
-        new("weapons", "power to weapons", ["[full|max|maximum|all] power to [the] (weapon|weapons|guns)", "(weapon|weapons) to (max|maximum|full)"], "spaceship_power", "v_engineering_assignment_weapons_max", "Weapons to max"),
-        new("weaponsup", "more power to weapons", ["more power to [the] (weapon|weapons|guns)", "(increase|boost) [the] (weapon|weapons) power"], "spaceship_power", "v_engineering_assignment_weapons_increase", "Weapons up"),
-        new("weaponsdown", "less power to weapons", ["less power to [the] (weapon|weapons|guns)", "(decrease|reduce|lower) [the] (weapon|weapons) power"], "spaceship_power", "v_engineering_assignment_weapons_decrease", "Weapons down"),
-        new("engines", "power to engines", ["[full|max|maximum|all] power to [the] (engine|engines|thrusters)", "(engine|engines) to (max|maximum|full)"], "spaceship_power", "v_engineering_assignment_engine_max", "Engines to max"),
-        new("enginesup", "more power to engines", ["more power to [the] (engine|engines|thrusters)", "(increase|boost) [the] (engine|engines) power"], "spaceship_power", "v_engineering_assignment_engine_increase", "Engines up"),
-        new("enginesdown", "less power to engines", ["less power to [the] (engine|engines|thrusters)", "(decrease|reduce|lower) [the] (engine|engines) power"], "spaceship_power", "v_engineering_assignment_engine_decrease", "Engines down"),
-        new("powerreset", "balance power", ["(reset|balance|equalize) [the] power", "reset [the] [power] assignments", "power (reset|balanced)"], "spaceship_power", "v_engineering_assignment_reset", "Power balanced"),
+        .. In("Scan",
+            new("scanmode", "scan mode", [$"{Switch} (scan|scanning) mode", "switch to scanning"], "seat_general", "v_toggle_scan_mode", "Scan mode"),
+            new("ping", "ping", ["[radar] ping", "send [a|out a] [radar] ping", "scan [the] area", "scan"], "spaceship_radar", "v_invoke_ping", "Ping", HoldSeconds: 0.2),
+            // Scanning runs while the key is held; three seconds is a first guess
+            // at a scan that finishes on a ship close by, not a measured figure.
+            new("scanobject", "scan target", ["scan [the|that] (target|object|contact|ship)"], "spaceship_scanning", "v_scanning_trigger_scan", "Scanning", HoldSeconds: 3),
+            // One step a phrase, as one notch of the wheel it is on by default.
+            new("scanwider", "widen scan angle", ["(widen|increase|raise) [the] (scan|scanning) angle", "scan angle (up|wider)"], "spaceship_scanning", "v_inc_scan_focus_level", "Wider"),
+            new("scannarrower", "narrow scan angle", ["(narrow|decrease|lower|reduce) [the] (scan|scanning) angle", "scan angle (down|narrower)"], "spaceship_scanning", "v_dec_scan_focus_level", "Narrower"),
+            new("nexttab", "next tab", ["next (scan|scanning) tab"], "spaceship_scanning", "v_ui_next_scan_tab", "Next"),
+            new("prevtab", "previous tab", ["previous (scan|scanning) tab"], "spaceship_scanning", "v_ui_prev_scan_tab", "Previous"),
+            new("nextpage", "next page", ["next (scan|scanning) page"], "spaceship_scanning", "v_ui_next_scan_page", "Next"),
+            new("prevpage", "previous page", ["previous (scan|scanning) page"], "spaceship_scanning", "v_ui_prev_scan_page", "Previous"),
+            new("nextcontact", "next contact", ["next (scan|scanning) contact"], "spaceship_scanning", "v_ui_next_contact", "Next"),
+            new("prevcontact", "previous contact", ["previous (scan|scanning) contact"], "spaceship_scanning", "v_ui_prev_contact", "Previous")),
 
-        // Shield faces. In the controls file and unbound by default; whether a
-        // given ship still has faces to raise is the game's to say, not ours.
-        Face("shieldfront", "front shields", "(front|forward|fore|nose|frontal)", "v_shield_raise_level_forward", "Front shields"),
-        Face("shieldback", "rear shields", "(back|rear|aft|stern)", "v_shield_raise_level_back", "Rear shields"),
-        Face("shieldleft", "left shields", "(left|port)", "v_shield_raise_level_left", "Left shields"),
-        Face("shieldright", "right shields", "(right|starboard)", "v_shield_raise_level_right", "Right shields"),
-        Face("shieldtop", "top shields", "(top|dorsal|upper)", "v_shield_raise_level_up", "Top shields"),
-        Face("shieldbottom", "bottom shields", "(bottom|belly|ventral|underside)", "v_shield_raise_level_down", "Bottom shields"),
-        new("shieldreset", "balance shields", [$"(reset|balance|equalize|center|centre|level) [the] {Shield} [faces|levels]", $"even out [the] {Shield}", $"{Shield} (reset|balanced|even)"], "spaceship_defensive", "v_shield_reset_level", "Shields balanced"),
+        .. In("Tractor Beam",
+            new("tractorin", "tractor in", ["(pull|bring) [it|the load] (in|closer)"], "tractor_beam", "tractor_beam_decrease_distance", "Pulling in"),
+            new("tractorout", "tractor out", ["push [it|the load] (out|away)"], "tractor_beam", "tractor_beam_increase_distance", "Pushing out"),
+            new("tractorreset", "reset rotation", ["reset [the] (load|tractor) rotation"], "tractor_beam", "tractor_beam_reset_rotation", "Rotation reset"),
+            new("tractordetach", "detach the load", ["detach [the] (load|beam|tractor beam)", "release [the] load"], "tractor_beam", "tractor_beam_detach", "Detached"),
+            new("shipbeamin", "ship tractor in", ["ship (beam|tractor) closer", "pull in [with] [the] (ship|salvage) (beam|tractor)"], "spaceship_salvage", "tractor_beam_vehicle_decrease_distance", "Pulling in"),
+            new("shipbeamout", "ship tractor out", ["ship (beam|tractor) (further|away)", "push out [with] [the] (ship|salvage) (beam|tractor)"], "spaceship_salvage", "tractor_beam_vehicle_increase_distance", "Pushing out")),
 
-        // Shield power itself. On and off are a sound apart, so off waits on
-        // "confirm": a misheard "on" must not drop them in a fight.
-        new("shieldson", "shields on", [$"{Shield} (on|online)", $"turn [the] {Shield} on", $"turn on [the] {Shield}", $"(enable|activate) [the] {Shield}"], "spaceship_power", "v_power_set_shields_on", "Shields on"),
-        new("shieldsoff", "shields off", [$"{Shield} (off|offline)", $"turn [the] {Shield} off", $"turn off [the] {Shield}", $"(disable|deactivate|kill|drop) [the] {Shield}"], "spaceship_power", "v_power_set_shields_off", "Shields off", Confirm: true, Prompt: "Confirm shields off?"),
-        new("shieldstoggle", "toggle shields", [$"toggle [the] {Shield}"], "spaceship_power", "v_power_toggle_shields", "Shields toggled"),
+        .. In("Utilities",
+            new("mobiglas", "open mobi glass", ["(open|close|toggle|show) [my|the] mobi glass", "mobi glass"], "spaceship_hud", "mobiglas", "Mobi glass") { MapIn = OnFootOrDriving },
+            new("starmap", "open star map", ["(open|close|toggle|show) [the|my] (star map|map)", "star map"], "spaceship_hud", "v_starmap", "Star map") { MapIn = OnFoot },
+            new("vtol", "toggle V T O L", [$"V T O L {OnOff}", "(toggle|engage|enter) (vertical|hover) mode", "hover mode"], "spaceship_movement", "v_vtol_toggle", "Vertical mode"),
+            new("autoland", "auto land", ["auto landing", "(engage|start|begin|activate) auto (land|landing)"], "spaceship_movement", "v_autoland", "Auto landing"),
+            new("loading", "request cargo loading", ["request [a|the] loading (area|bay)", "request [the] cargo loader"], "spaceship_movement", "v_atc_loading_area_request", "Requesting loading"),
+            new("lights", "toggle lights", ["toggle [the] (lights|headlights)", $"(lights|headlights) {OnOff}", $"turn [the] (lights|headlights) {OnOff}", $"turn {OnOff} [the] (lights|headlights)"], "lights_controller", "v_lights", "Lights"),
+            new("nightvision", "toggle night vision", ["(toggle|switch) [the] night vision"], "seat_general", "v_light_amplification_toggle", "Night vision"),
+            new("transform", "cycle configuration", ["(cycle|change|switch) [the] (configuration|config|wings)", "(fold|unfold|stow|deploy) [the] wings", "transform [the] ship"], "spaceship_movement", "v_transform_cycle", "Configuration"),
+            new("speedup", "speed limit up", ["(raise|increase) [the] speed (limit|limiter)"], "spaceship_movement", "v_ifcs_speed_limiter_increment", "Speed limit up"),
+            new("speeddown", "speed limit down", ["(lower|decrease|reduce) [the] speed (limit|limiter)"], "spaceship_movement", "v_ifcs_speed_limiter_decrement", "Speed limit down"),
+            new("visorwipe", "wipe the visor", ["(wipe|clean|clear) [the|my] (visor|helmet)"], "spaceship_hud", "visor_wipe", "Visor wiped") { MapIn = OnFoot },
+            // Out of the ship at once, and no getting back in: both wait on "confirm" (1.4.61).
+            new("emergencyexit", "emergency exit", ["emergency exit [the] seat"], "seat_general", "v_emergency_exit", "Emergency exit", Confirm: true, Prompt: "Confirm emergency exit?"),
+            new("eject", "eject", ["eject eject eject", "punch out", "bail out"], "seat_general", "v_eject", "Ejecting", Confirm: true, Prompt: "Confirm eject?"),
+            new("selfdestruct", "self destruct", ["[initiate|start|begin|activate|engage] self destruct [sequence]"], "spaceship_general", "v_self_destruct", "Self destruct", Confirm: true, Prompt: "Confirm self destruct?"),
+            // The same key again stops the countdown - and starts one when none is
+            // running. So it presses at once only shortly after a self destruct the
+            // copilot confirmed itself, and asks for "confirm" otherwise (1.2.5).
+            new("abortdestruct", "abort self destruct", ["(abort|stop|cancel|halt) [the] self destruct [sequence]"], "spaceship_general", "v_self_destruct", "Self destruct stopped", Prompt: "Confirm abort self destruct?")),
 
-        new("selfdestruct", "self destruct", ["[initiate|start|begin|activate|engage] self destruct [sequence]"], "spaceship_general", "v_self_destruct", "Self destruct", Confirm: true, Prompt: "Confirm self destruct?"),
-        // The same key again stops the countdown - and starts one when none is
-        // running. So it presses at once only shortly after a self destruct the
-        // copilot confirmed itself, and asks for "confirm" otherwise (1.2.5).
-        new("abortdestruct", "abort self destruct", ["(abort|stop|cancel|halt) [the] self destruct [sequence]"], "spaceship_general", "v_self_destruct", "Self destruct stopped", Prompt: "Confirm abort self destruct?"),
+        // Mining and salvage mode are both on M up to 4.10.2; the game picks by
+        // the ship you sit in. The 4.10.3 PTU gives M to the industrial cycle.
+        .. In("Mining",
+            new("mining", "mining mode", [$"{Switch} mining mode", "switch to mining"], "seat_general", "v_toggle_mining_mode", "Mining mode"),
+            new("industrial", "next mode", ["next [industrial|operator] mode", "(cycle|change|switch) [the] (industrial|operator) (mode|modes)", "cycle (mode|modes)", "industrial mode"], "seat_general", "v_cycle_industrial_mode", "Next mode"),
+            // Mining, from the mining seat. The laser and its type are toggles the
+            // game keeps the state of, so "fire laser" while it is firing stops
+            // it: the phrases say what they usually mean, the key only flips.
+            new("laser", "toggle laser", ["(toggle|fire|stop|start) [the] [mining] laser", "[mining] laser (on|off)"], "spaceship_mining", "v_toggle_mining_laser_fire", "Laser"),
+            new("lasertype", "switch laser", ["switch [the] laser [type|mode]", "(fracture|fracturing|extraction|extract) mode", "switch to (fracture|fracturing|extraction)"], "spaceship_mining", "v_toggle_mining_laser_type", "Switching laser"),
+            new("beam", "toggle beam", ["(toggle|switch) [the] beam", "beam (high|low)"], "spaceship_mining", "v_mining_use_permanent_modifier", "Beam switched"),
+            new("module1", "module one", ["[activate|use|fire|trigger] [mining] module one", "first module"], "spaceship_mining", "v_mining_use_consumable1", "Module one"),
+            new("module2", "module two", ["[activate|use|fire|trigger] [mining] module two", "second module"], "spaceship_mining", "v_mining_use_consumable2", "Module two"),
+            new("module3", "module three", ["[activate|use|fire|trigger] [mining] module three", "third module"], "spaceship_mining", "v_mining_use_consumable3", "Module three"),
+            new("powerup", "more power", ["(more|increase|raise) [laser|mining] power", "(laser|mining) power up", "increase [the] [laser|mining] throttle"], "spaceship_mining", "v_increase_mining_throttle", "More power"),
+            new("powerdown", "less power", ["(less|decrease|reduce) [laser|mining] power", "(laser|mining) power down", "decrease [the] [laser|mining] throttle"], "spaceship_mining", "v_decrease_mining_throttle", "Less power"),
+            // Throws the hold's ore away, so it waits for "confirm" like self destruct.
+            new("jettison", "jettison cargo", ["(jettison|dump|eject|drop) [the|all|all the|our] cargo"], "spaceship_mining", "v_jettison_volatile_cargo", "Cargo jettisoned", Confirm: true, Prompt: "Confirm jettison?")),
+
+        // The heads fire as toggles, like the mining laser: "stop the left
+        // head" presses the same key as "fire the left head".
+        .. In("Salvage",
+            new("salvage", "salvage mode", [$"{Switch} salvage mode", "switch to salvage"], "seat_general", "v_toggle_salvage_mode", "Salvage mode"),
+            new("salvageleft", "fire left head", ["(fire|toggle|start|stop) [the] left (head|scraper)"], "spaceship_salvage", "v_salvage_toggle_fire_left", "Left head"),
+            new("salvageright", "fire right head", ["(fire|toggle|start|stop) [the] right (head|scraper)"], "spaceship_salvage", "v_salvage_toggle_fire_right", "Right head"),
+            new("salvagefracture", "fire fracture tool", ["(fire|toggle|start|stop) [the] fracture (tool|beam|head)", $"fracture (tool|beam|head) {OnOff}"], "spaceship_salvage", "v_salvage_toggle_fire_fracture", "Fracture"),
+            new("salvagedisintegrate", "fire disintegrator", ["(fire|toggle|start|stop) [the] (disintegrator|disintegration tool|disintegration beam)", $"(disintegrator|disintegration) {OnOff}"], "spaceship_salvage", "v_salvage_toggle_fire_disintegrate", "Disintegrator"),
+            new("focusall", "focus all heads", ["focus [on] (all|both) [the] heads", "focus all"], "spaceship_salvage", "v_salvage_focus_all_heads", "All heads"),
+            new("focusleft", "focus left head", ["focus [on] [the] left (head|scraper)"], "spaceship_salvage", "v_salvage_focus_left", "Left head"),
+            new("focusright", "focus right head", ["focus [on] [the] right (head|scraper)"], "spaceship_salvage", "v_salvage_focus_right", "Right head"),
+            new("focusfracture", "focus fracture tool", ["focus [on] [the] fracture (tool|beam|head)"], "spaceship_salvage", "v_salvage_focus_fracture", "Fracture"),
+            new("focusdisintegrate", "focus disintegrator", ["focus [on] [the] (disintegrator|disintegration tool|disintegration beam)"], "spaceship_salvage", "v_salvage_focus_disintegrate", "Disintegrator"),
+            new("salvagegimbal", "salvage gimbal", ["toggle [the] (salvage|head|heads) gimbal [mode]", "(salvage|head) gimbal mode"], "spaceship_salvage", "v_salvage_toggle_gimbal_mode", "Gimbals"),
+            new("gimbalreset", "reset gimbal", ["(reset|center|centre) [the] [salvage] gimbal"], "spaceship_salvage", "v_salvage_reset_gimbal", "Gimbal reset"),
+            new("beamaxis", "toggle beam axis", ["(switch|rotate|flip) [the] beam axis", "beam axis"], "spaceship_salvage", "v_salvage_toggle_beam_spacing_axis", "Beam axis"),
+            new("spacingup", "widen beam spacing", ["(widen|increase|spread) [the] beam spacing", "beam spacing wider"], "spaceship_salvage", "v_salvage_increase_beam_spacing", "Wider"),
+            new("spacingdown", "narrow beam spacing", ["(narrow|decrease|tighten) [the] beam spacing", "beam spacing narrower"], "spaceship_salvage", "v_salvage_decrease_beam_spacing", "Narrower"),
+            new("structural", "cycle structural mode", ["(cycle|change|next) structural [salvage] (mode|modes)"], "spaceship_salvage", "v_salvage_cycle_modifiers_structural", "Structural mode")),
+
+        .. In("Ground Vehicle",
+            // The horn sounds while it is held; half a second is one honk.
+            new("horn", "sound the horn", ["(sound|honk|use) [the] horn", "honk"], "vehicle_general", "v_horn", "Honk", HoldSeconds: 0.5),
+            new("autobrake", "toggle auto brake", ["toggle [the] (auto|idle) brake", $"(auto|idle) brake {OnOff}", "brake on idle"], "vehicle_driver", "v_mgv_switch_brake_on_idle", "Auto brake"),
+            new("camera", "cycle camera", ["(change|switch|cycle) [the] camera [view]", "next camera [view]", "camera view"], "vehicle_general", "v_view_cycle_fwd", "Camera"),
+            new("lockrotation", "lock rotation", ["(lock|unlock) [the] (rotation|pitch and yaw)", "toggle [the] rotation lock"], "vehicle_driver", "v_lock_rotation", "Rotation lock")),
+
+        .. In("On foot",
+            new("flashlight", "toggle flashlight", ["toggle [the|my] (flashlight|torch)", $"(flashlight|torch) {OnOff}", $"turn [the|my] (flashlight|torch) {OnOff}", $"turn {OnOff} [the|my] (flashlight|torch)"], "player", "toggle_flashlight", "Flashlight"),
+            new("helmet", "toggle helmet", ["toggle [my|the] helmet", "(put on|take off|remove|equip) [my|the] helmet", "put [my|the] helmet on", "take [my|the] helmet off"], "player", "toggleEquipHelmet", "Helmet"),
+            new("thirdperson", "third person", ["(toggle|switch to) (first|third) person [view|camera]", "(first|third) person (view|camera)", "first person"], "player", "thirdperson", "Camera"),
+            new("primary", "primary weapon", ["(select|draw|equip) [my|the] primary [weapon]"], "player", "select_primary_pit", "Primary"),
+            new("secondary", "secondary weapon", ["(select|draw|equip) [my|the] secondary [weapon]"], "player", "select_secondary_pit", "Secondary"),
+            new("sidearm", "draw sidearm", ["(select|draw|equip) [my|the] (sidearm|pistol)"], "player", "select_sidearm_pit", "Sidearm"),
+            new("gadget", "select gadget", ["(select|equip) [my|the] gadget"], "player", "select_gadget_pit", "Gadget"),
+            new("holster", "holster weapon", ["holster [my|the] (weapon|gun)", "put away [my|the] (weapon|gun)", "holster"], "player", "holster", "Holstered"),
+            new("firemode", "change fire mode", ["(change|switch|cycle|toggle) [the] fire mode", "fire mode"], "player", "weapon_change_firemode", "Fire mode"),
+            new("rescue", "request rescue", ["request [a] (rescue|medic)", "call [for] [a] (rescue|medic)"], "player", "downedRevivalRequest", "Rescue requested")),
     ];
+
+    /// <summary>
+    /// What the Stream Deck presses that voice does not say, by game action,
+    /// with the reason (1.4.61). A test reads the deck's own lists and fails
+    /// on a key that is neither said nor here, so a key added to the deck
+    /// later gets a phrase or a reason rather than being missed.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Unspoken = new Dictionary<string, string>
+    {
+        ["v_space_brake"] = "Brakes only while held: a spoken command cannot know how long to hold it.",
+        ["v_brake"] = "Brakes only while held: a spoken command cannot know how long to hold it.",
+        ["v_boost"] = "Boosts only while held: a spoken command cannot know how long to hold it.",
+        ["v_view_freelook_mode"] = "Free look lasts only while held, and the mouse does the looking.",
+        ["tractor_beam_rotate"] = "Held while the mouse turns the load; the turning is the mouse's.",
+        ["tractor_beam_throw"] = "How far it throws is how long the button is held, which a phrase cannot choose.",
+        ["tractor_beam_rotate_z_up"] = "Which way Rotate Z + turns the load has not been checked, and a phrase that names a direction has to name the right one.",
+        ["tractor_beam_rotate_z_down"] = "Which way Rotate Z - turns the load has not been checked, and a phrase that names a direction has to name the right one.",
+    };
+
+    /// <summary>
+    /// Deck keys that voice says through another action of the same meaning
+    /// (1.4.61), by game action, with the command that does it. The deck's Set
+    /// Guns Mode and voice's Toggle Guns Mode both put the guns up from flight;
+    /// voice keeps the toggle it has had since 1.2.0, so a spare key a pilot
+    /// gave it then still works.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> SaidAs = new Dictionary<string, string>
+    {
+        ["v_set_guns_mode"] = "guns",
+        ["v_set_mining_mode"] = "mining",
+        ["v_set_salvage_mode"] = "salvage",
+    };
 
     public const string SayAwake = "Copilot on";
     public const string SayAsleep = "Copilot off";
@@ -477,17 +694,29 @@ public static class VoiceBinding
     /// </remarks>
     public static IReadOnlyList<(string Chord, IReadOnlyList<ControlBinding> Bindings)> Clashes(ControlProfile? profile)
     {
-        var spare = new HashSet<string>(new[] { "rctrl", "ralt" }.SelectMany(m => SpareTails.Concat(SpareMore).Select(t => Chord([m, t])))
-            .Concat(SpareTails[10..].Select(t => Chord(["rshift", t]))), StringComparer.OrdinalIgnoreCase);
         return (profile?.Bindings ?? [])
-            .Where(b => DeviceOf(b.Input) == "kb" && b.Input.Kind != InputKind.None)
-            .Select(b => (Chord: Chord(b.Input.Modifiers.Select(m => m.Name).Append(b.Input.Name).Where(k => k.Length > 0)), Binding: b))
-            .Where(x => spare.Contains(x.Chord))
+            .Where(OnSpareChord)
+            .Select(b => (Chord: ChordOf(b.Input), Binding: b))
             .GroupBy(x => x.Chord, StringComparer.OrdinalIgnoreCase)
             .Select(g => (g.Key, (IReadOnlyList<ControlBinding>)g.Select(x => x.Binding).DistinctBy(b => (b.ActionMap, b.Action)).ToList()))
             .Where(g => g.Item2.Count > 1)
             .ToList();
     }
+
+    private static readonly HashSet<string> SpareSet = new(new[] { "rctrl", "ralt" }.SelectMany(m => SpareTails.Concat(SpareMore).Select(t => Chord([m, t])))
+        .Concat(SpareTails[10..].Select(t => Chord(["rshift", t]))), StringComparer.OrdinalIgnoreCase);
+
+    private static string ChordOf(ControlInput input) =>
+        Chord(input.Modifiers.Select(m => m.Name).Append(input.Name).Where(k => k.Length > 0));
+
+    /// <summary>
+    /// A keyboard binding on one of the chords the app hands out (1.2.143,
+    /// 1.4.3). The game's own defaults never use them - <see cref="FreeChords"/>
+    /// skips any chord a default has - so one found in a profile was given by
+    /// the app or, rarely, typed by the pilot; the pages that act on it ask.
+    /// </summary>
+    public static bool OnSpareChord(ControlBinding binding) =>
+        DeviceOf(binding.Input) == "kb" && binding.Input.Kind != InputKind.None && SpareSet.Contains(ChordOf(binding.Input));
 
     /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>
     private static bool IsMouseButton(ControlInput input) =>

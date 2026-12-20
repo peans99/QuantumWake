@@ -29,7 +29,7 @@ public sealed record LiveFace(string Title, string? Text = null, string? Sub = n
 /// <summary>
 /// A live key the deck can carry.
 /// </summary>
-/// <param name="Kind">gauge (number, bar, ring or graph), status (bars), annunciator (lamps), text, or pips (read off the power screen).</param>
+/// <param name="Kind">gauge (number, bar, ring, graph or tape), status (bars), annunciator (lamps), text, or pips (read off the power screen).</param>
 /// <param name="Style">The style it is built with; a gauge's can be changed in the key's settings.</param>
 /// <param name="Action">The action its press sends, when one belongs with it: a shields gauge is the shield power key.</param>
 public sealed record LiveItem(string Id, string Title, string Kind, string Style, string? Action, string Icon, string Description);
@@ -205,7 +205,17 @@ public sealed class StreamDeckLive
     private static double Scale(double value, params double[] scales) =>
         scales.FirstOrDefault(s => Math.Abs(value) < s * .92, scales[^1]);
 
-    private static string Distance(double metres) => metres >= 1e9 ? (metres / 1e9).ToString("0.00", CultureInfo.InvariantCulture) + " Gm"
+    /// <summary>
+    /// A radar altitude at or above this is "no ground", not a height. The
+    /// first real 5.0 evening (2026-12-20) sent float.MaxValue in 12,943
+    /// frames and about 5.946e10 m in 4,779: the key read "59.46 Gm" there.
+    /// Its real heights reached 22.6 km (one frame of 127 km), so the
+    /// ceiling is the MFD's own, 250 km (web/mfd-core.js RADAR_CEILING).
+    /// </summary>
+    internal const double RadarCeilingMetres = 250_000;
+
+    // Capped, so no figure the game sends can run off a key.
+    private static string Distance(double metres) => metres >= 999.5e9 ? ">999 Gm" : metres >= 1e9 ? (metres / 1e9).ToString("0.00", CultureInfo.InvariantCulture) + " Gm"
         : metres >= 1e6 ? (metres / 1e6).ToString("0.0", CultureInfo.InvariantCulture) + " Mm"
         : metres >= 10_000 ? Whole(metres / 1000) + " km"
         : metres >= 1000 ? (metres / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " km" : Whole(metres) + " m";
@@ -267,13 +277,13 @@ public sealed class StreamDeckLive
             r => Gauge(r, "Altitude", Instruments + ".altitude", v => new LiveFace("ALTITUDE", Distance(v), Number: v))),
         new(new("radar-altitude", "Radar altitude", "gauge", "bar", "spaceship_movement/v_toggle_landing_system", "gear",
                 "Height above the ground, the bar to 1 km; NO GROUND out of range. Pressed, the landing gear."),
-            r => Gauge(r, "Radar altitude", Instruments + ".radar_altitude", v => v >= float.MaxValue / 2
+            r => Gauge(r, "Radar altitude", Instruments + ".radar_altitude", v => v >= RadarCeilingMetres
                 ? new LiveFace("RADAR ALT", "NO GROUND")
                 : new LiveFace("RADAR ALT", Distance(v), Ratio: Math.Clamp(v / 1000, 0, 1), Number: v))),
         new(new("vertical-speed", "Vertical speed", "gauge", "number", null, "flight", "Climb or sink in m/s."),
             r => Gauge(r, "Vertical speed", Instruments + ".vertical_speed_indicator", v => new LiveFace("VERT SPEED",
                 (v > 0 ? "+" : "") + v.ToString("0.0", CultureInfo.InvariantCulture) + " m/s", Number: v))),
-        new(new("heading", "Heading", "gauge", "ring", null, "navigation", "Compass heading in degrees."),
+        new(new("heading", "Heading", "gauge", "tape", null, "navigation", "Compass heading in degrees, on a tape that slides as you turn."),
             r => Gauge(r, "Heading", Instruments + ".heading", v => new LiveFace("HEADING", Whole((v % 360 + 360) % 360).PadLeft(3, '0') + "°",
                 Ratio: (v % 360 + 360) % 360 / 360, Number: v))),
         new(new("g-force", "G force", "gauge", "ring", null, "flight", "G now, the ring to 10 G; red past 7."),

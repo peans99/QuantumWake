@@ -116,7 +116,7 @@ public class MfdFollowCalmTests
     {
         var e = Engine();
 
-        Assert.Equal("fly", Eval(e, "QwMfd.cueCommand('fly', ['target', 'calls', 'fly', 'home'])"));
+        Assert.Equal("fly", Eval(e, "QwMfd.cueCommand('fly', ['target', 'fly', 'home'])"));
         Assert.Equal("combat", Eval(e, "QwMfd.cueCommand('fly', ['nav', 'combat', 'home'])"));
         Assert.Equal("home", Eval(e, "QwMfd.cueCommand('fly', ['nav', 'map', 'home'])"));
         // A page that is no longer on the frame lights nothing rather than looping.

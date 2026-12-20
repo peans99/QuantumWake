@@ -23,6 +23,9 @@ namespace Quantumwake.Server;
 /// </remarks>
 public static partial class ServerHost
 {
+    /// <summary>Streamed hours before the balance's rate leads over trading alone (1.3.83).</summary>
+    private const double BalanceLeads = 0.5;
+
     /// <summary>
     /// Configures the server without starting it. Call <c>Run</c> to block, or
     /// <c>StartAsync</c> to run it alongside a UI.
@@ -138,6 +141,8 @@ public static partial class ServerHost
         // The overlay shell attaches to this after startup; under the bare
         // server it stays unattached and the endpoints report unavailable.
         builder.Services.AddSingleton<OverlayBridge>();
+        // The cockpit display's window (1.4.18), the same way and separately.
+        builder.Services.AddSingleton<DisplayBridge>();
 
         // UEX price integration, opt-in in both directions.
         builder.Services.AddSingleton<UexData>();
@@ -235,12 +240,15 @@ public static partial class ServerHost
         // The game's telemetry stream (1.2.71): its own switch, off until turned
         // on, reading only from this machine. docs/telemetry.md.
         builder.Services.AddSingleton<TelemetryStore>();
+        builder.Services.AddSingleton(_ => new TelemetryRecorder());
+        builder.Services.AddSingleton(_ => new TelemetryLogbook());
         builder.Services.AddSingleton<TelemetryService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryService>());
         // 5.0's game actions (1.3.52): the list the game will run for us and
         // the trigger, on short calls of their own. docs/plan-streamdeck.md.
         builder.Services.AddSingleton<TelemetryActionService>();
         builder.Services.AddSingleton<GameRoute>();
+        builder.Services.AddHostedService<GameListWatch>();
         builder.Services.AddSingleton<StreamDeckLive>();
         builder.Services.AddHostedService<TelemetryCalloutService>();
         builder.Services.AddSingleton<TelemetryWalletStore>();
@@ -254,6 +262,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton(new ControlsStore(Path.Combine(channelFolder, "controls", "backups")));
         // The Cougar bindings handed to the app, so they can be given back.
         builder.Services.AddSingleton(new CougarHandoverStore(Path.Combine(channelFolder, "controls", "cougars-handed-over.json")));
+        builder.Services.AddSingleton(new GameRunsKeysStore(Path.Combine(channelFolder, "controls", "game-runs-keys.json")));
         // What Follow the action did (1.2.141): one pilot's frames, whichever channel.
         builder.Services.AddSingleton(new MfdFollowLog(Core.AppPaths.In("mfd-follow.jsonl")));
         // The sticks as Windows sees them, from the host; the bare server has none.
@@ -291,6 +300,9 @@ public static partial class ServerHost
 
 
         builder.Services.AddSingleton<OverlayLayoutStore>();
+        builder.Services.AddSingleton<NowLayoutStore>();
+        builder.Services.AddSingleton<ActionLayoutStore>();
+        builder.Services.AddSingleton<DisplayLayoutStore>();
 
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
@@ -302,7 +314,11 @@ public static partial class ServerHost
         // Bind to loopback unless explicitly opened up. Standalone mode is local-only;
         // exposing the dashboard to the LAN (for a tablet as second screen) is opt-in.
         var port = builder.Configuration.GetValue("Port", 31337);
-        var lan = builder.Configuration.GetValue<bool>("Lan");
+        // Or the pilot's own switch on the Actions page (1.3.77): the desktop
+        // app had no -Lan, so a tablet had nothing to connect to.
+        var tablets = new TabletPairingStore();
+        builder.Services.AddSingleton(tablets);
+        var lan = builder.Configuration.GetValue<bool>("Lan") || tablets.Current.Network;
         builder.WebHost.UseUrls($"http://{(lan ? "0.0.0.0" : "127.0.0.1")}:{port}");
 
         var app = builder.Build();
@@ -318,8 +334,10 @@ public static partial class ServerHost
             var here = remote is null || IPAddress.IsLoopback(remote);
 
             string? origin = context.Request.Headers.Origin;
+            string? fetchSite = context.Request.Headers["Sec-Fetch-Site"];
 
-            if (!here || OriginGuard.Allows(context.Request.Method, context.Request.Host.Host, origin))
+            if (!OriginGuard.HeavyForAnotherSite(context.Request.Path.Value ?? "/", fetchSite)
+                && (!here || OriginGuard.Allows(context.Request.Method, context.Request.Host.Host, origin)))
             {
                 await next();
                 return;
@@ -349,8 +367,14 @@ public static partial class ServerHost
                 var remote = context.Connection.RemoteIpAddress;
                 var here = remote is null || IPAddress.IsLoopback(remote);
 
-                if (here || LanGuard.AllowsFromElsewhere(
-                        context.Request.Method, context.Request.Path.Value ?? "/"))
+                if (!here && !LanGuard.NamesThisMachine(context.Request.Host.Host, Environment.MachineName))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new { message = LanGuard.WrongName });
+                    return;
+                }
+
+                if (here || TabletEndpoints.AllowsFromElsewhere(context, tablets))
                 {
                     await next();
                     return;
@@ -564,6 +588,30 @@ public static partial class ServerHost
                     message = "No overlay in this process - the dashboard is running under the bare server."
                 }));
 
+        // The cockpit display's desktop window (1.4.18). The page itself is
+        // /display.html and needs none of this; these only open and close the
+        // app's own window round it, and say whether there is one to open.
+        app.MapGet("/api/display", (DisplayBridge display) => new
+        {
+            available = display.Available,
+            visible = display.Visible,
+            pinned = display.Pinned,
+            page = "/display.html"
+        });
+
+        app.MapPost("/api/display/pin", (DisplayBridge display, bool pinned) =>
+            display.TryPin(pinned)
+                ? Results.Ok(new { pinned })
+                : Results.Conflict(new { message = "The cockpit display's window is not open, so there is nothing to pin." }));
+
+        app.MapPost("/api/display", (DisplayBridge display, bool visible) =>
+            display.TrySet(visible)
+                ? Results.Ok(new { available = true, visible })
+                : Results.Conflict(new
+                {
+                    message = "No display window in this process - the dashboard is running under the bare server. /display.html still opens in a browser."
+                }));
+
         // MFD setup lives in the tray app, which alone can see the monitors and
         // the USB frames; the dashboard can only ask it to open. The bare
         // server has no tray, and says so.
@@ -579,7 +627,7 @@ public static partial class ServerHost
         // did, and MFD setup shows the last week and month beside the ticks
         // that change it. Nothing leaves the machine.
         app.MapPost("/api/mfd/follow-log", (MfdFollowBody body, MfdFollowLog log) =>
-            log.Add(new MfdFollowEntry(DateTimeOffset.UtcNow, body.Frame ?? "", body.Kind ?? "", body.Reason, body.Page))
+            log.Add(new MfdFollowEntry(DateTimeOffset.UtcNow, body.Frame ?? "", body.Kind ?? "", body.Reason, body.Page, body.Read))
                 ? Results.Ok(new { kept = true })
                 : Results.BadRequest(new { error = "Not a follow entry this version keeps." }));
         app.MapGet("/api/mfd/follow-log", (MfdFollowLog log) =>
@@ -601,6 +649,30 @@ public static partial class ServerHost
 
         app.MapPost("/api/overlay/layout", (OverlayLayoutStore store, OverlayLayout body) =>
             Results.Ok(store.Save(body)));
+
+        // The Now page's saved layouts (1.4.13): kept here so one made at the
+        // desk is there on a second screen or a tablet. The page posts the
+        // whole list; which one a screen shows stays in that screen's browser.
+        app.MapGet("/api/now/layouts", (NowLayoutStore store) => new { layouts = store.Layouts, situations = NowLayoutStore.Situations });
+
+        app.MapPost("/api/now/layouts", (NowLayoutStore store, NowLayoutsBody? body) =>
+            Results.Ok(new { layouts = store.Save(body?.Layouts) }));
+
+        // The Actions page's own grids (1.4.26), kept for the same reason as the
+        // Now layouts. A tablet reads them; LanGuard refuses its writes, and the
+        // page then keeps that tablet's grid in its own browser.
+        app.MapGet("/api/actions/layouts", (ActionLayoutStore store) => new { layouts = store.Layouts });
+
+        app.MapPost("/api/actions/layouts", (ActionLayoutStore store, ActionLayoutsBody? body) =>
+            Results.Ok(new { layouts = store.Save(body?.Layouts) }));
+
+        // The cockpit display's module sets (1.4.41), kept for the same reason:
+        // a set ticked at the desk is the tablet's too. A tablet reads them;
+        // LanGuard refuses its writes, and the page keeps its own instead.
+        app.MapGet("/api/display/layouts", (DisplayLayoutStore store) => new { layouts = store.Layouts });
+
+        app.MapPost("/api/display/layouts", (DisplayLayoutStore store, DisplayLayoutsBody? body) =>
+            Results.Ok(new { layouts = store.Save(body?.Layouts) }));
 
         app.MapPost("/api/overlay/reload", (OverlayLayoutStore store) =>
             Results.Ok(new { reloadToken = store.RequestReload() }));
@@ -908,6 +980,8 @@ public static partial class ServerHost
         TelemetryEndpoints.Map(app, install);
         TelemetryActionEndpoints.Map(app, install);
         GameActions.Map(app, install);
+        GameRunsKeys.Map(app, install);
+        TabletEndpoints.Map(app, lan, port);
         AppKeys.Map(app);
         McpEndpoints.Map(app);
         StreamDeckProfiles.Map(app, install);
@@ -916,6 +990,7 @@ public static partial class ServerHost
         MapChannels(app, install, installPinned);
 
         app.MapGet("/api/now", (LiveSessionService live) => live.Current);
+        app.MapGet("/api/now/evening", (LiveSessionService live) => new { startedAt = live.Current.SessionStarted, entries = live.Evening() });
 
         // The Now page is a briefing, not another report to go hunting through:
         // one request joins the live place to the player's plan, shopping lists,
@@ -1195,6 +1270,33 @@ public static partial class ServerHost
                 ? ArchivePicture(entry, "vehicle-icons")
                 : Results.NotFound());
 
+        // The outline the instruments draw a hull by (1.4.37): its own icon,
+        // else the outline traced from its own model (ModelLibrary.Outline),
+        // else a 404 and the page's drawn fighter. Never another hull's: a
+        // borrowed icon is dropped from the digest (GameVehicles.IconNamesThisHull),
+        // and a model is the shape the game draws that hull with. Both come
+        // nose to the right, white on clear, cropped, so a page masks either
+        // the same way. The header says which one it is. ?from=model skips
+        // the icon, which no page asks for; it is there so a trace can be
+        // checked against the game's own picture of the same hull. It is
+        // honoured only at this machine and not for another site's page
+        // (1.4.52): without it only the few dozen hulls with no picture are
+        // ever traced, with it a tablet or an <img> on any web page could have
+        // every hull in the game traced, 50 MB of meshes each, while the pilot flies.
+        app.MapGet("/api/fleet/outline/{vehicleClass}", async (string vehicleClass, string? from, LogLibrary lib, ModelLibrary models, HttpContext ctx) =>
+        {
+            var check = from == "model" && TabletEndpoints.Here(ctx)
+                && ctx.Request.Headers["Sec-Fetch-Site"].ToString() is "" or "same-origin" or "none";
+            if (!check && lib.GameCommodities.Vehicle(vehicleClass)?.Icon is { } entry)
+            {
+                ctx.Response.Headers["X-Outline-From"] = "icon";
+                return ArchivePicture(entry, "vehicle-icons");
+            }
+            if (await models.Outline(vehicleClass) is not { } traced) return Results.NotFound();
+            ctx.Response.Headers["X-Outline-From"] = "model";
+            return Results.File(traced, "image/png");
+        });
+
         // The paints the game pictures for a hull, for the pilot to pick from.
         // The app never guesses: which paint a ship wears is not in the logs.
         // A loadout screenshot names it, though - the Liveries row - and that
@@ -1238,7 +1340,11 @@ public static partial class ServerHost
         // What trading is making per in-game hour, and how far that leaves the
         // thing being saved for. Two windows, because a lifetime average goes
         // stale and a recent one is thin - and the page shows which is which.
-        app.MapGet("/api/earnings", (LogLibrary lib, GoalStore goals, int? days) =>
+        // Since 1.3.83 the game's balance makes a second, wider rate: every
+        // aUEC over the hours the telemetry streamed, contracts and fines
+        // included. It leads once there is half an hour of it, and the goal
+        // counts down from the balance itself rather than from zero.
+        app.MapGet("/api/earnings", (LogLibrary lib, GoalStore goals, TelemetryWalletStore game, int? days) =>
         {
             var window = lib.Earnings(days ?? 30);
             var lifetime = lib.Earnings();
@@ -1248,15 +1354,27 @@ public static partial class ServerHost
             // it to mean anything, and the lifetime one otherwise.
             var rate = window.PerHour > 0 ? window : lifetime;
 
+            var now = DateTimeOffset.UtcNow;
+            var points = game.Points;
+            var spans = game.Spans;
+            var balanceWindow = BalanceRates.Over(points, spans, now, days ?? 30);
+            var balanceLifetime = BalanceRates.Over(points, spans, now);
+            var balanceRate = balanceWindow.Hours >= BalanceLeads ? balanceWindow : balanceLifetime.Hours >= BalanceLeads ? balanceLifetime : null;
+            var have = game.Last?.Point.Balance;
+            var toGo = goal is null ? (decimal?)null : have is { } h ? Math.Max(goal.Target - h, 0m) : goal.Target;
+            var planRate = balanceRate?.PerHour ?? rate.PerHour;
+
             return Results.Ok(new
             {
                 window,
                 lifetime,
+                balance = new { window = balanceWindow, lifetime = balanceLifetime, leads = balanceRate is not null, have },
                 goal,
-                hoursToGoal = goal is not null && rate.PerHour > 0
-                    ? (double?)decimal.ToDouble(goal.Target / rate.PerHour)
+                toGo,
+                hoursToGoal = toGo is > 0 && planRate > 0
+                    ? (double?)decimal.ToDouble(toGo.Value / planRate)
                     : null,
-                basis = rate.Days == 0 ? "lifetime" : "recent",
+                basis = balanceRate is not null ? (balanceRate.Days == 0 ? "balance-lifetime" : "balance") : rate.Days == 0 ? "lifetime" : "recent",
             });
         });
 
@@ -2033,6 +2151,7 @@ public static partial class ServerHost
         app.MapGet("/api/ledger/wallet", (LogLibrary lib, ScreenReadingStore readings, TelemetryWalletStore game) =>
         {
             var points = game.Points;
+            var spans = game.Spans;
             var unlogged = points.Count > 1
                 ? WalletMoves.Unlogged(points, lib.Ledger()).Reverse().Take(20).ToArray()
                 : [];
@@ -2041,8 +2160,17 @@ public static partial class ServerHost
                 read = WalletStandings.Now(readings, lib, game),
                 unlogged,
                 gameSince = points.Count > 0 ? points[0].At : (DateTimeOffset?)null,
+                // Money by day from the balance (1.3.83): the trend the ledger's own lines cannot draw.
+                days = BalanceRates.ByDay(points, spans, TimeZoneInfo.Local).Take(30).ToArray(),
+                spansSince = spans.Count > 0 ? spans[0].From : (DateTimeOffset?)null,
             });
         });
+
+        // The Ledger's money section (1.4.1): the balance over the period, where
+        // it came from and went by ledger kind, best and worst days, weeks and
+        // sessions. The same period as the table; 0 is all of it.
+        app.MapGet("/api/ledger/money", (LogLibrary lib, TelemetryWalletStore game, int? days) =>
+            MoneyStats.For(game.Points, game.Spans, lib.Ledger(), TimeZoneInfo.Local, DateTimeOffset.UtcNow, days ?? 0));
 
         /*
          * Why a number is what it is: the rule that made it, the records behind
@@ -2094,7 +2222,7 @@ public static partial class ServerHost
         // What the pilot owns, priced: fleet at in-game purchase prices, kit
         // and stash at item prices, plus what dying costs. Every number here is
         // an estimate built on community prices and says so in the UI.
-        app.MapGet("/api/assets", (LogLibrary lib, UexData uex, UexFeeds feeds) =>
+        app.MapGet("/api/assets", (LogLibrary lib, UexData uex, UexFeeds feeds, ScreenReadingStore readings) =>
         {
             var stats = lib.Stats();
 
@@ -2107,6 +2235,13 @@ public static partial class ServerHost
                 // page says so rather than deciding for the player.
                 rental = feeds.CheapestRental(s.Reference?.Name ?? s.Name)
             }).ToList();
+
+            // A ship known only from a photographed loadout has a card on the
+            // Fleet page and is counted in its roster, but only the flown ones
+            // were priced here (1.4.59): it added nothing to the fleet's value
+            // and its card said "not sold in game" of a ship nobody had looked up.
+            fleet.AddRange(FleetAssets.PhotographedOnly(stats.Ships.Select(s => s.Name), readings.LatestLoadouts().Select(s => s.Loadout?.Ship))
+                .Select(name => new { Name = name, price = uex.VehiclePrice(name), rental = feeds.CheapestRental(name) }));
 
             var loadout = stats.Loadout
                 .SelectMany(slot => slot.Items)
@@ -4107,7 +4242,7 @@ public static partial class ServerHost
         // callouts are spoken, and it is never turned on by anything else.
         app.MapPost("/api/live/voice", (LiveVoice body, LiveScreenStore live, LiveScreenService service) =>
         {
-            live.SetVoice(body.Enabled, body.Combat, body.Mining, body.Missions);
+            live.SetVoice(body.Enabled, body.Combat, body.Mining, body.Missions, body.Playful);
             return Results.Ok(service.Describe(live));
         });
 

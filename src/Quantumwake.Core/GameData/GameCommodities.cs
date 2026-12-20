@@ -31,7 +31,8 @@ namespace Quantumwake.Core.GameData;
 public sealed partial class GameCommodities
 {
     /// <summary>Bumped when the cached shape changes.</summary>
-    private const int CacheVersion = 85;
+    // 86 (1.4.22): a vehicle keeps only an icon named for its own hull.
+    private const int CacheVersion = 86;
 
     private const string DataCoreEntry = @"Data\Game2.dcb";
     public const string LocalisationEntry = @"Data\Localization\english\global.ini";

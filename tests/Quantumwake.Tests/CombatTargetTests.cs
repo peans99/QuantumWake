@@ -324,8 +324,12 @@ public sealed class CombatTargetTests
         watch.See(Panel(speed: 290), TargetStance.Unread, T0.AddSeconds(2));
         Assert.Equal(1, watch.Picture(T0.AddSeconds(2)).Locks);
         watch.See(Panel(speed: 290, cs: 11900), TargetStance.Unread, T0.AddSeconds(3));
+        Assert.Equal(2, watch.Picture(T0.AddSeconds(3)).Locks);
+        // The new ship is shown from its second read (1.4.24).
+        Assert.Null(watch.Picture(T0.AddSeconds(3)).Target);
+        watch.See(Panel(speed: 290, cs: 11900), TargetStance.Unread, T0.AddSeconds(4));
 
-        var picture = watch.Picture(T0.AddSeconds(3));
+        var picture = watch.Picture(T0.AddSeconds(4));
         Assert.Equal(2, picture.Locks);
         Assert.Null(picture.Target!.Name);
     }
@@ -462,11 +466,36 @@ public sealed class CombatTargetTests
         Assert.Equal(2, watch.Picture(T0.AddSeconds(5)).Locks);
     }
 
+    /// <summary>
+    /// A lock is two reads (1.4.24). On 2026-12-19 the MFD's right frame went to
+    /// Target 38 times; 11 stays were 10.49 to 10.51 s, the floor of a lock read
+    /// once, with Nicolas targeting nothing. The screen is read once a second.
+    /// </summary>
+    [Fact]
+    public void One_read_shows_no_target_and_two_close_together_do()
+    {
+        var watch = new CombatWatch(Book);
+        watch.See(Panel(speed: 200, cs: 10400), TargetStance.Unread, T0);
+        Assert.Null(watch.Picture(T0).Target);
+        Assert.Null(watch.Picture(T0.AddSeconds(3)).Target);
+
+        // A second read further apart than ConfirmWithin is not agreement.
+        watch.See(Panel(speed: 200, cs: 10400), TargetStance.Unread, T0.AddSeconds(5));
+        Assert.Null(watch.Picture(T0.AddSeconds(5)).Target);
+
+        // One a second later is, and from then on it is the lock as before.
+        watch.See(Panel(speed: 200, cs: 10400), TargetStance.Unread, T0.AddSeconds(6));
+        Assert.NotNull(watch.Picture(T0.AddSeconds(6)).Target);
+        Assert.NotNull(watch.Picture(T0.AddSeconds(11)).Target);
+        Assert.Null(watch.Picture(T0.AddSeconds(13)).Target);
+    }
+
     [Fact]
     public void A_glance_away_keeps_the_lock_and_a_long_one_drops_it()
     {
         var watch = new CombatWatch(Book);
         watch.See(Panel("RSI PERSEUS", 0, 35400), TargetStance.Unread, T0);
+        watch.See(Panel("RSI PERSEUS", 0, 35400), TargetStance.Unread, T0.AddSeconds(1));
 
         watch.See(null, TargetStance.Unread, T0.AddSeconds(3));
         Assert.NotNull(watch.Picture(T0.AddSeconds(3)).Target);

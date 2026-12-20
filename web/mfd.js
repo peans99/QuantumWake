@@ -55,7 +55,7 @@ const feedPolls = {
   live: { url: '/api/live', timeout: 4000, every: 1500, everyOff: 12000, askedAt: 0, receivedAt: null, busy: false },
   telemetry: { url: '/api/telemetry', timeout: 3000, every: 500, everyOff: 5000, askedAt: 0, receivedAt: null, busy: false },
 };
-const screenPages = ['target', 'calls', 'charge'];
+const screenPages = ['target', 'charge'];
 // Mining shows the fracture charge while a rock cracks (1.3.62), so it asks
 // for the screen feed without wearing its badge: it works without one.
 const screenPolled = [...screenPages, 'mine'];
@@ -270,8 +270,9 @@ function drawLabels(telemetry = currentFeeds().telemetry) {
     /* FLIGHT and POWER (1.2.83): a switch's legend is boxed while the game
        says it is on, and blinks while gear or VTOL is on its way - an F/A-18
        page's boxed option. A count rides on the legend: DECOY 48. */
-    const lamp = owned ? null : QwMfd.switchState(command, telemetry);
-    const figure = owned ? null : QwMfd.switchFigure(command, telemetry);
+    // A blank switch (on foot) lights nothing: an empty box read as a switch on (1.4.16).
+    const lamp = owned || inactive ? null : QwMfd.switchState(command, telemetry);
+    const figure = owned || inactive ? null : QwMfd.switchFigure(command, telemetry);
     button.classList.toggle('on', lamp === 'on');
     button.classList.toggle('moving', lamp === 'moving');
     button.classList.toggle('low', !!figure?.warn);
@@ -339,11 +340,28 @@ function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
   const { memory, go, cue } = QwMfd.followStep(followMemory, {
     want, locked, screen, now, lastPress, previous: previousScreen, home: panelRole.defaultScreen, switches: followSwitch });
   followMemory = memory;
-  for (const entry of QwMfd.followEvents(before, { memory, go, cue }, { want, cueBefore: followCue?.page || null })) keepFollow(entry);
+  for (const entry of QwMfd.followEvents(before, { memory, go, cue }, { want, cueBefore: followCue?.page || null }))
+    keepFollow(entry.kind === 'switch' && entry.page === 'target' ? { ...entry, read: targetRead(feeds.live?.status?.combat?.target) } : entry);
   const nextCue = cue ? { page: cue, blink: QwMfd.cueBlinks(memory, now) } : null;
   if (JSON.stringify(nextCue) !== JSON.stringify(followCue)) { followCue = nextCue; drawLabels(feeds.telemetry); }
   // Going to the fight is not saved; coming back is to a page the pilot chose.
   if (go && go !== screen) navigate(go, go === want);
+}
+/* What the screen reader said the target was, for the record of a switch to
+   Target (1.4.34): the name as read, stance, faction, range and the likeliest
+   hull. The switch alone could not say why the page turned with nothing
+   targeted; the next false lock leaves what was read beside it. */
+function targetRead(target) {
+  if (!target) return 'no target in the reading';
+  const likely = target.candidates?.[0];
+  return [
+    target.name ? `name "${target.name}"` : 'no name',
+    target.stance, target.faction,
+    Number.isFinite(target.rangeKm) ? `${Math.round(target.rangeKm * 10) / 10} km` : null,
+    Number.isFinite(target.speedMs) ? `${Math.round(target.speedMs)} m/s` : null,
+    likely?.name ? `likely ${likely.name}${Number.isFinite(likely.chance) ? ` ${Math.round(likely.chance * 100)}%` : ''}` : null,
+    target.disabled ? 'disabled' : null,
+  ].filter(Boolean).join(' · ');
 }
 /* Follow the action's record (1.2.141), kept by the server for MFD setup's
    counts. Fire and forget: a lost line is one switch uncounted, and nothing
@@ -526,12 +544,6 @@ function render() {
   drawMaker();
   const allRows = isMenu() ? [] : QwMfd.rows(page, state, briefing, briefingUnavailable,
     { selected, armed, map: plan, extra: { ...visibleExtra, nearestServices: nearestServices() }, offset, now });
-  if (showing === 'calls' && spoken) {
-    // Speech and the history record the same event at slightly different times.
-    const duplicate = allRows.findIndex(([, value, at]) => value === spoken.text
-      && Math.abs(Date.parse(at) - Date.parse(spoken.at)) < QwMfd.CALLOUT_SHOW);
-    if (duplicate !== -1) allRows.splice(duplicate, 1);
-  }
   const view = QwMfd.readingView(screen, allRows, details, pictured);
   hasDetails = view.more;
   const rows = view.rows;
@@ -1105,7 +1117,10 @@ async function pressGame(id, number) {
     }
     if (result.needsKey) {
       noKey.add(id); drawLabels();
-      note(say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
+      // The game lists it but has never run one (1.4.21): two ways out.
+      note(result.actionsOff
+        ? say('{caption} has no key, and the game did not run it: Game Telemetry Actions looks off. Turn it on in the game, or give it a key in MFD setup.', { caption })
+        : say('{caption} has no key in Star Citizen. MFD setup can give it a free one.', { caption }));
       return;
     }
     note(result.why ? say('Not sent: {why}.', { why: result.why }) : say('Not sent.'));
@@ -1140,16 +1155,23 @@ async function askWeaponNames(wanted) {
 /* The shield faces this frame raised, until Balance or another ship. Per
    frame, like the page it draws on: the other frame did not press them. */
 let shieldFaces = QwMfd.shieldFaces(), shieldShip = null;
+/* Whether FLIGHT is cruising, fighting or landing (1.4.16, QwMfd.flightStep).
+   Stepped on every draw whatever the page, so a hit taken while Power was
+   up still counts when the pilot turns back to Flight. The lock is the same
+   one Follow the action reads: off the screen, never guessed. */
+let flightMemory = QwMfd.flightIdle();
 function drawInstrument(showing, visibleExtra) {
   const figure = byId('instrument');
   if (!figure) return;
   noteRange(visibleExtra.live);
+  flightMemory = QwMfd.flightStep(flightMemory, { telemetry: visibleExtra.telemetry,
+    locked: !!(visibleExtra.live?.enabled && visibleExtra.live?.status?.combat?.target), now: Date.now() });
   const ship = visibleExtra.telemetry?.values?.['vehicle.state.class_name'] || null;
   if (ship && ship !== shieldShip) { if (shieldShip) shieldFaces = QwMfd.shieldFaces(); shieldShip = ship; }
   if (['weapons', 'loadout', 'missiles'].includes(showing)) askWeaponNames(QwMfd.weaponNamesWanted(visibleExtra.telemetry));
   // One model for the two stores pages, so stepping between them is instant.
   if (showing !== 'loadout' && showing !== 'missiles') dropLoadout();
-  const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames)
+  const model = QwMfd.instrument(showing, visibleExtra.telemetry, weaponNames, flightMemory)
     || QwMfd.pageInstrument(showing, { state, briefing, live: visibleExtra.live, map: radarPlan, now: Date.now(), trail: rangeTrail, extra: visibleExtra });
   // The power screen's pips (1.3.53) ride on POWER with or without
   // telemetry: they are read off the screen, not sent.
@@ -1583,8 +1605,10 @@ function drawShipInstruments(figure, m) {
 /* The ship's picture in the Garage's order, as Target draws a lock
    (QwMfd.targetSteps): the paint picked in the Garage, the stock paint's
    render, the class's silhouette, a plain mark. The Hull B, for one, has a
-   render and no silhouette in the game files. Each step only once the one
-   before has failed to load, and only while this is still the ship shown. */
+   render and no icon in the game files; its silhouette is then the outline
+   traced from its own model (1.4.48), as Target and FLIGHT draw it. Each
+   step only once the one before has failed to load, and only while this is
+   still the ship shown. */
 let shipToken = 0;
 function paintShip(holder, m) {
   const token = ++shipToken;
@@ -1610,7 +1634,7 @@ function paintShip(holder, m) {
   mark();
   if (!m.cls) return;
   const cls = encodeURIComponent(m.cls);
-  const picture = { kind: 'silhouette', cls: m.cls, src: `/api/fleet/icons/${cls}`, paints: `/api/fleet/paints/${cls}` };
+  const picture = { kind: 'silhouette', cls: m.cls, src: `/api/fleet/outline/${cls}`, paints: `/api/fleet/paints/${cls}` };
   const steps = QwMfd.targetSteps(picture, garagePictures());
   const loads = (src, shown, next) => {
     const probe = new Image();
@@ -1623,7 +1647,7 @@ function paintShip(holder, m) {
     if (!still()) return;
     const step = steps[index] ?? 'mark', next = () => attempt(index + 1);
     if (step === 'mark') mark();
-    else if (step === 'silhouette') m.icon ? loads(picture.src, masked, next) : next();
+    else if (step === 'silhouette') loads(picture.src, masked, next);
     else if (step === 'stock') fetch(picture.paints)
       .then(r => r.ok ? r.json() : [])
       .then(paints => paints?.[0]?.item ? loads(renderOf(paints[0].item), photo, next) : next())
@@ -1685,8 +1709,7 @@ function press(number) {
   // The press goes to the page as well: a callout is news, not a dialog.
   if (QwMfd.calloutShowing(callout, lastPress)) {
     callout = { ...callout, until: 0 };
-    if (screen === 'calls') render();
-    else drawCallout();
+    drawCallout();
   }
   // Each press starts clean, so a message only ever describes this one.
   notice = '';

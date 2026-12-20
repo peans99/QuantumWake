@@ -262,7 +262,7 @@ public static class ModelMesh
 
     private static sbyte Snorm(float v) => (sbyte)Math.Clamp(MathF.Round(v * 127f), -127, 127);
 
-    private static byte[] Encode(MeshHeader header, List<float> positions, List<sbyte> normals, List<float> uvs, List<uint> indices)
+    internal static byte[] Encode(MeshHeader header, List<float> positions, List<sbyte> normals, List<float> uvs, List<uint> indices)
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(header, MeshJson.Default.MeshHeader);
         var padded = (json.Length + 3) & ~3;
@@ -279,6 +279,34 @@ public static class ModelMesh
         foreach (var f in uvs) { BitConverter.TryWriteBytes(bytes.AsSpan(at), f); at += 4; }
         foreach (var i in indices) { BitConverter.TryWriteBytes(bytes.AsSpan(at), i); at += 4; }
         return bytes;
+    }
+
+    /// <summary>
+    /// The header, positions and indices of a packed mesh, or null when the
+    /// bytes are not one: what <see cref="HullSilhouette"/> traces. The page
+    /// has its own reader of the same layout (<c>parseMesh</c> in
+    /// <c>viewer3d.js</c>); normals and texture coordinates are skipped here,
+    /// an outline needs neither.
+    /// </summary>
+    internal static (MeshHeader Header, float[] Positions, uint[] Indices)? Unpack(byte[] bytes)
+    {
+        if (bytes.Length < 8 || Encoding.ASCII.GetString(bytes, 0, 4) != "QWM1") return null;
+        var length = BitConverter.ToInt32(bytes, 4);
+        if (length <= 0 || 8L + length > bytes.Length) return null;
+        MeshHeader? header;
+        try { header = JsonSerializer.Deserialize(bytes.AsSpan(8, length), MeshJson.Default.MeshHeader); }
+        catch (JsonException) { return null; }
+        if (header is null || header.Vertices < 0 || header.Indices < 0) return null;
+
+        long at = 8 + length;
+        var positionsAt = at;
+        at += header.Vertices * 12L + header.Vertices * 4L + header.Vertices * 8L;
+        if (at + header.Indices * 4L > bytes.Length) return null;
+        var positions = new float[header.Vertices * 3];
+        Buffer.BlockCopy(bytes, (int)positionsAt, positions, 0, positions.Length * 4);
+        var indices = new uint[header.Indices];
+        Buffer.BlockCopy(bytes, (int)at, indices, 0, indices.Length * 4);
+        return (header, positions, indices);
     }
 }
 

@@ -53,7 +53,8 @@ public sealed class TelemetryCalloutService(
     {
         if (telemetry.Link == TelemetryLink.Off)
             return [];
-        var said = _watch.See(telemetry.Fresh(), at).ToList();
+        _watch.Playful = settings.Current.Playful;
+        var said = _watch.See(telemetry.Fresh(), at, telemetry.Contract()).ToList();
         // The suit check needs the worn armour, which the live session keeps (1.2.78).
         said.AddRange(_watch.SeeSuit(session?.Current?.Environment?.Verdict, at));
         foreach (var callout in said)

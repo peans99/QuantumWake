@@ -2512,6 +2512,12 @@ body.overlay
   box-shadow: 0 0 22px rgba(53, 200, 240, .18);
 }
 body.overlay .foot { display: none; }
+/* On a phone the two marks take the row and the credits go under them at
+   full width, rather than a column four words wide (1.3.79). */
+@media (max-width: 560px) {
+  .foot { flex-wrap: wrap; }
+  .foot > span { flex: 1 1 100%; }
+}
 
 /* ---------- about ---------- */
 
@@ -8994,6 +9000,8 @@ tr.landed { outline-offset: -2px; }
 .callout-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-left: 28px; }
 .callout-row .toggle { flex: 1 1 auto; min-width: 0; }
 .callout-group-off .callout-row { opacity: .55; }
+/* Playful lines (1.4.9): one switch over the whole list, above the groups. */
+.callout-playful { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); }
 
 /* Settings → Voice commands (1.2.0): each command with the key it presses,
    or the reason it cannot; on a phone the three parts stack. */
@@ -9015,6 +9023,19 @@ tr.landed { outline-offset: -2px; }
 .voice-command-unbound .toggle { opacity: .7; }
 .voice-command-why { font-size: 12px; }
 .voice-heard { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+/* 1.4.61: the commands sorted into the deck's folders, each folded, with a
+   search over them. [hidden] is spelled out because .voice-command's grid
+   would otherwise win over the browser's own display: none. */
+.voice-command-search { width: 100%; max-width: 32rem; }
+.voice-command-group { border-top: 1px solid var(--rule); padding-top: 6px; }
+.voice-command-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; width: 100%; padding: 4px 0;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.voice-command-group-head::before { content: "\25B8"; color: var(--muted); }
+.voice-command-group-head[aria-expanded="true"]::before { content: "\25BE"; }
+.voice-command-group-body { display: grid; gap: 6px; padding: 4px 0 8px 16px; }
+.voice-command-group-switch { font-size: 12.5px; }
+.voice-command-spare { display: block; font-size: 11.5px; color: var(--amber); }
+.voice-command[hidden], .voice-command-group[hidden], .voice-command-group-body[hidden], .voice-command-group-switch[hidden] { display: none; }
 @media (max-width: 720px) {
   .voice-command { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
 }
@@ -9082,6 +9103,12 @@ tr.landed { outline-offset: -2px; }
 .deck-keys p { margin:0 0 6px; font-size:12px; }
 .deck-keys-list { margin:0 0 8px; padding-left:18px; font-size:12px; }
 .deck-keys-list li.error { color:var(--amber, #ffbf3c); }
+/* The console steps (1.3.69): reloading the bindings from the game's menu
+   was what a pilot tried, and it loads the profile the game already had. */
+.deck-reload { border-top:1px solid var(--rule); margin-top:8px; padding-top:8px; font-size:12px; }
+.deck-reload ol { margin:6px 0 0; padding-left:20px; }
+.deck-reload li { margin:3px 0; }
+.deck-reload code { user-select:all; }
 .deck-command-map { margin-left:8px; }
 .deck-install summary { cursor:pointer; color:var(--text); font-size:13px; font-weight:600; }
 @media(max-width:1200px) { .deck-workspace { grid-template-columns:1fr; } .deck-summary { position:static; } .deck-commands { max-height:420px; } }
@@ -9173,6 +9200,10 @@ button.deck-key { width:100%; height:auto; min-width:0; padding:0; letter-spacin
 #telemetry-cfg-path { margin-top: 4px; word-break: break-all; }
 /* The deck's telemetry choice (1.2.116), above the export buttons. */
 .deck-lamps { margin: 12px 0 4px; }
+.deck-follow-edit { margin: 8px 0 0 26px; }
+.deck-follow-slots { margin: 8px 0; padding-left: 22px; columns: 2; column-gap: 18px; }
+.deck-follow-slots li { break-inside: avoid; margin: 0 0 4px; }
+.deck-follow-slots select { width: 100%; max-width: 260px; }
 .deck-lamps .toggle { white-space: normal; align-items: flex-start; line-height: 1.5; }
 .deck-lamps .toggle input { margin-top: 3px; }
 .deck-lamps-setup { margin: 6px 0 0 26px; font-size: 12px; }
@@ -9389,6 +9420,11 @@ body.overlay .you-tiles { grid-template-columns: repeat(auto-fit, minmax(96px, 1
 .now-instruments svg.instruments text { display: inline; }
 .now-instruments-figure svg.instruments { width: 100%; height: auto; max-height: 260px; display: block; overflow: visible; }
 body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
+/* FLIGHT's lit lamps (1.4.16) as wide as the picture over them, not the card: 26/224 of its height. */
+.now-instruments-figure svg.instruments.flight-alerts { max-height: 30px; }
+body.overlay .now-instruments-figure svg.instruments.flight-alerts { max-height: 21px; }
+.telemetry-pane .now-instruments-figure svg.instruments.flight-alerts { max-height: 35px; }
+body.overlay .telemetry-pane .now-instruments-figure svg.instruments.flight-alerts { max-height: 23px; }
 .now-instruments-status { display: flex; flex-wrap: wrap; gap: .3em .45em; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
 .now-instruments-status .state { color: var(--hot); }
 .now-instruments-status .warning { color: #041018; background: #ffb054; padding: .1em .38em; border-radius: .2em; }
@@ -9558,3 +9594,1036 @@ body.overlay .now-instruments-figure svg.instruments { max-height: 180px; }
 /* A deck command the game runs through its own action call (1.3.54). */
 .deck-command-binding kbd.deck-route-game { color: var(--accent, #6fd3e8); border-color: currentColor; text-transform: uppercase; letter-spacing: 0.04em; }
 .deck-command-binding kbd + kbd { margin-left: 4px; }
+
+/* ---------- the Now page (1.3.74, redrawn 1.4.11) ----------
+   The makeover Nicolas approved on 2026-12-19. Dark ground as before; the
+   app's cyan means live from the game, brass (the flight record's colour)
+   means the pilot's own record. No web fonts: the headline takes the flight
+   record's serif, labels the console's Bahnschrift, figures the same, the
+   rest the app's own face. Touch targets are 44 px. The top bar, the tabs
+   and the banners above are not this section's business. */
+body:not(.overlay) #view-now.active { display: flex; flex-direction: column; }
+body:not(.overlay) #view-now > * { min-width: 0; }
+/* The flight record is history, not a reading: it moves below the cards. */
+body:not(.overlay) #view-now .wake-record { order: 10; margin-top: var(--gap); }
+body.overlay .now-console.layout-off { display: none; }
+/* The status card says what the headline says; Quantum Wake's layout keeps
+   it under "Add a card" (1.4.13) rather than drawing it hidden whatever. */
+
+#view-now {
+  --n-line: #16212e; --n-line-hot: #23344a; --n-panel: #0c141e; --n-panel-2: #0a1119; --n-ink: #e8eef5; --n-muted: #9fb2c6; --n-dim: #64788c;
+  --n-live: var(--cyan); --n-own: #d9b36c; --n-ok: #5fd38d; --n-warn: #ffab3d; --n-danger: #ff5a4d;
+  --n-face: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --n-serif: var(--record-title, Cambria, Georgia, serif);
+}
+.now-icon { display: inline-flex; flex: none; color: var(--n-live); }
+.now-icon svg { display: block; }
+
+/* The headline: the hull, the sentence, the maker, the place, the pills. */
+.now-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; row-gap: 16px; align-items: center;
+  margin: 6px 0 20px; font-family: var(--display);
+}
+.now-hull {
+  width: 104px; height: 104px; border-radius: 18px; border: 1px solid var(--n-line-hot); background: var(--n-panel);
+  display: flex; align-items: center; justify-content: center; color: var(--n-live); overflow: hidden;
+}
+.now-hull-art { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--n-live); }
+.now-hull-art.outline svg { width: 70%; height: 70%; }
+/* The game's silhouette as a mask, so it takes the live colour as the Fleet page's takes a maker's. */
+/* The files draw every spacecraft from above, nose to the right (the
+   Hornet, Cutlass and Aurora checked); turned a quarter, the nose leads
+   upward, where the front shield face is drawn. */
+.now-hull-art.icon {
+  background: var(--n-live); opacity: .92; transform: rotate(-90deg);
+  -webkit-mask: var(--outline) center / 78% no-repeat; mask: var(--outline) center / 78% no-repeat;
+}
+.now-head-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.now-kicker { font: 600 13px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: var(--n-live); }
+.now-kicker.low, .now-kicker.none { color: var(--n-warn); }
+.now-kicker.medium, .now-kicker.high { color: var(--n-muted); }
+.now-headline { margin: 0; font: 500 clamp(28px, 3.3vw, 44px)/1.08 var(--n-serif); color: #f6f8fb; letter-spacing: -.01em; text-transform: none; overflow-wrap: anywhere; }
+.now-maker { font: 600 13px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: var(--n-muted); }
+.now-maker a { color: inherit; text-decoration: none; }
+.now-maker a:hover { color: var(--n-ink); }
+.now-maker[hidden] { display: none; }
+.now-where { color: var(--n-muted); font-size: 15px; overflow-wrap: anywhere; }
+.now-where i { font-style: normal; margin: 0 6px; color: var(--n-dim); }
+.now-where b { color: var(--n-ink); font-weight: 600; }
+.now-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 12.5px; }
+.now-facts:empty { display: none; }
+.now-facts .console-fact { display: flex; gap: 6px; align-items: baseline; }
+.now-facts dt { color: var(--n-dim); font: 700 10.5px var(--n-face); letter-spacing: .14em; text-transform: uppercase; }
+.now-facts dd { margin: 0; color: var(--n-ink); }
+.console-states { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.console-chip { font: 700 10.5px var(--n-face); letter-spacing: .14em; padding: 4px 8px; border: 1px solid var(--n-line-hot); border-radius: 4px; color: var(--n-muted); background: rgba(10, 30, 40, .35); }
+.console-chip.on { border-color: rgba(53, 200, 240, .45); color: var(--n-ink); }
+.console-chip.warn { border-color: rgba(255, 171, 61, .55); color: #ffd9a3; }
+.console-chip.danger { border-color: rgba(255, 90, 77, .6); color: #ffb0a8; }
+.console-quantum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: fit-content; padding: 6px 12px; border: 1px solid rgba(53, 200, 240, .55); border-radius: 999px; background: rgba(53, 200, 240, .07); color: var(--n-ink); font-size: 13px; }
+.console-quantum b { font: 700 11px var(--n-face); letter-spacing: .16em; color: var(--n-live); }
+.console-quantum em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--n-muted); }
+.console-quantum[hidden], .console-states[hidden], .console-note[hidden] { display: none; }
+.now-pills { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.now-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--n-line-hot);
+  border-radius: 999px; background: var(--n-panel); color: var(--n-muted); font-size: 14px; white-space: nowrap;
+}
+.now-pill b { color: var(--n-ink); font-weight: 600; }
+.now-pill[hidden] { display: none; }
+.now-follow { cursor: pointer; color: var(--n-ink); }
+.now-follow:has(input:checked) { border-color: var(--n-live); background: #0d1a26; }
+.now-follow input { width: 18px; height: 18px; margin: 0; accent-color: var(--n-live); }
+.now-follow em { font-style: normal; margin-left: 4px; }
+.console-note { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border: 1px dashed var(--n-line-hot); border-radius: 8px; color: var(--n-muted); font-size: 13px; }
+
+/* The grid: twelve columns on a wide screen, so the panel can take three
+   fifths and the evening and the money the rest, and a gauge card a third. */
+body:not(.overlay) #view-now .now-grid {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  align-items: stretch;
+  gap: 18px;
+}
+body:not(.overlay) #view-now .now-grid > .card { grid-column: span 6; }
+body:not(.overlay) #view-now .now-grid > .card.span2 { grid-column: span 6; }
+body:not(.overlay) #view-now .now-grid > :is(.now-contract, .now-lamps, .now-briefing, .now-instruments) { grid-column: 1 / -1; }
+body:not(.overlay) #view-now .now-grid > .now-gauges { grid-column: span 4; }
+body:not(.overlay) #view-now .now-grid > .now-downs { grid-column: span 4; }
+body:not(.overlay) #view-now .now-grid > .now-panel { grid-column: span 7; grid-row: span 2; }
+body:not(.overlay) #view-now .now-grid > :is(.now-tonight, .now-money) { grid-column: span 5; }
+/* With neither the evening nor the money beside it, the panel takes the width. */
+body:not(.overlay) #view-now .now-grid:not(:has(> :is(.now-tonight, .now-money):not([hidden]):not(.user-hidden))) > .now-panel { grid-column: 1 / -1; grid-row: auto; }
+body:not(.overlay) #view-now .card { padding: 18px 20px; min-height: 0; border: 1px solid var(--n-line); border-radius: 10px; clip-path: none; background: var(--n-panel); box-shadow: none; }
+body:not(.overlay) #view-now .card::before { display: none; }
+body:not(.overlay) #view-now .card > .card-label,
+body:not(.overlay) #view-now .now-card-head {
+  font: 600 13px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: var(--n-muted);
+}
+.now-card-head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+body:not(.overlay) #view-now .card.now-briefing .card-label { color: #f0c587; }
+body:not(.overlay) #view-now .now-focus { border-radius: 10px; clip-path: none; }
+
+/* The tracked contract. */
+.now-contract { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }
+.now-contract[hidden] { display: none; }
+.now-contract-icon { flex: none; width: 52px; height: 52px; border-radius: 12px; background: #122030; color: var(--n-live); display: flex; align-items: center; justify-content: center; }
+.now-contract-text { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.now-contract-kicker { font: 600 13px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: var(--n-muted); }
+.now-contract-title { font-size: 18px; font-weight: 600; color: var(--n-ink); }
+.now-contract-next { color: #c4d0dd; }
+.now-contract-next[hidden], .now-contract-steps[hidden], .now-contract-left[hidden] { display: none; }
+.now-contract-steps { display: flex; align-items: center; gap: 8px; color: var(--n-muted); }
+.now-contract-steps i { width: 44px; height: 6px; border-radius: 3px; background: #223246; }
+.now-contract-steps i.done { background: var(--n-live); }
+.now-contract-steps i.long { width: 160px; background: linear-gradient(90deg, var(--n-live) var(--done, 0%), #223246 var(--done, 0%)); }
+.now-contract-steps span { margin-left: 6px; }
+.now-contract-left { text-align: right; display: flex; flex-direction: column; }
+.now-contract-left b { font: 600 30px/1 var(--n-face); color: var(--n-ink); }
+.now-contract-left span { color: var(--n-muted); font-size: 13px; }
+
+/* Round gauges. A full ring is a share; an open dial with its ends written
+   is a place on a scale; a dashed circle is a count. */
+.now-gauge-row { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 16px; }
+.now-gauge { flex: 1 1 108px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.now-gauge-dial { position: relative; width: 108px; height: 108px; }
+.now-gauge-ring, .now-gauge-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.now-gauge-ring circle { fill: none; stroke-width: 7; }
+.now-gauge-ring .track { stroke: #1b2838; }
+.now-gauge-ring .fill { stroke: var(--n-live); stroke-linecap: round; }
+.now-gauge-ring .plain { stroke: #2b3d50; stroke-width: 2; stroke-dasharray: 3 5; }
+.now-gauge-ring .mark { stroke: #e8f6fa; stroke-width: 3; stroke-linecap: round; }
+.now-gauge.warn .fill { stroke: var(--n-warn); }
+.now-gauge.danger .fill { stroke: var(--n-danger); }
+.now-gauge.warn .plain { stroke: var(--n-warn); }
+.now-gauge-figure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; overflow: hidden; }
+.now-gauge-figure b { font: 600 30px var(--n-face); color: var(--n-ink); font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 76%; overflow: hidden; }
+.now-gauge-figure small { margin-top: 4px; font-size: 13px; color: var(--n-muted); }
+.now-gauge.warn .now-gauge-figure b { color: #ffcf8a; }
+.now-gauge.danger .now-gauge-figure b { color: #ffaaa2; }
+.now-gauge-end { position: absolute; bottom: 2px; font: 10px var(--mono); color: var(--n-dim); }
+.now-gauge-end.lo { left: 6px; }
+.now-gauge-end.hi { right: 0; }
+.now-gauge-label { display: flex; align-items: center; gap: 7px; font: 600 13px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: #c4d0dd; text-align: center; }
+.now-gauge-label .now-icon svg { width: 17px; height: 17px; }
+.now-gauge-note { font: 700 10.5px var(--n-face); font-style: normal; letter-spacing: .14em; color: var(--n-dim); }
+.now-gauge.warn .now-gauge-note { color: var(--n-warn); }
+.now-gauge.danger .now-gauge-note { color: var(--n-danger); }
+.now-gauges[hidden] { display: none; }
+
+/* The gauge cards' forms (1.4.60): each kind of reading its own shape, so the
+   card reads by shape before the figures are read (nowGaugeForm). A wide form
+   sits under its figure, a tall one to its left, the G dial over it; every
+   cell ends on its label so the labels line up across the card. The sizes are
+   custom properties so the widget can draw the same forms smaller. */
+/* --form-unit is one unit of a wide form's 100-unit drawing, so pips keep their size however many there are. */
+.now-gauges { --form-unit: .96px; --form-tall: 58px; --form-dial: 84px; --form-faces: 64px; }
+.now-form-row { display: flex; flex-wrap: wrap; justify-content: space-around; align-items: stretch; gap: 16px 14px; }
+.now-form { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+.now-form-main { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.now-form:is(.wide, .dial) .now-form-main { flex-direction: column; gap: 5px; }
+.now-form.wide .now-form-read { order: -1; }
+.now-form-art { flex: none; max-width: 100%; }
+.now-form-art svg { display: block; max-width: 100%; overflow: visible; }
+.now-form.wide .now-form-art svg { width: calc(var(--form-unit) * 100); height: auto; }
+.now-form:is(.form-flares, .form-chaff) .now-form-art svg { width: calc(var(--form-unit) * var(--form-w)); height: calc(var(--form-unit) * var(--form-h)); }
+.now-form.tall .now-form-art svg { height: var(--form-tall); width: auto; }
+.now-form.form-faces .now-form-art svg { height: var(--form-faces); }
+.now-form.dial .now-form-art svg { width: var(--form-dial); height: auto; }
+.now-form-ends { display: flex; justify-content: space-between; margin-top: 1px; font: 10px var(--mono); color: var(--n-dim); }
+.now-form-read { display: flex; align-items: baseline; gap: 4px; line-height: 1; white-space: nowrap; min-width: 0; }
+.now-form.tall .now-form-read { flex-direction: column; align-items: flex-start; gap: 3px; }
+.now-form-read b { font: 600 26px var(--n-face); color: var(--n-ink); font-variant-numeric: tabular-nums; }
+.now-form-read small { font-size: 13px; color: var(--n-muted); }
+.now-form.warn .now-form-read b { color: #ffcf8a; }
+.now-form.danger .now-form-read b { color: #ffaaa2; }
+.now-form-label { display: flex; align-items: center; gap: 5px; white-space: nowrap; font: 600 11px var(--n-face); letter-spacing: .1em; text-transform: uppercase; color: #c4d0dd; text-align: center; }
+.now-form-label .now-icon svg { width: 15px; height: 15px; }
+/* Under the label and out of the flow, so a note does not lift its cell's label above its neighbours'. */
+.now-form-note { position: absolute; top: 100%; left: 0; right: 0; margin-top: 3px; text-align: center; white-space: nowrap; font: 700 10.5px var(--n-face); font-style: normal; letter-spacing: .14em; color: var(--n-dim); }
+.now-form.warn .now-form-note { color: var(--n-warn); }
+.now-form.danger .now-form-note { color: var(--n-danger); }
+.now-form-row:has(.now-form-note) { padding-bottom: 14px; }
+/* On a page where the card is squeezed (a tablet's third of the width), the
+   readings go two to a line rather than running their labels into each other. */
+body:not(.overlay) .now-gauges { container-type: inline-size; }
+@container (max-width: 400px) {
+  .now-form-row:is(.n3, .n4) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The drawing's parts: one palette for every form, the tone recolouring what is filled. */
+.now-form-art .trk { fill: #1b2838; }
+.now-form-art .fil, .now-form-art .pip { fill: var(--n-live); }
+.now-form-art .strk, .now-form-art .sfil { fill: none; stroke-width: 5; }
+.now-form-art .strk { stroke: #1b2838; }
+.now-form-art .sfil { stroke: var(--n-live); }
+.now-form-art .shell { fill: none; stroke: #4a6075; stroke-width: 1.6; }
+.now-form-art .tick { stroke: #3d5266; stroke-width: 1.2; }
+.now-form-art .tick.major { stroke: #7d91a6; }
+.now-form-art .ptr { fill: #e8f6fa; }
+.now-form-art .needle { stroke: #e8f6fa; stroke-width: 2.4; stroke-linecap: round; }
+.now-form-art .zero { stroke: #7d91a6; stroke-width: 1.4; }
+.now-form-art .ground { fill: #1b2838; }
+.now-form-art .hatch { stroke: #4a6075; stroke-width: 1.2; }
+.now-form-art .zone { fill: none; stroke: var(--n-warn); stroke-width: 2; opacity: .55; }
+.now-form-art .peak { stroke: #e8f6fa; stroke-width: 2.4; stroke-linecap: round; }
+.now-form-art .reserve { stroke: var(--n-warn); stroke-width: 1.6; opacity: .8; }
+.now-form-art .hull { fill: #2a3d52; stroke: #9fb2c6; stroke-width: 2.4; stroke-linejoin: round; }
+.now-form-art .none { fill: none; stroke: #2b3d50; stroke-width: 2; stroke-dasharray: 3 4; }
+.now-form-art .trace { fill: none; stroke: var(--n-live); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.now-form.warn .now-form-art :is(.fil, .pip) { fill: var(--n-warn); }
+.now-form.danger .now-form-art :is(.fil, .pip) { fill: var(--n-danger); }
+.now-form.warn .now-form-art .sfil, .now-form-art .sfil.warn { stroke: var(--n-warn); }
+.now-form.danger .now-form-art .sfil, .now-form-art .sfil.danger { stroke: var(--n-danger); }
+.now-form.warn .now-form-art :is(.trace, .shell) { stroke: var(--n-warn); }
+.now-form.danger .now-form-art .shell, .now-form.danger .now-form-art .trk { stroke: var(--n-danger); }
+.now-form.danger.form-chevrons .now-form-art .trk { fill: #3a1512; stroke-width: 1; }
+
+/* The panel: the ship, or you. */
+.now-panel-body { display: flex; flex-direction: column; gap: 18px; height: 100%; }
+.now-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 600 12.5px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: #c4d0dd; }
+.now-panel-head .title { min-width: 0; overflow-wrap: anywhere; }
+.now-panel-head .aside { margin-left: auto; color: var(--n-muted); }
+/* Room for the card's own grip, hide and fold buttons in the corner. */
+.now-panel-head, .now-contract { padding-right: 36px; }
+.now-panel-scene { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) minmax(0, 1fr); align-items: center; gap: 22px; }
+.now-panel-centre { position: relative; width: 100%; aspect-ratio: 1; }
+.now-panel-ring, .now-panel-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.now-panel-svg circle { fill: none; stroke-width: 10; }
+.now-panel-svg .disc { fill: #09111a; stroke: #142233; stroke-width: 1; }
+.now-panel-svg .track { stroke: #1b2838; }
+.now-panel-svg .fill { stroke: var(--n-live); stroke-linecap: round; }
+.now-panel-svg .fill.warn { stroke: var(--n-warn); }
+.now-panel-svg .fill.danger { stroke: var(--n-danger); }
+.now-panel-svg .none { stroke: #22324a; stroke-width: 2; stroke-dasharray: 4 7; }
+.now-panel-art { position: absolute; inset: 22%; display: flex; align-items: center; justify-content: center; }
+.now-panel-art .now-hull-art.icon { -webkit-mask-size: contain; mask-size: contain; }
+.now-panel-art .now-hull-art.outline svg { width: 92%; height: 92%; }
+
+/* The panel in motion (1.4.14). Everything here is decoration over readings
+   the panel already states; see nowMotionModel. Streaks fall past the hull
+   (the nose is up, so the world goes by downwards) at a pace set by the band
+   the speed is in on its gauge's scale; the engines glow by the same band and
+   flare on boost; chevrons drift with the climb; the compass ring turns under
+   the nose. Band 0 - stopped or landed - draws no streaks and no glow. */
+.now-motion { position: absolute; inset: 0; pointer-events: none; }
+.now-motion-streaks { position: absolute; inset: 9%; border-radius: 50%; overflow: hidden; }
+.now-motion-streaks i {
+  position: absolute; top: -30%; width: 2px; height: 22%; border-radius: 2px; opacity: 0;
+  background: linear-gradient(to bottom, transparent, rgba(56, 201, 240, .55));
+  animation: now-streak var(--streak, 2s) linear infinite;
+}
+.now-motion-streaks i:nth-child(1) { left: 12%; animation-delay: -.1s; }
+.now-motion-streaks i:nth-child(2) { left: 84%; animation-delay: -.55s; }
+.now-motion-streaks i:nth-child(3) { left: 27%; animation-delay: -1.2s; }
+.now-motion-streaks i:nth-child(4) { left: 70%; animation-delay: -.8s; }
+.now-motion-streaks i:nth-child(5) { left: 19%; animation-delay: -1.6s; }
+.now-motion-streaks i:nth-child(6) { left: 77%; animation-delay: -1.35s; }
+.now-motion-streaks i:nth-child(7) { left: 34%; animation-delay: -.3s; }
+.now-motion-streaks i:nth-child(8) { left: 63%; animation-delay: -1.85s; }
+.now-motion-streaks i:nth-child(9) { left: 8%; animation-delay: -.95s; }
+.now-motion-streaks i:nth-child(10) { left: 91%; animation-delay: -1.5s; }
+@keyframes now-streak {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(620%); opacity: 0; }
+}
+.now-motion[data-band="0"] .now-motion-streaks,
+.now-motion[data-band="0"] .now-motion-glow { display: none; }
+/* More streaks and a quicker pace the further up the scale. */
+.now-motion[data-band="1"] { --streak: 2.6s; --glow: .35; }
+.now-motion[data-band="2"] { --streak: 1.8s; --glow: .5; }
+.now-motion[data-band="3"] { --streak: 1.2s; --glow: .65; }
+.now-motion[data-band="4"] { --streak: .8s; --glow: .8; }
+.now-motion[data-band="5"] { --streak: .5s; --glow: .95; }
+.now-motion[data-band="1"] .now-motion-streaks i:nth-child(n+5),
+.now-motion[data-band="2"] .now-motion-streaks i:nth-child(n+7),
+.now-motion[data-band="3"] .now-motion-streaks i:nth-child(n+9) { display: none; }
+
+/* The engines, just behind the tail of the nose-up hull. */
+.now-motion-glow {
+  position: absolute; left: 50%; top: 70%; width: 16%; height: 14%; transform: translateX(-50%);
+  border-radius: 50%; opacity: var(--glow, .5);
+  background: radial-gradient(closest-side, rgba(225, 250, 255, .95), rgba(56, 201, 240, .55) 45%, transparent);
+  filter: blur(1.5px); animation: now-engine .22s ease-in-out infinite alternate;
+}
+@keyframes now-engine { from { transform: translateX(-50%) scaleY(.88); } to { transform: translateX(-50%) scaleY(1.08); } }
+/* Boost: a longer, whiter flame and a ring that pulses round the hull. */
+.now-motion[data-boost="1"] .now-motion-glow { top: 69%; height: 24%; width: 20%; opacity: 1; background: radial-gradient(closest-side, #fff, rgba(160, 235, 255, .8) 40%, rgba(56, 201, 240, .25) 70%, transparent); }
+.now-motion[data-boost="1"]::after {
+  content: ""; position: absolute; inset: 12%; border-radius: 50%; border: 2px solid rgba(160, 235, 255, .5);
+  animation: now-boost 1.1s ease-out infinite;
+}
+@keyframes now-boost { from { transform: scale(.82); opacity: .9; } to { transform: scale(1.04); opacity: 0; } }
+
+/* Climb: chevrons beside the hull, drifting up when climbing and down when
+   sinking; three of them when it is quick (20 m/s or more). */
+.now-motion-climb { position: absolute; left: 20%; top: 38%; width: 7%; height: 24%; display: none; flex-direction: column; justify-content: center; gap: 4%; color: var(--n-live); }
+.now-motion:not([data-climb="0"]) .now-motion-climb { display: flex; }
+.now-motion-climb i { display: block; width: 100%; aspect-ratio: 2; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(-45deg) skew(8deg, 8deg); transform-origin: center; opacity: .75; }
+.now-motion[data-climb="1"] .now-motion-climb i:nth-child(3), .now-motion[data-climb="-1"] .now-motion-climb i:nth-child(3) { display: none; }
+.now-motion[data-climb="-1"] .now-motion-climb, .now-motion[data-climb="-2"] .now-motion-climb { transform: scaleY(-1); }
+.now-motion:not([data-climb="0"]) .now-motion-climb { animation: now-climb 1.4s ease-in-out infinite; }
+@keyframes now-climb { from { translate: 0 18%; opacity: .35; } to { translate: 0 -18%; opacity: 1; } }
+
+/* The compass: north turns round the nose; the notch at the top is where
+   the nose points. Only when the game sends a heading, which it does near a
+   planet and not in space. */
+.now-motion-compass { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; }
+.now-motion[data-heading="1"] .now-motion-compass { display: block; }
+.now-motion-compass .rose { transform-box: view-box; transform-origin: 50% 50%; transform: rotate(var(--heading, 0deg)); transition: transform .6s ease-out; }
+.now-motion-compass line { stroke: rgba(150, 175, 195, .35); stroke-width: 1.2; }
+.now-motion-compass line.major { stroke: rgba(150, 175, 195, .7); stroke-width: 1.6; }
+.now-motion-compass text { fill: var(--n-live); font: 700 15px var(--n-face); transform-box: fill-box; transform-origin: center; transform: rotate(calc(-1 * var(--heading, 0deg))); transition: transform .6s ease-out; }
+.now-motion-compass .lubber { fill: var(--n-ink, #e8eef4); }
+
+/* Nothing moves when the look is Still, in the overlay, with the tab hidden,
+   or when the system asks for less motion: the same picture, held. */
+.now-motion[data-still="1"] .now-motion-streaks,
+body.overlay .now-motion-streaks { display: none; }
+.now-motion[data-still="1"] *, .now-motion[data-still="1"]::after,
+body.overlay .now-motion *, body.overlay .now-motion::after,
+body.now-tab-hidden .now-motion *, body.now-tab-hidden .now-motion::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .now-motion *, .now-motion::after { animation: none !important; transition: none !important; }
+  .now-motion-streaks { display: none; }
+}
+
+/* Layouts are the dashboard's: the overlay keeps its own arrangement
+   (Overlay page), so it shows neither the picker nor the editor. */
+body.overlay .now-layout-pill, body.overlay .now-layout-edit, body.overlay .now-layout-editor { display: none !important; }
+
+/* The 3D look: the game's model drawn once from above, nose up, on top of
+   the flat picture, which shows until the model is in and stays if it never
+   comes. */
+.now-hull-model { position: relative; width: 100%; height: 100%; }
+.now-hull-model > .now-hull-art { position: absolute; inset: 0; transition: opacity .4s; }
+.now-hull-model-host { position: absolute; inset: -12%; opacity: 0; transition: opacity .4s; }
+.now-hull-model-host .v3d-stage { position: absolute; inset: 0; }
+.now-hull-model-host canvas { width: 100% !important; height: 100% !important; display: block; }
+.now-hull-model.ready > .now-hull-art { opacity: 0; }
+.now-hull-model.ready > .now-hull-model-host { opacity: 1; }
+.now-hull-model.failed > .now-hull-model-host { display: none; }
+.now-panel-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.now-panel-side.left { align-items: flex-end; text-align: right; }
+.now-panel-side.right { align-items: flex-start; }
+.now-panel-figure { max-width: 100%; min-width: 0; }
+.now-panel-figure .label { font: 600 12.5px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: var(--n-muted); }
+.now-panel-figure .value { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; max-width: 100%; overflow: hidden; }
+.now-panel-side.left .now-panel-figure .value { justify-content: flex-end; }
+.now-panel-figure b { font: 600 38px/1 var(--n-face); color: var(--n-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-panel-figure small { font-size: 14px; color: var(--n-muted); }
+.now-panel-figure em { display: block; margin-top: 3px; font: 700 10.5px var(--n-face); font-style: normal; letter-spacing: .14em; color: var(--n-dim); }
+.now-panel-figure.warn b, .now-panel-figure.warn em { color: #ffcf8a; }
+.now-panel-figure.danger b, .now-panel-figure.danger em { color: #ffaaa2; }
+.now-panel-faces { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 18px; margin: -6px 0 0; font-size: 14px; color: var(--n-ink); }
+.now-panel-faces > div { display: flex; gap: 6px; }
+.now-panel-faces dt { color: var(--n-muted); }
+.now-panel-faces dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.now-panel-faces .warn dd, .now-panel-faces .warn dt { color: var(--n-warn); }
+.now-panel-faces .danger dd, .now-panel-faces .danger dt { color: var(--n-danger); }
+.now-panel-gauges .now-gauge-dial { width: 92px; height: 92px; }
+.now-panel-gauges .now-gauge-figure b { font-size: 25px; }
+.now-panel-note { margin: 0; color: var(--n-muted); font-size: 13px; text-align: center; }
+.now-panel-foot, .now-lamps {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: auto; padding: 12px 16px;
+  border: 1px solid var(--n-line); border-radius: 10px;
+  font: 600 12px var(--n-face); letter-spacing: .14em; text-transform: uppercase; color: #8496a9;
+}
+.now-lamps[hidden] { display: none; }
+.console-nominal.ok { color: #7ddc9c; }
+.console-nominal.warn { color: var(--n-warn); }
+.console-nominal.danger { color: var(--n-danger); }
+.console-lamps { display: flex; flex-wrap: wrap; gap: 4px; }
+.console-lamp { font-size: 10.5px; padding: 3px 6px; border: 1px solid transparent; border-radius: 3px; color: #8496a9; }
+.console-lamp.nominal { color: #84ebb0; }
+.console-lamp.minor { color: #2a1700; background: #f2b54a; border-color: #ffc777; }
+.console-lamp.major { color: #fff; background: #d8382b; border-color: #ff6b5e; }
+.console-lamp.flash { animation: console-flash 1s steps(2, start) infinite; }
+/* A caution that has stood (1.4.25): outlined, not filled, so it reads as state rather than alarm. */
+.console-lamp.minor.standing { color: #f2b54a; background: transparent; border-color: rgb(242 181 74 / .45); }
+@keyframes console-flash { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .console-lamp.flash { animation: none; } }
+
+/* Deaths and downs. */
+.now-downs-figures { display: flex; gap: 28px; margin: 6px 0 8px; }
+.now-downs-figures b { font: 600 34px var(--n-face); color: var(--n-ink); }
+.now-downs-figures em { font-style: normal; color: var(--n-muted); }
+
+
+/* The pilot's own record (1.4.12): brass on a warm dark ground, the flight
+   record's colours, with its serif for the headings. */
+body:not(.overlay) #view-now .card.now-own { background: #100f0b; border-color: #2a2417; }
+.now-own-head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding-right: 36px; color: var(--n-own); }
+#view-now .now-own-head h2 { margin: 0; padding: 0; font: 500 26px/1.1 var(--n-serif); color: #f1dcae; letter-spacing: 0; text-transform: none; }
+#view-now .now-own-head h2::before { display: none; }
+#view-now .now-own-link {
+  margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer; clip-path: none;
+  color: var(--n-own); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-own-link:hover { color: #f1dcae; background: none; text-decoration: underline; }
+.now-own-link[hidden] { display: none; }
+.now-own-note { margin: 10px 0 0; color: #a8987a; font-size: 13px; }
+.now-own-note[hidden] { display: none; }
+.now-tonight-list { list-style: none; margin: 0; padding: 0; }
+.now-tonight-line {
+  display: grid; grid-template-columns: 52px 22px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  min-height: 44px; border-top: 1px solid #241f14; font-size: 14.5px; color: #ece4d2;
+}
+.now-tonight-line:first-child { border-top: 0; }
+.now-tonight-line time { font: 500 13.5px var(--n-face); color: var(--n-own); font-variant-numeric: tabular-nums; }
+.now-tonight-line .now-icon { color: #c9a868; }
+.now-tonight-line .text { min-width: 0; overflow-wrap: anywhere; }
+.now-tonight-line .amount { font: 600 13.5px var(--n-face); font-variant-numeric: tabular-nums; }
+.now-tonight-line .amount.in { color: #7ddc9c; }
+.now-tonight-line .amount.out { color: #ff8a73; }
+/* The evening in legs (1.4.38): a time, what it was, and a few sentences of
+   what happened. Brass like the rest of the card; the leg still going is the
+   one thing in it that is live from the game, so it is the blue of a reading. */
+.now-story[hidden] { display: none; }
+.now-story { list-style: none; margin: 0; padding: 0; }
+.now-leg { display: grid; grid-template-columns: 52px 22px minmax(0, 1fr); column-gap: 10px; padding: 10px 0; border-top: 1px solid #241f14; color: #ece4d2; }
+.now-leg:first-child { border-top: 0; }
+.now-leg time { font: 500 13.5px var(--n-face); color: var(--n-own); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.now-leg .now-icon { color: #c9a868; padding-top: 1px; }
+.now-leg .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.now-leg .title { font-weight: 600; font-size: 15px; color: #f1dcae; }
+.now-leg .route { color: #c9b48a; font-size: 14px; }
+.now-leg .span { color: #8f8166; font-size: 13px; }
+.now-leg .amount { margin-left: auto; font: 600 13.5px var(--n-face); font-variant-numeric: tabular-nums; }
+.now-leg .amount.in { color: #7ddc9c; }
+.now-leg .amount.out { color: #ff8a73; }
+.now-leg .said { grid-column: 3; margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: #d8cdb5; overflow-wrap: anywhere; }
+/* The moment the leg is remembered for gets its own line; the rest flows. */
+.now-leg .tone-warning { display: block; margin: 3px 0; color: #ff9f8c; }
+.now-leg .tone-gap, .now-leg .tone-note { color: #8f8166; font-style: italic; }
+.now-leg.leg-now time, .now-leg.leg-now .now-icon, .now-leg.leg-now .span { color: var(--n-live); }
+.now-leg.leg-now { box-shadow: inset 2px 0 0 var(--n-live); padding-left: 8px; margin-left: -8px; }
+.now-leg-more { padding: 4px 0 4px 84px; border-top: 1px solid #241f14; }
+/* Legs or Story (1.4.47): a quiet pair in the head, the one read lit in brass. */
+.now-telling[hidden] { display: none; }
+.now-telling { display: inline-flex; margin-left: auto; border: 1px solid #3a3122; border-radius: 4px; overflow: hidden; }
+#view-now .now-telling button {
+  min-height: 32px; padding: 0 10px; border: 0; border-radius: 0; background: none; cursor: pointer; clip-path: none;
+  color: #a8987a; font: 13px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-telling button + button { border-left: 1px solid #3a3122; }
+#view-now .now-telling button[aria-pressed="true"] { background: #2a2417; color: #f1dcae; }
+#view-now .now-telling button:hover { color: #f1dcae; }
+#view-now .now-telling + .now-own-link { margin-left: 4px; }
+.now-prose[hidden] { display: none; }
+.now-prose-para { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: #d8cdb5; overflow-wrap: anywhere; }
+.now-prose-para .lead { font-weight: 600; color: #f1dcae; }
+.now-prose-para .tone-warning { color: #ff9f8c; }
+.now-prose-para .tone-gap, .now-prose-para .tone-note { color: #8f8166; font-style: italic; }
+.now-prose-para.prose-now { box-shadow: inset 2px 0 0 var(--n-live); padding-left: 8px; margin-left: -8px; }
+.now-prose-more { margin: 0 0 8px; }
+#view-now .now-leg-open {
+  min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; clip-path: none;
+  color: var(--n-own); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-leg-open:hover { color: #f1dcae; background: none; text-decoration: underline; }
+.now-money-balance .figure { display: flex; align-items: baseline; gap: 8px; }
+.now-money-balance b { font: 600 44px/1 var(--n-face); color: #f6efe0; font-variant-numeric: tabular-nums; }
+.now-money-balance small { color: #a8987a; font-size: 15px; }
+.now-money-balance p { margin: 6px 0 0; color: #a8987a; font-size: 14px; }
+.now-money-rate { margin: 14px 0 0; color: #ece4d2; font-size: 15.5px; }
+.now-money-rate b { color: #7ddc9c; font-weight: 600; }
+.now-money-rate b.negative { color: #ff8a73; }
+.now-money-period { margin: 4px 0 0; color: #a8987a; font-size: 13px; }
+.now-money-rate[hidden], .now-money-period[hidden], .now-money-balance[hidden] { display: none; }
+.now-money-sources { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.now-money-source .head { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: #ece4d2; }
+.now-money-source .share { color: #a8987a; font-variant-numeric: tabular-nums; }
+.now-money-source .bar { margin-top: 5px; height: 5px; border-radius: 3px; background: #241f14; overflow: hidden; }
+.now-money-source .bar i { display: block; height: 100%; border-radius: 3px; background: var(--n-own); }
+.now-perf-list { margin: 0; }
+.now-perf-list[hidden] { display: none; }
+/* The cash pill stands down on the dashboard while the money card shows the balance. */
+body:not(.overlay) #view-now:has(#now-money-card:not(.user-hidden)) #now-cash-pill { display: none; }
+
+
+/* ---------- layouts (1.4.13) ---------- */
+.now-layout-pill select {
+  min-height: 30px; border: 0; background: transparent; color: var(--n-ink); font: 600 14px var(--display); cursor: pointer;
+}
+.now-layout-pill select option { background: #0c141e; color: var(--n-ink); }
+.now-layout-pill em { font-style: normal; font-size: 13px; }
+.now-layout-pill em[hidden] { display: none; }
+#view-now button.now-pill {
+  clip-path: none; background: var(--n-panel); color: var(--n-ink); font: 14px var(--display); letter-spacing: 0; text-transform: none; cursor: pointer;
+}
+#view-now button.now-pill[aria-pressed="true"] { border-color: var(--n-live); background: #0d1a26; }
+.now-layout-editor {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 18px; margin: 0 0 18px; padding: 16px 20px;
+  border: 1px solid var(--n-live); border-radius: 10px; background: #0a1622;
+}
+.now-layout-editor[hidden] { display: none; }
+.now-layout-editor-text { flex: 1 1 300px; min-width: 0; }
+.now-layout-editor h3 { margin: 0 0 4px; font: 600 17px var(--display); color: var(--n-ink); letter-spacing: 0; text-transform: none; }
+.now-layout-editor p { margin: 0; color: var(--n-muted); font-size: 13.5px; }
+.now-layout-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--n-muted); }
+.now-layout-field input, .now-layout-field select {
+  min-height: 44px; min-width: 190px; padding: 0 12px; border: 1px solid var(--n-line-hot); border-radius: 8px;
+  background: #0c141e; color: var(--n-ink); font: 14px var(--display);
+}
+.now-layout-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+#view-now .now-layout-buttons button {
+  min-height: 44px; padding: 0 18px; border: 1px solid var(--n-line-hot); border-radius: 999px; clip-path: none;
+  background: #0c141e; color: var(--n-ink); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-layout-buttons .now-layout-save { border-color: var(--n-live); background: var(--n-live); color: #04121b; font-weight: 600; }
+#view-now .now-layout-buttons .now-layout-delete { color: #ffb0a8; }
+#view-now .now-layout-buttons button[hidden] { display: none; }
+.now-layout-note { flex-basis: 100%; }
+.now-layout-note[hidden] { display: none; }
+
+/* The card controls belong to editing: on the page itself only the fold
+   stays, so a glance-only screen is not covered in handles. */
+body:not(.overlay) #view-now:not(.now-editing) :is(.now-grip, .now-hide, .now-move) { display: none; }
+.now-move { font-size: 14px; }
+#view-now.now-editing .now-grid > .card,
+#view-now.now-editing > .card.wake-record { outline: 1px dashed #2b4a5e; outline-offset: 5px; }
+#view-now.now-editing .now-card-actions { gap: 6px; }
+#view-now.now-editing .now-card-action { width: 32px; height: 32px; border: 1px solid var(--n-line-hot); border-radius: 6px; background: #0c141e; color: var(--n-ink); }
+#view-now.now-editing .now-hide { color: #ffb0a8; }
+/* While editing each card gets a band on top: its name at the left, the
+   controls at the right, so nothing in the card sits under a button. */
+body:not(.overlay) #view-now.now-editing .now-grid > .card,
+body:not(.overlay) #view-now.now-editing > .card.wake-record { position: relative; padding-top: 60px; }
+body:not(.overlay) #view-now.now-editing .now-grid > .card::before,
+body:not(.overlay) #view-now.now-editing > .card.wake-record::before {
+  content: "⠿  " attr(data-title); display: block; position: absolute; top: 18px; left: 20px; right: 230px; width: auto; height: auto;
+  background: none; color: var(--n-ink); font: 600 14px var(--display); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#view-now.now-editing .now-card-actions { top: 12px; right: 14px; }
+/* A card with nothing to show still hides itself, but while editing it is a
+   frame with its name, so it can be put where it should appear. */
+#view-now.now-editing .now-grid > .card[hidden]:not(.user-hidden) { display: block; min-height: 0; opacity: .75; align-self: start; }
+#view-now.now-editing .now-grid > .card[hidden]:not(.user-hidden) > :not(.now-card-actions) { display: none; }
+#view-now.now-editing .now-grid > .card[hidden]:not(.user-hidden)::after {
+  content: "Nothing to show right now: it appears here when it has."; display: block; color: var(--n-muted); font-size: 13.5px;
+}
+.wake-record .now-grip, .wake-record .now-move, .wake-record .now-collapse { display: none; }
+body:not(.overlay) #view-now .card.wake-record {
+  padding: clamp(16px, 2.1vw, 26px); border: 0; border-block: 1px solid #5a5144; border-radius: 0;
+  background: linear-gradient(108deg, #23221e, #111b22 65%);
+}
+.now-add { display: block; order: 9; margin: 18px 0 0; padding: 18px 20px; border: 1px solid var(--n-line); border-radius: 10px; background: var(--n-panel); }
+#view-now .now-add h3 { display: inline; margin: 0 12px 0 0; font: 600 17px var(--display); color: var(--n-ink); letter-spacing: 0; text-transform: none; }
+.now-add > p { display: inline; color: var(--n-muted); font-size: 13.5px; }
+.now-add #now-hidden-card-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.now-add #now-add-empty { margin: 12px 0 0; }
+.now-add #now-add-empty[hidden] { display: none; }
+.now-add[hidden] { display: none; }
+#view-now button.now-add-card {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--n-line-hot); border-radius: 8px;
+  clip-path: none; background: #0c141e; color: var(--n-ink); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now button.now-add-card .plus { color: var(--n-live); font-size: 17px; }
+@media (max-width: 700px) {
+  body:not(.overlay) #view-now.now-editing .now-grid > .card { padding-top: 104px; }
+  body:not(.overlay) #view-now.now-editing .now-grid > .card::before { right: 20px; top: 66px; }
+  .now-layout-field { flex: 1 1 100%; }
+}
+
+/* A tablet: the panel takes the width, the cards under it in pairs. */
+@media (max-width: 1100px) {
+  body:not(.overlay) #view-now .now-grid > .now-panel { grid-column: 1 / -1; grid-row: auto; }
+  body:not(.overlay) #view-now .now-grid > :is(.now-tonight, .now-money) { grid-column: span 6; }
+  .now-gauge-dial { width: 92px; height: 92px; }
+  .now-gauge-figure b { font-size: 25px; }
+}
+/* A phone: one column; the panel's figures go under the hull. */
+@media (max-width: 700px) {
+  body:not(.overlay) #view-now .now-grid { gap: 12px; }
+  body:not(.overlay) #view-now .now-grid > .card,
+  body:not(.overlay) #view-now .now-grid > .card.span2,
+  body:not(.overlay) #view-now .now-grid > :is(.now-gauges, .now-downs, .now-tonight, .now-money, .now-panel) { grid-column: 1 / -1; }
+  body:not(.overlay) #view-now .card { padding: 14px; }
+  .now-head { grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; }
+  .now-hull { width: 64px; height: 64px; border-radius: 12px; }
+  .now-kicker { font-size: 11.5px; }
+  .now-where { font-size: 13.5px; }
+  .now-panel-scene { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .now-panel-centre { grid-column: 1 / -1; grid-row: 1; width: min(100%, 260px); justify-self: center; }
+  .now-panel-side.left { align-items: flex-start; text-align: left; }
+  .now-panel-side.left .now-panel-figure .value { justify-content: flex-start; }
+  .now-panel-figure b { font-size: 30px; }
+  .now-gauge { flex-basis: 96px; }
+  .now-contract-left { text-align: left; }
+}
+
+/* ---------- the overlay (1.3.75, 1.4.11) ----------
+   The widget is about 330 px wide: no room for the panel, so the console's
+   part there is the headline, the contract and the gauge cards, smaller,
+   a shade more opaque because a game is moving behind them. */
+body.overlay #view-now.active { display: flex; flex-direction: column; }
+body.overlay #view-now .wake-record { display: none; }
+body.overlay #view-now .now-panel { display: none; }
+/* The headline carries what the status card did; a layout saved before it
+   existed has both ticked, and the card would only repeat it. */
+body.overlay #view-now:has(> #now-console:not(.layout-off)) #now-status-card { display: none; }
+body.overlay .now-head { order: -2; grid-template-columns: 44px minmax(0, 1fr); column-gap: 9px; row-gap: 5px; margin: 0 0 6px; padding: 7px 9px; border: 1px solid #1b2d35; border-radius: 6px; background: rgba(5, 11, 15, .9); }
+body.overlay .now-hull { width: 44px; height: 44px; border-radius: 8px; }
+body.overlay .now-kicker { font-size: 8.5px; }
+body.overlay .now-headline { font-size: 17px; }
+body.overlay .now-maker { font-size: 8.5px; }
+body.overlay .now-where { font-size: 10px; }
+body.overlay .now-facts { display: none; }
+body.overlay .now-pills { gap: 4px; }
+body.overlay .now-pill { min-height: 0; padding: 2px 8px; font-size: 10px; }
+body.overlay .now-follow input { width: 13px; height: 13px; }
+body.overlay .console-chip { font-size: 8.5px; padding: 2px 5px; }
+body.overlay .console-quantum { font-size: 11px; padding: 3px 8px; }
+body.overlay .console-note { font-size: 10px; padding: 5px 7px; }
+body.overlay .now-grid > :is(.now-contract, .now-gauges, .now-lamps) { grid-column: span 2; }
+/* The console's parts lead the widget, as its tiles did: above the instruments. */
+body.overlay .now-grid > :is(.now-contract, .now-gauges, .now-lamps) { order: -1; }
+body.overlay .now-contract { gap: 4px 10px; padding: 6px 8px; }
+body.overlay .now-contract-icon { display: none; }
+body.overlay .now-contract-title { font-size: 12px; }
+body.overlay .now-contract-kicker, body.overlay .now-contract-next, body.overlay .now-contract-left span { font-size: 9.5px; }
+body.overlay .now-contract-left b { font-size: 15px; }
+body.overlay .now-contract-steps i { width: 16px; height: 4px; }
+body.overlay .now-card-head { font: 700 8.5px "Bahnschrift", var(--display); letter-spacing: .16em; margin-bottom: 4px; }
+body.overlay .now-gauge-row { gap: 4px; }
+body.overlay .now-gauge { flex-basis: 60px; gap: 3px; }
+body.overlay .now-gauge-dial { width: 60px; height: 60px; }
+body.overlay .now-gauge-figure b { font-size: 16px; }
+body.overlay .now-gauge-figure small { font-size: 8.5px; margin-top: 1px; }
+body.overlay .now-gauge-end, body.overlay .now-gauge-note { display: none; }
+body.overlay .now-gauge-label { font-size: 8px; letter-spacing: .1em; gap: 3px; }
+body.overlay .now-gauge-label .now-icon svg { width: 11px; height: 11px; }
+/* The gauge cards' forms, widget-sized. A tone's note stays (LOW, CRITICAL):
+   a boost under its critical line must still say so over the game. */
+body.overlay .now-gauges { --form-unit: .8px; --form-tall: 44px; --form-dial: 64px; --form-faces: 48px; }
+body.overlay .now-form-row { gap: 8px 6px; }
+body.overlay .now-form { gap: 4px; }
+body.overlay .now-form-main { gap: 5px; }
+body.overlay .now-form:is(.wide, .dial) .now-form-main { gap: 3px; }
+body.overlay .now-form-read b { font-size: 17px; }
+body.overlay .now-form-read small { font-size: 9px; }
+body.overlay .now-form.tall .now-form-read { gap: 2px; }
+body.overlay .now-form-label { font-size: 8px; letter-spacing: .1em; gap: 3px; }
+body.overlay .now-form-label .now-icon svg { width: 11px; height: 11px; }
+body.overlay .now-form-ends { display: none; }
+body.overlay .now-form-note { display: none; margin-top: 1px; font-size: 8px; letter-spacing: .1em; }
+body.overlay .now-form:is(.warn, .danger) .now-form-note { display: block; }
+body.overlay .now-form-row:has(.now-form-note) { padding-bottom: 0; }
+body.overlay .now-form-row:has(:is(.warn, .danger) > .now-form-note) { padding-bottom: 10px; }
+body.overlay .now-lamps { padding: 4px 6px; gap: 4px 8px; font-size: 8.5px; }
+/* Tonight so far, Money tonight and Performance (offered from 1.4.19): the
+   whole width, in the widget's sizes rather than the page's serif display,
+   and Tonight to its last five lines - the logbook has the rest. */
+body.overlay .now-grid > :is(.now-tonight, .now-money, .now-perf) { grid-column: span 2; padding: 6px 8px; }
+body.overlay #view-now .now-own-head { gap: 6px; margin-bottom: 4px; }
+body.overlay #view-now .now-own-head h2 { font: 700 8.5px "Bahnschrift", var(--display); letter-spacing: .16em; text-transform: uppercase; color: #d9c79f; }
+body.overlay #view-now .now-own-head .now-icon svg { width: 12px; height: 12px; }
+body.overlay .now-own-link { display: none; }
+body.overlay .now-tonight-line { grid-template-columns: 34px 14px minmax(0, 1fr) auto; gap: 6px; min-height: 0; padding: 3px 0; font-size: 11px; }
+body.overlay .now-tonight-line time, body.overlay .now-tonight-line .amount { font-size: 10.5px; }
+body.overlay .now-tonight-line .now-icon svg { width: 12px; height: 12px; }
+body.overlay .now-tonight-list > li:not(:nth-last-child(-n+5)) { display: none; }
+/* The evening in legs on the widget (1.4.45): the lines' columns and sizes,
+   so a leg is as narrow as a line was and the sentences get the width. */
+body.overlay .now-leg { grid-template-columns: 34px 14px minmax(0, 1fr); column-gap: 6px; padding: 5px 0; }
+body.overlay .now-leg time, body.overlay .now-leg .amount { font-size: 10.5px; padding-top: 1px; }
+body.overlay .now-leg .now-icon svg { width: 12px; height: 12px; }
+body.overlay .now-leg .head { gap: 2px 6px; }
+body.overlay .now-leg .title { font-size: 12px; }
+body.overlay .now-leg .route, body.overlay .now-leg .span { font-size: 10.5px; }
+body.overlay .now-leg .said { margin-top: 2px; font-size: 11px; line-height: 1.4; }
+body.overlay .now-leg .tone-warning { margin: 2px 0; }
+body.overlay .now-leg.leg-now { padding-left: 6px; margin-left: -6px; }
+body.overlay .now-leg-more { padding: 0 0 0 54px; }
+body.overlay .now-leg-more:first-child { border-top: 0; }
+/* A mouse target, not a finger's: the widget is clicked, never touched. */
+body.overlay #view-now .now-leg-open { min-height: 22px; font-size: 10.5px; }
+body.overlay #view-now .now-telling button { min-height: 18px; padding: 0 6px; font-size: 9.5px; }
+body.overlay .now-prose-para { margin-bottom: 6px; font-size: 11px; line-height: 1.45; }
+body.overlay .now-prose-more { margin-bottom: 2px; }
+body.overlay .now-money-balance b { font-size: 22px; }
+body.overlay .now-money-balance small, body.overlay .now-money-balance p, body.overlay .now-money-rate, body.overlay .now-money-period { font-size: 10.5px; }
+body.overlay .now-money-rate, body.overlay .now-money-sources { margin-top: 6px; }
+body.overlay .now-money-sources { gap: 4px; font-size: 10.5px; }
+body.overlay .now-own-note { font-size: 10px; }
+body.overlay .console-lamp { font-size: 7.5px; padding: 2px 4px; }
+
+/* The cards: square panels, a tracked caps label, no amber bracket. */
+body.overlay:not(.expanded):not(.high-contrast) .card {
+  border: 1px solid #1b2d35; border-radius: 4px; clip-path: none; background: rgba(5, 11, 15, .9);
+}
+body.overlay .card > .card-label {
+  font: 700 8.5px "Bahnschrift", var(--display); letter-spacing: .18em; text-transform: uppercase; color: #9ab5bf;
+}
+/* The view tabs as the console's: tracked caps, a cyan bar under the one open. */
+body.overlay .tabs button[data-view] { font-family: "Bahnschrift", var(--display); letter-spacing: .14em; }
+body.overlay .tabs button[data-view].active { color: #59cee0; }
+body.overlay .tabs button[data-view].active::after { background: #59cee0; box-shadow: none; }
+
+/* The glance strip in the same panel. */
+body.overlay.glance .overlay-strip {
+  border: 1px solid #1b2d35; border-left: 2px solid #59cee0; border-radius: 0 4px 4px 0;
+  background: rgba(5, 11, 15, .9); font-family: "Bahnschrift", var(--display);
+}
+
+/* ---------- the Actions page (1.3.76) ----------
+   Touch keys in the console's panels: big enough for a finger on a tablet,
+   a lamp in the corner where the game reports the switch, a dashed edge on
+   a key the game wants held. */
+#view-actions { font-family: "Bahnschrift", var(--display); }
+.actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid #1b2d35; }
+.actions-title { margin: 0; font: 700 17px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #e3eef0; }
+.actions-title::before { display: none; }
+.actions-decks { display: flex; flex-wrap: wrap; gap: 4px; }
+.actions-deck {
+  font: 700 11.5px "Bahnschrift", var(--display); letter-spacing: .16em; text-transform: uppercase;
+  padding: 9px 13px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #5f7b86; cursor: pointer;
+}
+.actions-deck[aria-pressed="true"] { color: #59cee0; border-color: #2f4a56; background: rgba(89, 206, 224, .08); box-shadow: inset 0 -2px #59cee0; }
+.actions-follow { margin-left: auto; }
+.actions-link { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; color: #5f7b86; }
+.actions-link.live { color: #4fd48a; }
+.actions-link::before { content: "\25CF "; }
+.actions-note { margin: 0 0 10px; padding: 8px 12px; border: 1px dashed #2f4a56; border-radius: 4px; color: #9ab5bf; font-size: 13px; }
+.actions-note.warn { border-color: rgba(255, 171, 61, .55); color: #ffd9a3; }
+.actions-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 8px; align-items: start; }
+.actions-panel { padding: 12px 14px; border: 1px solid #1b2d35; border-radius: 4px; background: linear-gradient(180deg, #08141a, #050b0f); }
+/* The panel heads the Actions page shares with the 1.3.74 console's tiles. */
+.console-tile-head {
+  display: flex; align-items: baseline; gap: 8px;
+  font: 700 11px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #9ab5bf; white-space: nowrap;
+}
+.console-tile-head span { overflow: hidden; text-overflow: ellipsis; }
+.console-tile-head span::before {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 8px; vertical-align: 1px;
+  border: 1.5px solid #59cee0; transform: rotate(45deg);
+}
+.console-tile-head em { margin-left: auto; font-style: normal; letter-spacing: .14em; font-size: 10.5px; color: #5f7b86; overflow: hidden; text-overflow: ellipsis; }
+.actions-panel .console-tile-head { margin-bottom: 10px; }
+.actions-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.actions-key {
+  position: relative; min-height: 92px; padding: 10px 8px 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid #2f4a56; border-radius: 4px; background: linear-gradient(180deg, #0d1d25, #071015);
+  color: #9ab5bf; font: 700 11px "Bahnschrift", var(--display); letter-spacing: .1em; text-transform: uppercase; text-align: center;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.actions-key b { font-weight: 700; line-height: 1.2; }
+.actions-key small { font-size: 9px; letter-spacing: .14em; color: #5f7b86; font-weight: 600; }
+.actions-key .deck-command-icon svg { width: 26px; height: 26px; }
+.actions-key::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #16262d; }
+.actions-key:hover:not(:disabled) { border-color: #59cee0; }
+.actions-key:active:not(:disabled), .actions-key.pressing { background: linear-gradient(180deg, #123341, #0a1c24); border-color: #7fe4ff; }
+.actions-key.held { border-style: dashed; }
+.actions-key.lamp-on { color: #e3eef0; border-color: rgba(79, 212, 138, .6); background: linear-gradient(180deg, #0f2a22, #08140f); }
+.actions-key.lamp-on::after { background: #4fd48a; }
+.actions-key.lamp-on small { color: #84ebb0; }
+.actions-key.lamp-moving { border-color: rgba(255, 171, 61, .6); }
+.actions-key.lamp-moving::after { background: #ffab3d; }
+.actions-key.unbound, .actions-key:disabled { opacity: .4; cursor: not-allowed; }
+/* Folders that are not the app's own (1.4.39): a folder key opens one, a live
+   reading draws as the deck's live key, and the way back leads an open folder. */
+.actions-key.actions-folder { border-style: solid; border-width: 1px 1px 3px; border-bottom-color: #2f4a56; }
+.actions-key.actions-folder::after { display: none; }
+.actions-key.actions-live { padding: 4px; gap: 2px; }
+.actions-key.actions-live img { width: 100%; max-width: 92px; aspect-ratio: 1; border-radius: 6px; }
+.actions-key.actions-live b { font-size: 9px; letter-spacing: .1em; color: #8fb0bb; }
+.actions-key.actions-live.reading:disabled { opacity: 1; cursor: default; }
+.actions-key.actions-live::after { display: none; }
+.actions-up { margin: 0 0 8px; }
+.actions-deck.own { border-style: dashed; }
+.actions-layout-why { border-style: solid; }
+.deck-suggest-why { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid #59cee0; background: rgba(89, 206, 224, .06); color: #bfd3da; font-size: 13px; }
+.deck-suggest-why[hidden], .actions-layout-why[hidden] { display: none; }
+/* Folders of his own (1.4.40) and the picture picker both pages share. */
+.deck-sections { margin: 14px 0 6px; padding: 10px 12px; border: 1px solid #1e313a; border-radius: 4px; }
+.deck-sections-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.deck-sections-head h4 { margin: 0; }
+.deck-sections-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.deck-section-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.deck-section-row small { flex: 1 1 auto; }
+.deck-section-form { display: grid; gap: 8px; margin-top: 10px; }
+.deck-section-form[hidden], .actions-folder-form[hidden], .deck-sections [hidden] { display: none; }
+.section-looks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.section-look-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.section-look-group small { width: 100%; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #6f8c96; }
+.section-look { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #2f4a56; border-radius: 4px; background: #0b1820; cursor: pointer; }
+.section-look .deck-command-icon svg { width: 24px; height: 24px; }
+.section-look[aria-pressed="true"] { border-color: #59cee0; box-shadow: inset 0 0 0 1px #59cee0; background: rgba(89, 206, 224, .1); }
+/* A folder's category (1.4.46): a fixed list, each in the colour its folders wear. */
+.section-pickers { display: grid; gap: 6px; }
+.section-picker-label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9ab5bf; }
+.section-categories { display: flex; flex-wrap: wrap; gap: 6px; }
+.section-category { padding: 5px 9px 5px 22px; border: 1px solid #2f4a56; border-radius: 4px; background: #0b1820; color: #cfe0e6; font-size: 12px; cursor: pointer; position: relative; }
+.section-category::before { content: ''; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--section-color, #b2c5e5); }
+.section-category[aria-pressed="true"] { border-color: var(--section-color, #59cee0); box-shadow: inset 0 0 0 1px var(--section-color, #59cee0); color: #fff; }
+.deck-section-category { margin-top: 4px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--section-color, #9ab5bf); border-bottom: 1px solid #1e313a; padding-bottom: 2px; }
+.actions-deck.own { box-shadow: inset 3px 0 var(--section-color, transparent); }
+.actions-deck.own[aria-pressed="true"] { box-shadow: inset 3px 0 var(--section-color, transparent), inset 0 -2px #59cee0; }
+.actions-folder-form { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed #2f4a56; }
+.actions-folder-looks > span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9ab5bf; }
+.actions-empty { color: #9ab5bf; }
+.actions-foot { margin-top: 12px; font-size: 12px; max-width: 90ch; }
+@media (max-width: 700px) {
+  .actions-follow { margin-left: 0; }
+  .actions-keys { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}
+
+/* Pairing a tablet (1.3.77): folded away on the PC, the whole point on a tablet that is not paired yet. */
+.actions-tablets { margin: 0 0 10px; }
+.actions-tablets-panel { border: 1px solid #1b2d35; border-radius: 4px; padding: 8px 12px; background: #050b0f; }
+.actions-tablets-panel summary { cursor: pointer; font: 700 11px "Bahnschrift", var(--display); letter-spacing: .2em; text-transform: uppercase; color: #9ab5bf; }
+.actions-tablets-panel[open] summary { margin-bottom: 10px; color: #59cee0; }
+.actions-tablets-line { margin: 6px 0; font-size: 13px; color: #9ab5bf; }
+.actions-tablets-line.warn { color: #ffd9a3; }
+.actions-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 0; }
+.actions-code strong { font: 700 34px "Bahnschrift", var(--display); letter-spacing: .3em; color: #59cee0; }
+.actions-tablet-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.actions-tablet-list li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #1b2d35; font-size: 13px; }
+.actions-tablet-list li span { color: #5f7b86; }
+.actions-tablet-list li button { margin-left: auto; }
+.actions-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border: 1px dashed rgba(89, 206, 224, .45); border-radius: 4px; }
+.actions-pair p { flex-basis: 100%; margin: 0; color: #9ab5bf; font-size: 14px; }
+.actions-pair input { width: 7.6em; box-sizing: border-box; font: 700 26px "Bahnschrift", var(--display); letter-spacing: .25em; text-align: center; padding: 6px 8px; }
+.actions-paired { margin: 0; font-size: 12px; color: #4fd48a; letter-spacing: .08em; }
+
+/* Power pips and Your keys on the Actions page (1.3.78). */
+.actions-pips-line { margin: -4px 0 10px; font-size: 12px; color: #5f7b86; }
+.actions-pip-cols { display: grid; grid-template-columns: repeat(3, minmax(72px, 1fr)); gap: 12px; }
+/* Rows rather than a flex column, so the buttons line up across columns of different room. */
+.actions-pip-col { --pip: #59cee0; display: grid; grid-template-rows: auto 1fr auto auto auto; justify-items: center; gap: 6px; }
+.actions-pip-step {
+  width: 100%; min-height: 48px; border: 1px solid #2f4a56; border-radius: 4px; background: linear-gradient(180deg, #0d1d25, #071015);
+  color: var(--pip); font-size: 18px; cursor: pointer; touch-action: manipulation;
+}
+.actions-pip-step:active:not(:disabled) { border-color: var(--pip); background: #123341; }
+.actions-pip-step:disabled { opacity: .35; cursor: not-allowed; }
+.actions-pip-stack { display: flex; flex-direction: column-reverse; justify-content: flex-start; align-self: end; gap: 3px; width: 46%; min-height: 24px; }
+.actions-pip-stack i { display: block; height: 9px; border: 1px solid color-mix(in srgb, var(--pip) 45%, transparent); border-radius: 2px; }
+.actions-pip-stack i.on { background: var(--pip); box-shadow: 0 0 6px color-mix(in srgb, var(--pip) 50%, transparent); }
+.actions-pip-col b { font: 700 11px "Bahnschrift", var(--display); letter-spacing: .18em; color: var(--pip); }
+.actions-pip-col small { font: 700 15px "Bahnschrift", var(--display); color: #e3eef0; }
+.actions-pip-col.status-stale .actions-pip-stack { opacity: .55; }
+.actions-mine-edit { margin-left: auto; }
+.actions-key.removing { border-color: rgba(255, 107, 107, .55); }
+.actions-key.removing::before { content: "\2715"; position: absolute; top: 5px; left: 8px; color: #ff8f8f; font-size: 12px; }
+.actions-add { border-style: dashed; color: #59cee0; }
+.actions-add b { font-size: 28px; line-height: 1; }
+.actions-picker { margin: 0 0 10px; padding: 12px; border: 1px solid #2f4a56; border-radius: 4px; background: #050b0f; }
+.actions-picker-bar { display: flex; gap: 10px; margin-bottom: 10px; }
+.actions-picker-bar input { flex: 1; font-size: 16px; padding: 10px 12px; }
+.actions-found { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; }
+.actions-found-item {
+  display: grid; grid-template-columns: 28px 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left;
+  padding: 8px 10px; border: 1px solid #1b2d35; border-radius: 4px; background: #08141a; color: #c7d7dd; cursor: pointer;
+}
+.actions-found-item .deck-command-icon { grid-row: span 2; }
+.actions-found-item .deck-command-icon svg { width: 22px; height: 22px; }
+.actions-found-item b { font-weight: 600; }
+.actions-found-item span { font-size: 11px; color: #59cee0; }
+.actions-found-item em { grid-column: 2 / span 2; font-size: 11px; color: #5f7b86; font-style: normal; }
+.actions-found-item:hover { border-color: #59cee0; }
+.actions-found-item.unbound { opacity: .5; }
+
+/* Arranging the keys (1.4.26). A deck laid out by hand is one grid as wide
+   as the pilot chose; it keeps that shape on every screen and scrolls
+   sideways where a screen is too narrow for it, rather than wrapping into
+   a shape nobody arranged. Arranging is drawn in brass, the colour of the
+   pilot's own record, so it never looks like the live board. */
+.actions-layout { display: inline-flex; align-items: center; gap: 8px; }
+.actions-layout select { min-height: 36px; max-width: 14em; }
+.actions-layout select[hidden] { display: none; }
+.actions-arrange { min-height: 36px; }
+.actions-arrange[aria-pressed="true"] { color: #f1dcae; border-color: #c9a868; }
+.actions-grid {
+  display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(96px, 1fr)); gap: 8px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+}
+/* Wide enough for the longest word of a label: at 64 px a ten-wide desk grid
+   on a tablet split LANDING and QUANTUM mid-letter. Scrolling sideways reads;
+   a word cut in two does not. */
+.actions-grid .actions-key { min-width: 0; overflow-wrap: break-word; }
+.actions-gap { min-height: 92px; border: 1px solid transparent; border-radius: 4px; background: none; }
+.actions-arranger {
+  margin: 0 0 10px; padding: 10px 12px; display: grid; gap: 8px;
+  border: 1px solid #c9a868; border-radius: 4px; background: #100f0b;
+}
+.actions-arranger[hidden] { display: none; }
+.actions-arrange-say { margin: 0; color: #c9a868; font: 700 11px "Bahnschrift", var(--display); letter-spacing: .18em; text-transform: uppercase; }
+.actions-arrange-say b { color: #f1dcae; }
+.actions-arrange-hint { margin: 0; color: #d8c9a6; font-size: 13px; min-height: 1.3em; }
+.actions-arrange-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.actions-arrange-move, .actions-arrange-columns { display: inline-flex; align-items: center; gap: 6px; }
+.actions-arranger button { min-height: 44px; min-width: 44px; }
+.actions-arrange-columns span { font-size: 12px; color: #a8987a; }
+.actions-arrange-columns b { min-width: 2ch; text-align: center; font: 700 16px "Bahnschrift", var(--display); color: #f1dcae; }
+.actions-arrange-name { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #a8987a; }
+.actions-arrange-name input { min-height: 40px; width: 14em; font-size: 15px; }
+#view-actions.actions-arranging .actions-board { outline: 1px dashed rgba(201, 168, 104, .6); outline-offset: 4px; }
+/* The pips stay where they are and press nothing while the keys are moved. */
+#view-actions.actions-arranging .actions-pips { opacity: .4; pointer-events: none; }
+.actions-grid button.actions-gap { border: 1px dashed #2f3a3a; cursor: pointer; }
+.actions-grid button.actions-gap:hover { border-color: #c9a868; }
+.actions-key.arranging, .actions-key.arranging.unbound {
+  cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.actions-key.arranging:active:not(:disabled) { background: linear-gradient(180deg, #0d1d25, #071015); border-color: #c9a868; }
+.actions-grid .picked { border: 2px solid #f1dcae; box-shadow: 0 0 0 3px rgba(201, 168, 104, .35); }
+.actions-grid .drop { border: 2px solid #c9a868; background: rgba(201, 168, 104, .14); }
+.actions-key.lifting { opacity: .3; }
+.actions-grid :focus-visible { outline: 2px solid #f1dcae; outline-offset: 2px; }
+.actions-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; margin: 0; pointer-events: none;
+  font-family: "Bahnschrift", var(--display); border-color: #f1dcae; opacity: .94;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .65);
+}
+
+/* Phones (1.3.79): the folders become one row that scrolls sideways, the
+   keys go three to a row, and the follow switch shares its line with the
+   lamps - on a 390 px screen the wrapped chips alone took four rows. */
+@media (max-width: 560px) {
+  .actions-bar { gap: 8px 14px; }
+  .actions-decks {
+    flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  }
+  .actions-decks::-webkit-scrollbar { display: none; }
+  .actions-deck { flex: none; padding: 9px 11px; }
+  .actions-follow { margin-left: 0; }
+  .actions-board { gap: 6px; }
+  .actions-panel { padding: 10px 8px; }
+  .actions-panel .console-tile-head { margin-bottom: 8px; }
+  .actions-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .actions-key { min-height: 78px; padding: 8px 4px 6px; gap: 4px; font-size: 10px; letter-spacing: .06em; }
+  .actions-key .deck-command-icon svg { width: 22px; height: 22px; }
+  .actions-pip-cols { gap: 8px; }
+  .actions-pip-step { min-height: 54px; }
+  .actions-pair input { width: 100%; }
+  .actions-pair button { flex: 1; min-height: 44px; }
+  .actions-grid { grid-template-columns: repeat(var(--cols, 3), minmax(88px, 1fr)); gap: 6px; }
+  .actions-gap { min-height: 78px; }
+  .actions-layout { width: 100%; }
+  .actions-layout select { flex: 1; max-width: none; }
+  .actions-arrange-name, .actions-arrange-name input { width: 100%; }
+}
+
+/* Recording the telemetry stream (1.3.81). */
+.telemetry-record { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.telemetry-record-files { list-style: none; margin: 6px 0 0; padding: 0; }
+.telemetry-record-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; font-size: 12px; }
+.telemetry-record-files li button, .telemetry-record-files li em { margin-left: auto; }
+
+/* The Ledger's money section (1.4.1). Fills are the cyan and amber steps
+   that pass the dataviz checks on --panel (lightness 0.48-0.70, CVD ΔE 23);
+   text keeps the text inks. */
+.money-stats { --money-in: #22a9d6; --money-out: #d27f1c; margin-bottom: var(--gap); padding: 14px 16px; border: 1px solid var(--rule); background: linear-gradient(158deg, var(--panel), var(--deep)); clip-path: var(--chamfer); }
+.money-stats[hidden] { display: none; }
+.money-stats .l { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+.money-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.money-head h3 { margin: 0; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; }
+.money-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.money-tile { padding: 8px 10px; border: 1px solid var(--rule); background: var(--deep); }
+.money-tile .n { font-family: var(--mono); font-size: 18px; font-weight: 600; color: var(--text); }
+.money-tile .l { margin: 4px 0 0; }
+.money-tile .muted { font-size: 11px; }
+.money-tile.out .n { color: var(--amber); }
+.money-chart { position: relative; margin: 0 0 14px; }
+.money-chart-plot { position: relative; }
+.money-chart-svg { display: block; width: 100%; height: auto; }
+.money-chart-svg .grid { stroke: var(--rule); stroke-width: 1; }
+.money-chart-svg .tick { fill: var(--dim); font-size: 11px; font-family: var(--mono); }
+.money-chart-svg .line { fill: none; stroke: var(--money-in); stroke-width: 2; stroke-linejoin: round; }
+.money-chart-svg .end, .money-chart-svg .dot { fill: var(--money-in); stroke: var(--panel); stroke-width: 2; }
+.money-chart-svg .cross { stroke: var(--dim); stroke-width: 1; }
+.money-tip { position: absolute; top: 0; transform: translateX(-50%); padding: 3px 8px; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); background: var(--deep); border: 1px solid var(--rule); pointer-events: none; }
+.money-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px 24px; }
+.money-bars { list-style: none; margin: 0; padding: 0; }
+.money-bars li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) auto 3.2em; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.money-bars li.muted { display: block; }
+.money-bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.money-bars .bar span { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--money-in); }
+.money-bars li.out .bar span { background: var(--money-out); }
+.money-bars .amount, .money-bars .share { text-align: right; }
+.money-note { font-size: 11.5px; line-height: 1.5; margin: 10px 0 12px; }
+.money-table .muted { font-size: 11.5px; line-height: 1.5; }
+/* A table wider than its column scrolls inside it rather than widening the page. */
+.money-tables > *, .money-sources > * { min-width: 0; }
+.money-table { overflow-x: auto; }
+.money-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px 24px; }
+.money-days-box { margin-top: 12px; }
+.money-days-box > summary { cursor: pointer; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+#ledger-money-days-body > .muted { font-size: 11.5px; line-height: 1.5; }
+.money-days-table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.money-days-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 2px 8px 4px 0; }
+.money-days-table td { padding: 3px 8px 3px 0; white-space: nowrap; }
+.money-days-table td.num, .money-days-table th.num { text-align: right; }
+.money-days-bar { width: 22%; }
+.money-days-bar span { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--money-in); }
+.money-days-table tr.out .money-days-bar span { background: var(--money-out); }
+.money-days-table tr.out td:nth-child(2) { color: var(--amber); }
+/* A phone keeps day, net and rate: the in-and-out text and the streamed hours go. */
+@media (max-width: 560px) {
+  .money-days-box .money-days-table :is(td, th):is(:nth-child(4), :nth-child(5)) { display: none; }
+  .money-weeks :is(td, th):is(:nth-child(3), :nth-child(4), :nth-child(5)) { display: none; }
+  .money-sessions :is(td, th):is(:nth-child(3), :nth-child(5)) { display: none; }
+  .money-days-table { font-size: 11.5px; }
+}
+#now-earning-rate.negative { color: var(--amber, #ffbf3c); }
+
+/* The telemetry logbook (1.4.2). */
+.telemetry-logbook { margin-top: var(--gap); }
+.telemetry-logbook-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.telemetry-logbook-head h3 { margin: 0; }
+.telemetry-logbook-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 520px; overflow-y: auto; font-size: 12px; }
+.telemetry-logbook-list li { display: grid; grid-template-columns: 9.5em 10em minmax(0, 1fr); gap: 4px 12px; padding: 3px 0; border-top: 1px solid var(--rule); font-size: 12px; line-height: 1.45; }
+.telemetry-logbook-list time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.telemetry-logbook-list .value { font-size: 12.5px; }
+#telemetry-logbook-state { font-size: 12px; line-height: 1.5; margin: 6px 0 0; }
+.telemetry-logbook-list .topic { color: var(--dim); text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; align-self: center; }
+.telemetry-logbook-list .value { overflow-wrap: anywhere; }
+.telemetry-logbook-list .logbook-event .value, .telemetry-logbook-list .logbook-lights .value { color: var(--amber); }
+.telemetry-logbook-list .logbook-stream .value { color: var(--cyan); }
+@media (max-width: 560px) { .telemetry-logbook-list li { grid-template-columns: 1fr; gap: 0; } }
+

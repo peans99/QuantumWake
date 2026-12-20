@@ -1,0 +1,463 @@
+# The cockpit display
+
+Plan and build log for the second-screen display, from 1.4.17. Built in stages
+on `dev140`; each stage below says what was built, how it was checked and what
+is still unverified.
+
+## Why a second thing, rather than a better overlay
+
+Nicolas, on the overlay: hard to make "efficient but also nice on a large
+screen and relevant versus the web page for someone without MFD or Stream
+Deck"; he wanted "great graphics" in the spirit of a dashboard screen such as
+Corsair's Xeneon Edge, and a "second screen, more visual, compact display. It
+doesn't need to be all." And: "keep a version of the site in an overlay but I
+would split the two functionality."
+
+So there are two things now, and they are not the same thing at two sizes:
+
+| | Overlay | Cockpit display |
+|---|---|---|
+| What it is | The Now page's cards in a small window over the game | One picture of the ship and what it can still take |
+| Made of | `app.js` cards, chosen per preset | `display.html`, `display.js`, `display.css`, `display-core.js` |
+| Reads | Everything the Now page reads | Telemetry first; the Now state for the headline and the contract |
+| Layout | A column of cards | By the window's shape: wide, strip, square, tall |
+| For | Glancing at the site while playing | A second monitor, a long strip screen, a tablet or a phone |
+| Presses anything | The cards' own buttons | Nothing |
+
+The display loads `mfd-core.js` and `mfd-draw.js` and never `app.js`, as the
+MFD page does: it shares the MFD's models (`flightStep`, the packed flight
+model, `bodyModel`, the shield faces and the hull outline) and so cannot drift
+from them, and it does not carry the 45,000 lines of the dashboard to draw one
+screen.
+
+## What it shows
+
+Only what the stream sends. A reading not sent is not drawn: no altitude or
+climb in open space, no shield faces on a ship that sends one level, "Not
+sent" under a protection heading rather than a zero. Protobuf never sends a
+false or a zero, so an absent field is treated as unknown, never as off.
+
+1. **The ship from above**, large: the game's own outline of the hull (the
+   MFD's mask image), else the drawn fighter. Round it, one arc per shield
+   face in the face's own tone, thicker in a fight; outside that a compass
+   rose turned by the heading, only when a heading is sent. Behind it, the
+   Now panel's motion: streaks by where the speed sits on its gauge, an
+   engine glow, a boost flare, climb chevrons. No pitch or roll: the stream
+   does not send them.
+2. **Flight**, left: speed (with landed, modes and the gear under it), radar
+   altitude and climb when a height is sent (a radar altitude past 250 km is no
+   height: docs/mfd-mode.md, "No ground on 5.0").
+3. **Protection**, right: shield level and each face by its initial, hull,
+   decoys and noise.
+4. **Fuel**, under: boost, hydrogen, quantum fuel (guns ready in its place in
+   a fight) and the G dial with its peak.
+5. **Headline**, top left, in the Now page's words (a test holds them to the
+   same sentence), with the maker, the game's own place and law, and the
+   session clock.
+6. **Tracked contract**, top right, only while the game says one is tracked.
+7. **Warnings**, at the foot: lit lamps only, most serious first, popping in
+   as they light. A warning is a filled red block, a caution an amber outline,
+   and a flashing lamp gets a double frame as well as the blink, so the three
+   differ in shape and not only in colour. More than fit becomes "+n more".
+8. **On foot**, the ship becomes a figure inside a health ring; health, heart
+   rate (a beating heart, at the rate) and body temperature left; oxygen, the
+   air outside and the suit's verdict right; food and water under. The crime
+   stat is left to the headline rather than shown as a lamp.
+9. **Fight or cruise**: the MFD's `flightStep` decides, with the lock read off
+   the screen when screen reading is on. A fight puts a red FIGHT tab with the
+   reason over the compass, thickens the shield arcs and swaps quantum fuel
+   for guns ready. It holds for `FIGHT_QUIET` (20 s) after the last sign, as
+   the MFD does.
+
+Left out on purpose: ledgers, reference, settings pages, the feed, tabs and
+buttons.
+
+## Layout by window shape
+
+`QwDisplay.shape(width, height)` picks it, never a setting, so the page works
+wherever it is put:
+
+- **wide** (1.3:1 to 2.6:1): ship in the middle, flight left, protection
+  right, fuel rings under, headline and contract on top, lamps at the foot.
+- **strip** (2.6:1 and wider): one row. Under 4.5:1 (2560x720 and the like)
+  the headline and the contract get a row of their own above it.
+- **square** (under 1.3:1, or anything under 640 px wide): the MFD's packed
+  FLIGHT page, without soft keys.
+- **tall** (under 0.75:1, a phone or a tablet stood up): the wide modules
+  stacked, ship on top. *Not in the brief*, which asked for the packed page
+  on square or tall windows: on a 390x844 phone the packed page filled the
+  top third and left the rest dark, so portrait got its own shape.
+
+Every size is drawn in one unit, `--u`, taken from the viewport, so a figure
+grows with the screen and nothing is placed in pixels.
+
+## Graphics budget
+
+SVG and CSS only. No render loop: each module keeps a key of what it last
+drew and redraws only when its part of the model changes, and the moving
+parts (streaks, glow, compass, heartbeat, lamp blink) are CSS animations on
+nodes that are kept between redraws, so a new speed rewrites one figure and
+the streaks never restart. Hidden, the page asks for nothing and the
+animations pause. `prefers-reduced-motion` and the page's own **Still**
+setting stop all of it; the heading still turns the rose, because the
+heading is a reading. No blur filters: Nicolas has asked before for MFD
+figures without the haze.
+
+The 3D model from the game files is a setting, not the default: it puts a
+WebGL view beside the game, where the outline costs nothing. The 3D look
+also had to be laid out before it loaded: the viewer sizes its canvas from
+its host, and a host left `display:none` drew at 1x1.
+
+From 1.4.17 to 1.4.31 the 3D look drew the ship at about a third of the disc
+and above its centre. That was blamed on `viewer3d.js`'s top-down framing,
+and it was not the framing: the view sizes its canvas from its stage, and the
+display's stylesheet left the stage a plain block as tall as the canvas,
+which starts at 300 by 150. On a wide window (a 298-pixel host) the canvas
+came out 298 by 158, the Hornet was framed into that band and drawn in the
+top half of the ring. Since 1.4.32 the stage fills its host whatever the
+page's stylesheet says (`MOUNT_STAGE` in `viewer3d.js`), and the display
+measures and frames the view again whenever the window changes size. Checked
+headless on the Hornet F7C Mk II in the wide, strip and tall layouts, and
+after dragging one window wide, small, strip and tall: the canvas is the
+host's square each time (298, 169 and 313 pixels), and the Hornet spans 265
+pixels nose to tail where its outline spans 280. The square and small
+windows draw the MFD's packed page, which has no 3D look. The MFD's LOADOUT
+page mounts the same view and had the same fault: its station lines pointed
+at wings drawn half size near the top of the page.
+
+## Where it runs
+
+`/display.html` on the app's own server: any browser on the PC, or a tablet
+or phone on the LAN (the LAN guard already lets GETs through, and the page
+sends nothing else). Since 1.4.18 also a window of the app's own, beside or
+instead of the overlay: overlay, display, both or neither.
+
+## Stage 1 and 2 (1.4.17)
+
+Built together, against the plan's order, because the four layouts, the
+fight emphasis and the motion are one renderer keyed by shape and view, and
+splitting them would have meant writing the wide layout twice.
+
+Checked:
+
+- WebTests (`CockpitDisplayTests`, 19): shape choice at ten window sizes; the
+  headline the same sentence as the Now page's, flying and on foot; the
+  motion the Now panel's own model; a live frame outweighing a log that says
+  the game is closed, and closed meaning closed with nothing streaming;
+  "connecting" before the first answer; the contract only while tracked;
+  lamps most serious first; on foot with the crime stat left out of the
+  lamps; no climb when no height is sent; the whole page rendered once in the
+  stub with every module filled, and no request in it that could press
+  anything.
+- Headless Chrome against the server and the LogSim telemetry mock (cruise
+  in space, near a planet, a fight with uneven faces and five lamps, on foot,
+  no telemetry) at 1920x1080, 2560x1440, 3440x1440, 1920x320, 2560x720,
+  480x480 and 390x844. A script measured every module for overflow at each;
+  none.
+
+Decided without Nicolas:
+
+- A frame streaming now outweighs the server's "game closed". The server's
+  word comes from the game's process and its log, and the telemetry-first
+  rule says to trust the stream; the case that showed it was a mock stream
+  with the game closed, but a build whose log the app is not watching would
+  look the same.
+- The headline is a compact copy of the Now page's rather than a call into
+  `app.js`, held to it by a test.
+- Settings (Still, the ship picture) are per browser, in `localStorage`, and
+  can be given in the URL (`?still=1`, `?look=3d`) so the desktop window can
+  ask without a click.
+
+Unverified:
+
+- Against a real 5.0 stream, in part. The first real recording
+  (2026-12-20) sent four faces, the heading, the G meter and the
+  jurisdiction (MicroTech, ArcCorp, UEE), and showed radar altitude's second
+  "no ground" marker (1.4.20). The tracked contract never came, so that part
+  is still drawn from the mock only.
+- On a real tablet. The LAN path is the same GET the browser makes, but no
+  tablet has loaded it.
+
+## Stage 3 (1.4.18): the window, the tray, Settings
+
+- **Window** (`src/Quantumwake.Overlay/DisplayWindow.cs`): `/display.html` in
+  WebView2, with the MFD frames' WebView2 profile. An ordinary window while
+  it is being placed (title bar, resizable, in the taskbar) because the page
+  takes its layout from the window's shape and that shape has to be dragged.
+  Pinned, it goes borderless and click-through, as the overlay does when
+  pinned. On top always, as the overlay and the MFD frames are. Where it was
+  left is kept in `display-window.json` beside `overlay.json`, and is not
+  used when that monitor is gone. Hidden is closed rather than hidden, so a
+  display nobody is looking at is not polling the telemetry.
+- **Tray**: *Show cockpit display*, *Pin cockpit display (clicks reach the
+  game)*, and *Cockpit display opacity when pinned* (100 to 45 %), in a group
+  of their own between the overlay's items and MFD setup. "Overlay" and
+  "cockpit display" are never used for each other anywhere.
+- **Settings → Overlay** gains a *Cockpit display* block under the overlay's:
+  what it is and how it differs from the overlay, the window's switch and a
+  pin button when the app has a window to offer, and always the page's
+  address, in this browser and on a tablet when the PC is listening on the
+  network (otherwise where to turn that on). The pin there is a second way
+  back to a pinned window besides the tray. `GET/POST /api/display` and
+  `POST /api/display/pin` are the bridge; off the PC they are refused like
+  every other write.
+- `settings.json` gains `ShowDisplay` (off by default, for the overlay's
+  reason) and `DisplayOpacity` (100).
+
+Checked: the desktop app built and run sandboxed (`--data` in the scratch
+folder, `--Port=31396`, LogSim's telemetry mock), the window drawing the
+live page, opened, pinned, unpinned, closed and reopened through the
+endpoints, and each state read back from the window's own styles.
+`settings.json` and `display-window.json` written as expected. WebTests for
+the Settings block: the switch and the tablet address when there is a
+window and a network, the page still offered under the bare server.
+
+Found, and not fixed here:
+
+- **The window's opacity does not apply, and neither does the overlay's.**
+  Both use `NativeWindowStyles.SetWindowAlpha`, which needs `WS_EX_LAYERED`.
+  On these WPF windows hosting WebView2 the bit does not stay set: read back
+  after `SetWindowLong` from inside the app, after a `WM_STYLECHANGING` hook
+  that put it back, and after `SetWindowLong` from another process, it was
+  off every time, and `GetLayeredWindowAttributes` failed. The overlay,
+  shown in the same sandboxed copy, read `0x188`: on top and a tool window,
+  not layered, so its 215 pinned alpha has not been applying either. A plain
+  WinForms window on the same desktop took the bit at once, so it is these
+  windows, not the machine. Unverified on Nicolas's own desktop session; one
+  look at a pinned overlay over something bright settles it. The opacity
+  item is kept because it is the overlay's own mechanism and the overlay
+  ships it; if the look confirms it does nothing, it should go from both.
+- **On top could not be asked for later.** `Topmost = true` at the pin left
+  `WS_EX_TOPMOST` off, as did `SetWindowPos(HWND_TOPMOST)` from another
+  process; set before the window exists it holds (`0x40108`). So the window
+  is on top from the start rather than only while pinned.
+
+Unverified: the tray menu itself (built and wired, not clicked: the
+endpoints drove the same calls); behaviour with the game running full
+screen rather than borderless; DPI scaling across monitors of different
+scale.
+
+## Stage 4 (1.4.19): the overlay realigned with the Now page
+
+Part A of the split: the overlay stays the site's cards over the game, and
+catches up with the Now page's redesign (1.4.11 to 1.4.14), which it had
+only partly followed.
+
+- **Cards offered** (`OverlayLayout.SelectableCards`): the tracked contract
+  and the gauges are cards of their own instead of riding with the console,
+  and Tonight so far, Money tonight and Performance are offered for the first
+  time. On upgrade the contract and gauges arrive on exactly where the
+  console was on (so nobody loses what they saw) and the three evening cards
+  arrive off, in saved layouts and a fresh one alike (so nobody's overlay
+  grows three cards overnight). The warning lights stay the console's.
+- **The ship panel is not offered.** The widget is about 330 px wide and the
+  overlay's CSS has hidden the panel since 1.3.75 for want of room; a tick
+  for it would do nothing. The cockpit display is that panel, for a screen of
+  its own.
+- **Nothing twice.** With the gauges on, the Instruments card is left out of
+  the overlay: its FLIGHT page is the same speed, altitude, shields, fuel
+  and G drawn again (seen in `before-overlay-full.png`, where both stood one
+  above the other). Without the gauges, Instruments shows as before.
+- **Presets**: flight and combat gain the contract and the gauges; mining
+  and trading gain the contract and Money tonight; minimal is still the
+  console alone; full is everything offered.
+- **Glance** (`?overlay=1&glance=1`) still makes sense as a two-line strip,
+  but line one said "Location unknown · ANVL Hornet F7C Mk2" while the Now
+  page said "Flying the F7C Hornet Mk II" at Lorville: the strip read the
+  log's last location and the ship's class name. When the game has said
+  where, it now speaks the Now headline and the game's place; from the log
+  alone it keeps the old line, which says more than "In the game" would.
+- In the widget, the three evening cards take the full width in the
+  widget's own type sizes, and Tonight shows its last five lines (its
+  last two legs since 1.4.45, when the widget began loading the logbook).
+
+Not done: the layout editor stays out of the overlay, as asked.
+
+Checked: before and after shots of every preset and of glance, against the
+LogSim mock flying near Lorville with a tracked contract (the shots needed
+the page told the game was running, since the scratch server reads the real,
+closed install; and the pilot's handle replaced with "Citizen"). Tests:
+the upgrade rules in `OverlayLayoutTests`, the instruments-or-gauges rule,
+the contract as its own card and every preset naming only offered cards in
+`OverlayGlanceTests`, and the strip's headline in `OverlayStripTests`.
+
+## Stage 5 (1.4.35): see-through, as an option
+
+The question was whether the display can be per-pixel transparent - the
+game showing between the readings, as a dedicated screen cannot do - with
+WebView2 SDK 1.0.4370.26 in a WPF window. It can, in one build of the
+window, and it is offered as a tray option, opaque by default.
+
+**The probe** (a throwaway WPF app, 2026-12-19): a lime window of its own
+behind, the probe window on top showing a page with a transparent body and
+a red disc, pixels read back from the screen inside the probe's own area
+and the window under each point asked of `WindowFromPoint`.
+
+| Build | Clear pixel | Disc | Opacity 0.6 on the disc | Click on clear | Click on disc | App CPU, 2 s of rAF |
+| --- | --- | --- | --- | --- | --- | --- |
+| `WebView2`, opaque window | black | red | - | window | window | 16 ms |
+| `WebView2`, `AllowsTransparency` | lime | red | 255,0,0 (none) | through | **through** | 0 ms |
+| `WebView2CompositionControl`, `AllowsTransparency` | lime | red | 153,102,0 (0.6) | through | window | 203 ms |
+
+So the ordinary control does show through, but no click reaches the page
+anywhere and the window's opacity does nothing to it: unusable unpinned.
+The composition control does everything - clear pixels pass clicks through,
+drawn ones take them, `Opacity` applies - for CPU in the app's own process.
+The composition control needs a `windows10.0.17763` target or later; the
+shell's is `10.0.19041.0`. No capture border showed at the window's edges.
+
+**In the app** (sandboxed copy on 31396, the mock streaming): the window
+came up layered (`0xC0108`), the page loaded `display.html?clear=1` with a
+transparent body, and `WindowFromPoint` gave the window on the drag handle
+and on the ship disc and the window beneath on a clear corner. Pinned it
+read `0x80C0028` (click-through, no-activate) and the disc passed clicks
+through; unpinned it took them again. The app process used 1,578 ms of CPU
+in 10 s see-through against 250 ms opaque, the same page and stream: about
+an eighth of a core more. The browser and GPU processes were not measured.
+
+**What it looks like.** The page drops its void and keeps a faint shade
+behind the middle, every letter gets a dark halo, and the warning chips
+keep their fills. Checked on white (the page's own screenshot with a
+transparent background, the worst case for a bright sky): legible. Not
+checked over the running game.
+
+**Decisions not specified:**
+- An option, not the default: the CPU above, and a pilot who has never
+  asked for it should not get a window that clicks through in places.
+- Tray only, not the Settings page: it is a property of the desktop
+  window, which the tray already owns; Settings shows and pins it.
+- Switching it closes and reopens an open window (WPF fixes
+  `AllowsTransparency` before a window is shown), where it was left.
+- No title bar is allowed with `AllowsTransparency`, so unpinned it has a
+  24 px handle across the top and a resize grip, both gone when pinned.
+- Only the URL (`?clear=1`) makes the page clear, never a saved setting: in
+  a browser or on a tablet there is nothing behind it.
+
+**Unverified:** the opacity setting in the app (the probe verified the
+mechanism; reading the app's own pixels would have meant capturing whatever
+else was on the screen); the tray item clicked by hand; the look over the
+running game; behaviour with HDR or with the game in exclusive fullscreen,
+where no window shows over it at all.
+
+The stage 3 finding stands for the opaque window and the overlay: their
+layered alpha does not apply, because `WS_EX_LAYERED` will not stay set
+when added after the window exists. `AllowsTransparency` sets it at
+creation, which is why the see-through build is layered and they are not.
+That suggests the overlay's pinned translucency could be had the same way;
+not tried.
+
+## Stage 6 (1.4.41): modules per situation
+
+Nicolas, 2026-12-20: "it would be nice to be able to select different cockpit
+modules, some adapting depending on what the user is doing, like on foot, in
+ship". Built as: the pilot ticks which modules show, a separate set for each
+situation, saved by name in the app. The design itself stays one design;
+choosing between whole alternative displays was the other reading and is not
+built (docs/interface.md).
+
+- **Modules** (`QwDisplay.MODULES`): headline, tracked contract, flight,
+  quantum, the picture, protection, gauges, warning lights; on foot vitals and
+  suit; and in a ship three new cards: target, guns, power. Each card reads
+  only what the app already has. The target is `/api/live`'s
+  `status.combat.target`, already held back until two reads agree
+  (`CombatWatch`, 1.4.24); its closure is the MFD's (`QwMfd.closure` over a
+  12 s trail of the range). Guns are `QwMfd.instrument('weapons')` with the
+  names `/api/mfd/weapons` gives. Power is `vehicle.state.power.*`, which the
+  first real 5.0 recording sent for all seven systems (shield generators 43
+  changes, sensors 17, the others 13 to 15), plus the pips when the power
+  screen is read. A frame with no power key says *Not sent*, rather than
+  drawing every system off.
+- **Left out**: the nav route and the cargo pages (built from logs and the
+  briefing in `app.js`, which this page does not load), the cargo transfer
+  timer (an OCR estimate), missiles (the stream sends the fit, not the count
+  left), pitch and roll (not sent), the landing tape (possible later), and
+  callouts (they are spoken, and the lamps are already here).
+- **Situations** are the MFD's FLIGHT views plus footing
+  (`QwDisplay.situationOf`): fight and landing when `flightStep` says so, on
+  foot when the display is in foot mode, otherwise *in a ship*.
+- **Quantum Wake's set is 1.4.36.** Rendered before and after at ten
+  windows (1920x1080 in a ship, a fight, landing and on foot, the closed
+  page, a 2560x720 deep strip, 1920x320 thin strip, 1080x1920 tall,
+  1000x1000 square, 600x400 small), every module's box is the same to the
+  pixel, but for one: in the deep strip the ship was 478x487, not square,
+  and is now 478x478.
+- **The grid is computed** (`QwDisplay.grid`), not written in the
+  stylesheet: a module switched off takes its row or column with it. A test
+  walks every subset of regions in every shape (7 regions, so 128 per shape,
+  in five shapes) and checks that each present region has a track, no absent
+  one does, the rows are even and something takes the spare room. In a fight
+  with only the ship, protection and target ticked, the ship is 950 px
+  instead of 576 px.
+- **Too much for the window**: the cards are dropped one at a time, power,
+  then guns, then the target (`QwDisplay.SQUEEZE`), measured after drawing,
+  and the settings name the ones left out. The strip's gauges shrink rather
+  than overlap. 63 renders (nine selections across three situations, in
+  seven windows) show no region spilling over.
+- **Settings**: a side panel behind the gear, only when the window is
+  unpinned. While it is open the display is drawn at a reduced scale beside
+  it, laid out exactly as at full size. A situation the game is not in is
+  drawn from example readings (`QwDisplay.example`), marked EXAMPLE.
+- **Saved** in `display-layouts.json` through `GET`/`POST
+  /api/display/layouts` (`DisplayLayoutStore`: up to 24 layouts, ids checked,
+  unknown situations dropped). Only the situations changed from Quantum
+  Wake's are stored. A tablet's save is refused by LanGuard, and it keeps the
+  set in its own browser as *This screen's own*. That POST is the only write
+  the page makes, and it still presses nothing (WebTest).
+
+### Two rough edges of stage 6, fixed (1.4.43)
+
+- **A phone.** The display was drawn beside the open panel only when that
+  left it at 0.45 of its size or more; on a 390 px screen the 380 px panel
+  covered it whole. There the panel is now a sheet over the lower 60% and
+  the display is drawn in the 40% above it (`SHEET_ABOVE` in `display.js`),
+  still laid out for the whole window, so a tick shows as it is made.
+  Rendered at 390x844 in a fight and on foot.
+- **A sparse strip.** One column of a strip always took the leftover width.
+  With no headline, gauges or cards in the set that column was a reading's,
+  and stretching it only moved the next region away: on foot in a 1920x320
+  strip the lamp line sat at the right edge, about 1,100 px from the vitals
+  (read off the 1.4.41 render, not measured). Such a set is now centred with
+  nothing stretched (`grid` returns `justify: 'center'`): measured on the
+  same strip, the figure runs from 552 px, the vitals from 847 to 1,124 and
+  the lamp line from 1,146 to 1,368. A strip with gauges, cards or the
+  headline takes the same path through `grid` as before.
+
+### Pre-release review, fixed (1.4.55)
+
+- **Lamps in a small window.** The square shape left the lamp row to the
+  packed page, which draws the lamps in a ship, but there is no packed page
+  when none of its modules is ticked: a 560x420 window wearing the headline
+  and the lamps showed an empty row where MISSILE and PULL UP should be. The
+  row now stands down only while a packed page is drawn in a ship; on foot
+  the packed page has no lamps and the row draws them. Rendered at 560x420
+  both ways; the packed page's own band names PULL UP and MISSILE but not
+  GEAR UP, which it shows by the altitude marker turning amber, as on the
+  MFD.
+- **PULL UP first.** GEAR UP near the ground was put in front of the list,
+  ahead of the PULL UP that `flightAlerts` puts first on purpose. It now
+  follows it.
+- **Cards dropped for room** came back only on a change of shape; the room
+  is now measured at every window size, as the settings' "A wider window
+  shows them" promised, and a card that no longer fits a smaller window
+  goes.
+- **Power, all off.** proto3 sends no value for a switch that is off, so a
+  ship with every system off sent no power value at all and the card said
+  "This ship sends no power switches". The empty power message still
+  arrives, and the power-plant lamp in `/api/telemetry`'s `lit` is there
+  exactly when it does (`StreamDeckState.Read`); the card goes by that and
+  says "Everything is switched off."
+- **The link to the app.** The headline, contract and clock come over
+  `/api/stream`, which had no error handler: a stream the server refused,
+  or a tablet's socket gone quiet in sleep, left them on the last state with
+  nothing saying so. A failure, or five seconds without the server's
+  one-second beat, now closes the stream and opens a fresh one after 1, 2,
+  4, 8 then 15 s, never two at once, and the display says *No link to
+  Quantum Wake · reconnecting* with the headline dimmed until a state
+  arrives.
+- **The window** opens without taking the focus (`ShowActivated = false`),
+  since it opens with the app and again when see-through is switched, both
+  moments the game may be in front. A missing WebView2 runtime no longer
+  ends the app: the window closes, which turns the display off and saves
+  it, and the tray says what is missing and links to it, once a run for
+  every window. A renderer that dies is reloaded once; one that dies again
+  within a minute closes the window.

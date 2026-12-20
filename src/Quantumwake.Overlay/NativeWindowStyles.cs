@@ -90,6 +90,21 @@ internal static partial class NativeWindowStyles
     }
 
     /// <summary>
+    /// Only the layered style, so <see cref="SetWindowAlpha"/> can work on an
+    /// ordinary window: the cockpit display (1.4.18) stays in the taskbar and
+    /// takes focus while it is being placed, which the overlay's tool-window
+    /// styles would stop.
+    /// </summary>
+    public static void MakeLayered(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+            return;
+
+        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_LAYERED);
+    }
+
+    /// <summary>
     /// Styles for a plain backdrop: out of the way, never focused, clicks pass
     /// straight through it.
     /// </summary>

@@ -518,6 +518,33 @@ public class TelemetryUserCfgTests : IDisposable
         Assert.Equal("g_language = english\r\n", File.ReadAllText(path));
     }
 
+    /// <summary>
+    /// 2026-12-20: user.cfg with no actions line, the profile with the in-game
+    /// option on, and 8 presses run by the game. The option counts.
+    /// </summary>
+    [Fact]
+    public void The_games_own_option_allows_actions_without_a_line_in_user_cfg()
+    {
+        const string cfg = "g_language = english\r\nserver.game.telemetry.enabled = 1\r\ngrpc.client.server.enabled = 1\r\n";
+        static string Profile(string value) => $"""<Attributes Version="94"><Attr name="GameTelemetryEnabled" value="1"/><Attr name="GameTelemetryTriggerActions" value="{value}"/></Attributes>""";
+
+        Assert.Equal("options", TelemetryUserCfg.ActionsAllowedBy(cfg, Profile("1")));
+        Assert.Null(TelemetryUserCfg.ActionsAllowedBy(cfg, Profile("0")));
+        Assert.Null(TelemetryUserCfg.ActionsAllowedBy(cfg, null));
+        Assert.Null(TelemetryUserCfg.ActionsAllowedBy(cfg, "<Attributes><Attr name="));
+        Assert.Equal("userCfg", TelemetryUserCfg.ActionsAllowedBy(cfg + TelemetryUserCfg.ActionsLine, Profile("0")));
+        // The pilot's own line saying no is believed over the option: which the game keeps is not known.
+        Assert.Null(TelemetryUserCfg.ActionsAllowedBy(cfg + TelemetryUserCfg.ActionsSetting + " = 0", Profile("1")));
+
+        // From the install's two files.
+        Assert.Null(TelemetryUserCfg.ActionsAllowedBy(_root));
+        File.WriteAllText(TelemetryUserCfg.PathIn(_root), cfg);
+        var profile = TelemetryPassphrase.ProfilePath(_root);
+        Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
+        File.WriteAllText(profile, Profile("1"));
+        Assert.Equal("options", TelemetryUserCfg.ActionsAllowedBy(_root));
+    }
+
     [Fact]
     public void The_actions_button_alone_brings_the_telemetry_lines_it_needs()
     {

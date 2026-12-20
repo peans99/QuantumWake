@@ -42,6 +42,23 @@ public class StreamDeckLiveTests
     }
 
     /// <summary>
+    /// The first real 5.0 evening sent radar altitude in every in-ship frame:
+    /// float.MaxValue, about 5.946e10 m away from a surface, and real heights
+    /// up to 22.6 km (one frame of 127 km). The key read "59.46 Gm" before.
+    /// </summary>
+    [Theory]
+    [InlineData(5.9462263e10f, "NO GROUND")]
+    [InlineData(float.MaxValue, "NO GROUND")]
+    [InlineData(127175f, "127 km")]
+    [InlineData(22582f, "23 km")]
+    [InlineData(14.02f, "14 m")]
+    public void Radar_altitude_beyond_the_ceiling_is_no_ground(float metres, string text)
+    {
+        var face = Faces(new() { ["vehicle.state.flight.instruments.radar_altitude"] = metres })["radar-altitude"];
+        Assert.Equal(text, face.Text);
+    }
+
+    /// <summary>
     /// Health and shield level have no max in 5.0. As on the MFD, within 0..1
     /// is a fraction with the hull's amber and red; larger is shown as sent.
     /// </summary>
@@ -168,7 +185,7 @@ public class StreamDeckLiveTests
         {
             Assert.True(samples.ContainsKey(item.Id), item.Id);
             Assert.Contains(item.Kind, new[] { "gauge", "status", "annunciator", "text", "pips" });
-            Assert.Contains(item.Style, new[] { "number", "bar", "ring", "graph", "bars", "lamps", "text", "pips", "columns" });
+            Assert.Contains(item.Style, new[] { "number", "bar", "ring", "graph", "tape", "bars", "lamps", "text", "pips", "columns" });
         }
         Assert.Equal(StreamDeckLive.Items.Count(), StreamDeckLive.Items.Select(i => i.Id).Distinct().Count());
     }

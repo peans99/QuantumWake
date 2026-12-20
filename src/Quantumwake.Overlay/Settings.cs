@@ -24,6 +24,23 @@ internal sealed record Settings
     /// </summary>
     public bool ShowOverlay { get; init; } = false;
 
+    /// <summary>
+    /// Whether the cockpit display's window is shown (1.4.18). Off by default
+    /// for the overlay's reason: nothing should appear on a screen unasked.
+    /// </summary>
+    public bool ShowDisplay { get; init; } = false;
+
+    /// <summary>How much of the cockpit display shows while it is pinned, in percent.</summary>
+    public int DisplayOpacity { get; init; } = 100;
+
+    /// <summary>
+    /// The cockpit display with its background see-through (1.4.35), the game
+    /// showing between the readings. Off by default: it cost the app about
+    /// an eighth of a core more than the opaque window on the same page and
+    /// stream (1,578 ms against 250 ms in 10 s, 2026-12-19).
+    /// </summary>
+    public bool DisplaySeeThrough { get; init; } = false;
+
     private static string Path_ =>
         System.IO.Path.Combine(Quantumwake.Core.AppPaths.Root, "settings.json");
 

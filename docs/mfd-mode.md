@@ -166,7 +166,7 @@ buttons, so the level it replaced was never needed to fit them.
 
 | Home button | Menu | Pages |
 | --- | --- | --- |
-| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target, Callouts |
+| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target |
 | 2 | Travel | Navigation, System map, Nearest services, Ship, Local intel |
 | 3 | Operations | Mission, Plan, Event progress |
 | 4 | Resources | Cargo & trade, Ledger, Mining, Earnings |
@@ -216,7 +216,12 @@ the page loads.
 (Nicolas, 2026-12-18). Live now has two submenus and two pages: Ship systems
 (Flight, Power, Shields), Stores (Weapons, Loadout, MSL), then Target and
 Callouts. Those two stay one press from Live because a fight needs them, and
-Follow turns to Target on its own. The ship and stores pages are three
+Follow turns to Target on its own. **Callouts left in 1.3.68** ("callout not
+needed", Nicolas, 2026-12-19). Target, Mining and every ship and stores page
+already show each line on their callout strip as it is said (up to three, for
+6 s). What goes is the page's longer memory, the last eight; the pilot
+judged the strip enough. A button, deck key or
+frame left on it opens Target (`pageAlias`). The ship and stores pages are three
 presses from Home, the only pages that are. Each page's top row is its own
 submenu's. A submenu's line on Live quotes the page it opens on. On foot,
 SHIP reads BODY as FLIGHT does, so the on-foot cue never lights the name of a
@@ -595,7 +600,8 @@ first version's big figures in boxes read like a spreadsheet, and he found it
   logarithmic so the last 30 m take half of it, with the 0–300 m landing band
   shaded and the ship drawn side-on at its height, legs out when the gear is
   (blinking while it moves). In space the radar altitude is the stream's "no
-  reading" value (`float.MaxValue`), and the tape says NO GROUND. A climb and
+  reading" value (`float.MaxValue`, or on 5.0 any figure past 250 km: see "No
+  ground on 5.0"), and the tape says NO GROUND. A climb and
   sink bar to ±50 m/s, amber when sinking faster than 5 m/s below 300 m. A G
   dial to 10 G with the stream's peak (`g_meter.max`) marked in red.
 - **POWER**: the ship from above inside its shield bubble (lit when
@@ -722,9 +728,29 @@ after that stops being true, like Charge. A lock or a rock still comes first.
 
 Only one frame does this: the right one unless setup's *Follow the action*
 says left or off. The other frame changes page only when pressed. From 1.2.107
-a lit MISL or HIT light in the game's telemetry turns it to Target too, so a
-fight is followed without screen reading; it goes back 6 s after the lights go
-dark, as a lost lock does.
+to 1.3.67 a lit MISL or HIT light in the game's telemetry, or a "Missile
+inbound" callout, turned it to Target too. Since the stream says nothing about
+what is locked, Target then read NOTHING LOCKED through the fight. **Since
+1.3.68 only a lock opens Target** ("we should only go to that page if we
+target something", Nicolas, 2026-12-19). The warnings are still said and
+still on the strip of whatever page is up. Without screen reading, Follow
+therefore never opens Target.
+
+**A lock is two reads** (1.4.24). "The target flickering when we don't target
+anything still happens quite a bit" (Nicolas, 2026-12-19). That evening the
+right frame went to Target 38 times and came back. Eleven of those stays
+lasted 10.49 to 10.51 s, the shortest the rule allows: one panel read, the
+lock's six-second grace, then Target's own six seconds before going back. The
+screen is read once a second, so a lock seen only once is a single frame, and
+the combat log already refused to keep one ("as often a misread figure as a
+ship"). Now nothing shows a target until two reads at most 2.5 s apart agree
+(`CombatWatch.ConfirmWithin`): Follow, the Target card, the cockpit display
+and FLIGHT's fight view all read the same picture, so all of them wait the
+extra second, and a switch to another ship leaves the card empty for that
+second too. What the reader saw in those frames is not recorded anywhere,
+so the eleven are the floor of what this removes. The other 27 stayed
+longer, 10.9 s to 177 s; eight of them under 12.1 s are probably two or three
+reads, and whether those were misreads too needs a screenshot of one.
 
 **BODY (1.2.122)** is the pilot on the glass, the overlay's You card for the
 MFD. Since 1.2.124 it is not a page of its own but what FLIGHT shows out of
@@ -863,9 +889,22 @@ now a linear tape in kilometres, its scale picked the way the speed dial's is
 (5, 10, 25, 50, 100, 250 km; 18.25 km reads on 25), with the height filled
 as a column and written beside the ship. When the radar has no reading and
 `altitude` (above sea level) has one, that is drawn instead, captioned ALT
-rather than R-ALT; every recording so far sent "no reading" in `altitude`,
-so this is unverified. Checked on the test bench with the radar held at
+rather than R-ALT. The first real 5.0 evening sent it in 9,610 of 31,799
+in-ship frames, 1.1 to 32 km. Checked on the test bench with the radar held at
 18,250 m and at 240 m.
+
+**No ground on 5.0** (1.4.20). On the first real 5.0 evening the radar
+altitude came in every in-ship frame, and away from a surface it was either
+float.MaxValue (12,943 frames) or about 5.946×10¹⁰ m (4,779 frames), never
+only the first. The page printed the second as "R-ALT 59462263.0 km" across
+the ship. A radar altitude is now a height only under 250 km
+(`QwMfd.RADAR_CEILING`): its real readings reached 22.6 km, with one frame of
+127 km, and nothing came between that and 59 million km. Past it there is no
+height, so the packed page gives the room to the quantum drive, no approach
+is drawn, and GEAR UP cannot fire; a sea-level height sent beside it is shown
+as ALT. Every height is written in at most five characters with a unit that
+fits (`QwMfd.heightParts`: m, km, Mm, Gm), and the packed page's side columns
+clip whatever does not fit rather than letting it run across the ship.
 
 **Who runs the Cougar buttons** (1.2.104). The section became a switch,
 Quantum Wake | Star Citizen, because freeing the buttons was one way only:
@@ -915,7 +954,7 @@ Request Jump has no keyboard key, and its default mouse binding is the left
 button, so the plan kept it "on" left mouse. It now counts as needing a key
 of its own, and gets RAlt + F3 here.
 
-**Target** and **Callouts** say something only with live reading on: the
+**Target** says something only with live reading on (Callouts did too until it was retired in 1.3.68): the
 target panel is read off the screen, and the logs know nothing of a lock. **Target** (1.2.3, 1.2.6)
 draws the locked ship the way the dashboard's Garage pictures it, tried in the
 Garage's order: the paint picked for that hull in the Garage, else the game's
@@ -1053,6 +1092,14 @@ within the rule that a live page shows only what the game reports.
   were pressed away from within ten seconds. A turn pressed away from that
   fast is the frame being wrong, and 1.2.123's timings were never measured
   against anything.
+- **A switch to Target keeps what was read (1.4.34).** The line gains a
+  `read` field from `targetRead` in `web/mfd.js`: the name as read, stance,
+  faction, range, speed and the likeliest hull, cut at 160 characters. By the
+  end of 2026-12-19's evening the right frame had gone to Target 51 times
+  (38 when 1.4.24 was written, before 04:35 UTC), and the record could say
+  when and for how long but not what the reader had seen. The stays that one
+  misread frame does not explain (27 of the first 38, above) wait on this
+  field from the next evening's flying; nothing about them is known yet.
 
 [mfd-in-game-checklist.md](mfd-in-game-checklist.md) lists what to look for
 in a real game, these included, and `tools\record-evening.ps1` keeps the
@@ -1080,6 +1127,173 @@ here has been seen in a real 5.0 frame.
   caption still says so. The faces are unnamed in the schema, and putting a
   number on the wrong side of the ship would be worse than numbering them.
 - **BODY**: CS n with the warnings.
+
+### SHIELDS reads its faces (1.4.15)
+
+The 1.3.44 note above held the faces back from the picture because "the faces
+are unnamed in the schema". They are named now. The official protos (SDK
+5.0.4, `types.proto`, `VehicleShields.faces`) say: "Per-face health ratio …
+in face order: Front, Back, Left, Right. Count depends on the ship's shield
+layout: 1 (bubble), 2 (front/back) or 4 (quadrant)". So where the stream
+sends a count the protos describe, the page draws the reading, the same
+picture as the Now page's ship panel, at this frame's size:
+
+- **an arc per face** (front, right, rear and left on a quadrant ship; front
+  and rear on a two-face one; one ring for a bubble), each as long as its
+  share, amber under half and red under a quarter, with the figure beside
+  the face's name;
+- **the whole shield's level**, large, top right;
+- **the hull's own outline** from the game files (`/api/fleet/icons/<class>`,
+  the picture Fleet and Now use), turned nose up. The drawn fighter stands in
+  where the install has none or the vehicle is a ground one, whose icon is a
+  side view;
+- **a press is a "+n"** on the face's name, the last one lit. With a reading
+  beside it, the heavier arc of 1.2.106 would be mistaken for the level;
+- **top and bottom stay as pressed**, in the small side view, captioned
+  "TOP · BOTTOM AS PRESSED": the game sends neither;
+- the READ line under the picture keeps the level and drops the faces, which
+  the picture now names. A count the protos do not describe (three, six)
+  stays numbered on that line and the picture stays the pressed one.
+
+With no level sent (4.10, or a ship the stream does not describe) the page is
+the 1.2.106 picture, with the real hull where there is one.
+
+Checked on a test copy against the stand-in game, with its values held from
+its control port and the frame opened at 760 px:
+- front 62, rear 100, left 100, right 38 drew four arcs with the right one
+  amber and "75%" beside them;
+- front 18 turned red;
+- with the values cleared, the pressed page came back.
+
+Tests: `Mfd50Tests` (named order by count; the drawing; the fallback).
+**Seen against the real game** (2026-12-20): four faces in every one of
+31,799 in-ship frames, on a Constellation Mk V. **Still unseen:** whether the
+order on a real ship matches the protos' words, and a two-face or bubble
+shield. A hit on a known side would settle the order.
+
+### FLIGHT, the page left up (1.4.16)
+
+Nicolas, after the 1.4.15 SHIELDS page: "when flying you will rarely change
+page ... have a flight [page] packed as much as possible, with warning
+messages popping at the bottom, not all there at the same time. The idea: if
+one MFD is target, the other is your flight." And of the two states: "I mean
+really fighting [a] target versus flying around."
+
+So FLIGHT draws one model three ways (`QwMfd.flightStep` picks the view):
+
+- **Cruise.** The hull's outline from the game files in its shield faces:
+  the SHIELDS page's own model (`shieldsModel`) and its own ring
+  (`drawFaceRing`), so the two pages cannot disagree. Speed top left. Under
+  it, **altitude and climb only where the game sends a height**: radar
+  altitude near the ground, else `altitude` above sea level, which the protos
+  say is "only set near a planet". In open space that room is the **quantum
+  drive**, in any state the protos name (OFF, READY for IDLE, ALIGNING,
+  TRAVELLING, COOLDOWN) with destination, distance and ETA when sent. There
+  the QT line under the picture is left out, so the jump is said once; near a
+  planet the line is drawn as before. Shield level and each face (F, B, L, R),
+  hull, decoys and noise down the right. Boost, hydrogen, quantum fuel and G
+  (with its peak) along the foot. The heading is printed over the ring when
+  the frame carries one, except in a fight, when that line says why.
+- **Fight.** The same places. The ring grows from 62 to 76 and its arcs
+  thicken, quantum fuel gives its cell to the guns ready (`3/4`), and the top
+  says why: `FIGHT · LOCK`, `MISSILE`, `HIT`, `SHIELDS HIT` or `HULL HIT`.
+- **Landing.** The dial-and-tape picture FLIGHT has drawn since 1.2.84, with
+  GEAR UP when low, unchanged. It is the right picture for an approach, and
+  it keeps the log radar tape, the V/S bar and the G dial within reach, which
+  the packed page has no room for.
+
+**What makes it a fight.** Only evidence of an engagement:
+- a lock read off the screen, the same one Follow the action and the Target
+  card use (`live.status.combat.target`);
+- the MISL or HIT lamp lit (MINOR or MAJOR, steady or flashing);
+- the shield level 3 points below its recent best while the generators are on
+  (`SHIELD_DROP`). The best follows a recharge up, so a slow drain is caught
+  as surely as one big hit, and shields switched off are not a fight;
+- the hull half a point below its own (`HULL_DROP`). A collision takes hull
+  too, and the stream does not say what did the damage, so a scrape counts.
+
+Gunnery, missile or turret operator mode alone does **not** count: that is
+the deck's combat situation, and with nothing locked and nothing hitting it is
+still flying around. The fight starts on the first frame of evidence and ends
+**20 s** after the last (`FIGHT_QUIET`, the Target card's `TARGET_POP_RETURN`),
+so a lock lost for a second in a turn does not flip the page. The landing view
+outranks a fight, as the follow rule already did ("a fight on the approach is
+a landing"), and holds for **5 s** after the approach stops counting
+(`LANDING_HOLD`), because a hover over the pad crosses the climb threshold back
+and forth. Another ship starts afresh. The view changes what the page shows,
+never which page is up: "fewer switches" stands.
+
+**The lamps at the foot.** Only the lit ones, named in words (MISSILE, HIT,
+PROXIMITY, SHIELDS, THRUSTERS, POWER, COOLING, QUANTUM, WEAPONS, RADAR),
+warnings before cautions, flashing before steady, then by what threatens the
+ship soonest. A warning is a filled red box, a caution an amber outline, and
+a lamp the game flashes has a second frame inside as well as blinking, so the
+state reads by shape without colour and without motion. Four fit; past four,
+three and `+n MORE`. With nothing lit the band says `NO CAUTION OR WARNING`,
+adding how many lamps were not sent. With no lamp sent it says `WARNING LAMPS
+NOT SENT`. proto3 leaves UNSPECIFIED out, so a missing lamp is never drawn as
+lit or off. PROXIMITY left the chips at the top, where it had been since
+1.2.77; it would otherwise be said twice. GEAR UP and CS n stay there: they are
+not lamps.
+
+**Steady cautions are said quietly (1.4.25).** On the first real 5.0 evening
+(2026-12-19) a lamp was lit in 89% of in-ship frames, so the band popped
+almost all the time: weapons MINOR_ON stood in 6 runs, median 151 s and
+longest 549 s, shields MINOR_ON in 8, median 96 s. A steady caution
+(MINOR_ON) now pops for its first ten seconds (`CAUTION_NEWS`) and then leaves
+the boxes for the band's quiet line, `STEADY · WEAPONS · SHIELDS`, shown when
+nothing else is lit. A warning (MAJOR) and anything flashing always pop, and a
+lamp that changes state is news again. Said quietly rather than dropped,
+because the stream does not say why weapons stood for nine minutes and a
+pilot who looks should still find it. The time each lamp took its state is
+kept in `flightStep`'s memory, which FLIGHT, the cockpit display and the Now
+page each already step, so the band, the display's chips and the Now strip
+(which says "Steady caution: Shields, Weapons" and outlines those lamps
+instead of filling them) follow one rule from one function, `flightAlerts`.
+The routine cautions never made a fight: MISL and HIT, the lamps that do,
+stayed NOMINAL in all 31,799 in-ship frames.
+
+**FLIGHT and POWER.** FLIGHT now repeats POWER's fuel and countermeasures and
+SHIELDS' faces, deliberately: it is the page left up, and the other two are
+the detail a pilot opens when they need it (POWER's switches and pips and its
+ten-lamp strip, SHIELDS' presses and top and bottom). POWER and SHIELDS are
+unchanged.
+
+**Look.** Still, and crisp (1.3.72): no pitch or roll, which the stream does
+not send, no streaks or glow, and the faces' 1.4.15 drop-shadow is off on this
+page. A moving picture was the Now panel's choice on a large screen; on a frame
+this size a still page reads faster. The picture takes whatever height the
+frame has left, as LOADOUT does, so lit lamps never make the page scroll.
+
+The dashboard's Instruments card and Flight → Telemetry draw the same model.
+They share one `flightStep` memory (`stepFlightFocus` in app.js), using the
+Target card's lock.
+
+**Also fixed.** On foot, FLIGHT's blank switch positions still drew their "on"
+box, empty, when the ship last reported a switch on. A blank switch now lights
+nothing.
+
+Checked on a test copy against the stand-in game at a 760 px window, with
+values held from its control port: open space at 780 m/s with the drive
+READY; a jump to Hurston (TRAVELLING, 18.60 Gm, ETA 2:14, no line under the
+picture); near a planet at 1.40 km radar altitude, climbing 3.2, heading 284;
+a caution and a warning lit (SHIELDS, COOLING); a fight on HIT with front 18
+red and right 31 amber, hull 64; four lit and then six lit (`+3 MORE`); the
+approach at 62 m with gear up, then with gear down; on foot (BODY). Nothing
+overlapped. The Instruments card and the Telemetry page were checked the same
+way.
+
+Tests: `MfdFlightPackedTests` (what makes a fight and how long it holds; the
+approach held over a hover; lamp order and not-sent; the model's shared faces;
+each view drawn), with `MfdFlightTests`, `MfdPowerTests` and `Mfd50Tests`
+moved to the new page.
+
+**Not seen against the real game:** any 5.0 field here, including whether
+`heading` stops in open space as on 4.10, whether `altitude` is really absent
+there, and how fast a real hit moves `shields.level`. The 3-point and
+half-point thresholds are judgement, not measurement. An empty hydrogen tank
+and a heading of exactly 0 are both zeros, which proto3 does not send, so they
+show as no bar and no heading.
 
 ### Pips off the game's power screen (1.3.53)
 
@@ -1176,6 +1390,62 @@ wrong trade - but that means **those values have to be kept in step with
 app.css by hand**. The instrument sits on the same cyan HUD palette as
 everything else. A phosphor green is what a real F-16 MFD does, and beside this
 app's own screens it read as a different program.
+
+### Crisp, not hazy (1.3.72)
+
+"are our mfd live now bit hazy did we give it a glow" (Nicolas, 2026-12-19).
+We had: 1.3.59 put a cyan drop-shadow or text-shadow under the big figures,
+the gauge arcs and fills, the needles, the status words, the bezel legends and
+their icons, the menu icons and the title, and a 4cqmin halo round the screen.
+Each blur was the colour of what it sat under, so the whole frame read as soft
+focus. Those are gone. What still glows means something: a switch that is on
+(green), a caution (amber), danger and a hostile target (red), lit caution
+lamps, the live dot and the game's answer on a pressed legend. The stores
+page's ship keeps its 1px outline, which is drawn with drop-shadows but is the
+outline, not a haze. Rendered on the bench before and after: the same page,
+sharper figures, needle and arc, nothing moved.
+
+**The glows inside the pages (1.4.36).** 1.4.23 took the halo off the lit
+legends; what still blurred was inside the pages, because 1.3.72 had cleaned
+`mfd.css` and not `mfd-draw.css`, which draws every gauge and is shared with
+the cockpit display. Found and removed, 34 in all:
+
+- `mfd-draw.css` (22): every gauge arc, caution arc and danger arc; the
+  caution fill; the shield bubble when on; the engine flame; a gun ready on
+  the ship picture; the face hit last; the shield face levels (three); the
+  hostile target's needle and range arc; the HOSTILE chip; the three hull
+  segments; the quantum route and the next node; the mining window's in and
+  above zones; a lit diamond; POWER's gun-row lamp.
+- `mfd.css` (12): the caution panel's amber and red halos (and an older red
+  one under them); the status line's amber warning pill; the hostile target
+  shape; the voice callout card's 40 px inner glow and the strip's 18 px one;
+  the live dot's halo; the stores page's selected group and ready hardpoints;
+  the hostile render and 3D model, whose 6 and 10 px red blur became a crisp
+  1px red outline, the way the stores page outlines its ship, since on a
+  picture in the game's own colours the ring is the only thing saying hostile.
+- `display.css` had none of its own: three `filter: none` overrides that
+  only undid `mfd-draw.css` went with them, and its alert boxes were already
+  inset lines.
+
+No meaning rode on a blur alone. A lit lamp is its amber or red fill and its
+border, and a flashing one blinks once a second (`qw-lamp-flash`); a hostile
+target is red in the chip, needle, arc and shape; a ready gun or hardpoint is
+filled green; an active route dashes and moves; the shield bubble is solid
+and filled when on, dashed when off. `StylesheetTests` now fails on a
+`drop-shadow` over 1px, a `text-shadow`, a `blur()` filter or an outer
+`box-shadow` with a blur in `mfd.css`, `mfd-draw.css` or `display.css`.
+
+Kept, and why: the glass's own lighting (the page's top tint, the dark inset
+vignette, the faint grid and the body's backdrop), which sits under no symbol;
+the 1px edges drawn with inset shadows (lit legends, the selected key's bar,
+the hero reading's bar, the lamps' top line); the stores ship's 1px outline;
+the 380 ms blur a page fades in with when it changes (`mfd.js`), which is
+gone before it can be read; the cockpit display's motion (`#motion` streaks,
+engine glow and boost flare), which is the Now page's motion effect, not a
+reading. Rendered on the bench before and after at the same paused moments
+(hits at 84 s, the lock at 76 s, space at 68 s, and a hostile lock put on the
+page): FLIGHT, POWER, SHIELDS, WEAPONS, LOADOUT, MSL, TARGET, NAV, MAP and
+STATUS.
 
 ### Depth, and the game's answer on the legend (1.3.59)
 

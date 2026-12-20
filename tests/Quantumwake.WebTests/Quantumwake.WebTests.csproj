@@ -10,9 +10,9 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
     <PackageReference Include="Jint" Version="4.18.2" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,11 +31,18 @@
     <None Include="..\..\web\index.html" Link="web\index.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\app.css" Link="web\app.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\console.css" Link="web\console.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\mfd.css" Link="web\mfd.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\mfd-draw.css" Link="web\mfd-draw.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display.css" Link="web\display.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="dom.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../integrations/streamdeck/com.nlebel.starcitizen.sdPlugin/bin/key-art.js" Link="web/key-art.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd-core.js" Link="web\mfd-core.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd.js" Link="web\mfd.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd-draw.js" Link="web\mfd-draw.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display-core.js" Link="web\display-core.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display.js" Link="web\display.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display.html" Link="web\display.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd.html" Link="web\mfd.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd-setup.js" Link="web\mfd-setup.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\viewer3d.js" Link="web\viewer3d.js" CopyToOutputDirectory="PreserveNewest" />

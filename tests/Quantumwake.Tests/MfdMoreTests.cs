@@ -106,8 +106,18 @@ public class MfdMoreTests
             // A Target opened by hand has no reason, and is still kept.
             Assert.True(log.Add(new(t0.AddDays(-2), "left", "back", null, "task")));
 
+            // What was read rides with a switch to Target (1.4.34): one line of it, cut at the limit, and no field at all without one.
+            Assert.True(log.Add(new(t0.AddDays(-20), "right", "switch", "fight", "target", "  name \"Vanduul Blade\" · hostile · 4.2 km  ")));
+            Assert.True(log.Add(new(t0.AddDays(-20), "right", "switch", "fight", "target", new string('x', 400))));
+            var lines = File.ReadAllLines(log.Path);
+            Assert.DoesNotContain("\"read\"", lines[0]);
+            Assert.Contains("\"read\":\"name \\u0022Vanduul Blade\\u0022 \\u00B7 hostile \\u00B7 4.2 km\"", lines[^2]);
+
             var all = log.Read();
-            Assert.Equal(8, all.Count);
+            Assert.Equal(10, all.Count);
+            Assert.Null(all[0].Read);
+            Assert.Equal("name \"Vanduul Blade\" · hostile · 4.2 km", all[^2].Read);
+            Assert.Equal(MfdFollowLog.MaxRead, all[^1].Read!.Length);
             var week = MfdFollowLog.Summarise(all, t0.AddHours(1), 7, TimeZoneInfo.Utc);
             Assert.Equal(3, week.Switches);
             Assert.Equal(1, week.QuickNo);

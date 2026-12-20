@@ -157,6 +157,26 @@ named `quantumwake-deck`. A command outside the picked folders gets a *Give it
 a key* button, which adds it to the same list. Once bound, the command is
 ticked, since it was asked for to be on the deck.
 
+**A folder with no key at all can be ticked (1.3.70).** The 1.3.64 match let the
+door keys be found, but they still could not be mapped. The folder tick
+counted only keys with a binding, so Doors (0 of 6) was greyed out, and the
+offer covers only ticked folders. The doors were never offered keys. The
+import file the game loaded at 21:49 on 18 Dec held 190 actions and no door,
+so the pilot's reload in the game changed nothing. Such a folder now reads
+"no keys", and ticking it asks for free keys for all of its keys. They join
+the deck once bound.
+
+**How to load them, on the page (1.3.70).** With the game running, keys are
+written to `layout_quantumwake-deck_exported.xml`, and only the console loads
+it. Until a refresh, the page keeps four steps under the offer:
+- open the console with `~`;
+- type `pp_rebindkeys layout_quantumwake-deck_exported.xml`, with a button to
+  copy it;
+- wait for "… loaded. Enjoy!";
+- *Refresh bindings*, then install the profile again.
+
+The same command used to be one line in the note after the click.
+
 ## Arranging folders by hand (1.2.127)
 
 Every other folder used to fill in the order its keys came, which put
@@ -340,6 +360,100 @@ SDK and the key sender stubbed:
 The real list, and what the game answers with Game Telemetry Actions off,
 are still to be seen in a 5.0 session.
 
+### Keys the game no longer needs (1.4.3)
+
+Pressing through the game made the keyboard a fallback, but the deck page went
+on handing out chords as if it were not, and nothing took back the ones handed
+out before. One install held 44 bindings on the app's chord pool on 19 Dec,
+every first-round chord, among them gear, scan, quantum, the power and shield
+faces and the tractor beam. A command the game runs needs none of them, and a
+command it cannot run is short of them. So the keyboard is now for what the
+game cannot do:
+
+- **The list is read without a press.** `GameListWatch` looks every five
+  seconds; while the stream is live and the kept list is missing or from
+  another build, it asks once a minute at most. Before, only a press read it.
+  That install had never pressed anything with the stream up, so it held no
+  list at all, and every command looked as if it needed a key. Checked against
+  the stand-in game: the list landed about ten seconds after the stream came up.
+- **The page holds the offer back** while telemetry is on and the list is
+  unknown. "Star Citizen may run some of these itself" goes before the free-key
+  offer. The offer stays, for a game with actions off.
+- **Pressed by the game**, a card at the top of the page, counts the deck's
+  commands the game runs and the ones still on a key. It offers to take off
+  the app's own chords on actions the game runs, and keeps each one taken off
+  (`controls/game-runs-keys.json`) to give back. Writes go the way every
+  binding change does: into the profile with a backup while the game is
+  closed, as `layout_quantumwake-game-runs_exported.xml` while it runs. Giving
+  back uses `Alongside`, so a key the pilot set since stays.
+
+Which keys qualify (`GameRunsKeys.Find`):
+
+- **on the app's pool only** (RCtrl or RAlt with the numpad, F-keys and the
+  navigation block, RShift with F-keys). The game's defaults never use those
+  chords, so a key there was handed out by the app or, rarely, typed by the
+  pilot. The card lists each one before the confirming click;
+- **tapped actions only.** One that waits for a held key keeps its key: a
+  deck key with no fixed hold mirrors the finger on the keyboard, which is
+  self destruct's safety catch. Against the real catalogue, Engage Quantum
+  Drive (Hold) kept RAlt + F5 when the list said it was not holdable;
+- **on the game's list for this build**, in its own action map.
+
+**The list is not the switch** (1.4.21). The first real 5.0 list, read on
+2026-12-19 from build 5.0.205.33738, holds 191 actions, 5 of them holdable,
+and every door action (`v_open_all_doors`, `v_close_all_doors`,
+`v_toggle_all_doors`, `v_lock_all_doors`, `v_unlock_all_doors`,
+`v_toggle_all_doorlocks` and the port locks). The game sent it with no actions
+line in user.cfg and before it had run a single press. Until 1.4.21 the pages
+took the list at its word: the free-key finder offered the doors no key, the
+deck marked them GAME, and a door button was left with neither a key nor a
+game that would run it. Nicolas: "still can't map the door".
+
+Now a listed command counts as run by the game only once the game has run a
+press for the app on the installed build (`GameRoute.Runs`). Until then it is
+"the game can run this once Game Telemetry Actions is on": a press still asks
+the game first, but the free-key finder offers it a key, voice and the MFD
+count it as needing one, and on the deck page a door with no key says both
+ways out and has *Give it a key* beside *Or let the game run it*, which leads
+to this card's *Add the line*. A key given in the meantime is one of the app's
+chords on an action the game runs, so once the proof lands this card finds it
+and offers to take it off.
+
+Of his 44 keyboard bindings on the app's chord pool, the real list covers 26.
+The 18 it does not are the six shield-raise actions and the shield reset,
+missile mode, toggle guns mode, toggle quantum mode, the mining fire and
+throttle, and the six hand-tractor actions: those keep their keys whatever the
+game's switch says.
+
+Nothing is offered until the game has run an action for the app on the
+installed build (`TelemetryActionService.Proof`). The list alone does not show
+that Game Telemetry Actions is on. The game's Options can switch it on without
+touching user.cfg, so the user.cfg line cannot show it either. Until then the
+card names the next step: telemetry on, the actions line, start the game,
+press any key once.
+
+Since 1.4.33 the option is read as well as the line
+(`TelemetryUserCfg.ActionsAllowedBy`). The game saves it in the profile,
+`user\client\0\Profiles\default\attributes.xml`, as
+`GameTelemetryTriggerActions`. On 2026-12-20 the pilot's user.cfg had only the
+two telemetry lines, that attribute was 1, and the game had run 8 presses, yet
+the card and Settings offered the line to add. Checked against that install
+after the change: the card reports the switch on and offers 25 keys to take
+off, and Settings says "allowed in the game's own options". A line in user.cfg
+is believed either way; which the game keeps when the two disagree has not
+been tested, so an explicit `= 0` there reads as off.
+
+Checked against the stand-in game and the real install's profile and
+catalogue, read only:
+- no list → read unasked;
+- "has not run a press… user.cfg does not let it";
+- one trigger answered OK → ready;
+- with three of the 44 actions added to a scratch copy of the list, Landing
+  System (Deploy) on RCtrl + Numpad 0 and Activate Scanning on
+  RCtrl + Numpad . were offered, and quantum was not.
+
+Which of the 44 the real game runs waits for a session with actions on.
+
 ## Live keys (1.3.55)
 
 A live key shows a reading from the game's telemetry instead of a command:
@@ -356,6 +470,20 @@ like *Extended*: 29 keys of readings should not appear on someone's deck
 uninvited. The preview draws each with the same code as the key, on a
 made-up ship (`GET /api/streamdeck/live`). A key dragged in by hand from the
 Stream Deck app's list picks its reading in the key's settings.
+
+**Tape (1.3.73).** The fifth style for a numeric reading, after number, bar,
+ring and graph. The reading is drawn large, with a scale under it that
+slides beneath a fixed caret, like an aircraft's speed or heading tape.
+- **Scale:** majors fall on a 1-2-5 step near half the value, with five
+  minors to each.
+- **Degrees:** a reading ending in a degree sign is a compass. Its majors
+  are 30 degrees apart, and it wraps through north (330, 0, 30), never
+  showing 360.
+- **Defaults:** Heading is built as a tape. A ring around a compass heading
+  said little, since north and south both looked half full. Any other gauge
+  can be set to tape in the key's settings.
+- **Without a number:** a reading with no number falls back to the number
+  style.
 
 **Six folders under Live (1.3.65).** One folder of 33 keys was three pages
 of More on a 15-key deck, "a mess of button" (Nicolas, 2026-12-18). Each key
@@ -455,6 +583,77 @@ Everything the MFD page cannot tell (docs/mfd-mode.md), the keys cannot
 either: an unpowered system at either end of the screen is not placed, so a
 ship with weapons off reads its thrusters as WPN.
 
+## Follow Me (1.3.71)
+
+A folder whose keys change with what the pilot is doing. It is StarDeck's
+self-switching pages, built the only way a generated profile allows.
+
+**Why keys and not pages.** The Stream Deck SDK's `switchToProfile` reaches
+only profiles shipped inside the plugin. Its own note: "cannot access
+user-defined profiles". StarDeck ships fixed profiles, so it can switch.
+Ours is built per pilot, and to the Stream Deck that is a user profile. A
+second way was weighed and dropped: repacking the plugin with each pilot's
+profiles inside it. Every deck change would mean reinstalling the plugin.
+So Follow Me is a folder of *SC Situation* keys (plugin 1.2.9.0), one per
+cell but Back: 14 on a 15-key deck, 31 on an XL. It leads the first page.
+The pilot opens it once and leaves it open.
+
+**The situation**, read from the frame in this order
+(`StreamDeckSituation.Of`):
+
+| Reading | Situation | Tag |
+|---|---|---|
+| `actor.state.locomotion` ON_FOOT or EVA | On foot | FOOT |
+| `operator_mode` MINING / SALVAGE / SCANNING | Mining / Salvage / Scanning | MINE / SALV / SCAN |
+| `operator_mode` COMBAT, MISSILE or TURRET, or `crew_role` GUNNER | Guns, missiles or turret | WPN |
+| `vehicle.state.type` GROUND, GRAVLEV or BOAT | Driving | DRIVE |
+| seated, or a spaceship | Flying | FLY |
+
+On foot comes first because the stream can keep describing the last ship
+after the pilot has left it. No fresh frame, or one that describes none of
+these, gives no situation, and the keys show Flying. None of these fields
+has been seen in a 5.0 frame yet (see *Not yet measured*).
+
+**The keys.** Each situation starts from its preset folders, in their own
+order: Flight (plus Doors toggle), Combat, Mining, Salvage, Scan and Ground
+Vehicle. On foot has no preset folder, so it names thirteen `player`
+actions: mobiGlas, map, flashlight, helmet, visor wipe, third person, the
+four weapon slots, holster, fire mode and rescue request. All thirteen are
+in this install's catalogue. Defaults close up over a key with no binding.
+A pilot's change keeps its place, since a key that moved would press the
+wrong thing from habit. Only the situations the pilot changed are stored,
+so defaults follow the presets as they change. The page sets the keys under
+*Follow Me folder*: a situation picker and one list per key. The preview
+opens the folder on the situation being edited.
+
+**Telemetry, and only telemetry, changes the face.**
+- **Reading the situation:** the plugin reads it from `/api/streamdeck/state`
+  (`situation`) at the lit keys' pace.
+- **Switching:** a key moves once two readings in a row agree, about a
+  second, so a frame caught between seats does not flick the keys over and
+  back. The first reading after a key appears applies at once. A key never
+  switches while held, so the key let go is the key that was pressed.
+- **Pressing:** a press is the command shown, through the game's route or
+  the key, like any command key. An empty slot is drawn dim with "Nothing
+  here" and presses nothing.
+- **The tag:** each key carries its situation's tag top left. A figure such
+  as decoys left takes that corner when there is one.
+- **Needs lit keys:** Follow Me needs *Light keys from the game's telemetry*.
+  A deck that never asks would stay on Flying and not say why, so the
+  server builds no folder without it.
+
+**Packing.** Elgato's manifest schema, fetched when packing, now accepts
+only `Nodejs.Version` 24 or 26. Schemas 0.6.0 allowed 20, 24 and 26; 0.7.0
+dropped 20. 1.2.9.0 still ran on 20 and was packed with
+`--ignore-validation`, which was its only error. Plugin 1.2.10.0 (1.3.73)
+moves to Node 24 and packs with validation on. The SDK's own note reads:
+"requires Node.js 24 or higher, and Stream Deck 7.1 or higher". 7.1 was
+already the manifest's minimum. On this PC Stream Deck 8.0.0 had already
+downloaded Node 24.22.1 next to 20.20.2. Under that exact `node.exe`, the
+plugin's keyboard sender (Koffi, native) loads and parses a chord, and
+`plugin.js` passes `--check`. A press on the deck itself is still to be
+seen.
+
 ## Lit keys (1.2.73)
 
 With Settings → Game telemetry on, keys for switches the game reports show a
@@ -486,8 +685,11 @@ each a free key. The lamps are keyed under both maps.
 The door states are enums with UNSPECIFIED as the zero value, which proto3
 leaves out of a message, so a door section that arrives with no state lights
 nothing rather than reading as closed. The schema has one state for the whole
-ship, not one per door. **Not yet seen changing in a real stream**: the
-mapping is taken from the field names, and the bench is what has been pressed.
+ship, not one per door. **Seen in a real stream** (2026-12-20): `open_state`
+went CLOSED to OPENED and back twice, two open stretches of about 163 s, so
+the open lamp follows the doors. `lock_state` read UNLOCKED in all 31,799
+in-ship frames, so a lock has still not been seen: the lock lamp is taken
+from the field names, and the bench is what has been pressed.
 
 The assists are read from `enabled`, not `active`: over a whole evening in a
 Hull B (2026-11-29, docs/telemetry.md) G-safe's and ESP's `active` changed 29
@@ -575,6 +777,26 @@ own title under the emblem; the first folder picture had "Ship & Utilities"
 drawn into it, and every folder showed two names on top of each other (fixed in
 1.2.10).
 
+**Folder names fit the key (1.3.69).** Stream Deck clips a title at the key's
+edges rather than wrapping it, and the names used to break every 12
+characters, which says nothing about width. Of the 67 folders on this install,
+17 ran off both sides. Two examples, in bold at 14 on a 72 px key: "Tractor
+Beam" measured 87 px and `RemoteRigidEntityController` 190 px.
+`FolderLabel` now measures each line in Arial Bold and takes the largest size
+that fits 60 px: one line at 14, two at 12, three at 10, then 9.
+- The profile names Arial (`FontFamily`), so the device draws in the face that
+  was measured.
+- Game ids with no name are spaced into words: `IFCS_controls` becomes "IFCS
+  Controls".
+- "Countermeasures" breaks at "Counter-".
+- A name still too long for three lines ends in "…" instead of being cut off
+  without notice.
+
+All 67 now fit. Check: headless Chrome rendered every key the plugin draws (all
+1,273 commands, each Live reading in every style, and every folder). None ran
+past the frame, in Segoe UI or with Arial Bold standing in. So far, the clipping
+was only ever in the titles the Stream Deck app draws itself.
+
 **Labels never break inside a word.** The device's SVG renderer has no canvas
 to measure text with, so widths come from a table of Segoe UI advances measured
 in Chrome. A label shrinks before it wraps; a word too wide for the key breaks
@@ -633,7 +855,282 @@ time even when the finger lifts early, so the bar keeps filling through that.
 The keys need plugin 1.2.8.0. Folder, Back and More pictures are in the
 profile, so they change when the profile is installed again.
 
+## Suggested groupings (1.4.39)
+
+The page lays the commands out one way: a folder per category. Nicolas, on
+20 Dec: "a few different suggested profile ... that would create a certain
+grouping". So the *Saved* list now starts with **Suggested by Quantum Wake**,
+above the pilot's own saves under **Yours**. Picking one fills the choice the
+way a saved choice does: its folders, every key in them the deck can press,
+and any of the app's folders it keeps whole. The model, the bindings, the
+lamps and Follow Me stay as set, and arranging starts over. A line under the
+list says why one would pick it. Change anything, and *Save choice* keeps it
+under the pilot's own name.
+
+| Suggestion | Folders | For |
+|---|---|---|
+| Cargo run | Take-off & landing · Quantum · Cargo & doors · Trouble · On foot | the order a trip goes |
+| Dogfight | Fight · Survive · Fly, plus Power and Shields kept whole | targets, weapons, countermeasures, pips |
+| Essentials | Essentials (14 keys) · On foot (14 keys) | a 15-key deck or a phone, one page each |
+| Mining run (1.4.44) | Prospect · Laser · Fly & sell | finding a rock, cracking it, taking the load to sell |
+| Salvage run (1.4.44) | Find a wreck · Scrape · Fracture & tractor · Haul & sell | finding a wreck, stripping it, taking the load to sell |
+
+**Why these three, from this install** (a copy of the data, 20 Dec):
+- *Cargo run.* Hauling is most of the history. Of 359 game logs, the 15
+  contracts taken most often are all cargo recovery or hauling. The three
+  ships flown most are a Hermes (216 sessions), a Hornet F7C-M Mk II (144)
+  and a Starlancer Max (126). The most common quantum destination is a rest
+  stop, 589 times.
+- *Dogfight.* The Hornet is the second ship. On the first 5.0 evening
+  (logbook, about 3 h 15) the operator mode read COMBAT for about 41 minutes
+  of seated time, and a missile warning was seen.
+- *Essentials.* The saved deck had 179 commands ticked on a 15-key model:
+  every folder, Extended and all the Live keys, nine folders on the first
+  page. On the same evening about 67 minutes were on foot against about
+  38 seated as pilot. The default deck has no on-foot folder at all; only
+  Follow Me holds those keys.
+- *Left out at first:* a miner's and a salvager's set, since nothing in this
+  install's history shows either job. No MINING or SALVAGE operator mode was
+  seen that evening, and none of the 15 commonest contracts is either. A
+  pure *phase of flight* set was dropped because Cargo run already is one.
+
+**Mining run and Salvage run (1.4.44) do not come from his history.** He is
+not the only pilot the app has, and the game has a mode, commands and a
+scanner for each job, as the app has a Mining and a Salvage folder, Follow
+Me situations and the MFD's Mining page. So these two are built from the
+game's command set and the app's own folders, and the line under the picker
+says so ("not from your own trips"). Each runs from arriving to selling:
+
+| Folder | Keys | Follows |
+|---|---|---|
+| Prospect | Scan Mode, Ping, Scan, scan angle − / +, previous / next contact and tab, Lights; speed and radar altitude | scanning |
+| Laser | Mining Mode, Set Mining Operator Mode (the game runs it), Next Mode, laser on/off and type, laser power − / +, the three module slots and the permanent one; Modes and Warning lights | mining |
+| Fly & sell | Flight Ready, Power All, gear, Request Landing, Quantum Mode and Jump, Star Map, Exit Seat, Jettison Cargo; quantum fuel, hydrogen, hull and aUEC | flying |
+| Find a wreck | the Salvage folder's Scan Mode and Ping, Scan, angle, contacts, Lights; speed | scanning |
+| Scrape | Salvage Mode, Set Salvage Operator Mode, Next Mode, fire and focus left, right and all heads, gimbal and its reset, beam axis, beam spacing + / − (the game runs both); Modes | salvage |
+| Fracture & tractor | fire and focus fracture, fire and focus disintegrate, cycle structural modes, ship tractor in / out, hand tractor in / out, rotate, detach; hull | |
+| Haul & sell | Doors, Flight Ready, Power All, gear, Request Landing, Quantum Mode and Jump, Star Map, Exit Seat; quantum fuel, hydrogen, ship status and aUEC | flying |
+
+- **The readings are what the deck has.** No live key reads a laser,
+  a rock or a salvage head: the 5.0 stream carries none of it, and the
+  MFD's fracture charge is read off the game's screen, not the telemetry
+  (`StreamDeckLive`). So the job's own reading is *Modes*, which shows the
+  operator mode (MINING, SALVAGE) the stream does send, with Warning lights
+  beside the laser for heat and power.
+- **Both kinds of mode key.** The toggle presses the pilot's key; *Set
+  Mining Operator Mode* has no default key, and the game runs it (1.3.54).
+  On this install the toggles have no binding, so each set has one key off
+  the deck and greyed on the Actions page, and the Set key stands in for it.
+- **Against this install's bindings** (a copy of the data, 2026-12-20):
+  Mining run resolves to 3 folders and 38 keys, 8 of them readings, and
+  37 can be pressed; Salvage run to 4 folders and 48 keys, 7 readings, 47
+  pressable. The game runs 18 and 25 of them. Every folder fits a 15-key
+  page beside Back (14 at most).
+
+**What a suggestion is** (`integrations/streamdeck/sections.json`): rules,
+not today's list. A key is a preset id, a game action (`actionmap/name`,
+found again by name if the game moves it), a live reading (`live/...`), or
+`folder:Doors` for every preset of that folder, so a door preset added later
+joins. The server reads it against the install's commands
+(`StreamDeckSections.Resolve`) and sends the result with `/api/streamdeck`,
+which the Actions page reads too. A key the game no longer has is left out.
+A folder left empty goes. A key with no binding stays: off the deck until it
+has a key or the game runs it, greyed on the Actions page. On this install
+all 131 keys of the three (80 different ones, 15 of them live readings)
+resolve and every one can be pressed; the game runs 37 of the 80 itself.
+
+**A folder that is not the app's own** (`DeckSection`: name, picture, parent,
+keys) is built as any folder is. Its keys leave their own folder for it. It
+stands first, in its written order, wearing the picture it was given (one of
+the 14 folder icons the profile already carries; since 1.4.46 any key icon,
+in its category's colour, see *Categories and pictures*). Its keys stand in the order
+written, not stacked by verb, since that order is the point. Live readings
+stand beside command keys in it. The Cargo run's *Take-off & landing* page
+has ten keys and radar altitude, vertical speed and speed. Shields and Power
+are never renamed, so they keep the shape of the game's own screens. A
+folder of the pilot's cannot take a name the app already uses (a folder of
+that name would merge with it), and it stands at most three levels deep
+(since 1.4.51; one level before, see *How deep a folder goes*), as `Tree`
+and the preview build.
+A key dragged from the list onto such a folder's page moves into it. Dragged
+off, it goes back to its own folder.
+
+## Your own folders (1.4.40)
+
+The Stream Deck page has a *Your folders* card under the preview. *New
+folder* asks for a name (24 letters at most, so it fits a key), where it
+opens from (the first page, or a folder on it other than Follow Me) and
+a picture. The pictures are the same 14 folder icons the
+suggestions use, from `sections.json`, grouped as Flying (5), Fighting (1),
+Work (4), Ground (1) and Other (3): nothing new is drawn and the deck shows
+what the picker showed. A new folder opens on its empty page in the
+preview, where commands and live readings are dragged from the list; each
+leaves its own folder for it. A flight panel can hold landing gear, request
+landing, radar altitude and vertical speed on one page (rendered on a copy
+of this install's data, 2026-12-20).
+
+Renaming carries the folder's keys, its arranged pages and the folders that
+open from it. Removing it gives its keys back to their own folders, still
+ticked. The name rules are one function on both pages (`sectionNameProblem`):
+the app's own folder names, Follow Me, Live, Back, More and Star Citizen are
+refused, as is a second folder of the same name in any case. How deep it
+can go is *How deep a folder goes*, below. What is saved is the `DeckSection` list a suggestion uses, in the
+saved choice beside the selection.
+
+## How deep a folder goes (1.4.51)
+
+"Allow also user to create sub section of button on stream deck and action":
+until 1.4.51 a folder of his opened from the first page or a top-level
+folder, and no deeper. The question was whether the Stream Deck itself
+allows more, on a profile as the app writes it. It does.
+
+**What the Stream Deck software does with folders in folders**, read from the
+profiles on this machine (`%APPDATA%\Elgato\StreamDeck\ProfilesV3`, read
+only, nothing written, 2026-12-20). A folder key is the
+`com.elgato.streamdeck.profile.openchild` action naming a page; the page it
+opens has `com.elgato.streamdeck.profile.backtoparent` where Back is. The
+app writes exactly those two actions, so a folder key of ours is a folder key
+of the software's.
+
+| Profile | Device | Pages | Deepest | Pages by depth 0, 1, 2, ... |
+|---|---|---|---|---|
+| `SCK3_MK1-2_15-5x3` (a Star Citizen profile from elsewhere) | 15-key, `20GAA9902` | 87 | 7 | 10, 24, 23, 14, 8, 4, 2, 1 |
+| `DCS` | 15-key, `20GAA9902` | 95 | 4 | 1, 14, 60, 18, 1 |
+| Quantum Wake, four imported copies | 15-key, `20GAA9902` | 17 to 23 | 2 (*Ship Systems › Power*, *Ground Vehicle › More*) | 1, 8-9, 7-12 |
+
+Every page below the first had a Back key and no folder key named a page
+that was not there, in all six. The deep chains are the software's own
+*Create Folder* keys, the action the app writes. So the software opens folders seven deep
+and walks back out the same way; the limit is not the deck's.
+
+**What the app builds now.** Three levels of his: a folder on the first page,
+one inside it (or inside one of the app's top-level folders), one inside
+that (`DeckSections.MaxLevel`, `SECTION_LEVELS` on the page). The limit is
+ours, and two of his own levels is the sub section asked for; each level is
+another Back press mid-fight. Deeper than that is brought up to the first
+page when a choice is read (`Tidy`), as is a ring of folders opening from
+each other, where it comes round. The app's children (Power, Shields,
+Doors, Scan, Tractor Beam, the Live folders) and Follow Me still take no
+folder of his: the app lays those out.
+
+**The forms offer only what fits.** *Opens from* on the Stream Deck page
+and *Where* on the Actions page list a level-2 folder by the way to it
+(*Laser › Cracking*), never a level-3 one, never the folder itself or one
+inside it, and for a folder that already holds folders only where all of
+them still fit.
+
+**Checked** (2026-12-20, on a copy of this install's data, nothing sent to
+his Stream Deck): Mining run with *Cracking* inside *Laser* and
+*Overcharge* inside *Cracking* exported for the 15-key (`20GAA9902`) and
+the XL (`20GAT9901`); walked folder key by folder key from the first page,
+each came out 3 deep (*Laser › Cracking › Overcharge*), pages by depth 1,
+4, 1, 1, every page below the first with Back, no key naming a missing
+page. A unit test walks a built profile the same way on both models. Not
+checked: pressing through it on a real deck, and an XL in the hand - there
+is no XL profile on this machine.
+
+## Categories and pictures (1.4.46)
+
+The second half of "a set list of icon and categories". Until 1.4.46 the only
+category was the heading over the 14 folder icons in the picture picker. Now a
+folder of the pilot's belongs to one category from a fixed list, and the
+category is used, not only shown:
+
+| Category | Colour, from the app's folder | Pictures offered under it |
+|---|---|---|
+| Flying | Flight `#77d8f0` | flight, engines, star map, quantum, landing gear, speed, brake, docking, radio |
+| Fighting | Combat `#ffa08b` | combat, target, weapons, missiles, countermeasures, warning |
+| Power & shields | Power `#e6bcff` | power, shields, shield faces |
+| Scanning | Scan `#8cb8ff` | scan |
+| Mining | Mining `#f4cd65` | mining |
+| Salvage | Salvage `#71d5b5` | salvage |
+| Cargo & doors | Doors `#e8c38a` | doors, locks, tractor beam, cargo box |
+| Ground vehicles | Ground Vehicle `#c4d98b` | ground vehicle |
+| On foot | `#f2a7d6` | seat, camera |
+| Other | Utilities `#b2c5e5` | utilities, lights, extended, plain |
+
+- **Why this list.** It is how the code already divides things: the deck's
+  folders (Flight, Combat, Ship Systems with Power and Shields, Scan,
+  Mining, Salvage, Doors and Tractor Beam, Ground Vehicle, Utilities,
+  Extended) and Follow Me's situations (flying, guns, mining, salvage,
+  scanning, driving, on foot). There is no *Comms*: the app has no comms
+  folder, preset or situation, and `appearance.json` files the game's VOIP
+  and social actions under Utilities. On foot has no folder of the app's to
+  take a colour from (the app draws its own On foot as Ground), so it takes
+  Tractor Beam's pink, which no category uses once Tractor Beam is cargo.
+- **The colour is the category's.** The folder key wears its picture in
+  its category's colour on the deck, in the preview, in the *Your folders*
+  list, as a folder key on the Actions page and as a bar on its Actions
+  chip. A folder called *Scanning* in Mining wears the scanner in Mining's
+  yellow.
+- **Folders of one category stand together** (`DeckSections.InOrder`, and
+  `sectionsInOrder` on both pages): each category's folders in a run, the
+  categories in the order their first folder comes, the pilot's order inside
+  each. Only where they stand changes; they are stored as he made them. The
+  five suggestions are written in runs already, so none moves.
+- **The pictures are every icon the deck's keys are drawn with**: 32, the 14
+  folder icons and 18 more from `key-art.js` (the seven directional shield
+  faces left out: they only mean something laid out round Balance). The
+  picker groups them by category and draws them all in the colour the
+  folder will wear. Picking a picture first brings its category; picking a
+  category first brings its first picture; once either is picked by hand,
+  the other no longer moves it.
+- **Drawn by the page for the deck.** A profile carries pictures, not
+  drawings, and only the 14 folder icons exist as PNGs. So the page draws
+  each folder's face from the same art as the preview (`sectionFaces`: the
+  SVG onto a 144 px canvas over black, as `tools/render-streamdeck-art.mjs`
+  draws the folder icons) and sends it with the export as `pictures`. The
+  server keeps only a square PNG of 72 to 288 px under 96 KB for a folder
+  of the deck (`SectionPictures`), and writes it as `Images/own<n>.png`
+  beside the pages that show that folder key, not into every page. Nothing
+  is drawn on the server and nothing is downloaded. A folder without a face
+  (an older page, no canvas, a bad one) wears its picture's folder icon if
+  it has one, else its category's (`StreamDeckSections.Appearance`). Checked
+  headless on a copy of this install's data (2026-12-20): Mining run plus a
+  folder *Scanning* in Mining exported four faces of 20 to 21 KB, each
+  written once, on the first page, and the first page read *Prospect,
+  Laser, Scanning, Fly & sell*.
+- **Saved before 1.4.46.** A folder with no category belongs to the one its
+  picture is offered under (`DeckSections.CategoryOf`), wherever it is read,
+  and nothing is written into the save for it. So a 1.4.39 or 1.4.40 save
+  loads as it was, with three colours moved: the engine picture is now
+  Flying's blue, shields Power & shields' purple, the tractor beam Cargo &
+  doors' tan. A category outside the list, *comms* say, is read the same
+  way.
+
+## What the pre-release review found (1.4.56)
+
+Read by a second pair of eyes before 1.4 went out; none of it had been met
+on a real deck, because none of 1.4.39 to 1.4.51 had been.
+
+- **A suggestion wiped a deck that was never saved.** Picking a suggestion
+  or a saved choice replaces the whole choice, "Last used" follows it 800 ms
+  later, and "Last used" is not offered back: a deck arranged by hand was
+  gone for looking at Dogfight. The choice being replaced, when no saved one
+  holds it, is now kept first as a saved choice called *Before <name>*: one
+  slot, which the next replaced choice takes over. The line under the picker
+  says where it went, or that it could not be kept. A list already at
+  `SetupStore.MaxPerKind` (24) is not added to, since the store makes room
+  by dropping its oldest, which would be one of the pilot's own.
+- **The folder form moved a folder without being asked.** *Opens from*
+  offered only folders in the current tree, so a folder whose parent had no
+  ticked key lost its parent on any save, and a deliberate *The first page*
+  was read as unset and reverted by the next picture click. The form now
+  keeps the folder's own parent offered and the pick in its state.
+- **Limits were the server's alone.** `DeckSections.Tidy` drops folders past
+  24 and keys past 64 in one; the page let the pilot make the 25th and saw
+  it vanish on save. `/api/streamdeck` now sends `sectionLimits` and both
+  pages refuse with the reason.
+
+Left as found: a key added from the full command list onto an ordinary deck
+while it is already inside one of the pilot's folders can stand in both, and
+*Save choice* still asks its name with the browser's own prompt.
+
 ## Not yet measured
+
+- Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,
+  `operator_mode`, `crew_role` and `vehicle.state.type` as the table above
+  reads them. Checked against frames built by the encoder, not the game.
 
 - **The hardware.** Profiles have been built, unpacked and checked against the
   format, and the art rendered; a press on a physical deck going into the game

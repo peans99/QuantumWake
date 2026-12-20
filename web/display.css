@@ -1,0 +1,476 @@
+/* The cockpit display (1.4.17). One unit, --u, sized from the window, so
+   every figure grows with the screen it is on: a ninetieth of the height on
+   a wide screen, a thirtieth on a strip, and on the packed page whatever the
+   width allows. Crisp rather than glowing: Nicolas has asked before for MFD
+   figures without the haze, so colour and weight carry the emphasis, not
+   blur. The instruments' own colours come from mfd-draw.css. */
+:root {
+  color-scheme: dark;
+  --void: #04070c;
+  --ink: #e4eef2;
+  --muted: #8fa9b5;
+  --dim: #5d7682;
+  --line: #17303b;
+  --glow: #59cee0;
+  --hot: #b6f0f5;
+  --amber: #ffb054;
+  --red: #ff5a4d;
+  --green: #4fd48a;
+  --face: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--void); color: var(--ink); font-family: var(--face); }
+[hidden] { display: none !important; }
+
+/* See-through (1.4.35), for the desktop window over the game: no void, only
+   a faint shade behind the middle, and a dark halo on every letter so a
+   reading stays legible over a bright sky. The warning chips keep their own
+   fills - a warning should not be the thing the game shows through. */
+html.clear, html.clear body { background: transparent; }
+html.clear #display { background: radial-gradient(ellipse 55% 60% at 50% 50%, rgba(4, 7, 12, .5) 0%, rgba(4, 7, 12, 0) 75%); }
+html.clear #display { text-shadow: 0 0 calc(var(--u) * .5) #000, 0 1px 2px #000; }
+html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
+
+#display {
+  --u: min(calc(100vh / 90), calc(100vw / 160));
+  position: relative; width: 100vw; height: 100vh; display: grid;
+  padding: calc(var(--u) * 2.2) calc(var(--u) * 3); gap: calc(var(--u) * 1.4) calc(var(--u) * 2.4);
+  background: radial-gradient(ellipse 60% 55% at 50% 48%, #0a1820 0%, rgba(10, 24, 32, 0) 70%), var(--void);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- wide: a whole second monitor ----------
+   Which tracks exist is QwDisplay.grid's (display-core.js, 1.4.41): it lays
+   out only the modules ticked for the situation, so a module switched off
+   gives its room to the others. This sheet keeps the sizes and the type. */
+/* A ship alone in its row stands in the middle of it. */
+#display[data-shape="wide"] { justify-content: center; }
+#head { grid-area: head; display: flex; justify-content: space-between; align-items: flex-start; gap: calc(var(--u) * 4); min-width: 0; overflow: hidden; }
+#left { grid-area: left; }
+#right { grid-area: right; }
+#ship-cell { grid-area: ship; }
+#extra { grid-area: extra; }
+#gauges { grid-area: gauges; }
+#alerts { grid-area: alerts; }
+#message { grid-area: ship; }
+#packed { grid-area: packed; }
+
+/* The headline: what the pilot is doing, where, and since when. */
+#headline { min-width: 0; }
+.kicker { margin: 0; display: flex; gap: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.35); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--glow); }
+#clock { color: var(--muted); letter-spacing: .1em; }
+/* No source said, no gap left for it before the clock. */
+#source:empty { display: none; }
+#doing { margin: calc(var(--u) * .5) 0 0; font-size: calc(var(--u) * 4.2); font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maker { margin: calc(var(--u) * .3) 0 0; font-size: calc(var(--u) * 1.5); font-weight: 600; letter-spacing: .06em; color: var(--glow); }
+#maker:empty { display: none; }
+#where { margin: calc(var(--u) * .5) 0 0; font-size: calc(var(--u) * 1.75); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#where b { color: var(--ink); font-weight: 600; }
+#where i { font-style: normal; margin: 0 .45em; color: var(--dim); }
+.chip { display: inline-block; margin-left: .6em; padding: .1em .55em; border: 1px solid var(--line); border-radius: .3em; font-size: .8em; font-weight: 700; letter-spacing: .1em; color: var(--hot); }
+.chip.danger { border-color: var(--red); color: var(--red); }
+
+/* The tracked contract. */
+#contract { flex: 0 1 calc(var(--u) * 62); min-width: 0; padding: calc(var(--u) * 1) calc(var(--u) * 1.6); border-left: 2px solid var(--glow); background: linear-gradient(90deg, rgba(89, 206, 224, .07), rgba(89, 206, 224, 0)); }
+#contract p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#contract .kicker { font-size: calc(var(--u) * 1.2); }
+#contract .title { margin-top: calc(var(--u) * .4); font-size: calc(var(--u) * 2.2); font-weight: 600; }
+#contract .next { margin-top: calc(var(--u) * .3); font-size: calc(var(--u) * 1.6); color: var(--muted); }
+#contract .progress { margin-top: calc(var(--u) * .6); display: flex; align-items: center; gap: calc(var(--u) * 1.2); font-size: calc(var(--u) * 1.4); color: var(--muted); }
+#contract .steps { display: inline-flex; gap: calc(var(--u) * .4); }
+#contract .steps i { display: block; width: calc(var(--u) * 3); height: calc(var(--u) * .45); border-radius: 9px; background: #1a3340; }
+#contract .steps i.done { background: var(--glow); }
+#contract .left { margin-left: auto; font-size: calc(var(--u) * 2); color: var(--ink); }
+
+/* Readings either side of the ship, leaning in towards it. */
+.column { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 2.6); }
+#left { align-items: flex-end; text-align: right; }
+#right { align-items: flex-start; }
+.reading { display: flex; flex-direction: column; min-width: 0; max-width: 100%; }
+.reading .label { font-size: calc(var(--u) * 1.4); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+/* Clipped, never spilled (1.4.20): a figure the game sends is not trusted to fit. */
+.reading .value { display: flex; align-items: baseline; gap: calc(var(--u) * .5); white-space: nowrap; max-width: 100%; overflow: hidden; }
+#left .reading .value { justify-content: flex-end; }
+.reading .value b { font-size: calc(var(--u) * 5.6); font-weight: 600; line-height: 1.05; color: var(--ink); }
+.reading.lead .value b { font-size: calc(var(--u) * 7.6); }
+.reading .value small { font-size: calc(var(--u) * 1.8); color: var(--muted); }
+.reading .note { font-style: normal; font-size: calc(var(--u) * 1.45); letter-spacing: .1em; color: var(--glow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reading.word .value b { font-size: calc(var(--u) * 3.6); letter-spacing: .06em; }
+.reading.lit .value b { color: var(--hot); }
+.reading.dim .value b { color: var(--dim); }
+.reading.warn .value b, .reading .warn b { color: var(--amber); }
+.reading.danger .value b { color: var(--red); }
+.reading.ok .value b { color: var(--green); }
+/* Each shield face by its initial, toned as its arc is. */
+.faces { display: grid; grid-template-columns: repeat(2, auto); gap: calc(var(--u) * .3) calc(var(--u) * 2); margin-top: calc(var(--u) * .7); font-size: calc(var(--u) * 2.3); }
+.face { display: inline-flex; align-items: baseline; gap: calc(var(--u) * .6); }
+.face i { font-style: normal; font-size: .7em; color: var(--muted); letter-spacing: .1em; }
+.face b { font-weight: 600; }
+.face.warn b { color: var(--amber); }
+.face.danger b { color: var(--red); }
+.counts .value { gap: calc(var(--u) * 2.4); }
+.count { display: inline-flex; align-items: baseline; gap: calc(var(--u) * .6); }
+.count small { font-size: calc(var(--u) * 1.5); letter-spacing: .12em; color: var(--muted); }
+.count b { font-size: calc(var(--u) * 3.2); font-weight: 600; }
+.count.warn b { color: var(--amber); }
+.reading.heart .value { align-items: center; }
+.beat { width: .7em; height: .7em; font-size: calc(var(--u) * 5.6); fill: var(--red); margin-right: .15em; animation: qwd-beat var(--beat, 1s) ease-in-out infinite; }
+@keyframes qwd-beat { 0%, 50%, 100% { transform: scale(.84); } 12% { transform: scale(1); } 26% { transform: scale(.92); } }
+
+/* ---------- the ship, from above ----------
+   Square whatever its cell (1.4.41): the cell is a size container and the
+   ship the smaller of its sides, so a ship given the room of a module
+   switched off grows into it rather than being stretched across it. */
+#ship-cell { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+#ship { position: relative; margin: 0; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
+#ship > svg, #motion { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#compass .rose { transform-box: view-box; transform-origin: 50% 50%; transform: rotate(var(--heading, 0deg)); transition: transform .6s ease-out; }
+#compass .tick { stroke: rgba(150, 175, 195, .32); stroke-width: 1.4; }
+#compass .tick.major { stroke: rgba(150, 175, 195, .7); stroke-width: 2; }
+#compass text.cardinal { fill: var(--muted); font-size: 15px; font-weight: 700; transform-box: fill-box; transform-origin: center; transform: rotate(calc(-1 * var(--heading, 0deg))); transition: transform .6s ease-out; }
+#compass text.north { fill: var(--glow); }
+#compass .lubber { fill: var(--ink); stroke: none; }
+.faces .disc { fill: rgba(12, 32, 42, .45); stroke: #12303c; stroke-width: 1; }
+.faces .face-track, .faces .face-level { stroke-width: 11; }
+.faces.fight .face-track, .faces.fight .face-level { stroke-width: 16; }
+.faces.off .face-level { opacity: .35; }
+.faces .face-none { fill: none; stroke: #1e3a47; stroke-width: 2; stroke-dasharray: 3 9; }
+#hull .hull-icon { fill: #55c3e0; opacity: 1; }
+#hull .figure { fill: rgba(89, 206, 224, .16); stroke: var(--glow); stroke-width: 2.4; vector-effect: non-scaling-stroke; }
+#display[data-mode="none"] #hull { opacity: .32; }
+/* The model's box is the outline's: the outline is 236 of the frame's 400
+   units across, and frameTop leaves a 6% margin round the model's bounds,
+   so 62% of the frame (inset 19%) puts the hull at 58.5% where the outline
+   is at 59%. The stage inside fills it (viewer3d.js MOUNT_STAGE, 1.4.32). */
+#model3d { position: absolute; inset: 19%; }
+#model3d canvas { width: 100% !important; height: 100% !important; }
+#ship.modelled #hull { opacity: 0; }
+/* A tab over the top of the compass, under the notch: the heading, or why
+   this is a fight. Over the ticks rather than inside the ring, where it
+   would cross the front face's arc or the nose. */
+#ship-top { position: absolute; left: 50%; top: 5.2%; transform: translate(-50%, -50%); padding: .2em .9em; border: 1px solid #23495a; border-radius: .35em;
+  background: var(--void); font-size: calc(var(--u) * 1.4); font-weight: 700; letter-spacing: .14em; white-space: nowrap; color: var(--muted); pointer-events: none; }
+#ship-top:empty { display: none; }
+#ship-top.lit { color: var(--hot); }
+#ship-top.fight { color: #fff; background: #c93226; border-color: var(--red); }
+#ship-top.landing { color: var(--amber); border-color: var(--amber); }
+.reading.suit .value b { font-size: calc(var(--u) * 2.4); letter-spacing: .02em; white-space: normal; }
+.reading.suit.ok .value b { color: var(--green); }
+.reading.suit.warn .value b { color: var(--amber); }
+
+/* The ship in motion: decoration that says only what a reading says (the
+   Now panel's bands, QwMfd.motion). Streaks run nose to tail faster the
+   higher the speed sits on its scale, the engines glow by the same measure
+   and flare on boost, chevrons drift with the climb. */
+#motion { pointer-events: none; }
+#motion .streaks { position: absolute; inset: 12.5%; border-radius: 50%; overflow: hidden; }
+#motion .streaks i { position: absolute; top: -30%; width: 2px; height: 22%; background: linear-gradient(rgba(182, 240, 245, 0), rgba(182, 240, 245, .5)); animation: qwd-streak var(--streak, 2s) linear infinite; }
+#motion .streaks i:nth-child(1) { left: 14%; animation-delay: -.1s; }
+#motion .streaks i:nth-child(2) { left: 83%; animation-delay: -.55s; }
+#motion .streaks i:nth-child(3) { left: 27%; animation-delay: -1.2s; }
+#motion .streaks i:nth-child(4) { left: 70%; animation-delay: -.8s; }
+#motion .streaks i:nth-child(5) { left: 20%; animation-delay: -1.6s; }
+#motion .streaks i:nth-child(6) { left: 77%; animation-delay: -1.35s; }
+#motion .streaks i:nth-child(7) { left: 35%; animation-delay: -.3s; }
+#motion .streaks i:nth-child(8) { left: 63%; animation-delay: -1.85s; }
+#motion .streaks i:nth-child(9) { left: 9%; animation-delay: -.95s; }
+#motion .streaks i:nth-child(10) { left: 90%; animation-delay: -1.5s; }
+#motion .streaks i:nth-child(11) { left: 44%; animation-delay: -.65s; }
+#motion .streaks i:nth-child(12) { left: 56%; animation-delay: -1.1s; }
+@keyframes qwd-streak { to { transform: translateY(620%); } }
+#motion[data-band="0"] .streaks, #motion[data-band="0"] .glow { display: none; }
+#motion[data-band="1"] { --streak: 2.6s; --glow: .35; }
+#motion[data-band="2"] { --streak: 1.8s; --glow: .5; }
+#motion[data-band="3"] { --streak: 1.2s; --glow: .65; }
+#motion[data-band="4"] { --streak: .8s; --glow: .8; }
+#motion[data-band="5"] { --streak: .5s; --glow: .95; }
+#motion[data-band="1"] .streaks i:nth-child(n+5),
+#motion[data-band="2"] .streaks i:nth-child(n+7),
+#motion[data-band="3"] .streaks i:nth-child(n+9),
+#motion[data-band="4"] .streaks i:nth-child(n+11) { display: none; }
+#motion .glow { position: absolute; left: 50%; top: 72%; width: 13%; height: 13%; transform: translate(-50%, -50%); border-radius: 50%; opacity: var(--glow, 0);
+  background: radial-gradient(closest-side, rgba(224, 250, 255, .95), rgba(89, 206, 224, .45) 55%, rgba(89, 206, 224, 0)); }
+#motion .flare { display: none; position: absolute; inset: 11%; border-radius: 50%; border: 2px solid rgba(182, 240, 245, .5); animation: qwd-flare 1.1s ease-out infinite; }
+#motion[data-boost="1"] .flare { display: block; }
+#motion[data-boost="1"] .glow { width: 17%; height: 24%; top: 77%; opacity: 1; background: radial-gradient(closest-side, #fff, rgba(160, 235, 255, .85) 40%, rgba(89, 206, 224, .25) 70%, rgba(89, 206, 224, 0)); }
+@keyframes qwd-flare { from { transform: scale(.94); opacity: .8; } to { transform: scale(1.04); opacity: 0; } }
+#motion .climb { position: absolute; left: 17%; top: 39%; width: 6%; height: 22%; display: none; flex-direction: column; justify-content: center; gap: 6%; color: var(--glow); }
+#motion:not([data-climb="0"]) .climb { display: flex; animation: qwd-climb 1.4s ease-in-out infinite; }
+#motion .climb i { display: block; width: 100%; aspect-ratio: 2; border: solid currentColor; border-width: 3px 3px 0 0; transform: rotate(-45deg); opacity: .8; }
+#motion[data-climb="1"] .climb i:nth-child(3), #motion[data-climb="-1"] .climb i:nth-child(3) { display: none; }
+#motion[data-climb="-1"] .climb, #motion[data-climb="-2"] .climb { transform: scaleY(-1); }
+@keyframes qwd-climb { 50% { translate: 0 -12%; } }
+#motion[data-climb="-1"] .climb, #motion[data-climb="-2"] .climb { animation-name: qwd-sink; }
+@keyframes qwd-sink { 50% { translate: 0 12%; } }
+
+/* ---------- the rings under it ---------- */
+#gauges { display: flex; justify-content: center; align-items: center; gap: calc(var(--u) * 6); min-width: 0; }
+.gauge-cell { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .3); min-width: 0; }
+.gauge-cell svg { width: calc(var(--u) * 11); height: calc(var(--u) * 11); overflow: visible; }
+.gauge-cell .label { font-size: calc(var(--u) * 1.3); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.gauge text.mid { font-size: 26px; }
+.gauge text.big { font-size: 26px; }
+.gauge .track, .gauge .arc { stroke-width: 8; }
+
+/* ---------- the lamps that are lit ---------- */
+#alerts { display: flex; justify-content: center; align-items: stretch; gap: calc(var(--u) * 1.2); min-width: 0; }
+.alert { display: flex; align-items: center; justify-content: center; min-width: calc(var(--u) * 15); padding: 0 calc(var(--u) * 1.6); border: 2px solid; border-radius: calc(var(--u) * .4); font-size: calc(var(--u) * 1.75); letter-spacing: .12em; }
+.alert b { font-weight: 700; white-space: nowrap; }
+.alert.warning { background: #c93226; border-color: var(--red); color: #fff; }
+.alert.caution { background: rgba(8, 24, 32, .6); border-color: var(--amber); color: var(--amber); }
+/* A lamp the game flashes is framed twice, and blinks where motion is allowed. */
+.alert.flash.warning { box-shadow: inset 0 0 0 3px #c93226, inset 0 0 0 4px #ffd2cc; }
+.alert.flash.caution { box-shadow: inset 0 0 0 3px rgba(8, 24, 32, .6), inset 0 0 0 4px var(--amber); }
+.alert.flash { animation: qwd-flash 1s steps(1, end) infinite; }
+@keyframes qwd-flash { 50% { opacity: .4; } }
+.alert.more.warning { background: rgba(8, 24, 32, .6); color: var(--red); }
+.alert.pop { animation: qwd-pop .24s ease-out; }
+.alert.pop.flash { animation: qwd-pop .24s ease-out, qwd-flash 1s steps(1, end) .24s infinite; }
+@keyframes qwd-pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+#alerts .quiet { margin: 0; align-self: center; font-size: calc(var(--u) * 1.35); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #5fbf8a; }
+
+/* Still, paused or asked for less motion: nothing moves but the readings. */
+#display.still #motion, #display.still .beat, #display.still .alert { animation: none !important; }
+#display.still #motion .streaks, #display.still #motion .flare, #display.still #motion .glow, #display.still #motion .climb { display: none; }
+#display.still #compass .rose, #display.still #compass text.cardinal { transition: none; }
+#display.paused *, #display.paused *::before, #display.paused *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  #display *, #display *::before, #display *::after { animation: none !important; transition: none !important; }
+}
+
+#message { margin: 0; align-self: center; justify-self: center; max-width: calc(var(--u) * 40); padding: calc(var(--u) * 1.4) calc(var(--u) * 2);
+  font-size: calc(var(--u) * 2); line-height: 1.35; text-align: center; color: var(--ink); background: rgba(4, 7, 12, .82); border: 1px solid var(--line); border-radius: calc(var(--u) * .6); z-index: 1; }
+
+/* ---------- strip: a band along the game ---------- */
+#display[data-shape="strip"] {
+  --u: min(calc(100vh / 30), calc(100vw / 190));
+  padding: calc(var(--u) * 1) calc(var(--u) * 1.6); gap: 0 calc(var(--u) * 2.2); align-content: center;
+}
+#display[data-shape="strip"] #head { flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); }
+#display[data-shape="strip"] #headline .kicker { font-size: calc(var(--u) * .95); }
+#display[data-shape="strip"] #doing { font-size: calc(var(--u) * 2.2); }
+#display[data-shape="strip"] #where { font-size: calc(var(--u) * 1.15); }
+#display[data-shape="strip"] #contract { flex: none; width: 100%; padding: calc(var(--u) * .5) calc(var(--u) * 1); }
+#display[data-shape="strip"] #contract .kicker { font-size: calc(var(--u) * .9); }
+#display[data-shape="strip"] #contract .title { font-size: calc(var(--u) * 1.4); }
+#display[data-shape="strip"] #contract .next { font-size: calc(var(--u) * 1.15); }
+#display[data-shape="strip"] #contract .progress { font-size: calc(var(--u) * 1); }
+#display[data-shape="strip"] #contract .left { font-size: calc(var(--u) * 1.3); }
+#display[data-shape="strip"] .column { gap: calc(var(--u) * 1.1); }
+#display[data-shape="strip"] #left { align-items: flex-start; text-align: left; }
+#display[data-shape="strip"] #left .reading .value { justify-content: flex-start; }
+#display[data-shape="strip"] .reading .label { font-size: calc(var(--u) * 1); }
+#display[data-shape="strip"] .reading .value b { font-size: calc(var(--u) * 3.3); }
+#display[data-shape="strip"] .reading.lead .value b { font-size: calc(var(--u) * 4.6); }
+#display[data-shape="strip"] .reading .value small { font-size: calc(var(--u) * 1.2); }
+#display[data-shape="strip"] .reading .note { font-size: calc(var(--u) * 1); }
+#display[data-shape="strip"] .reading.word .value b { font-size: calc(var(--u) * 2.4); }
+#display[data-shape="strip"] .faces { font-size: calc(var(--u) * 1.5); }
+#display[data-shape="strip"] .count b { font-size: calc(var(--u) * 2.2); }
+#display[data-shape="strip"] .count small { font-size: calc(var(--u) * 1); }
+#display[data-shape="strip"] .beat { font-size: calc(var(--u) * 3.3); }
+#display[data-shape="strip"] #gauges { gap: calc(var(--u) * 1.6); }
+#display[data-shape="strip"] .gauge-cell svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); }
+#display[data-shape="strip"] .gauge-cell .label { font-size: calc(var(--u) * .95); }
+/* With the small cards beside them the gauges can have less room than they
+   want (1.4.41): they get smaller rather than run into each other, and a
+   label too long for its dial ends in an ellipsis. With room, as before. */
+#display[data-shape="strip"] .gauge-cell { flex: 0 1 auto; }
+#display[data-shape="strip"] .gauge-cell svg { max-width: 100%; height: auto; aspect-ratio: 1; }
+#display[data-shape="strip"] .gauge-cell .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#display[data-shape="strip"] #ship-top { font-size: calc(var(--u) * 1.1); }
+#display[data-shape="strip"] #alerts { flex-direction: column; justify-content: center; gap: calc(var(--u) * .7); }
+#display[data-shape="strip"] .alert { min-width: 0; min-height: calc(var(--u) * 3.6); font-size: calc(var(--u) * 1.3); }
+#display[data-shape="strip"] #alerts .quiet { font-size: calc(var(--u) * 1); text-align: center; }
+#display[data-shape="strip"] #message { max-width: none; font-size: calc(var(--u) * 1.3); }
+
+/* A deeper band, 2560x720 and the like (under 4.5:1): the headline and the
+   contract get a row of their own above the instruments, which then take the
+   height instead of a sliver of it. */
+@media (max-aspect-ratio: 9/2) {
+  #display[data-shape="strip"] {
+    --u: min(calc(100vh / 42), calc(100vw / 150));
+    padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4); gap: calc(var(--u) * 1.6) calc(var(--u) * 3); align-content: stretch;
+  }
+  #display[data-shape="strip"] #head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+  #display[data-shape="strip"] #contract { flex: 0 1 calc(var(--u) * 70); width: auto; }
+  #display[data-shape="strip"] #doing { font-size: calc(var(--u) * 3); }
+}
+
+/* ---------- tall: a phone or a tablet stood up ---------- */
+#display[data-shape="tall"] {
+  --u: min(calc(100vh / 100), calc(100vw / 46));
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.2); gap: calc(var(--u) * 1.6) calc(var(--u) * 2);
+}
+#display[data-shape="tall"] #head { flex-direction: column; gap: calc(var(--u) * 1.2); }
+#display[data-shape="tall"] #doing { font-size: calc(var(--u) * 3.2); white-space: normal; }
+#display[data-shape="tall"] #where { white-space: normal; }
+#display[data-shape="tall"] #contract { flex: none; width: 100%; }
+#display[data-shape="tall"] .column { justify-content: flex-start; gap: calc(var(--u) * 1.4); }
+#display[data-shape="tall"] #left { align-items: flex-start; text-align: left; }
+#display[data-shape="tall"] #left .reading .value { justify-content: flex-start; }
+#display[data-shape="tall"] .reading .label { font-size: calc(var(--u) * 1.2); }
+#display[data-shape="tall"] .reading .value b { font-size: calc(var(--u) * 3.8); }
+#display[data-shape="tall"] .reading.lead .value b { font-size: calc(var(--u) * 4.8); }
+#display[data-shape="tall"] .reading .value small { font-size: calc(var(--u) * 1.4); }
+#display[data-shape="tall"] .reading .note { font-size: calc(var(--u) * 1.2); }
+#display[data-shape="tall"] .reading.word .value b, #display[data-shape="tall"] .reading.suit .value b { font-size: calc(var(--u) * 2.2); white-space: normal; }
+#display[data-shape="tall"] .faces { font-size: calc(var(--u) * 1.9); }
+#display[data-shape="tall"] .count b { font-size: calc(var(--u) * 2.6); }
+#display[data-shape="tall"] .count small { font-size: calc(var(--u) * 1.1); }
+#display[data-shape="tall"] .beat { font-size: calc(var(--u) * 3.8); }
+#display[data-shape="tall"] #gauges { gap: calc(var(--u) * 2.4); }
+#display[data-shape="tall"] .gauge-cell svg { width: calc(var(--u) * 8.4); height: calc(var(--u) * 8.4); }
+#display[data-shape="tall"] .gauge-cell .label { font-size: calc(var(--u) * 1); letter-spacing: .1em; }
+#display[data-shape="tall"] #ship-top { font-size: calc(var(--u) * 1.2); }
+#display[data-shape="tall"] #alerts { flex-wrap: wrap; gap: calc(var(--u) * .8); }
+#display[data-shape="tall"] .alert { flex: 1 1 40%; min-width: 0; min-height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 1.5); }
+
+/* ---------- square: the MFD's packed page ---------- */
+#display[data-shape="square"] {
+  --u: min(calc(100vh / 70), calc(100vw / 52));
+  --muted: #9ab5bf;
+  padding: calc(var(--u) * 1.6); gap: calc(var(--u) * 1);
+}
+#display[data-shape="square"] #left, #display[data-shape="square"] #right, #display[data-shape="square"] #ship-cell, #display[data-shape="square"] #gauges { display: none; }
+#display[data-shape="square"] #head { flex-direction: column; gap: calc(var(--u) * 1); }
+#display[data-shape="square"] #doing { font-size: calc(var(--u) * 3.4); }
+#display[data-shape="square"] #where { font-size: calc(var(--u) * 1.7); white-space: normal; }
+#display[data-shape="square"] #contract { flex: none; width: 100%; }
+#packed { margin: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; gap: calc(var(--u) * .6); font-size: calc(var(--u) * 1.6); }
+#packed svg { width: 100%; height: 100%; min-height: 0; }
+#packed svg.flight-alerts { height: auto; }
+#packed .read-line { font-size: calc(var(--u) * 1.5); }
+
+/* ---------- the small cards: target, guns, power (1.4.41) ----------
+   The contract box's look, smaller figures than the readings either side of
+   the ship: they are for a glance after the big ones, not instead. */
+#extra { display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1.6); min-width: 0; min-height: 0; }
+.card { position: relative; min-width: 0; padding: calc(var(--u) * 1) calc(var(--u) * 1.6); border-left: 2px solid var(--glow);
+  background: linear-gradient(90deg, rgba(89, 206, 224, .07), rgba(89, 206, 224, 0)); overflow: hidden; }
+.card p { margin: 0; }
+.card .kicker { font-size: calc(var(--u) * 1.25); align-items: center; }
+.card .kicker .chip { margin-left: 0; font-size: .85em; }
+.chip.ok { border-color: var(--green); color: var(--green); }
+.chip.warn { border-color: var(--amber); color: var(--amber); }
+.card .big { margin-top: calc(var(--u) * .5); display: flex; align-items: baseline; gap: calc(var(--u) * .6); white-space: nowrap; overflow: hidden; }
+.card .big b { font-size: calc(var(--u) * 4.2); font-weight: 600; line-height: 1.05; }
+.card .big small { font-size: calc(var(--u) * 1.6); color: var(--muted); }
+.card p.big.dim { font-size: calc(var(--u) * 2.2); font-weight: 600; color: var(--dim); }
+.card .closure { font-style: normal; font-size: calc(var(--u) * 1.45); letter-spacing: .08em; color: var(--glow); }
+.card .closure.closing { color: var(--amber); }
+.card .name { margin-top: calc(var(--u) * .5); font-size: calc(var(--u) * 2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: calc(var(--u) * 7); }
+.card .name.guess { color: var(--muted); font-style: italic; }
+.card .line { margin-top: calc(var(--u) * .4); font-size: calc(var(--u) * 1.45); color: var(--muted); line-height: 1.35; }
+.card .line .dot { font-style: normal; margin: 0 .45em; color: var(--dim); }
+.card .line .warn { color: var(--amber); }
+.card .line .danger { color: var(--red); }
+.card .sig { margin-top: calc(var(--u) * .5); display: flex; gap: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.5); }
+.card .sig small { margin-right: .35em; font-size: .8em; letter-spacing: .12em; color: var(--muted); }
+.card .hull-pic { position: absolute; right: calc(var(--u) * 1); top: calc(var(--u) * 1); width: calc(var(--u) * 6.5); height: calc(var(--u) * 6.5); object-fit: contain; opacity: .9; }
+/* A hull the signature only favours, as the MFD's Target page draws one. */
+.card .hull-pic.guess { opacity: .6; }
+.card.target.hostile { border-left-color: var(--red); background: linear-gradient(90deg, rgba(255, 90, 77, .1), rgba(255, 90, 77, 0)); }
+.card.target.friendly { border-left-color: var(--green); }
+.gun-list { margin: calc(var(--u) * .5) 0 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * .35); font-size: calc(var(--u) * 1.6); }
+.gun-list li { display: flex; align-items: baseline; gap: calc(var(--u) * .8); min-width: 0; }
+.gun-list .gun { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gun-list small { flex: none; font-size: .78em; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+.gun-list .lamp { flex: none; width: calc(var(--u) * .9); height: calc(var(--u) * .9); border-radius: 50%; border: 2px solid var(--dim); align-self: center; }
+.gun-list .ready .lamp { background: var(--green); border-color: var(--green); }
+.gun-list .held .lamp { border-color: var(--amber); }
+.gun-list .held small { color: var(--amber); }
+.gun-list .off .gun, .gun-list .off small { color: var(--dim); }
+.gun-list .more { color: var(--muted); font-size: .85em; }
+.card .systems { margin-top: calc(var(--u) * .6); display: flex; flex-wrap: wrap; gap: calc(var(--u) * .5); }
+.card .sys { padding: .15em .55em; border: 1px solid; border-radius: .3em; font-size: calc(var(--u) * 1.3); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.card .sys.on { border-color: var(--glow); color: var(--hot); background: rgba(89, 206, 224, .12); }
+/* Off is said by the strike as well as the dimming, not by colour alone. */
+.card .sys.off { border-color: var(--line); color: var(--dim); text-decoration: line-through; }
+.card .pips { margin-top: calc(var(--u) * .7); display: flex; gap: calc(var(--u) * 1.2); }
+.card .pips.stale { opacity: .5; }
+.pip-col { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .3); }
+.pip-col small { font-size: calc(var(--u) * 1); letter-spacing: .08em; color: var(--muted); }
+.pip-bar { display: flex; flex-direction: column; gap: 2px; }
+.pip-bar i { display: block; width: calc(var(--u) * 2.4); height: calc(var(--u) * .55); background: #1a3340; }
+.pip-bar i.lit { background: var(--glow); }
+#display[data-shape="strip"] #extra { width: calc(var(--u) * 26); gap: calc(var(--u) * .8); }
+#display[data-shape="strip"] .card { padding: calc(var(--u) * .5) calc(var(--u) * 1); }
+#display[data-shape="strip"] .card .kicker { font-size: calc(var(--u) * .9); }
+#display[data-shape="strip"] .card .big b { font-size: calc(var(--u) * 2.6); }
+#display[data-shape="strip"] .card .name { font-size: calc(var(--u) * 1.3); }
+#display[data-shape="strip"] .card .line, #display[data-shape="strip"] .card .sig, #display[data-shape="strip"] .gun-list { font-size: calc(var(--u) * 1.05); }
+#display[data-shape="strip"] .card .sys { font-size: calc(var(--u) * .95); }
+#display[data-shape="strip"] .card .hull-pic { width: calc(var(--u) * 4); height: calc(var(--u) * 4); }
+#display[data-shape="tall"] #extra, #display[data-shape="square"] #extra { flex-direction: row; align-items: stretch; }
+#display[data-shape="tall"] .card, #display[data-shape="square"] .card { flex: 1 1 0; }
+#display[data-shape="square"] .card .big b { font-size: calc(var(--u) * 3); }
+#display[data-shape="square"] .card .sig, #display[data-shape="square"] .card .pips { display: none; }
+
+/* Drawn from the example while the settings show a situation the game is
+   not in: said on the display itself, so a screenshot cannot pass it off as
+   a real ship. */
+#example { position: absolute; left: 50%; top: calc(var(--u) * .5); transform: translateX(-50%); z-index: 3; margin: 0; padding: .25em .9em;
+  border: 1px solid var(--amber); border-radius: .35em; background: rgba(4, 7, 12, .9); color: var(--amber);
+  font-size: max(11px, calc(var(--u) * 1.2)); font-weight: 700; letter-spacing: .14em; white-space: nowrap; pointer-events: none; }
+
+/* The link to the app lost (display.js drawLink): said over the display,
+   and the headline and contract dimmed, since they are the last the app
+   said rather than now. Under the example's badge when both are up. */
+#link { position: absolute; left: 50%; top: calc(var(--u) * .5); transform: translateX(-50%); z-index: 4; margin: 0; padding: .25em .9em;
+  border: 1px solid var(--red); border-radius: .35em; background: rgba(4, 7, 12, .92); color: var(--red);
+  font-size: max(11px, calc(var(--u) * 1.2)); font-weight: 700; letter-spacing: .1em; white-space: nowrap; pointer-events: none; }
+#display.example #link { top: calc(var(--u) * .5 + max(11px, calc(var(--u) * 1.2)) * 2.2); }
+#display.link-lost #head { opacity: .45; }
+
+/* The settings: small and dim in a corner, never hidden behind a hover a tablet does not have. */
+#settings-open { position: absolute; right: calc(var(--u) * .8); bottom: calc(var(--u) * .6); width: calc(var(--u) * 3); height: calc(var(--u) * 3); min-width: 22px; min-height: 22px;
+  padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(4, 7, 12, .6); color: var(--dim); font-size: calc(var(--u) * 1.6); cursor: pointer; opacity: .55; }
+#settings-open:hover, #settings-open:focus-visible { opacity: 1; color: var(--hot); }
+/* A panel down one side rather than a dialog over the middle, so the
+   display stays in sight while it is set; it moves to the other side with
+   the arrows when it hides what is being changed. */
+/* While the panel is open the whole display is drawn smaller beside it,
+   laid out exactly as it is at full size (the shape still comes from the
+   window), so what is ticked can be seen as it will look. A window too
+   narrow for both keeps the display whole under the panel. */
+body.setting #display { transform: scale(var(--k, 1)); transform-origin: 0 50%; }
+body.setting.panel-left #display { transform-origin: 100% 50%; }
+/* No room beside (1.4.43, a phone): the display above, the panel a sheet
+   below it. --k is SHEET_ABOVE in display.js; the sheet takes the rest. */
+body.setting-below #display { transform: scale(var(--k, 1)); transform-origin: 50% 0; }
+#settings.below, #settings.below.left { inset: auto 0 0 0; width: 100vw; height: calc(100vh * (1 - var(--k, .4))); border: 0; border-top: 1px solid #23495a; }
+#settings.below #set-side { display: none; }
+#settings { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(380px, 100vw); max-width: none; height: 100vh; max-height: none; overflow: auto; z-index: 5;
+  padding: 16px 18px 20px; border: 0; border-left: 1px solid #23495a; background: rgba(8, 19, 26, .97); color: var(--ink); font: 14px var(--face); }
+#settings.left { inset: 0 auto 0 0; border-left: 0; border-right: 1px solid #23495a; }
+#settings .set-top { display: flex; align-items: center; gap: 8px; }
+#settings h2 { flex: 1; margin: 0; font-size: 16px; letter-spacing: .06em; white-space: nowrap; }
+#settings h3 { margin: 18px 0 6px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+#settings label { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+#settings .set-wear { margin: 14px 0 10px; }
+#settings select, #settings input[type="text"] { font: inherit; color: inherit; background: #0c1d26; border: 1px solid #23495a; border-radius: 4px; padding: 4px 6px; min-width: 0; }
+#settings .set-wear select { flex: 1; }
+#settings .hint { margin: 6px 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+#settings .hint.warn { color: var(--amber); }
+#settings button { font: inherit; color: #04121a; background: var(--glow); border: 1px solid var(--glow); border-radius: 4px; padding: 5px 14px; cursor: pointer; }
+#settings button.quiet { color: var(--ink); background: transparent; border-color: #23495a; }
+#settings button.danger { color: var(--red); border-color: rgba(255, 90, 77, .5); }
+#settings button:disabled { opacity: .4; cursor: default; }
+#settings .set-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+#settings .set-tabs .tab { position: relative; padding: 7px 4px; color: var(--muted); background: #0c1d26; border-color: #1b3a48; font-size: 12.5px; }
+#settings .set-tabs .tab.on { color: #04121a; background: var(--glow); border-color: var(--glow); font-weight: 700; }
+/* The game is in this one now: a dot under the word, not a colour alone. */
+#settings .set-tabs .tab.now::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--green); }
+#settings .set-tabs .mark { font-style: normal; margin-left: 3px; color: var(--amber); }
+#settings .set-tabs .tab.on .mark { color: #04121a; }
+#set-modules { list-style: none; margin: 8px 0; padding: 0; }
+#set-modules li { border-top: 1px solid #12303c; }
+#set-modules label { align-items: flex-start; margin: 0; padding: 7px 0; cursor: pointer; }
+#set-modules input { margin-top: 3px; flex: none; width: 16px; height: 16px; accent-color: var(--glow); }
+#set-modules span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#set-modules b { font-weight: 600; }
+#set-modules small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+#settings .set-save { display: flex; gap: 6px; margin: 12px 0 6px; }
+#settings .set-save input { flex: 1; }
+#model3d.loading { visibility: hidden; }

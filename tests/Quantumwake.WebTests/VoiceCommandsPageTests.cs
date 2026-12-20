@@ -187,6 +187,104 @@ public class VoiceCommandsPageTests
         Assert.Equal(0, mute.Number($"{Root}.descendants().filter(n => n.dataset && n.dataset.voiceHear).length"));
     }
 
+    /// <summary>The same four, sorted into deck folders the way /api/voice sends them since 1.4.61.</summary>
+    private static readonly string Grouped = Voice
+        .Replace("{\"id\":\"mining\",", "{\"id\":\"mining\",\"group\":\"Mining\",")
+        .Replace("{\"id\":\"atc\",", "{\"id\":\"atc\",\"group\":\"Flight\",")
+        .Replace("{\"id\":\"guns\",", "{\"id\":\"guns\",\"group\":\"Combat\",\"spare\":\"RCtrl + Numpad 1\",")
+        .Replace("{\"id\":\"selfdestruct\",", "{\"id\":\"selfdestruct\",\"group\":\"Combat\",");
+
+    private static string Group(string name) =>
+        $"{Root}.byClass('voice-command-group').find(n => n.dataset.voiceGroup === '{name}')";
+
+    private static string Body(string name) => $"{Group(name)}.byClass('voice-command-group-body')[0]";
+
+    [Fact]
+    public void Commands_sit_in_the_decks_folders_folded_until_opened()
+    {
+        var page = Loaded(Grouped);
+
+        Assert.Equal(3, page.Number($"{Root}.byClass('voice-command-group').length"));
+        Assert.Equal(2, page.Number($"{Body("Combat")}.byClass('voice-command').length"));
+        // Self destruct is off in the fixture.
+        Assert.Contains("1 of 2 on", page.Text($"{Group("Combat")}.textContent"));
+        // Gun mode has no key and the game does not run it: the folder says so.
+        Assert.Contains("1 needs a key", page.Text($"{Group("Combat")}.textContent"));
+        Assert.True(page.Truth($"{Body("Combat")}.hidden"));
+
+        page.Do($$"""
+            const head = {{Group("Combat")}}.descendants().find(n => n.dataset && n.dataset.voiceGroupOpen === 'Combat');
+            {{Root}}.fire('click', { target: head });
+            """);
+        Assert.False(page.Truth($"{Body("Combat")}.hidden"));
+        Assert.True(page.Truth($"{Body("Mining")}.hidden"));
+
+        // Opened stays opened when the app's next answer redraws the list.
+        page.Do("voiceDrawn = ''; renderVoiceCommands();");
+        Assert.False(page.Truth($"{Body("Combat")}.hidden"));
+    }
+
+    [Fact]
+    public void A_search_finds_a_command_by_its_words_or_what_it_does()
+    {
+        var page = Loaded(Grouped);
+        page.Do($$"""
+            var searchBox = {{Root}}.descendants().find(n => n.dataset && n.dataset.voiceSearch);
+            searchBox.value = 'departure';
+            {{Root}}.fire('input', { target: searchBox });
+            """);
+
+        // Found in an "or" wording, and its folder opened to show it.
+        Assert.False(page.Truth($"{Row("atc")}.hidden"));
+        Assert.False(page.Truth($"{Body("Flight")}.hidden"));
+        Assert.True(page.Truth($"{Group("Combat")}.hidden"));
+        Assert.True(page.Truth($"{Group("Mining")}.hidden"));
+        // A folder's switch would reach commands the search hides, so it steps aside.
+        Assert.True(page.Truth($"{Body("Flight")}.byClass('voice-command-group-switch')[0].hidden"));
+
+        page.Do($$"""
+            searchBox = {{Root}}.descendants().find(n => n.dataset && n.dataset.voiceSearch);
+            searchBox.value = 'self destruct';
+            {{Root}}.fire('input', { target: searchBox });
+            """);
+        Assert.False(page.Truth($"{Row("selfdestruct")}.hidden"));
+        Assert.True(page.Truth($"{Row("guns")}.hidden"));
+        Assert.False(page.Truth($"{Group("Combat")}.hidden"));
+
+        // Cleared, every folder is back and folded as it was.
+        page.Do($$"""
+            searchBox = {{Root}}.descendants().find(n => n.dataset && n.dataset.voiceSearch);
+            searchBox.value = '';
+            {{Root}}.fire('input', { target: searchBox });
+            """);
+        Assert.False(page.Truth($"{Group("Mining")}.hidden"));
+        Assert.True(page.Truth($"{Body("Flight")}.hidden"));
+    }
+
+    [Fact]
+    public void A_folder_is_switched_off_in_one_change()
+    {
+        var page = Loaded(Grouped);
+        page.Do($$"""
+            const box = {{Root}}.descendants().find(n => n.tagName === 'input' && n.dataset.voiceGroupSwitch === 'Combat');
+            box.checked = false;
+            {{Root}}.fire('change', { target: box });
+            await new Promise(r => setTimeout(r, 0));
+            """);
+
+        var body = page.BodyOf("/api/voice");
+        Assert.Contains("\"commands\":[\"guns\",\"selfdestruct\"]", body);
+        Assert.Contains("\"on\":false", body);
+    }
+
+    [Fact]
+    public void A_command_with_no_key_names_the_free_one_it_could_have()
+    {
+        var page = Loaded(Grouped);
+        Assert.Contains("Free for it: RCtrl + Numpad 1", page.Text($"{Row("guns")}.textContent"));
+        Assert.DoesNotContain("Free for it", page.Text($"{Row("mining")}.textContent"));
+    }
+
     [Fact]
     public void A_key_is_named_by_its_place_on_the_board_as_the_game_binds_it()
     {

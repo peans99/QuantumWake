@@ -178,6 +178,14 @@ class El {
     return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
   }
   removeAttribute(name) { delete this.attrs[name]; }
+  // The cockpit display hides SVG parts this way: on an SVG element the
+  // hidden property does nothing in a browser, the attribute does.
+  toggleAttribute(name, force) {
+    const on = force === undefined ? !Object.prototype.hasOwnProperty.call(this.attrs, name) : Boolean(force);
+    if (on) this.attrs[name] = ''; else delete this.attrs[name];
+    if (name === 'hidden') this.hidden = on;
+    return on;
+  }
   addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); }
   removeEventListener() {}
   getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 700 }; }
@@ -289,10 +297,18 @@ const GROUPS = {
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
   ],
-  // The overlay layout sweeps the same cards by a looser selector.
+  // The grid's own cards, which the layouts (1.4.13) arrange.
+  '#view-now .now-grid .card[data-card]': [
+    '#now-status-card', '#now-briefing-card', '#now-feed-card',
+    '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
+  ],
+  // The overlay layout sweeps the same cards by a looser selector, and the
+  // console's parts and the instruments with them (1.4.19).
   '#view-now [data-card]': [
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
+    '#now-contract-card', '#now-gauges-flight', '#console-status', '#now-instruments-card',
+    '#now-tonight-card', '#now-money-card',
   ],
 };
 
@@ -326,7 +342,17 @@ globalThis.document = {
      no more than something carrying one - and staying outside El is what keeps
      childElementCount counting elements. */
   createTextNode: (text) => ({ textContent: text === undefined || text === null ? '' : String(text) }),
-  addEventListener() {},
+
+  /* Kept, and fired only by a test: the Actions page follows a dragged key
+     with pointermove and pointerup on the document, and a drop could not be
+     tested at all while these went nowhere. */
+  listeners: {},
+  addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); },
+  fire(type, event) {
+    let last;
+    for (const handler of this.listeners[type] || []) last = handler(event);
+    return last;
+  },
   removeEventListener() {},
 
   /* The dashboard reaches for everything through querySelector, so this was
@@ -382,12 +408,21 @@ for (const [selector, card] of [
   ['#now-feed-card', 'feed'],
   ['#now-job-card', 'job'], ['#now-checklist-card', 'checklist'], ['#now-trip-card', 'trip'], ['#trade-advice-card', 'trade'],
 ]) node(selector).dataset.card = card;
+// As index.html marks them: the gauges by their group, the lights as the console's.
+node('#now-contract-card').dataset.card = 'contract';
+node('#now-gauges-flight').dataset.card = 'gauges-flight';
+node('#now-gauges-flight').dataset.overlay = 'gauges';
+node('#console-status').dataset.card = 'lamps';
+node('#console-status').dataset.overlay = 'console';
+node('#now-instruments-card').dataset.card = 'instruments';
+node('#now-tonight-card').dataset.card = 'tonight';
+node('#now-money-card').dataset.card = 'money';
 
 /* Network: a routing table the test fills in, and a record of what was asked. */
 globalThis.__fetch = { routes: {}, calls: [], unreachable: [], headers: {}, failures: {} };
 
 globalThis.fetch = (url, options) => {
-  globalThis.__fetch.calls.push({ url, method: (options && options.method) || 'GET', body: options && options.body });
+  globalThis.__fetch.calls.push({ url, method: (options && options.method) || 'GET', body: options && options.body, headers: options && options.headers });
 
   // A dropped connection rejects rather than answering with a status, and the
   // app's error paths are reached only by that shape - not by a 404.

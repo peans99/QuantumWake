@@ -30,6 +30,24 @@ public class OverlayStripTests
     }
 
     [Fact]
+    public void With_the_Now_headline_to_hand_line_one_says_what_the_Now_page_says()
+    {
+        // 1.4.19: the game told Lorville and the log only knew the last
+        // location; the strip now speaks the headline and the game's place.
+        var page = Live();
+        var told = Here.Replace("recentEvents:[]", "recentEvents:[], gameSays:{ place:['Stanton','Hurston','Lorville'] }");
+        var head = "{ headline: 'Flying the F7C Hornet Mk II', where: ['Stanton', 'Hurston', 'Lorville'] }";
+        Assert.Equal("Flying the F7C Hornet Mk II", page.Text($"overlayStripLines({told}, null, null, null, null, {head}).where"));
+        Assert.Equal("Lorville", page.Text($"overlayStripLines({told}, null, null, null, null, {head}).ship"));
+        // A headline that names the place already is not followed by it again.
+        Assert.Equal("", page.Text($"overlayStripLines({told}, null, null, null, null, {{ headline: 'On foot in Lorville', where: ['Lorville'] }}).ship"));
+        // From the log alone the old line stands: the location and the ship.
+        Assert.Equal("Port Tressler", page.Text($"overlayStripLines({Here}, null, null, null, null, {head}).where"));
+        // In quantum the jump still leads.
+        Assert.StartsWith("In quantum", page.Text($"overlayStripLines({{ inGame:true, travelling:true, travellingTo:'Hurston' }}, null, null, null, null, {head}).where"));
+    }
+
+    [Fact]
     public void In_quantum_the_place_is_where_the_jump_goes()
     {
         var page = Live();

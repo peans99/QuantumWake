@@ -132,8 +132,6 @@ window.QwMfd = (() => {
       icon: 'M12 2.5c.9 0 1.4 1.2 1.4 2.6V9l6.6 4v1.8l-6.6-2v3.6l2.1 1.6V20L12 19l-3.5 1v-2l2.1-1.6v-3.6l-6.6 2V13l6.6-4V5.1c0-1.4.5-2.6 1.4-2.6zM5 9.5v3M19 9.5v3' },
     { id: 'missiles', label: 'Page · Missiles', caption: 'MSL', short: 'MSL',
       icon: 'M4 20 15.5 8.5M15.5 8.5l2-5 3 3-5 2zM6.5 17.5l-3-1M6.5 17.5l1 3M10 14l-2.5-.8M10 14l.8 2.5' },
-    { id: 'calls', label: 'Page · Callouts', caption: 'CALLS', short: 'CALL',
-      icon: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
       icon: 'M12 3a9 9 0 1 0 .1 0M12 7.5v.5M12 11v6' },
     { id: 'feed', label: 'Page · Feed', caption: 'FEED', short: 'FEED',
@@ -219,13 +217,17 @@ window.QwMfd = (() => {
        was "a mess of button" (Nicolas, 2026-12-18), so the ship's own
        systems and its stores each get a menu, and the two read in a fight -
        the target and the callouts - stay one press from Live. */
-    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Ship systems, stores, target and callouts, as they happen',
+    /* Callouts left Live in 1.3.68 ("callout not needed", Nicolas,
+       2026-12-19): every page a fight uses already shows each line on its
+       callout strip as it is said. What goes is the page's list of the last
+       eight, which he judged not worth a button. */
+    { id: 'combat', title: 'Live', short: 'LIVE', icon: 'target', hint: 'Ship systems, stores and the target, as they happen',
       children: [
         { id: 'vessel', title: 'Ship systems', short: 'SHIP', icon: 'power', hint: 'Flight, power and shields',
           children: ['fly', 'power', 'shields'] },
         { id: 'stores', title: 'Stores', caption: 'STORES', short: 'STRS', icon: 'weapons', hint: 'Guns, where they sit, and the missiles',
           children: ['weapons', 'loadout', 'missiles'] },
-        'target', 'calls'] },
+        'target'] },
     // The map, since Live's crosshair beside it would make two of a kind.
     { id: 'flight', title: 'Travel', short: 'TRVL', icon: 'map', hint: 'Where you are, where to go, and what you fly',
       children: ['nav', 'map', 'services', 'ship', 'here'] },
@@ -420,9 +422,10 @@ window.QwMfd = (() => {
      what FLIGHT shows out of the seat, so a frame left on it opens FLIGHT. */
   /* The four folded in 1.3.62 (see groups): a button, a deck key or a frame
      left on one opens the page it joined. */
-  const pageAlias = { land: 'fly', systems: 'power', body: 'fly', contract: 'task', list: 'act', charge: 'mine', server: 'status' };
+  /* calls: Callouts, retired in 1.3.68; Target shows each line on its strip as it is said. */
+  const pageAlias = { land: 'fly', systems: 'power', body: 'fly', contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target' };
   const retired = id => !!pageAlias[id];
-  const commandAlias = { contract: 'task', list: 'act', charge: 'mine', server: 'status', 'mission-contract': 'task', 'mission-list': 'act' };
+  const commandAlias = { contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target', 'mission-contract': 'task', 'mission-list': 'act' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'
@@ -465,7 +468,7 @@ window.QwMfd = (() => {
     if (Number.isInteger(preferences?.page) && pageIds[preferences.page]) return pageAlias[pageIds[preferences.page]] || pageIds[preferences.page];
     return validScreen(fallback) ? fallback : 'home';
   }
-  const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'calls', 'status', 'task'];
+  const longPages = ['act', 'feed', 'crew', 'list', 'ledger', 'mine', 'map', 'log', 'status', 'task'];
   /* Pages whose picture is the whole of what the rows list - a bar per
      place, a bar per list - so the overview is the picture alone. */
   const pictureOnly = ['mine'];
@@ -820,19 +823,20 @@ window.QwMfd = (() => {
      Now an empty Target goes back a few seconds after the lock does, on any
      frame that saw the lock: to the page the fight took it from, the page
      the pilot came from, or the frame's own default page. */
-  const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, FOLLOW_MISSILE = 15000, TARGET_GONE = 6000;
+  /* 1.3.68: only a lock. A missile warning (1.1.17) and the stream's MISL
+     and HIT lights (1.2.107) used to turn the frame to Target too, which then
+     said NOTHING LOCKED in the middle of a fight - "we should only go to that
+     page if we target something" (Nicolas, 2026-12-19). The warning is still
+     said and still on the strip; the page waits for something to show. */
+  const FOLLOW_HANDS_OFF = 5000, FOLLOW_RETURN = 20000, TARGET_GONE = 6000;
   const followWant = (live, now, telemetry = null) => {
     // Down (1.2.141): nothing on the ship pages helps a pilot who cannot fly;
     // the bleed-out is on the body's.
     if (downedWanted(telemetry)) return 'downed';
     if (live?.available && live.enabled) {
-      const combat = live.status?.combat;
-      // A missile can come from a ship nobody locked.
-      const missile = (combat?.callouts || []).some(c => c.kind === 'missile' && now - new Date(c.at).getTime() < FOLLOW_MISSILE);
-      if (combat?.target || missile) return 'target';
+      if (live.status?.combat?.target) return 'target';
       if (live.status?.fracture?.active) return 'mine';
     }
-    if (targetedWanted(telemetry)) return 'target';
     // Landing (1.2.77) needs no screen reading: the game's telemetry says it.
     if (landingWanted(telemetry)) return 'fly';
     // Out of the seat (1.2.122): the ship pages have nothing to say, the body does.
@@ -853,11 +857,18 @@ window.QwMfd = (() => {
   const flyIsBody = t => bodyWanted(t) || downedWanted(t);
 
   /* Landing from the game's telemetry (1.2.77). The surface instruments are
-     only there near a planet: in space radar altitude is float.MaxValue, the
-     stream's "no reading", and heading and vertical speed stop arriving
-     (docs/telemetry.md). So a radar altitude that is a real number is what
-     says the ground is close. */
-  const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38;
+     only there near a planet, and away from one radar altitude is a number
+     that is not a height (docs/telemetry.md). The first real 5.0 evening
+     (2026-12-20, 31,799 frames in a ship) sent it in every frame: 12,943
+     times float.MaxValue, 4,779 times about 5.946e10 m (59 million km, a
+     distance to nothing the pilot could land on), and otherwise a height
+     from 0.66 m to 22.6 km, with a single frame of 127 km. Nothing came
+     between 127 km and 59 million km. So a radar altitude is a height only
+     under RADAR_CEILING: 250 km, the top of the high tape's largest scale,
+     so every height kept is one the tape can draw - ten times the highest
+     steady reading, and five orders of magnitude under the smallest
+     "no ground". The height above sea level is left as sent. */
+  const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38, RADAR_CEILING = 250e3;
   const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
   /* Which live feed a menu legend depends on, and whether it is coming in:
      'on', 'off', or null for a page that reads the logs and has no feed to
@@ -866,7 +877,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', target: 'screen', calls: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', target: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -901,9 +912,10 @@ window.QwMfd = (() => {
     const radar = v['vehicle.state.flight.instruments.radar_altitude'];
     const altitude = v['vehicle.state.flight.instruments.altitude'];
     return {
-      radar: typeof radar === 'number' && radar < NO_READING ? radar : null,
-      // Height above sea level: every recording so far sent "no reading"
-      // here, so it is drawn only when the radar has none and this has one.
+      radar: typeof radar === 'number' && radar < RADAR_CEILING ? radar : null,
+      // Height above sea level: drawn only when the radar has none and this
+      // has one. The real stream sent it in 9,610 of 31,799 frames, from
+      // 1.1 to 32 km, and left it out the rest of the time.
       altitude: typeof altitude === 'number' && altitude < NO_READING ? altitude : null,
       // proto3 leaves a zero out: a missing climb rate near the ground is level.
       climb: Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']) || 0,
@@ -926,16 +938,190 @@ window.QwMfd = (() => {
     if (l.climb > 0.5) return false;
     return l.climb < -0.5 || l.gear === 'DEPLOYED' || l.gear === 'DEPLOYING';
   };
-  /* Being targeted, from the game's own warning lights (1.2.107): a missile
-     lock lights MISL and taking fire lights HIT. That is the stream saying a
-     fight has started, so the frame turns to Target without screen reading,
-     which the bench and a pilot who never ticked it do not have. */
-  const targetedWanted = t => {
-    const v = inShip(t);
-    return !!v && (lit(v['vehicle.state.annunciators.misl']) || lit(v['vehicle.state.annunciators.hit']));
-  };
   const lit = state => typeof state === 'string' && /^(MINOR|MAJOR)/.test(state);
   const inShip = t => telemetryValues(t)?.['vehicle.state.class_name'] ? telemetryValues(t) : null;
+
+  /* FLIGHT is the page a pilot leaves up (1.4.16): "if one MFD is target,
+     the other is your flight" (Nicolas, 2026-12-19). It shows one of three
+     views, chosen here from the stream and held so a moment's change does
+     not reshuffle the glass:
+     - landing: the approach (landingWanted), the dial-and-tape picture, held
+       LANDING_HOLD after the approach stops counting, since a hover over the
+       pad crosses the climb threshold back and forth;
+     - fight: "really fighting a target versus flying around" (Nicolas). Only
+       evidence of an engagement counts - a lock read off the screen, the MISL
+       or HIT lamp lit, the shield level falling SHIELD_DROP below its recent
+       best while the generators are on, or the hull falling HULL_DROP below
+       its own. Gunnery or missile mode alone is still flying around. Entered
+       at once, left after FIGHT_QUIET without any of them: the Target card's
+       twenty seconds (TARGET_POP_RETURN), so a lock lost in a turn is not the
+       end of the fight;
+     - cruise: everything else.
+     A collision also takes hull, so a scrape counts as a fight; the stream
+     does not say what did the damage. */
+  const FIGHT_QUIET = 20000, LANDING_HOLD = 5000, SHIELD_DROP = 0.03, HULL_DROP = 0.005;
+  const flightIdle = () => ({ view: 'cruise', why: null, fightAt: null, landingAt: null, ship: null, shieldBest: null, hullBest: null, lamps: {}, terrain: null });
+  /* A reading's recent best: it follows a value up (a shield recharging) and
+     marks a fall of at least `drop` below it, then starts again from there,
+     so a slow drain over many frames is caught as surely as one big hit. */
+  const fallFrom = (best, value, drop) => {
+    if (value === null) return { best: null, fell: false };
+    if (best !== null && best - value >= drop) return { best: value, fell: true };
+    return { best: best === null ? value : Math.max(best, value), fell: false };
+  };
+  function flightStep(memory, { telemetry, locked = false, now = Date.now() } = {}) {
+    const m = memory || flightIdle();
+    const v = inShip(telemetry);
+    const ship = v ? String(v['vehicle.state.class_name']) : m.ship;
+    // Another ship starts afresh: its shields are not the last one's falling.
+    const same = !!v && ship === m.ship;
+    const level = v && v['vehicle.state.shields.level'] !== undefined ? Number(v['vehicle.state.shields.level']) : null;
+    const health = v && v['vehicle.state.health'] !== undefined ? Number(v['vehicle.state.health']) : null;
+    // Shields turned off fall to nothing without a shot fired.
+    const shields = fallFrom(same ? m.shieldBest : null, v && v['vehicle.state.power.shield_generators'] === true && Number.isFinite(level) ? level : null, SHIELD_DROP);
+    const hull = fallFrom(same ? m.hullBest : null, Number.isFinite(health) ? health : null, HULL_DROP);
+    const why = locked ? 'lock'
+      : v && lit(v['vehicle.state.annunciators.misl']) ? 'missile'
+      : v && lit(v['vehicle.state.annunciators.hit']) ? 'hit'
+      : shields.fell ? 'shields' : hull.fell ? 'hull' : null;
+    const fightAt = why ? now : v && !same ? null : m.fightAt;
+    const fight = fightAt !== null && now - fightAt < FIGHT_QUIET;
+    const landingAt = landingWanted(telemetry) ? now : m.landingAt;
+    const landingNow = landingAt !== null && now - landingAt < LANDING_HOLD;
+    return { view: landingNow ? 'landing' : fight ? 'fight' : 'cruise', why: why || (fight ? m.why : null),
+      fightAt, landingAt, ship, shieldBest: v ? shields.best : m.shieldBest, hullBest: v ? hull.best : m.hullBest,
+      // When each lamp took its state (1.4.25), for flightAlerts' steady cautions.
+      lamps: v ? lampStep(same ? m.lamps : null, v, now) : m.lamps || {},
+      // Sinking too fast to stop before the ground (1.4.42), for flightAlerts' PULL UP.
+      terrain: v ? terrainStep(same ? m.terrain : null, v, now) : null };
+  }
+
+  /* The warning lamps FLIGHT pops at its foot (1.4.16): only the lit ones,
+     "not all there at the same time" (Nicolas). Named in words, warning
+     before caution, flashing before steady, then by what threatens the ship
+     soonest. A lamp the stream did not send is neither lit nor off: proto3
+     leaves UNSPECIFIED out, so it is counted as not sent. */
+  const LAMP_WORDS = { misl: 'MISSILE', hit: 'HIT', prox: 'PROXIMITY', shld: 'SHIELDS', thr: 'THRUSTERS', pwr: 'POWER', cool: 'COOLING', qdrv: 'QUANTUM', wpn: 'WEAPONS', radr: 'RADAR' };
+  const LAMP_URGENCY = ['misl', 'hit', 'prox', 'shld', 'thr', 'pwr', 'cool', 'qdrv', 'wpn', 'radr'];
+  /* The same lamps in a sentence's words, for the Now page and the logbook. */
+  const LAMP_PLAIN = { misl: 'Missile', hit: 'Hit', prox: 'Proximity', shld: 'Shields', thr: 'Thrusters', pwr: 'Power', cool: 'Cooling', qdrv: 'Quantum', wpn: 'Weapons', radr: 'Radar' };
+  /* Steady cautions (1.4.25). On the first real 5.0 evening (2026-12-19) at
+     least one lamp was lit in 89% of the 31,799 in-ship frames, and FLIGHT's
+     band, the cockpit display and the Now page all showed it lit: weapons
+     MINOR_ON stood in 6 runs, median 151 s and longest 549 s, shields
+     MINOR_ON in 8, median 96 s. A lamp that has stood that long is the
+     ship's state, not news. So a steady caution pops when it lights, as
+     before, and once it has stood CAUTION_NEWS it leaves the boxes and is
+     said in one quiet line instead. Said quietly rather than dropped: the
+     stream does not say why weapons stood for nine minutes, and a pilot who
+     looks should still find it. A warning (MAJOR) and anything flashing
+     always pop - thrusters' and proximity's MAJOR runs were seconds long
+     (median 6.5 s and 3.3 s) - and a lamp that changes state is news again.
+     Kept in flightStep's memory, which every page already steps, so the
+     band, the chips and the Now page share one clock and one rule. */
+  const CAUTION_NEWS = 10000;
+  /* A warning stays up for WARNING_HOLD after the game last showed it
+     (1.4.28). On 2026-12-19 proximity lit MAJOR 41 times, a median 0.8 s
+     each, 24 of them under a second, and 20 of the 40 relit within 2 s of
+     going out: every relight popped a fresh warning, the same flicker the
+     Target page had before 1.4.24. Held, a flapping lamp reads as one
+     warning that lasts as long as the flapping does. It holds when the lamp
+     drops to a caution too - shields went MAJOR, MINOR and out inside a
+     tenth of a second during the missile at 05:31:34 UTC - so a warning
+     never steps down and back up. Two seconds is the relight gap that
+     caught half the flaps; a real warning that ends shows 2 s late, which
+     on a missile is the side to err on. */
+  const WARNING_HOLD = 2000;
+  const lampStep = (before, v, now) => {
+    const out = {};
+    for (const k of LAMP_URGENCY) {
+      const s = v['vehicle.state.annunciators.' + k];
+      if (typeof s !== 'string') continue;
+      const since = before?.[k]?.state === s ? before[k].since : now;
+      const was = before?.[k]?.warning;
+      const warning = /^MAJOR/.test(s) ? { state: s, at: now } : was && now - was.at < WARNING_HOLD ? was : null;
+      const held = warning && warning.state !== s ? warning.state : null;
+      out[k] = { state: s, since, standing: !held && s === 'MINOR_ON' && now - since >= CAUTION_NEWS, warning, held };
+    }
+    return out;
+  };
+  /* PULL UP on the glass (1.4.42), the picture of the callout the voice has
+     said since 1.4.30, by the same rule (TelemetryWatch.TerrainCloses, where
+     the figures behind it are written down): sinking at TERRAIN_SINK m/s or
+     more and needing over TERRAIN_G to stop before the ground. Held
+     TERRAIN_HOLD before it shows, because the radar altitude read 21.7 m for
+     one 50 ms frame on leaving quantum on 2026-12-19, and kept up
+     WARNING_HOLD after the last frame inside like any other warning. It is
+     not a lamp: the game sends none for this, so it needs flightStep's
+     memory and is never shown without it.
+
+     Held means the height was seen to fall (1.4.52), not that the page kept
+     looking: a page steps the same reading more than once (its poll, then its
+     one-second tick), and a stalled stream hands every poll the same frame,
+     so counted in looks that one 21.7 m frame showed PULL UP for two seconds.
+     The hold runs from the first reading inside to a later one that is lower,
+     by at least half of what TERRAIN_SINK covers in that time, which also
+     keeps a ship sinking down a slope at a steady height quiet; a reading
+     higher than the last starts it again. TelemetryWatch holds the same way. */
+  const TERRAIN_SINK = 30, TERRAIN_G = 0.75, TERRAIN_HOLD = 300;
+  const terrainCloses = v => {
+    const radar = Number(v['vehicle.state.flight.instruments.radar_altitude']);
+    const sink = Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']);
+    return v['vehicle.state.flight.state.is_landed'] !== true && radar > 0 && radar < RADAR_CEILING
+      && sink <= -TERRAIN_SINK && sink * sink / (2 * radar) >= TERRAIN_G * 9.81;
+  };
+  const terrainStep = (before, v, now) => {
+    let from = null, proven = false;
+    if (terrainCloses(v)) {
+      const radar = Number(v['vehicle.state.flight.instruments.radar_altitude']), was = before?.from;
+      if (!was || radar > was.last) from = { since: now, first: radar, last: radar };
+      else if (radar === was.last) { from = was; proven = before.proven === true; }
+      else {
+        const held = now - was.since;
+        from = { since: was.since, first: was.first, last: radar };
+        proven = before.proven === true || (held >= TERRAIN_HOLD && was.first - radar >= TERRAIN_SINK / 2 * held / 1000);
+      }
+    }
+    const shownAt = proven ? now : before?.shownAt ?? null;
+    return { from, proven, shownAt, on: shownAt !== null && now - shownAt < WARNING_HOLD };
+  };
+  /* `flight` is flightStep's memory; without it nothing is standing and every
+     lit lamp pops, as before 1.4.25. */
+  function flightAlerts(v, flight = null) {
+    const reading = k => v['vehicle.state.annunciators.' + k];
+    const sent = LAMP_URGENCY.filter(k => typeof reading(k) === 'string' && reading(k) !== 'UNSPECIFIED').length;
+    // The memory speaks only for the frame it was stepped on.
+    const known = k => flight?.lamps?.[k] && flight.lamps[k].state === reading(k) ? flight.lamps[k] : null;
+    const state = k => known(k)?.held || reading(k);
+    const stands = k => known(k)?.standing === true;
+    const all = LAMP_URGENCY.map((k, order) => ({ k, s: state(k), order })).filter(x => lit(x.s));
+    const on = all.filter(x => !stands(x.k))
+      .map(x => ({ id: x.k, name: say(LAMP_WORDS[x.k]), level: /^MAJOR/.test(x.s) ? 'warning' : 'caution', flash: /_FLASHING$/.test(x.s), order: x.order }))
+      .sort((a, b) => (a.level === b.level ? 0 : a.level === 'warning' ? -1 : 1) || Number(b.flash) - Number(a.flash) || a.order - b.order)
+      .map(({ order, ...rest }) => rest);
+    const standing = all.filter(x => stands(x.k)).map(x => ({ id: x.k, name: say(LAMP_WORDS[x.k]), word: LAMP_PLAIN[x.k] }));
+    // First: nothing a lamp says is more urgent than the ground.
+    if (flight?.terrain?.on) on.unshift({ id: 'terrain', name: say('PULL UP'), level: 'warning', flash: true });
+    return { sent, lit: on, standing };
+  }
+
+  /* The ship in motion (1.4.14, shared 1.4.17): decoration that only says
+     what a reading already says. Bands rather than a continuous pace, since
+     a pace that changed every frame would make the streaks stutter: the
+     speed's place on the speed gauge's own scale in fifths, the climb as
+     none, slow or fast either way, boost only while moving. Moved here from
+     the Now page so the Now panel and the cockpit display cannot disagree;
+     `input` is { speed, ratio, climb, boost, heading }, `look` 'still' stops
+     everything but the heading, which is a reading. */
+  function motion(input, look = '') {
+    if (!input) return null;
+    const heading = input.heading ?? null;
+    if (look === 'still') return { band: 0, climb: 0, boost: false, heading, still: true };
+    const band = input.speed < 1 ? 0 : Math.max(1, Math.min(5, Math.ceil(input.ratio * 5)));
+    const rate = Math.abs(input.climb ?? 0);
+    const climb = rate < .5 ? 0 : Math.sign(input.climb) * (rate >= 20 ? 2 : 1);
+    return { band, climb, boost: band > 0 && !!input.boost, heading, still: false };
+  }
 
   /* How an edge button's switch stands (1.2.83): "on", "off" or "moving",
      read by the server from the same frame the deck's lamps use, or null
@@ -972,7 +1158,24 @@ window.QwMfd = (() => {
      something near the ground; up there the question is how high. */
   const HIGH_SCALES = [5, 10, 25, 50, 100, 250];
   const highScale = metres => HIGH_SCALES.find(km => metres / 1000 <= km * .92) || HIGH_SCALES[HIGH_SCALES.length - 1];
-  const heightText = metres => metres >= 1000 ? `${(metres / 1000).toFixed(metres < 10000 ? 2 : 1)}` : String(Math.round(metres));
+  /* A height as a figure and the unit it is in, never more than five
+     characters whatever arrives: the figure "59462263.0 km" that filled the
+     MFD on the first real 5.0 evening came from a formatter that only knew
+     metres and kilometres. A height above sea level is not capped (the game
+     has only ever sent 1.1 to 32 km), so the larger units are there for it. */
+  const heightParts = metres => {
+    const m = Number(metres);
+    if (!Number.isFinite(m)) return ['—', ''];
+    const a = Math.abs(m), sign = m < 0 ? '−' : '';
+    if (a < 999.5) return [String(Math.round(m)), 'm'];
+    if (a < 9999.5) return [sign + (a / 1e3).toFixed(2), 'km'];
+    if (a < 999950) return [sign + (a / 1e3).toFixed(1), 'km'];
+    if (a < 999950e3) return [sign + (a / 1e6).toFixed(1), 'Mm'];
+    if (a < 999950e6) return [sign + (a / 1e9).toFixed(1), 'Gm'];
+    return [sign + '>999', 'Gm'];
+  };
+  const heightText = metres => heightParts(metres)[0];
+  const heightUnit = metres => heightParts(metres)[1];
   const GUN_RANK = { off: 0, powered: 1, ready: 2 };
   const LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
   // Systems with no button of their own: an off one is news worth a line.
@@ -985,6 +1188,8 @@ window.QwMfd = (() => {
   const SHIELD_RAISE = 'spaceship_defensive/v_shield_raise_level_';
   const SHIELD_FACE = { forward: 'front', back: 'back', left: 'left', right: 'right', up: 'top', down: 'bottom' };
   const shieldFaces = () => ({ front: 0, back: 0, left: 0, right: 0, top: 0, bottom: 0, last: null });
+  // The stream's faces by count, in the order the protos give (1.4.15).
+  const SHIELD_ORDER = { 1: ['all'], 2: ['front', 'back'], 4: ['front', 'back', 'left', 'right'] };
   function shieldStep(memory, action) {
     if (action === 'spaceship_defensive/v_shield_reset_level') return shieldFaces();
     const face = typeof action === 'string' && action.startsWith(SHIELD_RAISE) ? SHIELD_FACE[action.slice(SHIELD_RAISE.length)] : null;
@@ -1127,6 +1332,8 @@ window.QwMfd = (() => {
     : { ratio: null, text: String(Math.round(n)) }) : null;
   const MASTER_WORDS = { NAVIGATION: 'NAV', SCM: 'SCM', STEALTH: 'STEALTH' };
   const QT_WORDS = { ALIGNING: 'QT ALIGNING', TRAVELING: 'QT TRAVELLING', COOLDOWN: 'QT COOLDOWN' };
+  // The drive in any state the protos name, for FLIGHT's space slot (1.4.16): IDLE is "ready, no travel in progress".
+  const QT_DRIVE = { OFF: 'OFF', IDLE: 'READY', ALIGNING: 'ALIGNING', TRAVELING: 'TRAVELLING', COOLDOWN: 'COOLDOWN' };
   const distanceText = m => m >= 1e9 ? `${(m / 1e9).toFixed(2)} Gm` : m >= 1e6 ? `${(m / 1e6).toFixed(1)} Mm` : m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m)} m`;
   const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function quantumModel(v) {
@@ -1146,25 +1353,12 @@ window.QwMfd = (() => {
   }
   // CrimeStat as the stream counts it; proto3 leaves a clean record out.
   const crimeStat = v => Number(v['actor.state.crime_stat']) || 0;
-  function instrument(screen, t, weaponNames = null) {
+  function instrument(screen, t, weaponNames = null, flight = null) {
     /* SHIELDS (1.2.106) is the ship with its six faces, drawn from what the
        page pressed: the game sends whether the shields have power, never how
        the faces stand. Its buttons work without telemetry, so the picture
        does too, with the shields' power left unsaid. */
-    if (screen === 'shields') {
-      const v = t?.enabled && t.link === 'streaming' ? inShip(t) : null;
-      const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
-      /* 5.0 (1.3.44) sends the shield's level and its faces as numbers:
-         the reading the page always lacked. Which face is which is not in
-         the schema - a list of floats - so they are numbered in the
-         stream's order until a hit on a known side says, and the pressed
-         picture stays as it was beside them. */
-      const faces = [];
-      for (let i = 0; v && v[`vehicle.state.shields.faces[${i}]`] !== undefined; i++) faces.push(asShare(Number(v[`vehicle.state.shields.faces[${i}]`])));
-      return { kind: 'shields', powered: power === true ? true : power === false ? false : null,
-        level: v && v['vehicle.state.shields.level'] !== undefined ? asShare(Number(v['vehicle.state.shields.level'])) : null,
-        faces: faces.filter(Boolean) };
-    }
+    if (screen === 'shields') return shieldsModel(t?.enabled && t.link === 'streaming' ? inShip(t) : null);
     if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons' && screen !== 'loadout' && screen !== 'missiles') return null;
     // A build without telemetry (1.2.112) is a page of switches: no
     // instrument to wait for, and no Settings switch to send the pilot to.
@@ -1186,7 +1380,8 @@ window.QwMfd = (() => {
       const gearUpLow = !l.landed && l.gear === 'RETRACTED' && l.radar !== null && l.radar < GEAR_WARN_BELOW && l.climb < -0.5;
       const warnings = [];
       if (gearUpLow) warnings.push(say('GEAR UP'));
-      if (lit(l.prox)) warnings.push(say('PROXIMITY'));
+      /* PROXIMITY was a chip here until 1.4.16; it is a lamp, so it now pops
+         at the foot with the other lit lamps rather than being said twice. */
       /* Flight modes the page has no button for (1.2.141), beside FLYING.
          Decoupled reads ifcs_coupled the way the deck's DCPL lamp does, only
          where the ship sends the switch at all (enabled is there whenever it
@@ -1199,23 +1394,37 @@ window.QwMfd = (() => {
       if (crimeStat(v) > 0) warnings.push(say('CS {level}', { level: crimeStat(v) }));
       if (v[set + 'ifcs_coupled.enabled'] === true && v[set + 'ifcs_coupled.active'] !== true) modes.push(say('DECOUPLED'));
       if (v[set + 'ifcs_cruise_mode.active'] === true) modes.push(say('CRUISE'));
+      const g = Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0;
+      const gMax = Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0;
+      /* The height that is there (1.4.16): radar near the ground, else the
+         height above sea level, else none - in open space the page gives the
+         room to the quantum drive. proto3 leaves a zero climb out, so near a
+         planet a missing climb is level. */
+      const height = l.radar !== null ? { metres: l.radar, radar: true } : l.altitude !== null ? { metres: l.altitude, radar: false } : null;
+      const heading = Number(v['vehicle.state.flight.instruments.heading']);
+      let guns = 0, ready = 0;
+      for (let i = 0; has(`weapons.weapons[${i}].name`); i++) { guns++; if (v[`weapons.weapons[${i}].ready_to_fire`] === true) ready++; }
+      const qtState = v['vehicle.state.quantum_travel.state'];
       return {
         kind: 'flight',
+        // Which of the three pictures (see flightStep); stateless callers get
+        // the approach when there is one and the cruise page otherwise.
+        view: flight?.view || (landingWanted(t) ? 'landing' : 'cruise'),
+        why: flight?.view === 'fight' ? flight.why || null : null,
         quantum: quantumModel(v),
         status: l.landed ? say('LANDED') : say('FLYING'),
         modes,
         tiles: [
           { label: say('SPEED'), value: String(Math.round(l.speed)), unit: 'm/s' },
-          { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : l.radar >= 1000 ? 'km' : 'm' },
+          { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : heightUnit(l.radar) },
           { label: say('V/S'), value: l.radar === null ? '—' : `${l.climb > 0 ? '+' : ''}${l.climb.toFixed(1)}`, unit: l.radar === null ? '' : 'm/s' },
-          { label: 'G', value: (Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0).toFixed(1), unit: '' },
+          { label: 'G', value: g.toFixed(1), unit: '' },
         ],
         warnings,
         // The same readings as numbers, for the drawn instruments (1.2.84).
         gauge: {
           speed: l.speed, radar: l.radar, climb: l.climb, landed: l.landed, gear: l.gear,
-          g: Number(v['vehicle.state.flight.instruments.g_meter.current']) || 0,
-          gMax: Number(v['vehicle.state.flight.instruments.g_meter.max']) || 0,
+          g, gMax,
           gearUpLow,
           speedScale: speedScale(l.speed),
           /* High above the landing tape: by radar, else by the height above
@@ -1224,18 +1433,26 @@ window.QwMfd = (() => {
             : l.radar === null && l.altitude !== null && l.altitude > ALT_TOP ? { metres: l.altitude, radar: false, scale: highScale(l.altitude) }
             : null,
         },
+        /* The packed page's readings (1.4.16). The ship and its faces are
+           the SHIELDS page's own model, so the two pages cannot disagree. */
+        shields: shieldsModel(v),
+        hull: hullOf(v),
+        height,
+        climb: height ? l.climb : null,
+        heading: Number.isFinite(heading) && has('vehicle.state.flight.instruments.heading') ? Math.round(heading) % 360 : null,
+        boost: fuelBar(v, say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2),
+        hydrogen: fuelBar(v, say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', .2),
+        quantumFuel: fuelBar(v, say('QT FUEL'), 'vehicle.state.flight.instruments.quantum_fuel', .2),
+        guns: guns ? { ready, count: guns } : null,
+        counts: countermeasures(v),
+        // The drive's state whatever it is doing, for the space slot: QT_WORDS
+        // above only name a jump under way.
+        drive: QT_DRIVE[qtState] ? { word: say(QT_DRIVE[qtState]), ...(quantumModel(v) || {}) } : null,
+        alerts: flightAlerts(v, flight),
       };
     }
-    const bar = (label, key, low) => {
-      if (!has(key)) return null;
-      const ratio = Math.max(0, Math.min(1, Number(v[key]) || 0));
-      return { label, ratio, text: `${Math.round(ratio * 100)}%`, warn: ratio < low };
-    };
-    const counts = [];
-    for (let i = 0; has(`weapons.countermeasures[${i}].type`); i++) {
-      const amount = Number(v[`weapons.countermeasures[${i}].amount`]) || 0;
-      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= 3 });
-    }
+    const bar = (label, key, low) => fuelBar(v, label, key, low);
+    const counts = countermeasures(v);
     // Weapons: how many guns are ready of how many the frame lists.
     let guns = 0, ready = 0;
     /* And each one by name (1.2.141): "1 of 2 ready" says a gun is out, the
@@ -1255,11 +1472,9 @@ window.QwMfd = (() => {
     }
     const on = k => v['vehicle.state.power.' + k] === true;
     const off = QUIET_SYSTEMS.filter(([k]) => v['vehicle.state.power.' + k] !== true).map(([, name]) => say(name));
-    // The hull as 5.0 reports it (1.3.44): amber under half, red under a quarter, where TelemetryWatch calls it.
-    const hullShare = has('vehicle.state.health') ? asShare(Number(v['vehicle.state.health'])) : null;
     return {
       kind: 'power',
-      hull: hullShare && { ...hullShare, level: hullShare.ratio === null ? 'plain' : hullShare.ratio < .25 ? 'danger' : hullShare.ratio < .5 ? 'warn' : 'ok' },
+      hull: hullOf(v),
       // A lamp the game flashes flashes here too (1.3.59), as on the deck.
       lamps: LAMPS.map(k => ({ label: k.toUpperCase(), state: lampState(v['vehicle.state.annunciators.' + k]),
         flash: /_FLASHING$/.test(v['vehicle.state.annunciators.' + k] || '') })),
@@ -1277,6 +1492,48 @@ window.QwMfd = (() => {
       // What the ship picture lights (1.2.84).
       ship: { engines: on('engines'), shields: on('shield_generators'), weapons: on('weapons'), guns, ready },
     };
+  }
+
+  // A fuel or boost level as POWER's rings and FLIGHT's bars draw it; a level not sent is no bar.
+  function fuelBar(v, label, key, low) {
+    if (v[key] === undefined) return null;
+    const ratio = Math.max(0, Math.min(1, Number(v[key]) || 0));
+    return { label, ratio, text: `${Math.round(ratio * 100)}%`, warn: ratio < low };
+  }
+  function countermeasures(v) {
+    const counts = [];
+    for (let i = 0; v[`weapons.countermeasures[${i}].type`] !== undefined; i++) {
+      const amount = Number(v[`weapons.countermeasures[${i}].amount`]) || 0;
+      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= 3 });
+    }
+    return counts;
+  }
+  // The hull as 5.0 reports it (1.3.44): amber under half, red under a quarter, where TelemetryWatch calls it.
+  function hullOf(v) {
+    const share = v['vehicle.state.health'] !== undefined ? asShare(Number(v['vehicle.state.health'])) : null;
+    return share && { ...share, level: share.ratio === null ? 'plain' : share.ratio < .25 ? 'danger' : share.ratio < .5 ? 'warn' : 'ok' };
+  }
+  function shieldsModel(v) {
+    const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
+    /* 5.0 (1.3.44) sends the shield's level and its faces as numbers:
+       the reading the page always lacked. Which face is which was not
+       known then, so they were numbered. The official protos (SDK 5.0.4,
+       types.proto) now say it: "in face order: Front, Back, Left, Right.
+       Count depends on the ship's shield layout: 1 (bubble), 2
+       (front/back) or 4 (quadrant)". A count the protos describe is
+       named (1.4.15); any other stays numbered, as before. Top and
+       bottom are never sent: those two stay as pressed. */
+    const faces = [];
+    for (let i = 0; v && v[`vehicle.state.shields.faces[${i}]`] !== undefined; i++) faces.push(asShare(Number(v[`vehicle.state.shields.faces[${i}]`])));
+    const names = faces.every(f => f && f.ratio !== null) ? SHIELD_ORDER[faces.length] : null;
+    // The hull's own outline is drawn for a spacecraft only: the game's icon
+    // of a ground vehicle is a small side view, which would sit sideways.
+    const kind = v ? v['vehicle.state.type'] : null;
+    const cls = v && kind !== 'GROUND' && kind !== 'GRAVLEV' && kind !== 'BOAT' ? String(v['vehicle.state.class_name'] || '') : '';
+    return { kind: 'shields', powered: power === true ? true : power === false ? false : null,
+      level: v && v['vehicle.state.shields.level'] !== undefined ? asShare(Number(v['vehicle.state.shields.level'])) : null,
+      faces: faces.filter(Boolean).map((f, i) => (names ? { ...f, name: names[i] } : f)),
+      ship: cls || null };
   }
 
   /* BODY (1.2.122): the overlay's You card on the glass. The four gauges are
@@ -1390,7 +1647,8 @@ window.QwMfd = (() => {
     const counts = list => (list || []).map(c => c.label + ' ' + c.value);
     const join = parts => parts.filter(Boolean).join(' · ') || null;
     switch (m.kind) {
-      case 'flight': return join([m.status, m.tiles?.[0] && `${m.tiles[0].value} m/s`, ...(m.modes || []), ...(m.warnings || [])]);
+      // The worst lit lamp with the warnings (1.4.16): PROXIMITY used to be one of them.
+      case 'flight': return join([m.status, m.tiles?.[0] && `${m.tiles[0].value} m/s`, ...(m.modes || []), ...(m.warnings || []), m.alerts?.lit?.[0]?.name]);
       case 'body': return join([m.status, ...(m.warnings || [])]);
       case 'power': return join([m.hull && say('HULL {value}', { value: m.hull.text }),
         m.off || say('All systems on')]);
@@ -1701,8 +1959,7 @@ window.QwMfd = (() => {
     m = { ...m, on: screen };
     let cue = null;
     if (want && want !== m.declined) {
-      // Callouts is a combat page too; a pilot reading it is not moved off it.
-      if (screen === reasonPage(want) || (want === 'target' && screen === 'calls'))
+      if (screen === reasonPage(want))
         return { memory: { ...m, lostAt: null, held: m.held || (screen === 'target' && locked) }, go: null, cue: null };
       const reason = FOLLOW_REASONS[want] || { tick: want, arm: 0, gone: 0 };
       if (switches.includes(reason.tick)) {
@@ -1808,7 +2065,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'calls', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
+  const CALLOUT_STRIP_PAGES = ['target', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -2397,16 +2654,6 @@ window.QwMfd = (() => {
           ['CRACKED', String(fracture.cracked || 0)],
         ];
       }
-      case 'calls': {
-        const live = view.extra?.live;
-        const calls = live?.status?.combat?.callouts || [];
-        if (!live?.enabled) return [['CALLOUTS', say('Live reading is off. Turn it on under Settings → Voice & callouts.')]];
-        if (!calls.length) return [['NOTHING CALLED', say('Identified, hostile and disabled targets are listed here as they are called.')]];
-        return calls.slice(0, 8).map(call => [
-          String(call.kind || 'call').toUpperCase(),
-          call.text,
-          call.at]);
-      }
       case 'map': {
         const plan = view.map;
         if (!plan?.bodies) return [['MAP', plan?.note || say('No system to draw yet')]];
@@ -2426,7 +2673,13 @@ window.QwMfd = (() => {
      because the row that asked "confirm this?" used to scroll away behind the
      list it was asking about. Null anywhere it would say nothing. */
   /* What the Target page draws for a lock: the Garage's picture of the hull
-     when it is named, or the likeliest at 60% (marked as a guess). Which
+     when it is named, or the likeliest at 60% (marked as a guess). The
+     silhouette is the hull's own outline (1.4.48, /api/fleet/outline): its
+     game icon, else the outline traced from its own 3D model, so a hull the
+     files have no picture of - the Constellation Mk V Centaurus, the Hermes -
+     is drawn as itself rather than as the plain mark. Only for target.class,
+     which is a printed name or a guess at 60% or better; a closer call
+     between several hulls has no class and keeps the mark. Which
      picture, and in what order to try them, is targetSteps below. A target
      nothing can name gets a plain ship mark. Every one of those is fixed for
      the hull, so the picture changes when the lock does and not otherwise:
@@ -2439,7 +2692,7 @@ window.QwMfd = (() => {
     const tone = target.stance === 'hostile' ? 'hostile' : 'neutral';
     if (target.class) {
       const cls = encodeURIComponent(target.class);
-      return { kind: 'silhouette', cls: target.class, src: `/api/fleet/icons/${cls}`, paints: `/api/fleet/paints/${cls}`,
+      return { kind: 'silhouette', cls: target.class, src: `/api/fleet/outline/${cls}`, paints: `/api/fleet/paints/${cls}`,
         tone, likely: Boolean(target.likely),
         note: target.likely ? say('Likely hull · not confirmed') : say('Hull as the panel names it') };
     }
@@ -2528,7 +2781,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, targetedWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

@@ -81,6 +81,39 @@ it. Rendered at 1700 px and inside a 360 px frame (headless Chrome will not
 make a window narrower than 500 px, so a 380 px window shot is a crop of a
 500 px layout, not the overlay).
 
+### Performance (1.4.7)
+
+A sixth part of the page, *Performance*, shows `game.debug`: the game's own
+frame rate and frame time, main and render thread times, GPU time, video
+memory used of its budget, ping and packet loss, the server's frame rate and
+hitches, and the shard. 5.0 sends the block only while *Game Telemetry Debug
+Info* is on (Options → Comms, FOIP, VR & Head Tracking, or
+`server.game.telemetry.debug.displayinfo = 1`; default off), refreshed "about
+once per second" (SDK 5.0.4, types.proto and docs/telemetry-service.md).
+
+- **Not sent, not shown.** Without a `game.debug.` path in the frame the card
+  lists nothing and says how to turn the setting on. Each part is a line of
+  its own, because the SDK leaves several out on their own terms: `gpu_ms`
+  "when the renderer reports none", `vram` likewise, `network` "while not
+  connected to a game server", `server` "until the game server has reported
+  its statistics", and the shard while there is none.
+- **Packet loss is the one zero shown.** It sits inside `network` and a zero
+  is never sent, so with a ping in the frame and no loss the loss is 0%,
+  which is what protobuf means by leaving it out. Without the ping there is
+  no loss line either. This is the decoding of the wire, not an estimate,
+  but it has not been seen on a real frame.
+- **No thresholds.** The figures are the game's to read; nothing is coloured
+  or called out, and there is no console tile, which would crowd the Now page
+  for a reading most pilots look at only when something stutters. The
+  Stream Deck's GAME key (1.3.55) already shows the frame rate.
+- The setting is not one of the lines *Add the lines* writes: it is a debug
+  switch with a cost the SDK does not state, so it stays the pilot's choice.
+
+**Unverified:** no 5.0 frame with debug info on has been seen. The decoding
+is the schema's, checked field for field against the SDK's protos by
+`--telemetry-schema` (0 differences, 1.3.52). Checked against the stand-in
+game with `game.debug.*` held on its control port.
+
 ## Builds without it (1.2.112, back on in 1.2.116)
 
 **On again from 1.2.116.** Nicolas, 2026-12-04: "lets push telemetry but I
@@ -221,8 +254,10 @@ One `TelemetryStreamResponse` per tick, each part optional:
 | `force_feedback` | Stick resistance and damping per axis, gunfire and stick shaker |
 | `turret` | Light amplification |
 
-No position, no location, no target, no cargo, no contract. It does not replace
-the log for where the pilot is or what they are doing. Next to the log and the
+On 4.10: no position, no location, no target, no cargo, no contract. 5.0 adds
+a location and one tracked contract (see *What 5.0 adds*), still no position,
+target or cargo; what that means for the log and screen readers is weighed in
+[telemetry-review.md](telemetry-review.md). Next to the log and the
 screen readers it would give exact values: the aUEC balance a wallet reading
 now takes OCR for, the ship the pilot sits in, fuel, and hull and missile
 warnings for callouts.
@@ -322,6 +357,48 @@ Orbituary). The game closed during the last piece, which got no frames.
   countermeasures stayed 48 decoys and 5 noise, `gimbals_locked` stayed true,
   and the outside temperature stayed 21 °C, as every seat was in a hangar or
   a station's air. Health dipped once to 98.954.
+
+**On Star Citizen 5.0**, the app's own recording of 2026-12-20 from 02:19 to
+04:14 UTC (the pilot's evening of 19 December): 132,775 frames, 31,799 of them
+in a ship, an RSI Constellation Mk V Centaurus, from 03:04 to 04:10.
+
+- **Radar altitude is always sent, and is not always a height.** It came in
+  all 31,799 in-ship frames: float.MaxValue in 12,943, about 5.946×10¹⁰ m
+  (59 million km, slowly changing) in 4,779, and a height from 0.66 m to
+  22.6 km in the rest, with one frame of 127 km. Nothing came between 127 km
+  and 59 million km. The 4.10.3 recording above had only ever shown the
+  float.MaxValue marker, so the pages took that as the only "no ground" and
+  printed "59462263.0 km". Since 1.4.20 a radar altitude is a height only
+  under 250 km (`RADAR_CEILING` in `web/mfd-core.js`, and the deck's key):
+  the top of the high tape's largest scale, ten times the highest steady
+  reading, five orders of magnitude under the smallest marker. The marker
+  also came near the ground: twice in 65 minutes, for 0.16 s and 1.15 s,
+  while flying 300 to 500 m over a surface, so the height can blink out for
+  a second on an approach.
+- **Height above sea level** (`altitude`) came in 9,610 frames, from 1.1 to
+  32 km, and was left out of the rest: it is no longer always the marker.
+- **Seen for the first time, and read as the pages expected:** the location
+  hierarchy ("Stanton System > Stanton > microTech > New Babbage"), the
+  jurisdiction (MicroTech, ArcCorp, UEE) and the armistice flag, quantum
+  travel (IDLE, ALIGNING, TRAVELING, COOLDOWN, with destination, ETA and
+  remaining distance in 4,978 frames), operator mode (COMBAT 18,572 frames,
+  QUANTUM_NAVIGATION 14,061), game state and mode (FRONT_END, LOADING,
+  IN_GAME; SC_Frontend, SC_Default; menu open), seat name and crew role
+  (PILOT), heading (31,793 frames), the G meter (current in 23,268, max in
+  31,796), hydrogen and quantum fuel (31,636 each), the shield level
+  (18,058) and four shield faces in every in-ship frame, the doors' open
+  state, and the events ACTOR_ENTER_SEAT (4) and ACTOR_LEAVE_SEAT (2).
+- **Warning lamps are lit most of the time.** At least one was MINOR or
+  MAJOR in 89% of in-ship frames, a MAJOR in 14%. Weapons stood MINOR_ON in
+  78% of them (6 runs, median 151 s, longest 549 s) and shields MINOR_ON in
+  44% (8 runs, median 96 s); thrusters MAJOR_ON came 13 times (median 6.5 s)
+  and proximity MAJOR_ON 19 times (median 3.3 s). Power, HIT and MISL were
+  NOMINAL throughout, cooling OFF, and nothing flashed. Since 1.4.25 a steady
+  caution is news only for its first ten seconds (docs/mfd-mode.md).
+- **Still unseen:** a tracked contract, a crime stat, HIT or MISL lit, a
+  flashing lamp, the hull below 1.0 (it read 1.0 in every frame), a ship with
+  two shield faces or a bubble, a door lock, boost engaged, intoxication, and
+  the death and downed events. None of them occurred or was sent.
 
 **Connections**: each probe shows up in the log as `Client connected (id=N)`.
 A client that goes away is only noticed when there is a frame to send: both
@@ -441,6 +518,13 @@ row in Settings → Callouts.
 | `suit` (ship, 1.2.78) | "Too cold for this suit. …" or "Too hot for this suit. …" (three lines each, in turn, since 1.2.96) | the outside reading beyond the worn suit's range | after 20 s back within range |
 | `hydration` (ship, 1.2.95) | one of three lines, in turn | `thirst` below 0.25 of its max | after it goes back above 0.50 |
 | `nutrition` (ship, 1.2.95) | one of three lines, in turn | `hunger` below 0.25 of its max | after it goes back above 0.50 |
+| `hull` (combat, 1.3.44) | "Hull critical" | 5.0's `vehicle.state.health` below 0.25, never for a figure above 1 | after it goes back above 0.40, or in another ship |
+| `countermeasures` (combat, 1.3.67) | "Decoys low", "Noise low" | `weapons.countermeasures` of that type down to 3 or fewer, once this ship has carried more | after it goes back above 3 (a resupply), or in another ship |
+| `crime` (ship, 1.4.9, starts off) | the new level's line, or "Crime stat cleared." | 5.0's `actor.state.crime_stat` rising, or back to 0, within one jurisdiction | on every change; a new jurisdiction is taken in silently |
+| `armistice` (ship, 1.4.9, starts off) | "Entering armistice zone." | `actor.state.location.armistice_zone` true after a frame with the pilot and no flag | after 10 s outside |
+| `quantum-arrival` (ship, 1.4.9, starts off) | "Quantum arrival." | `quantum_travel.state` leaving TRAVELING with the ETA last seen at 15 s or under | on the next jump |
+| `quantum-fuel` (ship, 1.4.9, starts off) | "Quantum fuel low." | `quantum_fuel` below 0.20, the MFD's amber line | after it goes back above 0.30, or in another ship |
+| `contract-ending` (missions, 1.4.9, starts off) | "Contract ends in under ten minutes." | the tracked contract's `ends_at_unix_ms` 10 minutes or less away, by the frame's game clock | once per contract and deadline |
 
 - **Any lit level counts.** Which level the game shows for a real lock or a
   real hit has not been seen: HIT and MISL stayed NOMINAL on the one real
@@ -457,6 +541,15 @@ row in Settings → Callouts.
   were added to the af_bella pack by `make-pack.mjs` with an empty names list,
   so only those three were recorded: 0.81, 0.94 and 0.90 s, beside "Missile
   inbound" at 0.94. A test fails if a telemetry callout has no clip.
+- **"Hull critical" went unrecorded for 22 versions.** The clip test listed
+  its kinds by hand and 1.3.44 did not add `hull`, so it was said in the
+  Windows voice. The test now reads `TelemetryWatch.Kinds`. 1.3.67 recorded
+  it with "Decoys low" and "Noise low": 0.79, 0.80 and 0.70 s.
+- **Countermeasures are low at three.** That is where the MFD rings and the
+  deck's Decoys and Noise keys already turn amber. The stream gives a count
+  and no capacity, so a fraction of the load would need the app to have seen
+  the ship spawn. The Hull B took off with 48 decoys and 5 noise on
+  2026-11-29; a ship that never shows more than 3 is never called low.
 
 Checked against the mock: through its missile, "Missile inbound" was said
 exactly once, and with the missile row switched off it was noticed but not
@@ -470,6 +563,80 @@ controls.", "Oxygen low. Did you forget your helmet again?". Every oxygen
 line opens with "Oxygen low." so the warning is in the first two words. The
 nine clips were recorded with `make-pack.mjs`, 2.2 to 3.7 s each, and a test
 fails if any line has no clip.
+
+### Callouts with a sense of humour (1.4.9)
+
+Five callouts from the 2026-12-19 review, and Nicolas on the same day:
+"make some of those callout funny, specially like crime stats". They are in
+the table above as `crime`, `armistice`, `quantum-arrival`, `quantum-fuel`
+and `contract-ending`.
+
+- **They start off.** Every callout before them is on until switched off
+  (`LiveScreenSettings.Muted`). These carry `OffAtFirst` and are heard only
+  once ticked, kept in a list of their own, `Heard`, so a settings file saved
+  before they existed reads them as off. Hydrogen low was already a callout
+  (1.2.74) and stays as it was, on and plain.
+- **Playful lines**, a switch at the top of Settings → Callouts, on unless
+  turned off. On, each call picks one of three lines at random, never the
+  one it said last time. Off, it says the plain fact. The danger calls (hull,
+  missile, hits, countermeasures, oxygen) are not touched and stay plain.
+- **The fact comes first.** Every playful line opens with the plain one, so
+  "Crime stat two" lands before the joke does; a test holds every line to
+  that.
+- **Crime stat by level.** A wink at one, mock alarm at four and five. A
+  level above five is said as five. types.proto calls the rating the one "in
+  the jurisdiction the player is in", so crossing into another jurisdiction
+  changes the figure with nothing done; that change, and the first figure
+  seen, are taken in silently. Going down is not said until it reaches zero.
+- **Armistice** is said only after ten seconds outside a zone, so spawning in
+  a station is not "entering" one and a zone's edge is one call. Outside is a
+  frame with the pilot in it and no flag, since protobuf never sends a false.
+- **Quantum arrival** is TRAVELING given up with the ETA last seen at 15 s or
+  less. The SDK says the ETA "clears early if the travel ends early", so a
+  jump dropped with minutes to go is not called an arrival.
+- **The contract** is the one `ContractMemory` keeps (1.4.5), and its end is
+  measured against the frame header's game clock, which the deadline is set
+  on, falling back to this PC's clock when the header has none.
+
+The lines, all in `CalloutLines` (src/Quantumwake.Data/CalloutLines.cs):
+
+| Callout | Plain | Playful |
+|---|---|---|
+| Crime stat up to 1 | Crime stat one. | Crime stat one. Somebody noticed. Act natural.<br>Crime stat one. Just a little paperwork, nothing to worry about.<br>Crime stat one. A small smudge on a spotless record. |
+| Crime stat up to 2 | Crime stat two. | Crime stat two. That is no longer a misunderstanding.<br>Crime stat two. Security has learned how to spell your name.<br>Crime stat two. Maybe stop doing whatever that was. |
+| Crime stat up to 3 | Crime stat three. | Crime stat three. Your face is on a poster now. Not a flattering one.<br>Crime stat three. You are officially somebody's paycheck.<br>Crime stat three. Landing at a city is now a bold choice. |
+| Crime stat up to 4 | Crime stat four. | Crime stat four. This is the part where the sirens start.<br>Crime stat four. Bounty hunters are clearing their calendars for you.<br>Crime stat four. Your mother would be very disappointed. |
+| Crime stat up to 5 | Crime stat five. | Crime stat five. Alarm, alarm. Certified menace on board.<br>Crime stat five. Every gun in the system would like a word.<br>Crime stat five. Congratulations, you are the main event. |
+| Crime stat cleared | Crime stat cleared. | Crime stat cleared. Nobody needs to know about any of that.<br>Crime stat cleared. Welcome back to polite society.<br>Crime stat cleared. Your record is spotless. Officially. |
+| Armistice | Entering armistice zone. | Entering armistice zone. Weapons are now strictly decorative.<br>Entering armistice zone. Play nice, everyone is watching.<br>Entering armistice zone. Holster the attitude, pilot. |
+| Quantum arrival | Quantum arrival. | Quantum arrival. Please keep your limbs inside the ship.<br>Quantum arrival. Hope you enjoyed the light show.<br>Quantum arrival. Wake up, pilot, we are here. |
+| Quantum fuel low | Quantum fuel low. | Quantum fuel low. Long jumps are now a matter of faith.<br>Quantum fuel low. Refuel before it becomes a very long walk.<br>Quantum fuel low. The next jump may be a short one. |
+| Contract ending | Contract ends in under ten minutes. | Contract ends in under ten minutes. The client is tapping their watch.<br>Contract ends in under ten minutes. Less sightseeing, more delivering.<br>Contract ends in under ten minutes. Clock is ticking, pilot. |
+
+**To change a line**, edit it in `CalloutLines`, add the new text to the
+phrase list in `tools/voice-pack/make-pack.mjs` and run the recorder as for
+1.3.67's clips (an empty names list records only what is missing). Until it
+is recorded the line is said in the Windows voice, and
+`Every_telemetry_callout_has_a_row_and_a_recorded_clip` fails, which is the
+reminder. The 40 clips here were recorded on 2026-12-19 in the af_bella
+voice, 0.9 to 4.5 s each, 704 KB together.
+
+Checked against the stand-in game, with values held on its control port and
+the server's own log of each callout raised: crime stat 0 to 2 to 5 said the
+two and five lines; clearing the hold, which dropped the jurisdiction for a
+moment, said nothing, as a jurisdiction change should; 3 to 0 in one
+jurisdiction said "Crime stat cleared. …"; with Playful lines off, 0 to 1
+said "Crime stat one."; the armistice flag after a stretch outside said
+"Entering armistice zone. …". **Against the real game** (the recording of
+2026-12-20, 132,775 frames): the jurisdiction is steady within a zone
+(MicroTech for 97 minutes, ArcCorp 10, UEE 6.5, three changes and no
+flicker); the armistice flag changed 22 times with no stretch under 5 s, so
+it does not flicker at a zone's edge; COOLDOWN came 5 times, median 0.8 s,
+longest 9.4 s; the ETA ran down to 0.0 before TRAVELING ended on all 6
+jumps, so the 15 s line is reached; and `quantum_fuel` is sent on 5.0, in
+31,636 of 31,799 in-ship frames. **Still unseen:** `crime_stat`, never sent
+that evening because no crime stat occurred, so whether it follows the HUD
+figure frame by frame is open.
 
 What the gauges do, from the 130 minutes recorded on 2026-11-29 (one
 reading per minute of recording, first and last frame of each piece):
@@ -555,6 +722,69 @@ The first check this is for: on 2026-11-29 telemetry read 10,477,490 while
 the morning's screen reading was 10,500,376, with no log line between. That
 22,886 is the kind of move this lists. What it was is still unknown.
 
+### Earning rate and money by day (1.3.83)
+
+The trading rate on Now divides commodity profit by in-game hours, because
+commodity trades are the only income the logs write. The balance has
+everything: on 2026-12-13 it rose 6,366,000 with no trade in the log to
+explain it. So since 1.3.83 the store also keeps **streamed spans**, the
+stretches the balance was being reported (a silence over two minutes ends
+one), and `BalanceRates` works from them:
+
+- **Earning rate** = what the balance did inside streamed spans ÷ their
+  hours. The balance at a span's start is the last point at or before it, so
+  money moved while the stream was off (the next span's first point) is left
+  out rather than credited to an evening it was not earned in. It is net:
+  repairs and fines are subtracted, and cargo not yet sold counts as spent.
+  Since 1.4.6 a second in the main menu, a loading screen or Arena
+  Commander is not a streamed second, where 5.0 says so (below, *The game's
+  own state*). Over the last 30 days once there are 30 streamed minutes, all time
+  otherwise; under half an hour Now keeps the trading rate. When it leads,
+  Now calls the card *Earning rate*, shows trading alone beneath it, and a
+  spending stretch reads below zero rather than being hidden.
+- **The goal** counts down from the balance: `toGo` = target − balance, and
+  the hours are of play at the earning rate. Without the balance it stays
+  target ÷ trading rate, as before.
+- **Money by day** on the Ledger, newest first: net, in, out, streamed hours
+  and per hour. A span is filed under the local day it started. Days from
+  before 1.3.83 add up the changes within the day and have no hours, since
+  an unchanged hour left no trace; the change carried in from the day before
+  is left out, as when it happened is not known. On this install the 240
+  points give 13 such days, from −6,951,244 on 2026-11-30 to +6,202,608 on
+  2026-12-13, the same figures as a count straight from the file.
+
+### The Ledger's money section (1.4.1)
+
+`/api/ledger/money?days=N` (`MoneyStats`), on the Ledger under Cash on hand,
+over the Ledger's own period:
+
+- **Every change put down to a source.** `WalletMoves.Explain` matches each
+  balance change to ledger lines as the unlogged list always did (one, two or
+  three lines within 20 s), and keeps the kinds: *Cargo sold*, *Contract
+  paid*, *Cargo bought*, *Item bought*, and what they leave as *Not in the
+  log*. The unlogged list is now built from the same pass. Not in the log is
+  shown as such, not guessed into a kind: coming in it is contracts that write
+  no payout line, bounties and refunds; going out, repairs, fines, fees and
+  purchases the parser does not know.
+- **Counted** by the earning rate's rule: changes inside a streamed span, and
+  before spans, changes within one local day.
+- Tiles for net, in, out, per streamed hour and the best day; the balance as
+  a stepped line (it holds until the next change) with a crosshair; bars for
+  where it came from and went; the largest single gain and cost and the worst
+  day; weeks from Monday; sessions, a span of five minutes or more, with its
+  net, length, rate and main source; and money by day.
+- Fills are `#22a9d6` in and `#d27f1c` out, the nearest steps of the app's
+  cyan and amber that pass the dataviz checks on `--panel` (#0a121c):
+  lightness 0.48-0.70, colourblind ΔE 23. The app's own `--cyan` and
+  `--amber` sit above the band for fills.
+
+On this install's 240 points, all time: net −3,653,110, the same as the 13
+day nets added up; 26,008,039 in, 17,213,436 of it cargo sold and 8,794,603
+not in the log; 29,661,149 out, 13,276,024 not in the log over 139 changes,
+13,004,260 cargo bought, 3,380,865 items. The biggest single gain was
++4,953,312 for Iron · 1456 SCU on 2026-12-17, bought for 4,064,633 an hour
+before.
+
 ## The ship you are in (1.2.76)
 
 The log knows the ship last retrieved, which is not always the one flown: a
@@ -616,7 +846,7 @@ before.
 | `vehicle.state.master_mode.mode`, `.spooled` | NAVIGATION / SCM / STEALTH, bool | FLIGHT: NAV, SCM or STEALTH beside FLYING |
 | `vehicle.state.quantum_travel.*` | state (OFF IDLE ALIGNING TRAVELING COOLDOWN), spool and calibration ratios, destination id and name, ETA s, remaining distance (double, m) | FLIGHT: a QT line while aligning, travelling or cooling down |
 | `actor.state.crime_stat` | uint32 | FLIGHT and BODY: CS n in amber |
-| `actor.state.operator_mode`, `.location`, `.tracked_contract`, `.player_name` | enum, message, message, string | decoded, not shown yet |
+| `actor.state.operator_mode`, `.location`, `.tracked_contract`, `.player_name` | enum, message, message, string | Stream Deck keys (Location, Mission, Pilot) and Follow Me since 1.3.55-71; not yet on Now, see [telemetry-review.md](telemetry-review.md) |
 
 What is not known, because no 5.0 frame has been seen (the PTU stream was off
 when last tried):
@@ -680,6 +910,23 @@ CIG's docs set three rules for actions:
   Options → Comms, FOIP, VR & Head Tracking or with
   `server.game.telemetry.trigger.actions.enabled = 1` in user.cfg.
 
+**The list comes whole with the switch off.** On 2026-12-19 the game on build
+5.0.205.33738 answered `ListTriggerableActions` with 191 actions, 5 of them
+holdable (`foip_viewownplayer`, `v_ifcs_speed_limiter_down`,
+`v_ifcs_speed_limiter_up`, `v_invoke_ping`, `v_scanning_trigger_scan`), every
+door action among them, while user.cfg had `server.game.telemetry.enabled = 1`
+and no actions line, and the game had never run a press for the app. So the
+list says what the game *can* run, never that it will. Since 1.4.21 nothing
+treats a listed command as needing no key until the game has run one press on
+the installed build (`GameRoute.Runs`, the same proof the Pressed by the game
+card already waited for).
+
+What `TriggerGameAction` answers with the switch off is still unseen. The app
+assumes it is a refusal that sends the press to the key (FAILED, or anything
+that is not MAP_INACTIVE, RATE_LIMITED or FILTERED). Before any proof it then
+says Game Telemetry Actions is probably off; the stand-in game answers FAILED
+for it unless the bench is told otherwise.
+
 Settings → Game telemetry offers that line on its own button. *Add the lines*
 never adds it, because reading the game and pressing things in it are two
 separate permissions. *Take them out* removes it with the rest.
@@ -723,6 +970,290 @@ does, is in [stream-deck.md](stream-deck.md#presses-through-the-game-1354).
 The stand-in game (below) offers eight actions taken from our own presets,
 not the game's list. It answers UNKNOWN_ACTION and HOLD_NOT_ALLOWED as the
 docs describe.
+
+### The list is not in the game files (1.4.3)
+
+The game's list of actions can be had only by asking the running game, so
+the app reads it as soon as the stream is up (docs/stream-deck.md). Looked
+for on 19 Dec, against LIVE 5.0.205.33738:
+
+- **No data record.** `SGameTelemetryConfig` and the message "Allowlisted
+  action '$$' not found in map '$$'" are in the exe. Game2.dcb has no
+  telemetry struct but `SLocalPlayerTelemetryParams`, and Data.p4k's only
+  telemetry files are four small analytics levels under `Libs\Telemetry`.
+- **No table in the exe.** 723 action names sit together there, but they
+  include `v_attack_all` and `v_target_lock_selected`, which the allowlist
+  excludes. It is every action the game knows, not the ones it runs for an
+  application.
+- **The exe shows two more settings:** `server.game.telemetry.trigger.debounce.ms`
+  ("Minimum interval (ms) between repeats of the same triggered action"), and
+  a console command `gt_trigger <action_id> [hold_ms]`.
+
+## The logbook (1.4.2)
+
+**The lamps in the lists (1.4.25).** On the first real 5.0 evening the
+`lights` topic was 107 of the logbook's 247 lines, nearly all a steady
+caution coming and going, printed raw ("Warning lights: wpn MINOR_ON"). The
+file still keeps every change. The Telemetry page's logbook now shows only a
+warning coming on, a lamp turning MAJOR or starting to flash, in words
+("Proximity came on"): 38 lines that evening, proximity 19, thrusters 13,
+shields 5, weapons 1. Tonight so far keeps only a missile or hit warning, or
+anything flashing, none of which came that evening (`logbookWarnings` in
+`web/app.js`).
+
+**The evening's one missile (1.4.38).** "None that evening" was the first
+day's file. The second, `logbook-2026-12-20.jsonl` (267 lines, the hours
+after midnight UTC of the same session), has one: `misl MAJOR_ON` at
+05:31:31.1 UTC by Comm Array ST2-28, flashing from 05:31:31.6, all lamps out
+at 05:31:37.2. Decoys went 96 to 94 at 05:31:36.5 and noise 10 to 8 at
+05:31:37.2, so both were fired, not only noise. Tonight so far tells it as
+one sentence; see the Now page in `docs/interface.md`.
+
+**A warning held two seconds (1.4.28).** Read whole the next day, the same
+evening's recording (21:19 to 00:34 local, 224,303 frames) has proximity
+lit MAJOR 41 times, a median 0.8 s each, 24 under a second, and 20 of the
+40 relit within 2 s of going out. It also has the first missile seen in a
+real stream: at 05:31:31.1 UTC `misl` went MAJOR_ON, MAJOR_FLASHING half a
+second later, and NOMINAL at 05:31:37.2, while the pilot fired two noise
+charges (NOISE 10 to 8); shields went MAJOR, MINOR and NOMINAL inside a tenth
+of a second at 05:31:34. `flightAlerts` now keeps a warning up for
+`WARNING_HOLD` (2 s) after the game last showed it, including while the lamp
+sits at a caution. Played back through `flightStep` at ten steps a second,
+the evening's proximity warnings appear 21 times instead of 39, thrusters
+25 instead of 26, the missile once either way. The logbook lines above are
+unchanged; the file still keeps every change. HIT never lit, and the tracked
+contract and crime stat were never sent once in the 3 h 15.
+
+**"Pull up" (1.4.30).** `TelemetryWatch.TerrainCloses` says it when the ship
+sinks at 30 m/s or more and would need over 0.75 g to stop before the ground:
+`vertical_speed_indicator`² ÷ (2 × `radar_altitude`). Seconds-to-impact was
+tried first and is useless: all ten landings in the 2026-12-19 recording pass
+under five seconds at walking pace. The figures that set the rule, from that
+recording's 69,600 in-ship frames:
+
+- Both are metres: over 18.9 s (03:22:20 to 03:22:38 UTC) the radar altitude
+  fell 1,402 m, 74.2 m/s, against a mean vertical speed of −74.1.
+- The firmest approach, 67 m/s down at 495 m with the gear coming out, needed
+  0.47 g. Under 275 m no landing sank faster than 28.1 m/s; all ten touchdowns
+  passed under five seconds to impact.
+- Replayed at the callout service's 150 ms, the evening says nothing at
+  0.75 g or at 0.5 g with the 30 m/s floor; at 0.4 g it speaks once.
+- Radar altitude jumps: 2,122 m to 495 m in one second over a structure, and
+  21.7 m for a single 50 ms frame on leaving quantum (04:04:59.81 UTC),
+  between FLT_MAX and 5.9e10. So the condition must hold 300 ms, and anything
+  past 250 km is not a height (1.4.20).
+- Far from a body the vertical speed equals the speed, signed (−629 m/s at
+  04:05:12 UTC with no ground under 250 km), which is why the ceiling matters.
+
+**On the glass too (1.4.42).** `QwMfd.terrainCloses` and `terrainStep` in
+`web/mfd-core.js` are the same rule with the same two figures, kept in
+`flightStep`'s memory: held 300 ms before it shows, kept up `WARNING_HOLD`
+(2 s) after the last frame inside. `flightAlerts` puts PULL UP first in its
+lit list, flashing, so FLIGHT's band, the cockpit display and the Now panel
+all show it; it is never shown without the memory, since the game lights no
+lamp for it. `WarningLampTests` hold the page to the voice's figures (the
+six points of the 03:22 UTC approach show nothing; the 21.7 m blip shows
+nothing). Rendered on a stand-in frame at 520 m sinking 104 m/s.
+
+**The hold is a height seen to fall, not a time spent looking (1.4.52).** A
+pre-release review found the 300 ms was counted in looks. The callout service
+looks every 150 ms at the newest frame, and a frame stays the newest for 2 s
+after the stream stalls (`TelemetryService.FreshFor`), so the one 21.7 m frame
+followed by a stall of 0.45 s - the game streaming a planet in on leaving
+quantum - was three looks inside and a spoken "Pull up". On the pages the Now
+page steps each reading on its 500 ms poll and again on its 1 s tick: the same
+frame stepped at 0 and 400 ms showed PULL UP for two seconds (reproduced in
+node). Three things changed, the same in `TelemetryWatch` and `terrainStep`:
+
+- The hold runs from the first reading inside to a later reading that is
+  *lower*. The same reading seen again counts for nothing.
+- Lower by at least half of what 30 m/s covers in that time. A ship sinking
+  35 m/s down a slope with a steady 50 m under it is 1.25 g by the vertical
+  speed alone and is not a dive; neither is a height creeping down 1 m/s.
+- A reading higher than the last starts the hold again, and so does a gap in
+  the stream: a dive begun before a loading screen used to fire on the first
+  frame after it.
+
+Not changed, and still as written above: the rule reads vertical speed and
+height only. A steep descent from orbit trips it by design (1,300 m/s down at
+100 km needs 0.86 g), and it has still never fired against the real game.
+
+Not seen yet: a real crash, so the warning has never fired against the game.
+The stream has no pitch and no terrain ahead; level flight into a hillside is
+not warned of. What a hull can brake at is not sent, so 0.75 g is one pilot's
+evening, not a ship's thrust.
+
+**The seat card in words (1.4.31).** The Now page's older *In the seat*
+card still printed the server's lamp names ("Warning lights: MISL flashing,
+SHLD, WPN"). It now goes through `flightAlerts` like everything else
+(`seatLampAlerts` and `lampSentence` in `web/app.js`): with the frame to hand
+it uses the flight memory, so the steady caution and the two-second hold
+apply; without it (the overlay with no instruments card) the server's
+`warnings` are put back as the lamp states they were read from and said with
+no memory. The overlay strip's lamp item ("MISL") and the Telemetry page's
+Warnings line use the same words.
+
+Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
+shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
+
+| Topic | From | Example |
+|---|---|---|
+| `game` | `game.state`, `game_mode`, `menu_open` (5.0, 1.4.6) | `in game · SC_Default · menu open` |
+| `ship` | `vehicle.state.class_name` | `ANVL_Hornet_F7C_Mk2` |
+| `seat` | `actor.state.locomotion`, `crew_role` | `SEATED · PILOT` |
+| `mode` | `actor.state.operator_mode` (5.0) | `MINING` |
+| `place` | `actor.state.location.hierarchy` (5.0), outermost first | `Stanton > ArcCorp > Area18` |
+| `law` | jurisdiction and `armistice_zone` (5.0) | `ArcCorp · armistice` |
+| `quantum` | `vehicle.state.quantum_travel` state and destination (5.0) | `TRAVELING to Hurston` |
+| `contract` | `actor.state.tracked_contract` (5.0) | title, giver, n/m, objective, end |
+| `crime` | `actor.state.crime_stat` (5.0) | `2` |
+| `lights` | the ten annunciators, those not off or nominal; the lists show less (1.4.25, below) | `misl MAJOR_FLASHING` |
+| `countermeasures` | `weapons.countermeasures` amounts | `DECOY 46 · NOISE 5` |
+
+**The contract is remembered, not read per frame (1.4.5).** The game sends
+`ActorContract.details` once per revision, "in the first frame of that
+revision or shortly after"; every other frame carries the revision alone, and
+the SDK says to "keep the last details received" (types.proto, 5.0.4). The
+logbook (1.4.2), `--telemetry-check` (1.3.82) and the console (1.4.4) each read
+the details off every frame, so a contract would have shown for one frame in
+twenty a second and the logbook would have written "(no title)" after it.
+`ContractMemory` now keeps them: one per reader that sees every frame, and a
+new one per connection, since each connection is sent them afresh. A new
+revision whose details have not arrived keeps the last ones. The deck's
+mission key (1.3.55) already did this. Found by reading the proto against our
+readers, before any real 5.0 frame was seen. `details.contract_id`, "stable
+across accepts of the same contract", is kept too, for naming what paid.
+
+and every event (`ACTOR_DEAD`, `ACTOR_DOWNED`, ...). Gauges that move every
+frame are left out. The 5.0 rows are written as soon as the game sends them;
+nothing gates them, so tonight's recording only confirms what will already
+be in the logbook.
+
+- **Where:** `telemetry-logbook/logbook-<local day>.jsonl` in the app's
+  folder, one JSON line per entry `{at, topic, value}`, appended and flushed
+  as it goes. A line cut short by a crash is skipped on reading.
+- **Stretches:** a silence over two minutes (the wallet's span gap) writes
+  `stream off` at the last frame; the next frame writes `stream on` and says
+  every topic afresh. A topic never sent since the stream opened is not
+  written; a topic the game stops sending is written as null ("no longer
+  sent").
+- **Size:** against the mock's 130 s flight, 19 lines and 1,641 bytes in the
+  first 100 s: spawn, into the Hornet, gear and thruster warnings, the
+  missile warning, two decoys (48 to 46), the hits with shields down.
+- **Read back:** `/api/telemetry/logbook?days=N` (1 to 90), newest first, at
+  most 1,000, with `cut` saying when there were more; `&since=<Unix ms>`
+  (1.4.52) gives everything from a moment on instead, up to 20,000, which is
+  how Tonight so far reads an evening. *Flight → Telemetry → Logbook* lists them. Leaving a ship
+  shows as one line: lights and countermeasures going with it are folded
+  into "ship no longer sent".
+
+It is the history the next features read: money by activity, contracts
+named against balance jumps, hours by ship and place.
+
+## The game's own state (1.4.6)
+
+5.0 added a `game` block that the SDK's types.proto calls "always present":
+`state` (FRONT_END for the main menu, LOADING, IN_GAME), `menu_open` ("true
+while the pause menu is open") and `game_mode`, "for example SC_Default or
+EA_Duel". Until 1.4.6 one Stream Deck key read it. `GamePhase` now reads it
+for everything below.
+
+**What sends it today.** Nothing that has been seen. The 4.10 stream had no
+field 9 at all: the on-foot sample carried `actor` alone and the ship sample
+`vehicle`, `weapons` and `actor` (above). The stand-in game sends no `game`
+block either, and models 4.10 by sending nothing at all in menus. 5.0 is
+expected to keep streaming through menus and loading screens, which is what
+made this worth doing: without it the page would sit on the last place and
+ship as if frozen.
+
+**Mode names**, from the string table of the LIVE `StarCitizen.exe` on this
+machine: `SC_Default` (the universe), `SC_Frontend` (the main menu), and 28
+`EA_` modes (the names that appear three times each in the string table; the other
+`EA_` strings, such as `EA_Timer_Tick`, appear once and read as sounds and
+messages), whose names are Arena Commander's, Star Marine's and the
+races': `EA_Duel`, `EA_FreeFlight`,
+`EA_VanduulSwarm`, `EA_PirateSwarm`, `EA_SquadronBattle`, `EA_Elimination`,
+`EA_TheatersOfWar`, `EA_GravRace`, `EA_ClassicRace`, the twelve
+`EA_ExperimentalMode_n` and more. So `EA_` means not the universe. A name the
+app has not met counts as the universe, so a renamed mode does not lose an
+evening.
+
+Where it is used:
+
+- **The earning rate's hours** (`TelemetryWalletStore`): a second counts as
+  streamed play only when the game is not in the main menu, not loading and
+  not in an `EA_` mode. Such a second still records the balance, but it closes
+  the open span, so the next second of play opens a new one rather than the
+  two-minute gap bridging a trip to the menu. When the main menu sends no
+  balance at all, the span is closed anyway (`OutOfPlay`). Money that moves
+  outside play is kept as a point and left out of the rate, as money moved
+  with the stream off always was.
+- **The pause menu counts as play.** The universe does not stop while it is
+  open: a quantum jump, a refinery job or a cargo timer carries on. The log's
+  own in-game hours, which the trading rate divides by, count it too, so the
+  two rates keep the same clock. "Menu time is left out" on the trading card
+  means the main menu, and still does.
+- **Now.** The console says *Main menu* or *Loading* where the place goes,
+  with a MAIN MENU or LOADING chip, instead of the last place and ship. The
+  top bar's mode line and the Flight ribbon say the same. The pause menu adds
+  a MENU OPEN chip and changes nothing else. An `EA_` mode adds an
+  ARENA · <mode> chip (`EA_VanduulSwarm` reads *Vanduul Swarm*). The overlay
+  strip's first line says Main menu or Loading.
+- **The logbook** has a `game` topic: `front end · SC_Frontend`,
+  `loading`, `in game · SC_Default · menu open`. The Logbook list reads
+  SC_Default as "universe". Opening and closing the pause menu writes a
+  line each time.
+
+Without the block every one of these reads as before, and a closed game is
+closed whatever its last frame said.
+
+Checked against the stand-in game, with values held over its script on the
+control port: `/api/now` read `game` as null with nothing held; with
+`game.state = FRONT_END`, `game_mode = SC_Frontend` it read
+`countsAsPlay: false`; with IN_GAME, `EA_Duel` and `menu_open` it read
+`arena: true`; the logbook wrote `front end · SC_Frontend`,
+`in game · EA_Duel · menu open`, then null when the hold was cleared.
+**Against the real game** (2026-12-20): 5.0 sends the block in the main
+menu, FRONT_END with SC_Frontend for 183 frames (9.5 s) before the first
+load. `actor.state.uec_balance` does not come with it there, nor in 1,602 of
+the 1,662 LOADING frames. LOADING lasts long enough to see: two loads, one of
+99 s. `menu_open` was true for one stretch of 69 s. **Still unseen:** whether
+it covers mobiGlas or only the Esc menu; nothing in the frame says which was
+open.
+
+## Recording it (1.3.81)
+
+*Settings → Game telemetry → Record the stream to a file* keeps the
+stream in `telemetry-recordings/telemetry-<local time>.qwtel` in the app's
+folder, so an evening of 5.0 can be read afterwards. It exists because the
+feature review ([telemetry-review.md](telemetry-review.md)) found that no 5.0
+frame had been looked at, and the CLI probe needs a console open beside the
+game.
+
+- **The file** starts `QWTEL1\n`, then per frame the Unix milliseconds
+  (8 bytes), the length (4) and the message as the game sent it, all
+  little-endian (`TelemetryRecording`). Undecoded, so a field this build's
+  table lacks is still in the file. `--telemetry-replay` reads it and the
+  CLI's untimed files alike, and labels each change with its UTC time,
+  Game.log's clock.
+- **Thinned** (`TelemetryThinning`): kept are the first frame, any frame
+  with an event, any whose sections or non-float values changed, and one a
+  second otherwise. Against the mock's flight, 74 of about 1,150 frames in
+  72 s, 30,627 bytes, with every gear and lamp change at its own time.
+- **Read against the review** with `--telemetry-check <file>` (1.3.82,
+  `TelemetryCheck`): location, quantum travel, events, operator mode, the
+  tracked contract, the seat and the balance, each when it changed, merged
+  with the Game.log events of the same minutes (`--log <file>`, or the
+  install's log and backups) into one timeline, `T` for telemetry and `L` for
+  the log. A field the table does not know is listed first: it means the
+  game's schema moved on. Against the mock, whose 4.10-shaped stream sends
+  none of the 5.0 fields: 95 frames, every 5.0 topic `(not sent)`, the seat
+  and two events.
+- **Its own switch** in `telemetry-recording.json`, not in the telemetry
+  settings, whose changes remake the connection. One file per recording,
+  opened at the first frame, closed when switched off; it stops itself at
+  512 MB. The file being written cannot be deleted from the card; nothing
+  outside the folder can be named.
 
 ## The mock
 

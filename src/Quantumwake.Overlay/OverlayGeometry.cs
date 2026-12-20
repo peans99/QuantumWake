@@ -60,7 +60,10 @@ internal sealed record OverlayGeometry(
     /// True when the window would land on a screen that still exists. Monitors
     /// get unplugged, and a remembered position on a missing one is invisible.
     /// </summary>
-    public bool IsOnScreen()
+    public bool IsOnScreen() => Reachable(Left, Top, Width);
+
+    /// <summary>The same test for any window: the cockpit display's too.</summary>
+    public static bool Reachable(double left, double top, double width)
     {
         var virtualLeft = System.Windows.SystemParameters.VirtualScreenLeft;
         var virtualTop = System.Windows.SystemParameters.VirtualScreenTop;
@@ -70,9 +73,9 @@ internal sealed record OverlayGeometry(
         // Require a reasonable slice of the title area to be reachable.
         const double margin = 80;
 
-        return Left + margin < virtualRight
-            && Left + Width - margin > virtualLeft
-            && Top + margin < virtualBottom
-            && Top + 30 > virtualTop;
+        return left + margin < virtualRight
+            && left + width - margin > virtualLeft
+            && top + margin < virtualBottom
+            && top + 30 > virtualTop;
     }
 }

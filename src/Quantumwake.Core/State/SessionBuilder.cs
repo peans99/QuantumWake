@@ -35,6 +35,12 @@ public sealed class SessionBuilder
     private readonly HashSet<string> _notificationIds = [];
     private readonly List<LocationVisit> _locations = [];
     private readonly List<QuantumJump> _jumps = [];
+
+    /// <summary>
+    /// Ids of party members' markers seen this session. Kept after the marker
+    /// streams out: the id still names the same member's marker.
+    /// </summary>
+    private readonly HashSet<string> _partyMarkers = new(StringComparer.Ordinal);
     private readonly List<TimelineEntry> _timeline = [];
     private readonly List<PurchaseRecord> _purchases = [];
     private readonly List<CommodityTrade> _trades = [];
@@ -263,6 +269,10 @@ public sealed class SessionBuilder
 
             case QuantumRouteEvent route:
                 RecordJump(ev.Timestamp, route.Origin, route.Destination);
+                break;
+
+            case PartyMarkerEvent marker:
+                _partyMarkers.Add(marker.MarkerId);
                 break;
 
             case ContractEvent contract:
@@ -687,7 +697,13 @@ public sealed class SessionBuilder
             ? _jumps.Count - 1
             : null;
 
-        Timeline(at, "quantum", $"Quantum to {destination.DisplayName}", origin?.DisplayName);
+        // A party member's marker is said as one rather than as its number. The
+        // jump itself keeps the id: it is a person's position, not a place, and
+        // the place beliefs read jumps. The marker streams in when the party
+        // forms, well before a jump to it (14 minutes on 2026-12-19), so a
+        // marker seen only after its jump is left as the number it was.
+        var said = _partyMarkers.Contains(destination.RawId) ? "a party member" : destination.DisplayName;
+        Timeline(at, "quantum", $"Quantum to {said}", origin?.DisplayName);
     }
 
     private void RecordNotification(NotificationEvent notification)

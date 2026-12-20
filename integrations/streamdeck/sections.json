@@ -1,0 +1,139 @@
+{
+  "_": "Folders that are not Quantum Wake's own (1.4.39). 'categories' (1.4.46) are the fixed list a folder belongs to, the way the app already divides its own folders: each gives its folders their colour (its app folder's), keeps them together, and groups the pictures. 'looks' are the pictures a folder can wear: the icons the deck's keys are drawn with (key-art.js), so nothing new has to be drawn; the page renders a folder's picture in its category's colour for the deck, and 'folder' is the folder icon the profile already carries, worn when it cannot. 'suggestions' are ready-made groupings, read by the Stream Deck page and the Actions page alike so the two cannot drift. A key is a preset id, a game action (actionmap/name, found again by name if the game moves it), a live reading (live/...), or folder:<Name> for every preset of one of the app's folders, so a preset added later joins. A key the game no longer has is left out; one with no binding stays, greyed on the Actions page and off the Stream Deck until it has a key or the game runs it. 'keep' names the app's own folders that stay beside the suggestion's, whole: Shields and Power are laid out like the game's own screens.",
+  "categories": [
+    { "id": "flying", "title": "Flying", "color": "#77d8f0", "folder": "flight", "pictures": ["flight", "engine", "navigation", "quantum", "gear", "cruise", "brake", "dock", "radio"] },
+    { "id": "fighting", "title": "Fighting", "color": "#ffa08b", "folder": "combat", "pictures": ["combat", "target", "weapons", "missile", "countermeasures", "warning"] },
+    { "id": "systems", "title": "Power & shields", "color": "#e6bcff", "folder": "power", "pictures": ["power", "shield", "shield_balance"] },
+    { "id": "scanning", "title": "Scanning", "color": "#8cb8ff", "folder": "scan", "pictures": ["scan"] },
+    { "id": "mining", "title": "Mining", "color": "#f4cd65", "folder": "mining", "pictures": ["mining"] },
+    { "id": "salvage", "title": "Salvage", "color": "#71d5b5", "folder": "salvage", "pictures": ["salvage"] },
+    { "id": "cargo", "title": "Cargo & doors", "color": "#e8c38a", "folder": "door", "pictures": ["door", "lock", "tractor", "inventory"] },
+    { "id": "ground", "title": "Ground vehicles", "color": "#c4d98b", "folder": "ground", "pictures": ["ground"] },
+    { "id": "foot", "title": "On foot", "color": "#f2a7d6", "folder": "ground", "pictures": ["seat", "camera"] },
+    { "id": "other", "title": "Other", "color": "#b2c5e5", "folder": "utilities", "pictures": ["utilities", "lights", "extended", "command"] }
+  ],
+  "looks": [
+    { "id": "flight", "title": "Flight" }, { "id": "engine", "title": "Engines" }, { "id": "navigation", "title": "Star map" },
+    { "id": "quantum", "title": "Quantum" }, { "id": "gear", "title": "Landing gear" }, { "id": "cruise", "title": "Speed" },
+    { "id": "brake", "title": "Brake" }, { "id": "dock", "title": "Docking" }, { "id": "radio", "title": "Radio" },
+    { "id": "combat", "title": "Combat" }, { "id": "target", "title": "Target" }, { "id": "weapons", "title": "Weapons" },
+    { "id": "missile", "title": "Missiles" }, { "id": "countermeasures", "title": "Countermeasures" }, { "id": "warning", "title": "Warning" },
+    { "id": "power", "title": "Power" }, { "id": "shield", "title": "Shields" }, { "id": "shield_balance", "title": "Shield faces" },
+    { "id": "scan", "title": "Scan" }, { "id": "mining", "title": "Mining" }, { "id": "salvage", "title": "Salvage" },
+    { "id": "door", "title": "Doors" }, { "id": "lock", "title": "Locks" }, { "id": "tractor", "title": "Tractor beam" },
+    { "id": "inventory", "title": "Cargo box" }, { "id": "ground", "title": "Ground vehicle" }, { "id": "seat", "title": "Seat" },
+    { "id": "camera", "title": "Camera" }, { "id": "utilities", "title": "Utilities" }, { "id": "lights", "title": "Lights" },
+    { "id": "extended", "title": "Extended" }, { "id": "command", "title": "Plain" }
+  ],
+  "suggestions": [
+    {
+      "id": "run",
+      "name": "Cargo run",
+      "why": "Folders in the order a trip goes: take-off and landing, quantum, cargo and doors, trouble, then on foot. For hauling and long trips.",
+      "sections": [
+        { "name": "Take-off & landing", "look": "flight", "category": "flying", "follow": ["flight"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/atc", "preset/Flight/gear", "preset/Ship & Utilities/vtol",
+          "preset/Ship & Utilities/autoland", "preset/Flight/dock", "preset/Ship & Utilities/loading_area", "preset/Ship & Utilities/lights",
+          "preset/Flight/exit_seat", "live/radar-altitude", "live/vertical-speed", "live/speed" ] },
+        { "name": "Quantum", "look": "engine", "category": "flying", "keys": [
+          "preset/Flight/master_mode", "preset/Flight/nav_mode", "preset/Flight/scm_mode", "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum",
+          "preset/Flight/jump", "preset/Ship & Utilities/starmap", "preset/Extended/speed_limiter", "preset/Ship & Utilities/speed_down",
+          "preset/Ship & Utilities/speed_up", "live/quantum", "live/quantum-fuel", "live/hydrogen" ] },
+        { "name": "Cargo & doors", "look": "door", "category": "cargo", "keys": [
+          "folder:Doors", "preset/Tractor Beam/ship_distance_down", "preset/Tractor Beam/ship_distance_up", "preset/Tractor Beam/distance_down",
+          "preset/Tractor Beam/distance_up", "preset/Tractor Beam/rotate", "preset/Tractor Beam/detach", "live/balance" ] },
+        { "name": "Trouble", "look": "combat", "category": "fighting", "follow": ["combat"], "keys": [
+          "preset/Combat/decoy", "preset/Combat/noise", "preset/Combat/target_attacker", "preset/Combat/target_unlock", "preset/Combat/decoupled",
+          "preset/Flight/power_shields", "preset/Ship & Utilities/emergency_exit", "preset/Ship & Utilities/eject",
+          "live/shields", "live/hull", "live/decoys", "live/noise" ] },
+        { "name": "On foot", "look": "ground", "category": "foot", "follow": ["foot"], "keys": [
+          "player/mobiglas", "player/v_starmap", "player/toggle_flashlight", "player/toggleEquipHelmet", "player/visor_wipe", "player/thirdperson",
+          "player/select_primary_pit", "player/select_secondary_pit", "player/select_sidearm_pit", "player/holster",
+          "player/weapon_change_firemode", "player/downedRevivalRequest", "live/health", "live/oxygen" ] }
+      ],
+      "keep": []
+    },
+    {
+      "id": "fight",
+      "name": "Dogfight",
+      "why": "Targets and weapons on one page, countermeasures beside your shields and hull, and the pips and shield faces laid out as the game shows them.",
+      "sections": [
+        { "name": "Fight", "look": "combat", "category": "fighting", "follow": ["combat"], "keys": [
+          "preset/Combat/target_hostile", "preset/Combat/target_attacker", "preset/Combat/target_all", "preset/Combat/target_view",
+          "preset/Combat/target_subitem", "preset/Combat/target_unlock", "preset/Combat/gimbal", "preset/Combat/operator_cycle",
+          "preset/Combat/guns_mode", "preset/Combat/missile_mode", "preset/Combat/decoupled",
+          "preset/Extended/v_weapon_increase_max_missiles", "preset/Extended/v_weapon_reset_max_missiles" ] },
+        { "name": "Survive", "look": "shield", "category": "fighting", "keys": [
+          "preset/Combat/decoy", "preset/Combat/noise", "live/decoys", "live/noise", "live/shields", "live/hull", "live/annunciator",
+          "preset/Flight/power_shields", "preset/Flight/power_weapons", "preset/Ship & Utilities/emergency_exit", "preset/Ship & Utilities/eject" ] },
+        { "name": "Fly", "look": "flight", "category": "flying", "follow": ["flight"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc", "preset/Flight/master_mode",
+          "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum", "preset/Ship & Utilities/starmap", "preset/Ship & Utilities/lights",
+          "preset/Extended/gsafe", "preset/Extended/esp", "preset/Flight/exit_seat", "live/speed", "live/g-force" ] }
+      ],
+      "keep": ["Power", "Shields"]
+    },
+    {
+      "id": "essentials",
+      "name": "Essentials",
+      "why": "The fourteen keys most trips use on one page, and on foot on another. Fits a 15-key Stream Deck or a phone without paging.",
+      "sections": [
+        { "name": "Essentials", "look": "flight", "category": "flying", "follow": ["flight", "combat", "ground"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc", "preset/Flight/master_mode",
+          "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum", "preset/Doors/toggle", "preset/Ship & Utilities/lights",
+          "preset/Ship & Utilities/vtol", "preset/Ship & Utilities/starmap", "preset/Combat/decoy", "preset/Combat/noise", "preset/Flight/exit_seat" ] },
+        { "name": "On foot", "look": "ground", "category": "foot", "follow": ["foot"], "keys": [
+          "player/mobiglas", "player/v_starmap", "player/toggle_flashlight", "player/toggleEquipHelmet", "player/visor_wipe", "player/thirdperson",
+          "player/select_primary_pit", "player/select_secondary_pit", "player/select_sidearm_pit", "player/holster",
+          "player/weapon_change_firemode", "player/downedRevivalRequest", "live/health", "live/oxygen" ] }
+      ],
+      "keep": []
+    },
+    {
+      "id": "mining",
+      "name": "Mining run",
+      "why": "From the game's mining commands and the app's Mining folder, not from your own trips: find a rock with scan and ping, work it with the laser, its power and modules, then fly the load out to sell.",
+      "sections": [
+        { "name": "Prospect", "look": "scan", "category": "scanning", "follow": ["scan"], "keys": [
+          "preset/Mining/scan_mode", "preset/Mining/ping", "preset/Scan/scan", "preset/Scan/angle_down", "preset/Scan/angle_up",
+          "preset/Scan/prev_contact", "preset/Scan/next_contact", "preset/Scan/prev_tab", "preset/Scan/next_tab", "preset/Mining/lights",
+          "live/speed", "live/radar-altitude" ] },
+        { "name": "Laser", "look": "mining", "category": "mining", "follow": ["mining"], "keys": [
+          "preset/Mining/mining_mode", "seat_general/v_set_mining_mode", "preset/Mining/next_mode", "preset/Mining/mining_fire",
+          "preset/Mining/mining_switch", "preset/Mining/mining_power_down", "preset/Mining/mining_power_up", "preset/Mining/mining_perm",
+          "preset/Mining/mining_mod1", "preset/Mining/mining_mod2", "preset/Mining/mining_mod3", "live/modes", "live/annunciator" ] },
+        { "name": "Fly & sell", "look": "flight", "category": "flying", "follow": ["flight"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc", "preset/Flight/quantum_mode",
+          "preset/Ship & Utilities/quantum", "preset/Ship & Utilities/starmap", "preset/Flight/exit_seat", "preset/Mining/jettison",
+          "live/quantum-fuel", "live/hydrogen", "live/hull", "live/balance" ] }
+      ],
+      "keep": []
+    },
+    {
+      "id": "salvage",
+      "name": "Salvage run",
+      "why": "From the game's salvage commands and the app's Salvage folder, not from your own trips: find a wreck, scrape its hull with the heads, take it apart with fracture and the tractor beam, then fly the load out to sell.",
+      "sections": [
+        { "name": "Find a wreck", "look": "scan", "category": "scanning", "follow": ["scan"], "keys": [
+          "preset/Salvage/scan_mode", "preset/Salvage/ping", "preset/Scan/scan", "preset/Scan/angle_down", "preset/Scan/angle_up",
+          "preset/Scan/prev_contact", "preset/Scan/next_contact", "preset/Ship & Utilities/lights", "live/speed" ] },
+        { "name": "Scrape", "look": "salvage", "category": "salvage", "follow": ["salvage"], "keys": [
+          "preset/Salvage/salvage_mode", "seat_general/v_set_salvage_mode", "preset/Salvage/next_mode", "preset/Salvage/salvage_fire_left",
+          "preset/Salvage/salvage_fire_right", "preset/Salvage/salvage_focus_all", "preset/Salvage/salvage_focus_left",
+          "preset/Salvage/salvage_focus_right", "preset/Salvage/salvage_gimbal", "preset/Salvage/salvage_gimbal_reset",
+          "preset/Salvage/salvage_beam_axis", "spaceship_salvage/v_salvage_increase_beam_spacing",
+          "spaceship_salvage/v_salvage_decrease_beam_spacing", "live/modes" ] },
+        { "name": "Fracture & tractor", "look": "tractor", "category": "salvage", "keys": [
+          "preset/Salvage/salvage_fire_fracture", "preset/Salvage/salvage_focus_fracture", "preset/Salvage/salvage_fire_disint",
+          "spaceship_salvage/v_salvage_focus_disintegrate", "spaceship_salvage/v_salvage_cycle_modifiers_structural",
+          "preset/Tractor Beam/ship_distance_down", "preset/Tractor Beam/ship_distance_up", "preset/Tractor Beam/distance_down",
+          "preset/Tractor Beam/distance_up", "preset/Tractor Beam/rotate", "preset/Tractor Beam/detach", "live/hull" ] },
+        { "name": "Haul & sell", "look": "door", "category": "cargo", "follow": ["flight"], "keys": [
+          "preset/Doors/toggle", "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc",
+          "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum", "preset/Ship & Utilities/starmap", "preset/Flight/exit_seat",
+          "live/quantum-fuel", "live/hydrogen", "live/status", "live/balance" ] }
+      ],
+      "keep": []
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+# Telemetry against the logs and the screen: a feature review
+
+Written 2026-12-19, at 1.3.79, for one decision: where the game's own
+telemetry now covers a feature, which Game.log or screen-reading path should
+be retired so the app stops maintaining two ways to know the same thing.
+
+The rule this applies is Nicolas's: telemetry is the strongly suggested
+setup, and when it brings a feature forward, the app uses it rather than a
+second technology. This document says, topic by topic, what each source
+gives, what would be lost, and what has to be seen working first. Nothing
+here has been changed yet; every retirement is a separate decision.
+
+## Where the evidence stands
+
+- **The install runs 5.0.** `Game.log` at 2026-12-19 02:28 UTC reads
+  `FileVersion: 5.0.205.33738`, `Branch: sc-alpha-5.0.0`. The app's
+  telemetry client connected five times in that session (`Client connected`
+  appears 5 times).
+- **Telemetry has been on and used for weeks.** `telemetry-wallet.json`
+  holds 240 balance changes from 2026-12-01 02:45 to 2026-12-19 03:18 UTC.
+  In the same data folder, none of the 275 kept screen readings is a wallet
+  reading: in practice the balance already comes from the game.
+- **No 5.0 frame had been recorded** when this was written. One evening
+  has been since (the app's recorder, 2026-12-20, 132,775 frames;
+  docs/telemetry.md): location, operator mode and quantum travel came in
+  it and read as expected, and the only events were ACTOR_ENTER_SEAT (4)
+  and ACTOR_LEAVE_SEAT (2). The 4.10 recordings of 2026-11-29 sent no
+  `events` section at all. **The recommendations below that lean on the
+  tracked contract or the death and downed events still wait on an evening
+  that has them**: see *What to check in game*.
+- **The log side, for scale:** the CLI over 151 backups reads 214 deaths,
+  85 incapacitations, 3,089 quantum route lines, 1,415 quantum targets and
+  3,475 vehicle identifications.
+
+## One distinction decides most of it
+
+Telemetry is **live only**. It knows the present while the game runs with
+the switch on, and nothing about last month or the time before it was
+turned on. The log parser builds *history* (Sessions, Casualties, the Map
+trail, Places, Fleet, the 145-file backfill) as well as the live *now*.
+
+So "retire the log path" almost never means deleting a parser. It means
+the **live reading** of Now, the overlay, callouts and gates stops being
+inferred from the log or the screen while a fresh frame is present, and
+the log keeps writing history underneath. What genuinely goes away is the
+inference: confidence levels, timing guesses, OCR loops.
+
+A screen reader is different: it has no history role, so when telemetry
+covers what it reads, the reader itself can go.
+
+## Topic by topic
+
+| Topic | Today | Telemetry (5.0) | Recommendation |
+|---|---|---|---|
+| Ship you are in | Telemetry first, log fallback (`LiveSessionService.cs:844`) | `vehicle.state.class_name` | **Done.** Nothing to retire: the log's ship list is history. |
+| Wallet | Telemetry when newer (`WalletStanding.cs:48`); OCR readers of mobiGlas, kiosk and refinery balances (~400 lines) | `actor.state.uec_balance`, seen working, 240 changes | **Stop reading balances off the screen while a frame is fresh.** Keep `WalletSecondLook`'s shared helpers: Mining, Freight and the cargo clock use them (`MiningSecondLook.cs:53`). |
+| Crime stat | — | `actor.state.crime_stat` | Telemetry only already. |
+| Location (live) | Log state machine with confidence (`LocationStateMachine.cs`, `LocationResolver.cs`, ~1,300 lines) plus the map screen's footer as a cross-check | `actor.state.location`: hierarchy of names, jurisdiction, armistice zone | **Now, the console and the overlay take the stream's location when fresh**, with no confidence label needed. The log keeps building history and place ids. The map reader stays for coordinates only. *Waits on:* seeing what the hierarchy's ids look like, and whether they join the resolver's place ids. |
+| Armistice, jurisdiction | A guess by system (`TerminalPlaces.SecurityOfSystem`) and the screen's hostile-territory banner | `armistice_zone`, `jurisdiction` | **New on the console**, replacing the by-system guess live. The banner reader can go once armistice is seen. |
+| Quantum travel (live) | Log route and target lines (~110 lines) | state, destination, ETA, remaining distance | **Now's "travelling to" from the stream**, the log for jump history and origin. |
+| Deaths, downs, respawns (live) | Inferred from corpse item-recovery bursts (`SessionBuilder.cs:1209`); the downed page from telemetry already | `ACTOR_DEAD`, `ACTOR_DOWNED`, `ACTOR_RESPAWN`, `ACTOR_SPAWN` | **Count live deaths from the events**, the log for history and for "woke up at", since the respawn event names no place. *Waits on:* one death seen in a stream. |
+| In a cockpit | Screen: the flight HUD text (`HudWatch.cs:59`) | `actor.state.locomotion`, `seat_name`, `vehicle` | **Retire the flight-HUD reader while a frame is fresh.** |
+| Incoming missile | Screen reader, already silent while a ship is in the stream (`LiveScreenService.cs:482`) | MISL annunciator | Already telemetry first. Could be retired outright if telemetry became required; it is not. |
+| Activity: mining, salvage, scanning | Mining gate by hull (`LiveScreenService.MayMine`); Follow Me reads the stream already | `actor.state.operator_mode` | **Gate mining reads on `MINING` when fresh**, the hull rule without a stream. Saves OCR passes while a Prospector sits in a hangar. |
+| Tracked contract | Log contracts and objectives; Contracts app OCR (~440 lines) | One tracked contract: title, giver, current objective, progress, end time | **Keep both.** Telemetry has one contract, not the list, the rewards, the legs or the outcomes. Use it to *add* the current objective and countdown to the console. |
+| Handle | Login line in the log (~15 lines) | `actor.state.player_name` | **Leave as is.** The log also carries the GEID and per-session history; switching saves nothing. |
+
+## What has no telemetry and must stay
+
+From the log: kills and NPC classification, corpse loot, trades, shops and
+the ledger, inventory and stash, fleet, party and channel notes, shards,
+nearby hulls, the armour worn (the suit check needs it), and all history
+and backfill.
+
+On the screen: the target panel and hologram, radar pings, fracture bars,
+power pips (telemetry sends no pip counts), kiosk prices, refinery orders,
+freight, fleet, reputation, loadout, item tooltips, mission objective
+health, and `/showlocation` coordinates from the clipboard.
+
+## The risk of no fallback
+
+CIG has switched telemetry off in PTU builds before (docs/telemetry.md,
+*Builds without it*). Every switch above keeps the log or screen path
+for when no fresh frame exists, so a build without the stream degrades to
+today's behaviour rather than going dark. The two exceptions proposed,
+the flight-HUD reader and the screen balance, are retired only *while a
+frame is fresh*, so they degrade the same way. Retiring any path outright,
+fallback included, is a further step this review does not recommend yet.
+
+## Making telemetry the suggested setup
+
+Today the first-use question offers it off unless ticked, beside screen
+reading and voice (docs/telemetry.md, *Asked once at start*). Options, for
+Nicolas to choose:
+
+- **Mark it recommended** in the first-use question and say what is missing
+  without it (live location, quantum ETA, the MFD, lamps, cash).
+- **Tick it by default** there, still a choice the pilot sees and can untick.
+- **A standing line on Now and the console** while it is off, with *Set it
+  up* (the deck page already has that button).
+
+Each feed staying its own opt-in is an earlier rule; ticking by default
+bends it, the other two do not.
+
+## What to check in game
+
+One evening on 5.0 with *Settings → Game telemetry → Record the stream to a
+file* on (1.3.81), then `--telemetry-check <file>` (1.3.82) for the timeline
+beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
+
+1. `actor.state.location`: the hierarchy's ids and names at a station, in
+   space, on a planet, in quantum; whether `armistice_zone` drops when
+   leaving a station.
+2. `vehicle.state.quantum_travel`: states through one jump, the destination
+   name, ETA and distance against the HUD.
+3. `events`: a death, a downed, a respawn, entering and leaving a seat.
+4. `actor.state.operator_mode`: mining, salvage, scanning, combat.
+5. `actor.state.tracked_contract`: tracking a contract, its objective
+   changing, the revision counter.
+
+## Suggested order
+
+1. Record the evening above. No code.
+2. Location, armistice and quantum travel on Now and the console from the
+   stream (the biggest visible gain: no confidence guessing while it runs).
+3. Mining gate on operator mode; flight-HUD and screen-balance readers stand
+   down while a frame is fresh (the maintenance and OCR saving).
+4. Live deaths and downs from events.
+5. The tracked contract's objective and countdown on the console.
+6. Whichever onboarding option is chosen above.

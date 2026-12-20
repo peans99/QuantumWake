@@ -33,6 +33,7 @@
        display:contents and keeps its own six-tab whitelist. -->
   <nav class="tabs" id="tabs">
     <button data-view="now" class="active">Now</button>
+    <button data-view="actions">Actions</button>
     <button data-view="map">Map</button>
     <button data-view="itinerary">Itinerary</button>
     <button data-view="log">Log</button>
@@ -306,7 +307,54 @@
 
   <!-- NOW -->
   <section id="view-now" class="view active">
-    <section class="wake-record" aria-labelledby="wake-record-title">
+    <!-- The headline (1.4.11): the ship you are in as a picture, what you
+         are doing in one sentence, its maker, and where you are with the
+         law - then the pills. The console's readings moved into the gauge
+         cards below. Drawn by renderNowConsole from the live state and the
+         telemetry frame; data-card stays "console" so the overlay's layouts,
+         which name the console, keep finding it. -->
+    <section class="now-console now-head" id="now-console" data-card="console" aria-label="Now">
+      <div class="now-hull" id="now-hull" role="img" aria-label="No ship"></div>
+      <div class="now-head-text">
+        <div class="now-kicker" id="now-kicker">Now</div>
+        <h1 class="now-headline" id="now-headline">&mdash;</h1>
+        <div class="now-maker" id="now-maker" hidden></div>
+        <div class="now-where" id="now-where"></div>
+        <ul class="console-states" id="console-states" hidden></ul>
+        <div class="console-quantum" id="console-quantum" hidden></div>
+        <dl class="now-facts" id="console-facts"></dl>
+      </div>
+      <div class="now-pills" id="now-pills">
+        <span class="now-pill now-session-pill" id="now-session-pill"><span id="now-session-word">Session</span> <b id="now-session-clock">&mdash;</b></span>
+        <span class="now-pill now-cash-pill" id="now-cash-pill" hidden><span>Cash</span> <b id="now-cash-pill-value"></b></span>
+        <!-- Now follows the game (1.4.4): the cards for what the pilot is doing
+             lead the grid, as telemetry tells it. -->
+        <label class="now-pill now-follow" id="now-follow-row" hidden><input type="checkbox" id="now-follow"> <span>Follow the game <em class="muted" id="now-follow-state"></em></span></label>
+        <!-- Layouts (1.4.13): Quantum Wake's, or one the pilot saved. -->
+        <label class="now-pill now-layout-pill"><span>Layout:</span> <select id="now-layout-pick" aria-label="Layout"></select> <em class="muted" id="now-layout-worn" hidden></em></label>
+        <button type="button" class="now-pill now-layout-edit" id="now-layout-edit" aria-pressed="false" aria-controls="now-layout-editor">Edit layout</button>
+      </div>
+      <p class="console-note" id="console-note" hidden></p>
+    </section>
+    <!-- Editing the layout (1.4.13): the cards get a frame with a handle,
+         up and down buttons and Hide; "Add a card" opens under the grid. -->
+    <section class="now-layout-editor" id="now-layout-editor" aria-label="Editing the layout" hidden>
+      <div class="now-layout-editor-text">
+        <h3>Editing the layout</h3>
+        <p>Drag a card by its handle, or move it with the arrows, hide what you do not need, and add more from the list at the bottom.</p>
+      </div>
+      <label class="now-layout-field"><span>Name</span><input type="text" id="now-layout-name" maxlength="40" autocomplete="off"></label>
+      <label class="now-layout-field"><span>Use it while</span><select id="now-layout-use"></select></label>
+      <label class="now-layout-field"><span>Ship panel</span><select id="now-layout-look"></select></label>
+      <div class="now-layout-buttons">
+        <button type="button" class="now-layout-save" id="now-layout-save">Save layout</button>
+        <button type="button" id="now-layout-cancel">Cancel</button>
+        <button type="button" id="now-layout-default">Back to Quantum Wake’s</button>
+        <button type="button" class="now-layout-delete" id="now-layout-delete" hidden>Delete this layout</button>
+      </div>
+      <p class="now-layout-note" id="now-layout-note" role="status" hidden></p>
+    </section>
+    <section class="card wake-record" data-card="record" data-title="Flight record" aria-labelledby="wake-record-title">
       <div class="wake-record-intro">
         <h1 id="wake-record-title">Flight record</h1>
         <p id="wake-record-summary">Reading your session history…</p>
@@ -336,11 +384,105 @@
       </div>
       <button class="ghost tiny" id="now-focus-open" hidden></button>
     </section>
-    <div class="now-card-visibility" id="now-card-visibility" hidden>
-      <span class="muted">Hidden cards</span>
+    <section class="now-card-visibility now-add" id="now-card-visibility" aria-labelledby="now-add-title" hidden>
+      <h3 id="now-add-title">Add a card</h3>
+      <p>Everything the Now page has is here. A card with nothing to show hides itself until it has.</p>
       <div id="now-hidden-card-list"></div>
-    </div>
+      <p class="muted" id="now-add-empty" hidden>Every card is on the page.</p>
+    </section>
     <div class="now-grid">
+
+      <!-- The tracked contract (1.4.11), as the game states it: giver, title,
+           the next objective, steps done and the time left. Only while one is
+           tracked; 5.0 only, not yet seen in a real frame. -->
+      <article class="card now-contract" id="now-contract-card" data-card="contract" data-title="Tracked contract" hidden>
+        <span class="now-contract-icon" id="now-contract-icon" aria-hidden="true"></span>
+        <div class="now-contract-text">
+          <div class="now-contract-kicker" id="now-contract-kicker">Tracking</div>
+          <div class="now-contract-title" id="now-contract-title"></div>
+          <div class="now-contract-next" id="now-contract-next"></div>
+        </div>
+        <div class="now-contract-steps" id="now-contract-steps" role="img"></div>
+        <div class="now-contract-left" id="now-contract-left-box"><b id="now-contract-left"></b><span>left on the contract</span></div>
+      </article>
+
+      <!-- The panel (1.4.11): the ship you are in from above inside its
+           shield arcs, its readings around it and its lights at the foot;
+           on foot, you. The centrepiece of the default layout. Not in the
+           overlay, which is too narrow for it: the gauge cards stand in. -->
+      <article class="card now-panel" id="now-panel" data-card="panel" data-title="Ship or you" data-mode="ship">
+        <div class="now-panel-body" id="now-panel-body"></div>
+      </article>
+      <!-- The evening (1.4.12): what the pilot did this session, from the
+           telemetry logbook and the live feed, oldest first; told in legs
+           since 1.4.38. Brass, because
+           it is the pilot's own record. Drawn by renderNowRight. -->
+      <article class="card now-tonight now-own" id="now-tonight-card" data-card="tonight" data-title="Tonight so far">
+        <header class="now-own-head">
+          <span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4"></path></svg></span>
+          <h2>Tonight so far</h2>
+          <!-- Legs or Story (1.4.47): the same evening read two ways, remembered per browser. -->
+          <div class="now-telling" id="now-tonight-telling" role="group" aria-label="Read the evening as" hidden>
+            <button type="button" id="now-tonight-telling-legs" aria-pressed="true">Legs</button>
+            <button type="button" id="now-tonight-telling-story" aria-pressed="false">Story</button>
+          </div>
+          <button type="button" class="now-own-link" id="now-tonight-open" hidden>Open the logbook</button>
+        </header>
+        <ol class="now-tonight-list" id="now-tonight-list"></ol>
+        <!-- The evening as legs (1.4.38), when the logbook covers it: drawn by renderNowStory. -->
+        <ol class="now-story" id="now-tonight-story" hidden></ol>
+        <!-- The same evening as paragraphs (1.4.47): drawn by renderNowProse. -->
+        <div class="now-prose" id="now-tonight-prose" hidden></div>
+        <p class="now-own-note" id="now-tonight-note" hidden></p>
+      </article>
+      <!-- The money (1.4.12): the balance, the rate while the game streamed,
+           and where it came from in the Ledger's own kinds. -->
+      <article class="card now-money now-own" id="now-money-card" data-card="money" data-title="Money tonight">
+        <header class="now-own-head">
+          <span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11"></path></svg></span>
+          <h2>Money tonight</h2>
+        </header>
+        <div class="now-money-balance" id="now-money-balance" hidden>
+          <div class="figure"><b id="now-money-value"></b><small>aUEC</small></div>
+          <p id="now-money-balance-note"></p>
+        </div>
+        <p class="now-money-rate" id="now-money-rate" hidden></p>
+        <p class="now-money-period" id="now-money-period" hidden></p>
+        <ul class="now-money-sources" id="now-money-sources"></ul>
+        <p class="now-own-note" id="now-money-note" hidden></p>
+      </article>
+      <!-- The game's performance (1.4.7's Telemetry card, on Now from
+           1.4.12): only while the game sends its debug figures. -->
+      <article class="card now-perf" id="now-perf-card" data-card="perf" data-title="Performance">
+        <header class="now-card-head"><span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 12l4-4M12 7v1M7 12h1M16 12h1"></path></svg></span><span>Performance</span></header>
+        <dl class="telemetry-now now-perf-list" id="now-perf-list"></dl>
+        <p class="now-own-note" id="now-perf-off" hidden></p>
+      </article>
+
+      <!-- The readings as round gauges, grouped by type (1.4.11). A reading
+           the stream did not send is no gauge at all; a group with none
+           hides. The ship's three groups and the body's three take turns. -->
+      <article class="card now-gauges" id="now-gauges-flight" data-card="gauges-flight" data-title="Flight gauges" data-overlay="gauges" hidden><div class="now-gauges-body" id="now-gauges-flight-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-protection" data-card="gauges-protection" data-title="Protection gauges" data-overlay="gauges" hidden><div class="now-gauges-body" id="now-gauges-protection-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-fuel" data-card="gauges-fuel" data-title="Fuel gauges" data-overlay="gauges" hidden><div class="now-gauges-body" id="now-gauges-fuel-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-body" data-card="gauges-body" data-title="Body gauges" data-overlay="gauges" hidden><div class="now-gauges-body" id="now-gauges-body-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-supplies" data-card="gauges-supplies" data-title="Supplies gauges" data-overlay="gauges" hidden><div class="now-gauges-body" id="now-gauges-supplies-body"></div></article>
+      <article class="card now-gauges" id="now-gauges-air" data-card="gauges-air" data-title="Air and outside gauges" data-overlay="gauges" hidden><div class="now-gauges-body" id="now-gauges-air-body"></div></article>
+
+      <!-- The ship's ten warning lights and a word for them, from telemetry;
+           on foot, the air outside and the suit against it. -->
+      <article class="card now-lamps console-status" id="console-status" data-card="lamps" data-title="Warning lights" data-overlay="console" hidden>
+        <span class="console-nominal" id="console-nominal"></span>
+        <span class="console-lamps" id="console-lamps"></span>
+      </article>
+
+      <!-- Deaths and downs this session, inferred from the log as the status
+           card always said. Was a console tile. -->
+      <article class="card now-downs" id="now-downs-card" data-card="downs" data-title="Deaths and downs">
+        <div class="card-label">Deaths and downs</div>
+        <div class="now-downs-figures"><span><b id="now-downs-deaths">0</b> <em id="now-downs-deaths-word">deaths</em></span><span><b id="now-downs-downs">0</b> <em id="now-downs-downs-word">downs</em></span></div>
+        <div class="note">Inferred from the log, this session only: a death is a corpse's items recovered, a down an incapacitation.</div>
+      </article>
 
       <!-- The ship targeted in the cockpit, as live reading last saw its
            panel: a name or the hulls its cross-section fits, whether it is
@@ -350,7 +492,7 @@
       <!-- A rock being cracked: the charge against the laser's optimal window,
            read off the fracture HUD's pixels, the crack's progress and the
            rocks cracked so far. Hidden until live reading has seen a window. -->
-      <article class="card span2" id="now-fracture-card" data-card="fracture" hidden>
+      <article class="card span2" id="now-fracture-card" data-card="fracture" data-title="Fracture" hidden>
         <div class="card-label" id="now-fracture-label">Fracture</div>
         <div class="value" id="now-fracture">&mdash;</div>
         <div class="fracture-meter" id="now-fracture-meter" hidden><span id="now-fracture-fill"></span></div>
@@ -358,7 +500,7 @@
         <ol class="fracture-pings" id="now-fracture-pings" hidden></ol>
       </article>
 
-      <article class="card span2" id="now-target-card" data-card="target" hidden>
+      <article class="card span2" id="now-target-card" data-card="target" data-title="Target" hidden>
         <div class="card-label" id="now-target-label">Target</div>
         <div class="value" id="now-target">&mdash;</div>
         <div class="muted now-target-detail" id="now-target-detail"></div>
@@ -369,7 +511,7 @@
       <!-- The MFD's FLIGHT and POWER pictures, for a pilot with no Cougar to
            put them on (1.2.113): the same drawings from the game's telemetry.
            Hidden unless a ship is streaming. -->
-      <article class="card span2 now-instruments" id="now-instruments-card" data-card="instruments" hidden>
+      <article class="card span2 now-instruments" id="now-instruments-card" data-card="instruments" data-title="Instruments" hidden>
         <div class="card-label">Instruments</div>
         <div class="now-instruments-pick" role="group" aria-label="Instrument">
           <button type="button" class="ghost" id="now-instruments-fly" data-instruments-page="fly" aria-pressed="true">Flight</button>
@@ -379,7 +521,7 @@
         <div class="now-instruments-figure" id="now-instruments-figure"></div>
       </article>
 
-      <article class="card now-status-card" id="now-status-card" data-card="status">
+      <article class="card now-status-card" id="now-status-card" data-card="status" data-title="Current status">
         <div class="card-label">Current status</div>
         <button class="now-status-config now-card-action" id="now-status-config" type="button"
                 title="Configure current status" aria-label="Configure current status"
@@ -451,7 +593,7 @@
         <div class="note" id="now-status-empty" hidden>Choose at least one reading to show in this card.</div>
       </article>
 
-      <article class="card span2 now-briefing" id="now-briefing-card" data-card="briefing" hidden>
+      <article class="card span2 now-briefing" id="now-briefing-card" data-card="briefing" data-title="What to do next" hidden>
         <div class="card-label">What to do next</div>
         <div class="briefing-head">
           <div>
@@ -509,7 +651,7 @@
       <!-- The hangar loading what a kiosk sold, timed from the screen: the log
            writes the purchase and nothing after it. Hidden until a kiosk's
            confirmation or the Fleet Manager has shown a clock. -->
-      <article class="card span2" id="now-transfer-card" data-card="transfer" hidden>
+      <article class="card span2" id="now-transfer-card" data-card="transfer" data-title="Cargo transfer" hidden>
         <div class="card-label">Cargo transfer</div>
         <div class="card-source source-slot" data-sources="screenshot logs"></div>
         <div class="value now-transfer-clock" id="now-transfer">&mdash;</div>
@@ -517,7 +659,7 @@
         <div class="note" id="now-transfer-note"></div>
       </article>
 
-      <article class="card span2" data-card="feed">
+      <article class="card span2" data-card="feed" data-title="Live feed">
         <div class="card-label" id="now-feed-label">Live feed</div>
         <div class="card-source source-slot" id="now-feed-source" data-sources="logs"></div>
         <ul class="feed" id="now-feed">
@@ -525,7 +667,7 @@
         </ul>
       </article>
 
-      <article class="card" id="now-server-card" data-card="server" hidden>
+      <article class="card" id="now-server-card" data-card="server" data-title="Server" hidden>
         <div class="card-label">Server</div>
         <div class="card-source source-slot" id="now-server-source" data-sources="logs"></div>
         <div class="value" id="now-server">—</div>
@@ -536,13 +678,13 @@
           <button type="button" class="ghost tiny" id="now-server-open">Servers…</button>
         </div>
       </article>
-      <article class="card" id="now-party-card" data-card="party" hidden>
+      <article class="card" id="now-party-card" data-card="party" data-title="Party" hidden>
         <div class="card-label">Party</div>
         <ul class="feed" id="now-party-list"></ul>
         <div class="note" id="now-party-note"></div>
       </article>
 
-      <article class="card span2" id="now-screen-card" data-card="screen" hidden>
+      <article class="card span2" id="now-screen-card" data-card="screen" data-title="Last screenshot" hidden>
         <div class="card-label">Last screenshot</div>
         <div class="card-source source-slot" id="now-screen-source" data-sources="screenshot"></div>
         <div class="value" id="now-screen-summary">&mdash;</div>
@@ -551,8 +693,8 @@
         <div class="note" id="now-screen-note"></div>
       </article>
 
-      <article class="card span2" id="now-earning-card" data-card="earning" hidden>
-        <div class="card-label">Trading rate</div>
+      <article class="card span2" id="now-earning-card" data-card="earning" data-title="Earning rate" hidden>
+        <div class="card-label" id="now-earning-label">Trading rate</div>
         <div class="card-source source-slot" id="now-earning-source" data-sources="logs screenshot"></div>
         <!-- The one figure the logs cannot make, from the last screenshot that
              showed it. Shown only once one has; it is what a pilot at a kiosk
@@ -561,6 +703,8 @@
         <div class="note" id="now-cash-note" hidden></div>
         <div class="value" id="now-earning-rate">&mdash;</div>
         <div class="sub" id="now-earning-sub"></div>
+        <!-- Trading alone, under the balance's rate once that leads (1.3.83). -->
+        <div class="statline" id="now-earning-trading" hidden><span>Trading alone</span><b id="now-earning-trading-value"></b></div>
 
         <div class="goal" id="now-goal" hidden>
           <div class="goal-line">
@@ -584,7 +728,7 @@
       <!-- Where your ore is waiting. The game toasts once when an order
            finishes and never again, and logs no collection, so this card
            stays until you say you picked it up. -->
-      <article class="card span2" id="now-refinery-card" data-card="refinery" hidden>
+      <article class="card span2" id="now-refinery-card" data-card="refinery" data-title="Refinery" hidden>
         <div class="card-label">Refinery</div>
         <div class="card-source source-slot" data-sources="logs screenshot"></div>
         <div class="value" id="now-refinery">&mdash;</div>
@@ -597,7 +741,7 @@
       <!-- The event being played: each bar's points against its next tier, and
            what the contracts open right now are worth. Hidden when no event
            contract has been seen lately. -->
-      <article class="card span2" id="now-event-card" data-card="event" hidden>
+      <article class="card span2" id="now-event-card" data-card="event" data-title="Event" hidden>
         <div class="card-label" id="now-event-label">Event</div>
         <div class="card-source source-slot" data-sources="logs"></div>
         <div class="value" id="now-event">&mdash;</div>
@@ -607,14 +751,14 @@
         </div>
       </article>
 
-      <article class="card span2" id="now-job-card" data-card="job" hidden>
+      <article class="card span2" id="now-job-card" data-card="job" data-title="Job in hand" hidden>
         <div class="card-label">Job in hand</div>
         <div class="now-job-title" id="now-job-title"></div>
         <div id="now-job-progress"></div>
         <ul class="now-job-items" id="now-job-items"></ul>
       </article>
 
-      <article class="card span2" id="now-checklist-card" data-card="checklist" hidden>
+      <article class="card span2" id="now-checklist-card" data-card="checklist" data-title="Checklist" hidden>
         <div class="card-label">Checklist</div>
         <div class="now-checklist-head">
           <div class="now-job-title" id="now-checklist-title"></div>
@@ -624,7 +768,7 @@
         <ul class="now-checklist-items" id="now-checklist-items"></ul>
       </article>
 
-      <article class="card span2" id="now-trip-card" data-card="trip" hidden>
+      <article class="card span2" id="now-trip-card" data-card="trip" data-title="Trip" hidden>
         <div class="card-label">Flight plan</div>
         <div class="now-trip-head">
           <div class="now-trip-title" id="now-trip-title"></div>
@@ -634,13 +778,81 @@
         <div class="now-trip-stops" id="now-trip-stops"></div>
       </article>
 
-      <article class="card span2" id="trade-advice-card" data-card="trade" hidden>
+      <article class="card span2" id="trade-advice-card" data-card="trade" data-title="Trade from here" hidden>
         <div class="card-label">Trade from here</div>
         <div class="muted" id="trade-advice-sub"></div>
         <ul class="advice" id="trade-advice"></ul>
       </article>
 
     </div>
+  </section>
+
+  <!-- ACTIONS (1.3.76): the Stream Deck's folders as touch keys, for a
+       second screen or a tablet. Drawn by renderActions. -->
+  <section id="view-actions" class="view">
+    <header class="actions-bar">
+      <h2 class="actions-title">Actions</h2>
+      <nav class="actions-decks" id="actions-decks" aria-label="Decks"></nav>
+      <label class="toggle actions-follow"><input type="checkbox" id="actions-follow" checked><span>Follow the game</span></label>
+      <!-- Arranging the keys (1.4.26): which saved grid this screen wears, and the way in. -->
+      <span class="actions-layout">
+        <select id="actions-layout-pick" aria-label="Key layout" hidden></select>
+        <button type="button" class="ghost actions-arrange" id="actions-arrange" aria-pressed="false">Arrange</button>
+      </span>
+      <span class="actions-link" id="actions-link"></span>
+    </header>
+    <p class="actions-note" id="actions-note" hidden></p>
+    <p class="actions-note actions-layout-why" id="actions-layout-why" hidden></p>
+    <!-- While arranging (1.4.26): nothing on the board presses. Drawn as markup so
+         the name box keeps what is typed through the once-a-second redraw. -->
+    <section class="actions-arranger" id="actions-arranger" aria-label="Arranging the keys" hidden>
+      <p class="actions-arrange-say"><b>Arranging</b> · keys do not press until you save or cancel</p>
+      <p class="actions-arrange-hint" id="actions-arrange-hint" aria-live="polite"></p>
+      <div class="actions-arrange-row">
+        <span class="actions-arrange-move" role="group" aria-label="Move the picked-up key">
+          <button type="button" id="actions-move-left" data-arrange="left" aria-label="Move left">&#9664;</button>
+          <button type="button" id="actions-move-up" data-arrange="up" aria-label="Move up">&#9650;</button>
+          <button type="button" id="actions-move-down" data-arrange="down" aria-label="Move down">&#9660;</button>
+          <button type="button" id="actions-move-right" data-arrange="right" aria-label="Move right">&#9654;</button>
+          <button type="button" id="actions-take-off" data-arrange="take-off">Take off</button>
+        </span>
+        <button type="button" id="actions-arrange-add" data-arrange="add">+ Add a key</button>
+        <span class="actions-arrange-columns" role="group" aria-label="Keys in a row">
+          <span>Keys in a row</span>
+          <button type="button" id="actions-narrower" data-arrange="narrower" aria-label="Fewer keys in a row">&minus;</button>
+          <b id="actions-columns"></b>
+          <button type="button" id="actions-wider" data-arrange="wider" aria-label="More keys in a row">+</button>
+        </span>
+        <button type="button" class="ghost" id="actions-arrange-default" data-arrange="default" title="This deck goes back to Quantum Wake's own order">Back to the default</button>
+      </div>
+      <!-- Folders of his own (1.4.40): a folder key inside a deck, or a deck of its own. -->
+      <div class="actions-arrange-row">
+        <button type="button" id="actions-folder-new" data-arrange="folder">+ New folder</button>
+        <button type="button" id="actions-folder-open" data-arrange="open" hidden>Open folder</button>
+        <button type="button" class="ghost" id="actions-folder-edit" data-arrange="folder-edit" hidden>Edit this folder</button>
+      </div>
+      <div class="actions-folder-form" id="actions-folder-form" hidden>
+        <label class="actions-arrange-name"><span>Folder name</span><input type="text" id="actions-folder-name" maxlength="24" autocomplete="off"></label>
+        <label class="actions-arrange-name"><span>Where</span><select id="actions-folder-where"></select></label>
+        <div class="actions-folder-looks" id="actions-folder-looks"></div>
+        <div class="actions-arrange-row">
+          <button type="button" id="actions-folder-save" data-arrange="folder-save">Add folder</button>
+          <button type="button" class="ghost" data-arrange="folder-cancel">Cancel</button>
+          <button type="button" class="ghost danger" id="actions-folder-remove" data-arrange="folder-remove" hidden>Remove folder</button>
+        </div>
+      </div>
+      <div class="actions-arrange-row">
+        <label class="actions-arrange-name"><span>Layout name</span><input type="text" id="actions-layout-name" maxlength="40" autocomplete="off"></label>
+        <button type="button" class="primary" id="actions-layout-save" data-arrange="save">Save layout</button>
+        <button type="button" class="ghost" data-arrange="cancel">Cancel</button>
+        <button type="button" class="ghost danger" id="actions-layout-delete" data-arrange="delete" hidden>Delete this layout</button>
+      </div>
+      <p class="actions-note warn" id="actions-arrange-note" hidden></p>
+    </section>
+    <section class="actions-tablets" id="actions-tablets" aria-label="Tablets and phones" hidden></section>
+    <section class="actions-picker" id="actions-picker" aria-label="Add a key" hidden></section>
+    <div class="actions-board" id="actions-board"></div>
+    <p class="actions-foot muted">The same commands as the Stream Deck page, pressed the same way: through the game when it can run them, otherwise with your key, which Windows only sends while Star Citizen is the window in front. A lamp shows what the game's telemetry says the switch is doing.</p>
   </section>
 
   <!-- MAP -->
@@ -1250,7 +1462,25 @@
       <article class="card telemetry-pane-card" id="telemetry-pane-weapons-card"><h3>Weapons</h3><div class="now-instruments-figure" id="telemetry-pane-weapons"></div></article>
       <article class="card telemetry-pane-card" id="telemetry-pane-ship-card"><h3>Ship</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-ship"></dl></article>
       <article class="card telemetry-pane-card" id="telemetry-pane-you-card"><h3>You</h3><div class="telemetry-you" id="telemetry-pane-you"></div></article>
+      <!-- The game's own performance figures (1.4.7), sent only while its
+           debug info is on; otherwise a line on how to turn it on. -->
+      <article class="card telemetry-pane-card" id="telemetry-pane-perf-card"><h3>Performance</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-perf"></dl><p class="telemetry-pane-note" id="telemetry-pane-perf-off" hidden></p></article>
     </div>
+    <!-- The logbook (1.4.2): what changed, kept for looking back. Shown
+         whether or not the stream is up, since it is history. Drawn by
+         renderTelemetryLogbook. -->
+    <article class="card telemetry-logbook" id="telemetry-logbook">
+      <div class="telemetry-logbook-head">
+        <h3>Logbook</h3>
+        <select id="telemetry-logbook-days" class="select" aria-label="How far back">
+          <option value="1">Last day</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </select>
+      </div>
+      <p class="muted" id="telemetry-logbook-state" aria-live="polite"></p>
+      <ol class="telemetry-logbook-list" id="telemetry-logbook-list"></ol>
+    </article>
   </section>
 
   <section id="view-crew" class="view" data-voice="own">
@@ -2089,6 +2319,33 @@
     <!-- The one figure the ledger cannot produce on its own. Drawn from the
          last screenshot that showed the balance; says so until one has. -->
     <div class="wallet-card" id="ledger-wallet" hidden></div>
+    <!-- Money from the game's balance (1.4.1): every aUEC, put down to the
+         ledger lines that explain it. Drawn by renderLedgerMoney; hidden
+         until the game's telemetry has reported a balance. -->
+    <section class="money-stats" id="ledger-money" hidden aria-labelledby="ledger-money-title">
+      <div class="money-head">
+        <h3 id="ledger-money-title">Money</h3>
+        <span class="muted" id="ledger-money-period"></span>
+      </div>
+      <div class="money-tiles" id="ledger-money-tiles"></div>
+      <figure class="money-chart" id="ledger-money-chart">
+        <figcaption class="l">Balance</figcaption>
+        <div class="money-chart-plot" id="ledger-money-plot"></div>
+      </figure>
+      <div class="money-sources">
+        <div><div class="l">Where it came from</div><ul class="money-bars" id="ledger-money-in"></ul></div>
+        <div><div class="l">Where it went</div><ul class="money-bars" id="ledger-money-out"></ul></div>
+      </div>
+      <p class="muted money-note" id="ledger-money-note"></p>
+      <div class="money-tables">
+        <div id="ledger-money-weeks"></div>
+        <div id="ledger-money-sessions"></div>
+      </div>
+      <details class="money-days-box" id="ledger-money-days" open>
+        <summary id="ledger-money-days-title">Money by day</summary>
+        <div id="ledger-money-days-body"></div>
+      </details>
+    </section>
     <p class="muted caption">
       Every movement the logs record, newest first. There is no wallet event in
       Game.log, so this is a record of what went out and came in — not a balance.
@@ -4367,6 +4624,27 @@
       </p>
     </div>
 
+    <!-- The cockpit display (1.4.18, docs/plan-display.md): not the overlay.
+         Its own window, its own switch; also a page any browser can open. -->
+    <div class="option-block" id="option-display">
+      <div class="option-head">
+        <h3>Cockpit display</h3>
+        <button class="ghost" id="display-toggle" hidden>—</button>
+        <button class="ghost" id="display-pin" hidden>—</button>
+      </div>
+      <p class="muted">
+        Not the overlay. One big picture of your ship instead of the site's
+        cards: the ship from above inside its shield faces, speed and height,
+        shields, hull and countermeasures, fuel, the tracked contract and only
+        the warning lights that are lit. Made for a second monitor, a long
+        strip screen, a tablet or a phone, and it lays itself out for whichever
+        it is on. It reads the game's telemetry and presses nothing. In its own
+        window it can be pinned, here or from the tray, so it sits on top and
+        clicks go through it; the tray sets how see-through it is while pinned.
+      </p>
+      <p class="muted" id="display-where"></p>
+    </div>
+
     <!--
       Nothing here is a setting, and it stopped pretending to be one. Every
       control that changes MFD mode lives in the tray window, because that is
@@ -4658,11 +4936,37 @@
       <button class="ghost" id="deck-refresh">Refresh bindings</button>
       <label>Saved <select id="deck-saved" aria-label="Saved Stream Deck choices"><option value="">Saved choices…</option></select></label>
       <button class="ghost" id="deck-save" title="Keep this model, bindings and choice of commands under a name">Save choice</button>
-    </div><p class="muted" id="deck-status" role="status"></p></div>
+    </div><p class="muted" id="deck-status" role="status"></p><p class="deck-suggest-why" id="deck-suggest-why" hidden></p></div>
+    <!-- Pressed by the game (1.4.3): which buttons Star Citizen runs itself,
+         and the keys the app gave that the game no longer needs. -->
+    <div class="option-block deck-game" id="deck-game" hidden>
+      <h3>Pressed by the game</h3>
+      <p class="muted" id="deck-game-state" role="status"></p>
+      <p class="deck-game-line" id="deck-game-line-row" hidden><code id="deck-game-line"></code> <button class="ghost tiny" id="deck-game-add" type="button">Add the line</button></p>
+      <ul class="deck-keys-list" id="deck-game-list"></ul>
+      <div class="controls"><button class="ghost" id="deck-game-go" type="button" hidden>Take these keys off</button><button class="ghost" id="deck-game-back" type="button" hidden>Give the keys back</button></div>
+      <p class="muted" id="deck-game-note" aria-live="polite"></p>
+    </div>
     <div class="deck-workspace"><div class="option-block">
-      <h3>Choose categories</h3><p class="muted">Your existing Star Citizen profile categories are selected by default. Extended adds optional targeting, flight and utility commands.</p><div id="deck-categories" class="deck-categories"></div><div class="deck-keys" id="deck-keys" hidden><p class="muted" id="deck-keys-state"></p><ul class="deck-keys-list" id="deck-keys-list"></ul><div class="controls"><button class="ghost" id="deck-keys-go">Give them free keys</button></div><p class="muted" id="deck-keys-note" aria-live="polite"></p></div><h3>Choose commands</h3><div class="controls"><label>Command list <select id="deck-scope"><option value="presets">My Stream Deck categories</option><option value="all">All game commands</option></select></label><input type="search" id="deck-search" placeholder="Find a command or category" aria-label="Find a command or category"><button class="ghost tiny" id="deck-select">Select shown</button><button class="ghost tiny" id="deck-clear">Clear selection</button></div>
+      <h3>Choose categories</h3><p class="muted">Your existing Star Citizen profile categories are selected by default. Extended adds optional targeting, flight and utility commands.</p><div id="deck-categories" class="deck-categories"></div><div class="deck-keys" id="deck-keys" hidden><p class="muted" id="deck-keys-state"></p><ul class="deck-keys-list" id="deck-keys-list"></ul><div class="controls"><button class="ghost" id="deck-keys-go">Give them free keys</button></div><p class="muted" id="deck-keys-note" aria-live="polite"></p><div class="deck-reload" id="deck-reload" hidden><strong>Load the new keys into Star Citizen</strong><ol><li>In the game, open the console with the <kbd>~</kbd> key, top left under <kbd>Esc</kbd>.</li><li>Type <code id="deck-reload-command">pp_rebindkeys layout_quantumwake-deck_exported.xml</code> and press <kbd>Enter</kbd>. <button class="ghost tiny" id="deck-reload-copy" type="button">Copy</button></li><li>The console answers &ldquo;&hellip; loaded. Enjoy!&rdquo;. Close it with <kbd>~</kbd>.</li><li>Back here, <button class="ghost tiny" id="deck-reload-refresh" type="button">Refresh bindings</button>, then download and install the profile again so the keys carry their new chords.</li></ol></div></div><h3>Choose commands</h3><div class="controls"><label>Command list <select id="deck-scope"><option value="presets">My Stream Deck categories</option><option value="all">All game commands</option></select></label><input type="search" id="deck-search" placeholder="Find a command or category" aria-label="Find a command or category"><button class="ghost tiny" id="deck-select">Select shown</button><button class="ghost tiny" id="deck-clear">Clear selection</button></div>
       <div id="deck-commands" class="deck-commands"></div>
     </div><div class="option-block deck-summary"><div class="deck-preview-head"><h3>Profile preview</h3><span class="deck-preview-tools"><button class="ghost tiny" id="deck-preview-arrange" hidden title="Put this folder back the way the app lays it out">Arrange for me</button><button class="ghost tiny" id="deck-preview-home">Profile home</button></span></div><p id="deck-count" class="muted"></p><div class="deck-preview-path"><strong id="deck-preview-location">Star Citizen</strong><span class="muted" id="deck-preview-page"></span></div><div class="deck-preview-scroll"><div id="deck-preview" class="deck-preview"></div></div><div id="deck-key-detail" class="deck-key-detail" aria-live="polite"></div>
+      <!-- Folders of the pilot's own (1.4.40): a name, a picture from the icons the
+           profile already carries, where it opens from; filled by dragging
+           commands onto its page in the preview above. -->
+      <div class="deck-sections" id="deck-sections">
+        <div class="deck-sections-head"><h4>Your folders</h4><button class="ghost tiny" id="deck-section-new" type="button">New folder</button></div>
+        <p class="muted" id="deck-sections-empty">Make a folder of your own: name it, pick its category, its picture and where it opens from, then drag commands or live readings from the list onto its page. A key you put in it leaves its own folder.</p>
+        <ul class="deck-sections-list" id="deck-sections-list"></ul>
+        <p class="muted" id="deck-sections-say" aria-live="polite" hidden></p>
+        <form class="deck-section-form" id="deck-section-form" hidden>
+          <label class="field">Name <input type="text" id="deck-section-name" maxlength="24" autocomplete="off"></label>
+          <label class="field">Opens from <select id="deck-section-parent"></select></label>
+          <div class="field" id="deck-section-looks"></div>
+          <div class="controls"><button type="submit" id="deck-section-save">Add folder</button><button type="button" class="ghost" id="deck-section-cancel">Cancel</button></div>
+          <p class="muted" id="deck-section-say" aria-live="polite"></p>
+        </form>
+      </div>
       <p class="muted">Commands are grouped into folders. Back stays at the top left; More opens additional commands. Hold actions follow your finger: keep the button pressed.</p>
       <!-- Telemetry on the keys is the pilot's choice (1.2.116): unticked, the
            profile carries no address and the plugin never asks the app. -->
@@ -4670,6 +4974,18 @@
         <label class="toggle"><input type="checkbox" id="deck-lamps"><span>Light keys from the game&rsquo;s telemetry
           <em class="muted">Lamps on gear, lights, power and the flight assists, decoys and noise left, and OFF on pips and shield faces while that system has no power. The keys press the same either way.</em></span></label>
         <p class="muted deck-lamps-setup" id="deck-lamps-setup" hidden><span id="deck-lamps-state"></span> <button type="button" class="ghost tiny" id="deck-lamps-fix">Set it up</button></p>
+      </div>
+      <!-- Follow Me (1.3.71): keys that change with what the pilot is doing.
+           A plugin can switch only to profiles it ships, so the keys change
+           instead of the page; they learn the situation from telemetry. -->
+      <div class="deck-follow deck-lamps" id="deck-follow-row" hidden>
+        <label class="toggle"><input type="checkbox" id="deck-follow"><span>Follow Me folder
+          <em class="muted" id="deck-follow-note">A folder of keys that change with what you are doing: flying, guns, mining, salvage, scanning, driving or on foot. Open it once and leave it open. Each key shows a tag for the situation it is following.</em></span></label>
+        <div class="deck-follow-edit" id="deck-follow-edit" hidden>
+          <label class="field">Keys while <select id="deck-follow-situation"></select></label>
+          <ol class="deck-follow-slots" id="deck-follow-slots"></ol>
+          <button type="button" class="ghost tiny" id="deck-follow-reset">Back to the defaults</button>
+        </div>
       </div>
       <div class="controls"><button id="deck-open" disabled>Open in Stream Deck</button><button class="ghost" id="deck-download" disabled>Download profile</button></div><p class="muted">Open in Stream Deck sends the profile to the app on this PC. On first use it opens the plugin installer; finish installing, then click again to import your profile.</p>
       <details class="deck-install"><summary>Install in Stream Deck</summary><ol><li><a href="/api/streamdeck/plugin" download>Download Star Citizen Commands plugin</a> and open it once.</li><li>Open the downloaded profile and select the matching device in Stream Deck.</li><li>Focus Star Citizen to use the buttons. Start with Landing Gear to check your setup.</li></ol>
@@ -5324,6 +5640,20 @@
       </div>
       <p class="muted" id="telemetry-state" aria-live="polite"></p>
       <dl class="telemetry-now" id="telemetry-now" hidden></dl>
+      <!-- Recording the stream (1.3.81): an evening kept in a file, so what
+           5.0 sends can be read before anything is built on it.
+           docs/telemetry-review.md. Drawn by renderTelemetryRecording. -->
+      <div class="telemetry-record" id="telemetry-record">
+        <label class="toggle">
+          <input type="checkbox" id="telemetry-record-on">
+          <span>
+            Record the stream to a file
+            <em class="muted">Keeps what the game sends while you play, with the time of each change, in a folder on this PC: every change of state, light, name and event, and the gauges once a second. About 5 MB an hour. It holds your location, balance and handle, and nothing leaves this PC unless you send the file. Stops by itself at 512 MB.</em>
+          </span>
+        </label>
+        <p class="muted" id="telemetry-record-state" aria-live="polite"></p>
+        <ul class="telemetry-record-files" id="telemetry-record-files"></ul>
+      </div>
     </div>
       </div>
     </details>
@@ -5453,8 +5783,8 @@
           <p>Every account starts over when a patch wipes, so the app counts your history from a line. When a new game version appears in the logs it asks whether that patch wiped: <b>It wiped — start there</b> moves the line to that patch; <b>It did not wipe</b> leaves it where it is. Nothing is deleted either way — Settings → <b>Last wipe</b> moves the line again, and sessions before it stay in the list, just uncounted.</p>
         </details>
         <details class="faq-item">
-          <summary>Can I see it on a tablet or a second screen?</summary>
-          <p>Yes. Start the app with <code>start.ps1 -Lan</code> and it listens on the network rather than only on this machine. From another device the dashboard is read-only: everything that changes something — settings, the wipe line, installing labels — is refused off-machine, because there is no login and there should not need to be one.</p>
+          <summary>Can I see it on a tablet, a phone or a second screen?</summary>
+          <p>Yes. On <b>Actions → Tablets and phones</b>, tick <i>Let devices on this network open Quantum Wake</i> and start the app again (or start it with <code>start.ps1 -Lan</code>); it then listens on the network rather than only on this machine, and the panel shows the address to open. From another device the dashboard is read-only: everything that changes something — settings, the wipe line, installing labels — is refused off-machine, because there is no login and there should not need to be one. The one exception is pressing keys on the Actions page, from a device you have paired with a code the PC shows.</p>
         </details>
         <details class="faq-item">
           <summary>Which keys do anything?</summary>

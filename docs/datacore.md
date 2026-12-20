@@ -532,6 +532,67 @@ Two more things the blob holds, both read since 0.11.2 by
   `vehicle-icons\` beside the other caches. 931 of the 1,094 entities name an
   icon; the Clipper, Paladin and the ATLS do not.
 
+  **A borrowed icon is dropped** (1.4.22). A hull whose own icon is not drawn
+  yet points at another hull's. On 5.0 (LIVE `Data.p4k` of 2026-12-19, 1,113
+  vehicle entities, 933 naming an icon, 79 distinct icons) the RSI
+  Constellation Mk V Centaurus names `VehicleIcon_DRAK_Cutlass`, and the Now
+  page drew a Cutlass Black for a pilot flying the Mk V. `GameVehicles.IconNamesThisHull`
+  keeps an icon only when its maker code is the class's (or it has none) and
+  its model word is one of the hull's own: a word of the class or the name,
+  the start of one (`ORIG_890J` for the 890 Jump), the same word with doubled
+  letters dropped (`VehicleIcon_bucaneer`), or the same Origin series
+  (`ORIG_300i` for the 315p). It drops 77 records (71 spaceships, 6 ground
+  vehicles), 36 names, borrowing 12 icons; each then draws the outline, which
+  claims nothing:
+
+  | Icon named | Hulls that borrow it |
+  |---|---|
+  | `AEGS_Gladius` | Vanduul Mauler Destroyer |
+  | `ANVL_Ballista` | HM6 Auxilia, Centurion, Spartan |
+  | `ANVL_Carrack` | Liberator |
+  | `CNOU_HoverQuad` | Mirai Pulse, Pulse LX, Pulse Wikelo |
+  | `DRAK_Caterpillar` | Ironclad (4 records) |
+  | `DRAK_Corsair` | RSI Apollo Medivac, Triage, Triage Wikelo; RSI Hermes |
+  | `DRAK_Cutlass` | RSI Aurora Mk II, Constellation Mk V Centaurus, Skylark |
+  | `DRAK_Cutter` | Drake Command Module |
+  | `KRIG_Merlin` | L-21 Wolf (3), L-22 Alpha Wolf (2), P-72 Archimedes (2) |
+  | `Nova` | Tumbril Storm, Storm AA |
+  | `ORIG_M50` | Drake Marauder, Origin M60, M80, M80 Wikelo |
+  | `RSI_Mantis` | RSI Meteor (3) |
+
+  The rule is by name, so it will drop a hull's own icon if the game ever
+  names one with no word of the hull in it; none of the 856 icons it kept
+  were checked by eye, only by that rule.
+
+  **The outline is then traced from the hull's own model** (1.4.37). The
+  generic fighter was honest but looked nothing like a Constellation, and
+  every one of those hulls has a model the game draws it with, which cannot
+  be another hull's shape. `/api/fleet/outline/<class>` answers with the
+  hull's own icon, else that trace (`HullSilhouette`, header
+  `X-Outline-From: model`), else 404 and the drawn outline. The trace is the
+  3D view's assembly - the packed hull mesh and the stock loadout's visible
+  parts hung on their ports - flattened from above, filled at three samples
+  a pixel each way, pinholes under a four-hundredth of the picture closed,
+  nose to the right and cropped, as an icon is. It is made on the first
+  request for that hull and kept beside the packed meshes under the
+  archive's stamp: 0.4 to 2.6 s the first time on this machine, then a file.
+  All 25 classes of the table above asked for, the Mk V among them, came
+  back traced. Checked by eye against the 3D view's own top-down planform
+  for ten of them (the Mk V, L-21 Wolf, Ironclad, Apollo Medivac,
+  Liberator, M80, Aurora Mk II, Vanduul Mauler, Hermes, Marauder): the same
+  shape, the same way round. Against the game's own icon for eight hulls
+  that have one, scaled to the same box, the trace covers the same pixels
+  for 66 to 93% of their union: the Carrack 93%, Freelancer, Gladius 87%,
+  Avenger Titan, Cutlass Black, Andromeda 83 to 85%, Hornet F7C Mk II 72%
+  (the icon is longer for its span), Corsair 66% (the icon draws one of
+  its weapon arms swung out aft). Ground vehicles still draw the rover on
+  the Now page and the instruments: their icons are side views, and those
+  pages never ask. A Fleet card does ask (1.4.48), so a ground vehicle with
+  no icon would show its trace from above there beside the others' side
+  views; the three in the fleet it was tried on all have icons. Where else
+  the outline is drawn, how many are traced at once, and why the Hangar's
+  scale drawing does not use it: docs/viewer3d.md.
+
 ### Paints, and the one painted picture of a ship the files hold (2026-09-11)
 
 The game draws ships live, so the archive has no stock-finish render of most

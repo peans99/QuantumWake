@@ -88,6 +88,15 @@ public partial class MainWindow : Window
     /// <summary>The layout last chosen from the header, so its name is reworded with the rest.</summary>
     private string? _presetName;
 
+    private bool _closed;
+
+    /// <summary>
+    /// Raised, just before the overlay closes itself, when its browser could
+    /// not start - as the cockpit display's (<see cref="DisplayWindow"/>).
+    /// Closing is what turns the overlay off and remembers it.
+    /// </summary>
+    public event Action<Exception>? BrowserFailed;
+
     /// <summary>
     /// What each named layout is called on the header button and in the notice
     /// that confirms it; one phrase each, so a translation can agree the noun.
@@ -215,7 +224,25 @@ public partial class MainWindow : Window
             return;
         }
 
-        await ShowDashboardAsync();
+        try
+        {
+            await ShowDashboardAsync();
+        }
+        catch (Exception e)
+        {
+            // Every exception, not a list: see WebViewFailure.RuntimeMissing.
+            // Nothing caught this at all, and a machine without the runtime
+            // lost the whole app - server and tray - to it on every start the
+            // overlay was set to show. Deferred so the close is not made
+            // from inside the window's own showing.
+            Quantumwake.Data.DiagnosticTrace.Failed("webview overlay", e);
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (_closed) return;
+                BrowserFailed?.Invoke(e);
+                Close();
+            });
+        }
     }
 
     private async Task ShowDashboardAsync()
@@ -676,6 +703,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _closed = true;
+
         // Closing while fullscreen must not turn the saved widget geometry
         // into a monitor-sized window next launch.
         var saved = _isFullscreen

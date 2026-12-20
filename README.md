@@ -450,6 +450,393 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
+### 1.4.61
+
+Everything since 1.3.65, for Star Citizen 5.0 with Game Telemetry on: a new Now page you can lay out yourself, a cockpit display for a second screen or a tablet, an Actions page to press from a tablet, Stream Deck keys the game presses itself, folders and suggested sets for the deck, the evening told as a story, and warnings read from your instruments, "Pull up" among them. After updating, the app reads your stored sessions again once. Not yet tried in the game itself: the see-through display, "Pull up" in a real dive, and the suggested sets and folders on a real Stream Deck.
+
+- **Folders of your own, on the Stream Deck and the Actions page.** Make a folder, name it, and pick its category from a set list - Flying, Fighting, Power & shields, Scanning, Mining, Salvage, Cargo & doors, Ground vehicles, On foot, Other. The folder takes that category's colour, the same colour the app's own folder of that kind wears, so your Mining folders look like the app's Mining, and folders of one category stand together on the deck and in the list. Its picture can be any icon the deck's keys use, offered by category and shown in the colour the folder will have. Then put any keys in it, live readings included, so a landing panel can hold the gear, request landing, radar altitude and vertical speed together. On the Stream Deck page a folder opens from the first page, from a folder there or from another folder of yours, three levels deep - a Laser folder on the first page, Cracking inside it, Overcharge inside that - and you fill it by dragging commands onto its page. On the Actions page, while arranging, *+ New folder* makes a deck of its own or a folder key inside any deck it can open from, and a key put down on a folder key moves into it. *Opens from* and *Where* offer only places where the folder, and any folders already inside it, still fit. Removing a folder gives its keys back to where they came from. The app holds 24 folders of yours and 64 keys in one; past that the page says so instead of dropping one on save.
+- **Suggested Stream Deck profiles and Actions layouts.** Next to your own saved choices, the Stream Deck page offers five ready-made groupings from Quantum Wake. *Cargo run*: take-off and landing, quantum, cargo and doors, trouble, on foot - the order a trip goes. *Dogfight*: targets and weapons on one page, countermeasures beside your shields and hull, the pips and shield faces as the game shows them. *Essentials*: the fourteen keys most trips use, and on foot, one page each for a 15-key deck or a phone. *Mining run*: Prospect (scan mode, ping, scan angle and contacts, speed and radar altitude), Laser (mining mode, laser on and off, its type and power, the three modules, the mode the game reports and the warning lights) and Fly & sell (flight ready, gear, quantum, jettison, fuel, hull and your aUEC). *Salvage run*: Find a wreck, Scrape (the heads, gimbal, beam axis and spacing), Fracture & tractor, and Haul & sell. Pick one and it fills the deck; change what you like and Save choice keeps it as yours. The deck you had, if you never saved it under a name, is kept first as *Before Cargo run* (or whichever you picked) in Saved choices, so looking at a suggestion costs you nothing. A folder can mix live readings with keys: Cargo run's take-off page carries radar altitude, vertical speed and speed beside the gear. The Actions page offers the same five in its layout list, and arranging one makes a copy under your own name. The first three are drawn from real trips, the mining and salvage sets from the game's mining and salvage commands, and the line under the picker says which. They are written as rules, so a key a patch removes simply drops out. The laser's charge is not among the readings: the game's telemetry does not send it.
+- **Arrange the Actions page your way.** *Arrange* lets you lay a deck's keys out yourself, as you would a Stream Deck profile: drag them, or tap one and tap where it goes, leave gaps, and set how many keys a row holds. Nothing presses while you arrange. On a tablet or phone, rest your finger on a key before dragging so a swipe still scrolls. Layouts are saved by name in the app, so one built at your desk is on your tablet too, and each screen picks which one it wears. A key the app adds later joins your grid instead of being lost, saving under a name another layout already has asks before replacing it, and *Back to the default* is one button away.
+- **Choose what the cockpit display shows, for each thing you do.** Open the gear on the display and pick a situation - in a ship, in a fight, landing, on foot - then tick the modules you want in it: the headline, the contract, speed and height, the quantum drive, the ship picture, shields and hull, the gauges, the warning lights, and on foot your vitals and suit. Three more can go beside the shields in a ship: the **target** you have locked (read off the screen: who, how far, closing or opening, how hurt it looks), your **guns** (which will fire and which will not) and **power** (which systems are on). Whatever you switch off gives its room to the rest, so a fight set of just the ship, its shields and the target draws them large. While you choose, the display shows the result beside the panel - on a phone, above it - with example readings for a situation you are not in, marked EXAMPLE. Save it by name and every screen can wear it, a tablet included; a tablet that cannot save keeps its own. Touch nothing and the display shows everything. If the display loses its link to the app it says so, dims the headline and reconnects by itself.
+- **A see-through cockpit display, to try.** Tick "See-through cockpit display" in the tray menu and the display's window loses its black background: the readings float over whatever is behind, with a dark edge on every letter so they stay readable over a bright sky. Clicks on the empty parts go straight through to what is underneath. Move it by the strip along its top and size it from the corner; pinned, both disappear, and the opacity setting works. It is off by default: it uses noticeably more processor time than the ordinary window, and it has not yet been tried over the game itself, in HDR or in exclusive fullscreen.
+- **"Pull up" when you are about to hit the ground.** With game telemetry running, the app warns you when your ship is sinking toward a planet or moon too fast to stop in time: 30 m/s or more downward, and needing more than three-quarters of a g to stop before the surface. That is about seven seconds before the ground at 100 m/s. With the voice on it says "Pull up"; with or without it, PULL UP flashes red ahead of every warning light on the MFD's FLIGHT page, the cockpit display and the Now page's ship panel, and stays up for two seconds after you have pulled out. The height has to be seen falling, so one wild radar reading - the game sends one on leaving quantum - or sinking down a slope with the ground falling away under you is not a dive. A normal landing stays quiet - played back through a full evening of real flying with ten landings, it said nothing. It reads only your sink rate and the height under you, so it cannot warn of a mountain straight ahead in level flight. The voice has its own switch in Settings → Callouts.
+- **A flickering warning is one warning.** Near a station the game's proximity lamp blinks on and off many times a second. A warning now stays up for two seconds after the game last showed it, so a flickering lamp reads as one steady warning for as long as it flickers, on FLIGHT, the cockpit display and the Now page. Played back through one real evening, proximity came up 21 times instead of 39; the one missile warning still showed at once. A warning that drops to a caution for an instant stays a warning for those two seconds rather than stepping down and back up.
+- **Warning lights that stay on stop shouting.** On a real 5.0 evening a lamp was lit almost all the time, mostly the weapons and shields cautions standing for minutes. A steady caution pops for its first ten seconds, then moves to a quiet "Steady" line; warnings and anything flashing still pop every time, and a lamp that changes is news again. The Telemetry logbook says a warning coming on in words ("Proximity came on"), and Tonight so far keeps only missile, hit or flashing warnings. The logbook file itself still keeps everything.
+- **The In the seat card says its warning lights in words.** It printed the lamps as the stream names them ("MISL flashing, SHLD, WPN"). It now reads "Missile warning, flashing · Shields caution · Weapons caution", by the same rule as FLIGHT, the cockpit display and the console. The overlay's copy of the card, its strip and the Telemetry page's Warnings line say them the same way.
+- **Tonight so far reads as the evening, not a log.** The card on the Now page tells the session in legs: where you were on foot, which ship you flew from where to where, and a few sentences of what happened in each, a quantum trip as one sentence with where it was from, where it went and how long it took, a missile warning with the decoys and noise fired by the time it went out, what you bought and where, and where you were last. It is told only from what the game wrote down, so a ship the game did not name says whose name is used, and a stretch the logbook missed is said as a gap. The first leg and the last four are shown, the middle opens in place, and the full logbook is still one click away. A small *Legs* / *Story* switch in its corner tells the same evening in paragraphs instead - "At 22:04 you were in the RSI Constellation Mk V Centaurus at New Babbage, and 7 min later at Port Tressler. You jumped from New Babbage to Port Tressler: 53 s from aligning to arriving. Then you were on foot at Port Tressler for 7 min." - written from exactly the same record as the legs, so the two never disagree; things are joined by when they happened, never by a reason the app made up. Your browser remembers which you chose. The overlay's Tonight so far tells the same evening in its own small type: the last two legs, with the earlier ones folded into a line you can click to open.
+- **A quantum jump to a party member says so.** Since Star Citizen 5.0 the game log names every quantum target by a long number, so a jump to a friend showed in the feed as "Quantum to 1004158582810". When that number is a party member's marker - the log says so when the marker first appears - the feed now reads "Quantum to a party member", and Tonight so far uses it for a hop the telemetry gave no destination for, marked as the game log's name: "Quantum from Crusader for a party member, as the game log names the target, out after 17 s at Comm Array ST2-28." Anything the logs only give as a number is still left unnamed rather than guessed.
+- **Your ship's own outline, even where the game has no picture of it.** Some newer hulls have no top-down picture of their own in the game files - the Constellation Mk V Centaurus, Aurora Mk II, Skylark, Liberator, Ironclad, Apollo, Hermes, Meteor, M80 and others - and some borrow another ship's: the Mk V, Aurora Mk II and Skylark all point at the Cutlass, so flying a Mk V showed a Cutlass Black. A picture named for a different hull is now dropped, and the outline is drawn from the ship's own 3D model in the game files instead: on the Now page, the MFD's FLIGHT, SHIELDS and Target pages, the cockpit display, and Fleet's cards, the Hangar gallery and the Garage, where a card's tooltip says it is traced from the model. The Now page's 3D look is offered for them too. The first time one is needed it takes a second or two to draw; after that it is kept until the next patch, and a page that asks for many at once has them drawn two at a time. A target the screen reader only guesses at is drawn that way only when it already names it as "Likely" at 60% or better, and drawn fainter; a closer call still shows no ship. The Hangar's to-scale view uses only the game's own top-down pictures: a traced outline does not always agree with the game's size for a ship - the Clipper's is drawn with its wings out, 49.5 m across where the game says 18 - so those ships stay listed under the drawing, and it says why. Ships that have their own picture look as before.
+- **No more glow on the MFD.** The lit buttons - G-SAFE, VTOL, quantum, the map and every other legend that is on - and the pages themselves no longer blur: the gauge arcs, the shield faces, the caution lamps, the HOSTILE chip and target, the hull segments, the route and more, 34 soft halos in all. Every page reads as crisply as its frame, on the MFD and the cockpit display alike. Nothing they meant is lost: a lit lamp is still its amber or red block and a flashing one still blinks, hostile is still red, ready is still filled green, and a hostile ship's picture keeps a thin red outline instead of a red haze.
+- **Target no longer flickers up with nothing targeted.** A target read off the screen once - often a misread frame - used to send the MFD to Target for about ten seconds; on one evening the frame went to Target 38 times, 11 of them for exactly that one-read stretch. A target now has to be read twice within two and a half seconds before anything shows it, which costs a real lock about a second. And when the MFD does turn to Target, its record keeps what the screen reader said the target was - the name it read, hostile or not, the range, the likeliest hull - so a wrong turn leaves its evidence without you having to catch it in a screenshot. Kept on your machine only, like the rest of that record.
+- **The app knows when you allowed game actions in the game itself.** Turning on Game Telemetry Actions in Star Citizen's options is enough for the game to run your deck, MFD and voice presses. Quantum Wake reads that option as well as the line in user.cfg, and Settings says which of the two allowed it, so it does not ask for a line you do not need.
+- **A command counts as pressed by the game only once the game has pressed one.** Star Citizen lists every action it could run, doors included, even while its Game Telemetry Actions option is off. Until the game has actually run one press for the app on this build, the doors and the rest are still offered a free key, the deck page says you can either give one or turn on Game Telemetry Actions (Options, Comms, FOIP, VR & Head Tracking), and a press the game turns down says the option is probably off. A key given meanwhile can be taken off later from the Pressed by the game card.
+- **A PC without the WebView2 Runtime keeps the app.** The overlay, the cockpit display and the MFD windows are drawn by Microsoft's WebView2 Runtime, and on a PC without it the whole app closed at start, every start. Now only that window closes, the tray says what is missing with a link to Microsoft's download, and the dashboard still works in your browser. The cockpit display's window also opens without taking the keyboard from the game.
+- **Over the network the app answers only at the PC's own address.** With *Let devices on this network open Quantum Wake* on (or `-Lan`), a tablet reaches the app at the PC's address in digits, as Settings prints it, at the PC's Windows name, or at that name with `.local`. Any other name is now refused, a router's own such as `pc.lan` included: a web page you were reading could otherwise point its own name at your PC and read your history through your browser. If your tablet used such a name, use the address in digits. A web page can also no longer make the app unpack 3D models from the game files behind your back, and telemetry folders are shown to a tablet by their name only, without the path that carries your Windows user name.
+- **Voice commands for everything the Stream Deck can press.** The copilot knew 48 commands; it now knows 142, covering 137 of the 145 actions the deck's keys press: lights, countermeasures, quantum, docking, VTOL, the speed limiter, scanning, mining and salvage, ground vehicles and on foot, alongside the modes, doors, gear, power and shields it already had. Every wording you used before still works. Eight actions have no phrase and the page says why: brake, space brake and boost only work while held, and free look and three tractor beam moves need the mouse or turn the load a way nobody has checked. Exit seat, power, emergency exit and eject now ask "confirm?" before pressing, as self destruct, jettison and shields off already did. In Settings → Voice & callouts the commands are sorted into the deck's folders, folded, with a search box, a switch for each folder, and for a command with no key the free key it could take. Measured with Windows' own voices speaking each wording into a file, not yet with a real voice in the game: some short new phrases are only heard with "copilot" in front ("copilot next page"), and the larger vocabulary shifted a few old ones - one test voice's "more power to weapons" is now heard as "power to weapons", which sets it to maximum instead of one step up, while another's "maximum power to shields" is heard right where it used to come back as "less power". The reply clips add about 0.4 MB to the download.
+- **Gauges you can tell apart at a glance.** The gauge cards on the overlay and the Now page drew every reading as the same ring, so over the game nothing told speed from hull from fuel until you read the labels. Each kind of reading now has a shape of its own: speed is a tape, altitude a ladder standing on the ground, vertical speed a bar up or down from a zero line, G a half dial with its peak marked; shields are the small hull inside its four face arcs, hull a row of blocks, decoys and noise a mark per round with the low ones underlined; hydrogen is a tank, quantum fuel a tube and boost a row of chevrons that turns red when critical. On foot, health is a cross that fills, heart rate a trace, food rations, water a drop, oxygen bubbles and the outside a thermometer. Every reading keeps its label and its figure, and one the game does not send is not drawn. The big ship panel on the Now page keeps its rings.
+- **A ship you have only photographed counts toward your fleet's value.** A ship known from a photographed loadout and never flown in the logs had its card on the Fleet page but was left out of the pricing: it added nothing to the fleet's value and its card said "not sold in game" without the price having been looked up. It is now priced like the rest.
+- **The Garage's *Stealth pick* follows the filter.** The mark for the quietest part was chosen among every compatible part, hidden ones included, so with *terminal aUEC only* ticked and the quietest part not sold at a terminal, no row was marked. It now marks the quietest of the parts shown, as its tooltip always said.
+- **The MFD's LOADOUT page points at the guns.** The ship was drawn small and high, and the lines from the weapon boxes pointed at empty space. It now fills its place and the lines point at the guns.
+- **Radar altitude no longer fills the screen far from a planet.** Star
+  Citizen 5.0 sends a radar altitude all the time, and away from a surface
+  it is a huge number (on the first real evening, 59 million km) rather than
+  "no ground". The MFD's FLIGHT page, the cockpit display, the Now page and
+  the Stream Deck key printed it as "59462263.0 km". Now anything past
+  250 km counts as no ground: the height disappears and, in space, the
+  quantum drive takes its place, as designed. Heights always fit their cell.
+- **The overlay catches up with the Now page.** The tracked contract and
+  the gauges are now cards you can tick on their own, and Tonight so far,
+  Money tonight and Performance can be added to the overlay too (they start
+  off, so your overlay does not grow by itself). If you have both the gauges
+  and the Instruments card ticked, the overlay shows the gauges only, instead
+  of the same speed and shields twice. The ready-made layouts include the
+  contract, and the gauges or the money where they fit. The small glance view
+  now says what the Now page says, such as "Flying the F7C Hornet Mk II ·
+  Lorville", instead of the ship's code name and "Location unknown".
+
+- **The cockpit display in its own window.** Tick *Show cockpit display* in
+  the tray (or press the button on Settings → Overlay) and it opens in a
+  window you can drag onto any screen and size to any shape; it remembers
+  where you left it. *Pin cockpit display* makes it borderless and lets
+  clicks go through it, like the overlay; unpin it from the tray or from
+  Settings. It is separate from the overlay: have either, both or neither.
+  Settings also gives the address to open it on a tablet or phone.
+
+- **A cockpit display for a second screen, a tablet or a phone.** Open
+  `http://localhost:31337/display.html` (or the PC's address from a tablet)
+  and you get one big picture instead of a page: your ship from above inside
+  its shield faces, with a compass round it near a planet, speed and altitude
+  on one side, shields, hull and countermeasures on the other, fuel and G
+  underneath, the tracked contract at the top and only the warning lights
+  that are lit at the foot. It goes red and tightens up in a fight, shows
+  you rather than the ship on foot, and lays itself out for the screen it is
+  on: a whole monitor, a long strip, a small square or a phone held upright.
+  It only reads; nothing on it presses anything in the game. Under the gear
+  in the corner you can make it still, or show the 3D model instead of the
+  outline. Needs the game's telemetry turned on.
+
+- **MFD: FLIGHT is now the page to leave up while you fly.** Your ship sits
+  in the middle inside its shield faces, the same arcs as the SHIELDS page,
+  with everything you need around it: speed, hull, shield level and each
+  face, decoys and noise, boost, hydrogen, quantum fuel and G. Near a planet
+  you also get altitude, climb and heading. In open space that room shows
+  your quantum drive instead (ready, aligning, travelling, with destination
+  and ETA). When you are really fighting, the page changes to fight mode:
+  the shield faces get bigger and your ready guns replace quantum fuel. That
+  happens when you lock a target, when the missile or hit warning lights up,
+  or when your shields or hull start dropping. Switching to gunnery mode on
+  its own does not count. Fight mode stays on until 20 seconds after the
+  last sign of a fight, so it does not flicker in a turn. Warning lights now
+  appear only when lit, along the bottom with the worst first, as words: a
+  warning is a filled box, a caution an outline, and a flashing light has a
+  double frame. On an approach the page still turns into the landing dials
+  with the gear-up warning, and on foot it still shows BODY. The Now page's
+  Instruments card and the Telemetry page draw the same picture.
+
+- **MFD: the SHIELDS page shows your real shields.** Where Star Citizen 5.0
+  reports each shield face, the page draws your ship from above with an arc
+  for the front, rear, left and right. Each arc shrinks as that face
+  drops, turns amber under half and red under a quarter, and shows its
+  figure beside it. The overall level sits top right. The ship in the
+  middle is your actual hull. Top and bottom, which the game does not
+  report, still show what you pressed. On a game that sends no face
+  levels the page is what it was before.
+
+- **The ship panel moves with the ship.** Streaks run past the hull faster
+  the quicker you fly, the engines glow and flare on boost, chevrons show
+  you climbing or sinking, and a compass turns under the nose near a planet.
+  In *Edit layout* you can pick *Still* instead, or *3D model from the game
+  files* to see your own ship drawn from the game's model. Nothing moves
+  when you are stopped, when the tab is hidden, or if Windows is set to
+  show fewer animations.
+- **Build your own Now page and save it.** *Edit layout* lets you drag
+  cards by their handle (or move them with the arrows, which works on a
+  tablet too), hide what you do not need and add any card from the list.
+  Save the result under a name and pick it from the *Layout* menu; *Back to
+  Quantum Wake's* is always there. A layout can be for a situation, for
+  example mining: with *Follow the game* on, the page switches to it while
+  you mine and back afterwards. Layouts are kept by the app, so one made on
+  your PC can be worn on your second screen and tablets too. If you had
+  already arranged your Now cards, that arrangement becomes your first
+  layout, *My layout*.
+- **Tonight so far and Money tonight on the Now page.** Beside the ship
+  panel, your evening as it happened: waking up, ships, jumps, contracts,
+  purchases and sales with their amounts, deaths. Under it, your balance,
+  what you made an hour while the game streamed and where the money came
+  from. With game telemetry on, every aUEC in and out is counted, contracts
+  and fines included; without it, the trading rate from the logs is shown
+  and called a floor. A Performance card (frame rate, ping, server rate) can
+  be added from *Hidden cards*.
+- **A new Now page.** The top of the page names what you are doing in a
+  sentence ("Flying the F7C Hornet Mk II", "On foot in Lorville") beside the
+  game's own picture of the ship you are in and its maker's name, with the
+  place, the law and the armistice under it. Below it, the ship from above
+  inside its shield ring, one arc per shield face, with speed, altitude and
+  climb beside it, shields and hull on the other side, round gauges for
+  fuel, boost and G, and the warning lights at its foot. On foot the panel
+  becomes you: health, heart rate, oxygen, food, water and the air outside.
+  A tracked contract gets a strip of its own. Readings are round now: a full
+  ring is a percentage, an open dial with its ends written is a speed or a
+  height, so the two cannot be confused. The top menu is as it was. If you
+  had arranged your Now cards, you keep your arrangement; the new cards
+  start in *Hidden cards*. Shield faces and the tracked contract need
+  Star Citizen 5.0 with telemetry on.
+- **Five new callouts, with jokes.** With game telemetry and the voice on,
+  Quantum Wake can now tell you when your crime stat goes up (with a line
+  for each level, from a wink at one to mock alarm at five) and when it is
+  cleared, when you enter an armistice zone, when a quantum jump arrives,
+  when quantum fuel runs low, and when the contract you are tracking has
+  under ten minutes left. They start switched off: tick the ones you want
+  in Settings → Callouts. A new *Playful lines* switch there says the plain
+  fact instead of the joke. Warnings of real danger, like hull critical or
+  a missile, are always plain. Crime stat, armistice, arrival and the
+  contract need Star Citizen 5.0.
+- **Boost, transformation and intoxication on the Now page.** With game
+  telemetry on, the ship panel shows BOOST while you boost and BOOST
+  CRITICAL when the reserve is too low to boost again, which also turns the
+  Boost reading red. A ship changing shape shows TRANSFORMING, then
+  TRANSFORMED. On Star Citizen 5.0 the game also reports when you are
+  intoxicated, shown from mildly intoxicated through to overdosed. Each
+  appears only when the game reports it. The Telemetry page lists the same.
+  In the main menu or loading, the console no longer shows the log's
+  location confidence under the game's own word.
+- **A Performance card on the Telemetry page.** With Star Citizen 5.0's
+  *Game Telemetry Debug Info* turned on, Flight → Telemetry shows the
+  game's own frame rate and frame times, GPU time, video memory, ping and
+  packet loss, the server's frame rate and the shard. Until you turn it on,
+  the card says where the setting is. It is one of the parts you can hide.
+- **Menus and loading screens are said, not frozen through.** On Star
+  Citizen 5.0, when the game reports it is in the main menu or on a loading
+  screen, the Now page, the top bar and the overlay say *Main menu* or
+  *Loading* instead of showing your last place as if nothing had moved. The
+  pause menu shows as MENU OPEN, and Arena Commander or Star Marine as ARENA
+  with the mode's name.
+- **The earning rate leaves out time that is not play.** Hours spent in the
+  main menu, on loading screens or in Arena Commander no longer count
+  towards your aUEC per hour, where the game reports them. The pause menu
+  still counts, since the universe carries on while it is open. The
+  telemetry logbook now keeps a line each time the game moves between these.
+  Nothing changes on a game that does not report its state.
+- **The Now page follows what you are doing.** With game telemetry on,
+  the cards for what you are doing come first:
+  - flying: the instruments and your route;
+  - in a fight: the target and weapons;
+  - mining: the fracture and refinery cards;
+  - on foot: contracts, party, checklist and trade.
+
+  Your own card order comes back when you untick *Follow the game*. The
+  instruments card opens on WEAPONS in combat and FLIGHT in the seat until
+  you pick a page.
+- **Where you are, as the game says it.** When Star Citizen 5.0 reports
+  your location, the console and the top bar use it instead of the app's
+  inference from the logs. They also show:
+  - the local law;
+  - an ARMISTICE badge and your crime stat;
+  - the contract you are tracking, with its current objective and the
+    time left.
+
+- **Stream Deck buttons the game presses for you.** Star Citizen 5.0 can
+  run many actions for the app directly, with no keybinding and the game
+  in the background. The app now uses that wherever the game allows, and
+  keeps keyboard keys for what it cannot: combat, holds such as self
+  destruct, and anything the game does not offer.
+  - **Reading the game's list.** The app asks the game which actions it
+    runs as soon as telemetry starts. It no longer waits for you to press
+    something first.
+  - **Pressed by the game.** A new card at the top of *Settings → Stream
+    Deck* says how many of your deck's commands the game runs itself. If
+    something is still missing first, it says what: the line for
+    `user.cfg`, which it can add for you, or one press in game to show it
+    works.
+  - **Freeing keys.** Keys Quantum Wake gave in the past to commands the
+    game now runs can be taken off in one click. That frees those keys for
+    commands that still need one. Your keybindings are backed up first,
+    and a *Give the keys back* button puts them back if you switch game
+    actions off later.
+  - **Fewer new keys.** Before the game has said what it runs, the page
+    tells you that some commands may not need a key, rather than handing
+    them one.
+
+- **A telemetry logbook.** With *Game telemetry* on, the app now keeps a
+  line for every change the game reports: the ship you are in, your seat,
+  your activity, where you are and whose law applies, quantum jumps, the
+  contract you are tracking, your crime stat, warning lights and
+  countermeasures, and events such as being downed. Until now all of that
+  was shown live and forgotten. It is small, a few kilobytes an evening,
+  and stays on your PC. *Flight → Telemetry → Logbook* lists it for the last
+  day, 7 days or 30 days. This is the history that upcoming features read
+  back, such as money per activity and naming the contracts that paid.
+- **A Money section on the Ledger, from the game's balance.** Under *Cash on
+  hand*, over the period the Ledger is set to:
+  - **Net, in, out, per hour played and your best day**, at a glance.
+  - **Your balance as a line**, day by day; hover it to read the figure at
+    any moment.
+  - **Where it came from and where it went.** Each change of your balance is
+    matched to the Ledger's lines, so the bars show how much was cargo sold,
+    cargo bought, items bought and contracts paid. What no line explains
+    is shown as *not in the log*: coming in, contracts that write no payout,
+    bounties and refunds; going out, repairs, fines, fees and purchases the
+    app cannot read yet. It says that rather than guessing.
+  - **Your biggest single gain and cost**, and your worst day.
+  - **By week and by session.** A session is each stretch the game sends
+    telemetry for five minutes or more, with its net, length, rate per hour
+    and where most of its money came from. Sessions are counted from 1.3.83
+    on, so they start appearing after your next time in game.
+  - **Money by day** moves here from the cash card.
+  Only money that moved while the game was sending telemetry counts, so a
+  transfer while it was off does not land on the wrong evening.
+- **Money from the game's own balance.** With *Game telemetry* on, the app
+  now counts the hours the game was sending your balance, and from that:
+  - **An earning rate that includes everything.** The Now card used to show
+    the trading rate only, because commodity trades are the only income the
+    game's log records. Your balance has every aUEC: contracts, bounties,
+    sales, and repairs and fines going out. Once the game has streamed half
+    an hour, the card shows *Earning rate* from your balance, per hour
+    played, with trading alone beneath it. It is net: cargo bought and not
+    yet sold counts as spent until it sells, and an evening of spending
+    reads below zero. Money that moved while telemetry was off is left out.
+  - **Your goal counts down from what you have.** *Saving for* now says how
+    much is left to go and how many hours of play that is at your rate.
+  - **Money by day on the Ledger**: what came in, what went out and the net
+    for each day, with a bar to see the trend, and the hours and rate per
+    hour from now on. Days from before this version show their totals
+    without hours, since how long the game was streaming was not kept then.
+- **Record the game's telemetry to a file.** *Settings → Game telemetry →
+  Record the stream to a file* keeps what Star Citizen sends while you play:
+  every change of a state, warning light, name or event the moment it
+  happens, and the gauges once a second, each with its time. About 5 MB an
+  hour, in a folder on this PC that the card names; it stops by itself at
+  512 MB. It is written to disk at least once a second, so a crash or a
+  power cut loses no more than that. The recordings are listed with their size, and finished ones can
+  be deleted. This is how the next features get checked against what 5.0
+  really sends before they are built: location, quantum travel, the tracked
+  contract and deaths. The file holds your location, balance and handle and
+  never leaves your PC unless you send it.
+- **The Actions page fits a phone.** A phone pairs the same way a tablet
+  does, and on its screen the folders are one row you swipe sideways, the
+  keys go three to a row, and the code box and *Pair* button run the full
+  width. A whole folder such as Flight fits on one screen. When *Follow the
+  game* moves to another folder, its name scrolls into view. The pairing
+  panel on the PC is now called *Tablets and phones*.
+- **The page footer reads properly on a phone**, with the credits under the
+  two marks instead of in a column four words wide.
+- **Power pips on the Actions page.** Ship Systems and Combat open on
+  three columns, weapons, thrusters and shields, with a big ▲ and ▼ for
+  each. A column fills with the pips read off your ship's power screen,
+  the same reading the MFD's POWER page and the deck's pip keys use; the
+  game's telemetry sends no pip counts. Until that screen is marked in
+  *Log → Read from the game*, the panel says so, and the buttons still
+  press.
+- **Your keys.** A last folder on the Actions page for whatever you reach
+  for that no folder holds. *Add a key* searches every action the game has
+  by name and adds it. *Remove keys* takes them off again. They are kept
+  in the browser you picked them in, so a tablet keeps its own set.
+- **Press from a tablet.** Pair a tablet or phone once and the Actions page
+  presses keys from it too. On the PC, open *Actions → Tablets and phones* and tick
+  *Let devices on this network open Quantum Wake*, then start the app
+  again. The panel shows the address to open on the tablet and a *Pair a
+  device* button. That makes a six-digit code that works once, for five
+  minutes, and stops working after five wrong tries. Type it on the tablet
+  and that device can press. The PC's list shows every paired device and
+  when it last pressed, with *Forget* to take it away at once.
+- **Still read-only for everything else.** A paired device can press game
+  actions and nothing more. Settings, imports, the wipe line and everything
+  else that changes something stay the PC's, as before. A device that is
+  not paired can still open the dashboard and watch.
+- **An Actions page for a tablet or touch screen.** *Actions*, next to
+  *Now*, shows your Stream Deck's folders as big touch keys: Flight, Combat,
+  Ship Systems (with Power, Shields, Scan, Tractor Beam and Doors), Mining,
+  Salvage, Ground Vehicle, Utilities, Extended and On foot. A key lights when
+  the game's telemetry says its switch is on. A key the game wants held has
+  a dashed edge, and one press holds it for you. *Follow the game* switches
+  to the folder for what you are doing, the way the deck's Follow Me folder
+  does; pick a folder yourself and it stays.
+- **Presses work the way the Stream Deck's do.** The game runs an action
+  itself when it can; otherwise Quantum Wake presses your key, but only
+  while Star Citizen is the window in front. If you tap a key on this PC and
+  the browser takes the focus, the page tells you the press did not go
+  rather than typing into the browser. A key with no binding is greyed out.
+  The Stream Deck page can give it a free key.
+- **A cleaner Now page that works as a second screen.** The top of Now is
+  now a console. On the left is where you are, the ship you are in, its
+  modes (flying, SCM, gear) and any quantum jump with its distance and time
+  left. Beside it, the readings are tiles you can take in at a glance:
+  speed, altitude, vertical speed, shields, hull, hydrogen, quantum fuel,
+  boost and countermeasures in a ship; health, oxygen, food, water and heart
+  rate on foot. The session clock, your cash and deaths are always there. A
+  reading turns amber when the ship's own displays call it low. The ship's
+  ten warning lights sit in a strip pinned to the bottom of the screen.
+- **Readings come only from the game's telemetry.** Anything the game did
+  not send has no tile, so nothing shows a false zero. When telemetry is off,
+  the console says so and how to turn it on.
+- **The cards below fill the width of the screen.** They used to leave an
+  empty column beside them. The flight record chart moves to the bottom of
+  the page. The location, ship and session that the Current status card
+  showed are now in the console, so that card is no longer shown.
+- **It fits a tablet.** On a narrow screen the tiles reflow under the ship
+  panel, so a tablet or a small window next to the game works too.
+- **The overlay gets the same look.** The in-game widget now opens on the
+  console too: the ship and the jump on top, then the readings two or three
+  to a row, then the warning lights. Its cards and tabs match it. Your saved
+  overlay layout gets the console switched on. Every layout you pick from
+  the overlay's menu now starts with the console instead of the separate
+  location, ship and session cards. If you would rather not have the
+  console, untick *Console* in Settings → Overlay.
+- **A tape style for Stream Deck readings.** A reading such as speed,
+  altitude or heading can show as a sliding scale under its number, like an
+  aircraft's tape. Heading now uses it, and wraps through north like a
+  compass. Pick it for any other reading in the key's settings.
+- **The Stream Deck plugin runs on Node.js 24.** Elgato's tools no longer
+  accept the old Node.js 20. Stream Deck 7.1 or later already includes
+  Node.js 24, so nothing changes for you beyond installing plugin 1.2.10.0
+  with your next profile.
+- **The MFD is sharp again.** The last restyle put a soft cyan glow under
+  almost every number, gauge, needle, word and icon, which made the screens
+  look slightly out of focus. Those glows are gone. A glow now means
+  something: a switch that is on, a caution, danger or a hostile target.
+- **Stream Deck keys that follow you.** Tick *Follow Me folder* on the
+  Stream Deck page and your deck gets a folder whose keys change with what
+  you are doing in the game. The keys cover flying, guns and turrets, mining,
+  salvage, scanning, driving and walking around. Open it once and leave it
+  open. Each key carries a small tag for the situation it is showing, and
+  you choose the keys for each situation on the page. It reads the game's
+  telemetry, so it needs *Light keys from the game's telemetry*. The plugin
+  updates to 1.2.9.0, so install it again with the profile.
+- **Door keys can be mapped on Star Citizen 5.0.** 5.0 moved the door
+  commands, so the keys you had for them no longer count, and the Stream
+  Deck page could not tick a folder where no key had a binding. That meant
+  it never offered the doors free keys. A folder like that now reads "no
+  keys" and ticking it offers them.
+- **The page says how to load new keys.** With the game running, new keys
+  are saved for the game to load. The Stream Deck page now lists the steps:
+  open the console with ~, type the command shown (there is a Copy button),
+  then Refresh bindings and install the profile again.
+- **Stream Deck folder names fit their keys.** Names such as Tractor Beam,
+  Ship Systems, Live Combat and Live Fuel & Hull ran off both sides of the
+  key. They now wrap onto two or three lines at a size that fits, and game
+  names with no proper title (character_customizer) are spelled as words.
+  Download and install the profile again from the Stream Deck page to get
+  the new names.
+- **The MFD's Live menu is Ship systems, Stores and Target.** The Callouts
+  page is gone: Target, Mining and every ship page already show each line
+  along their bottom edge as it is said. A button you had set to Callouts
+  now opens Target.
+- **Follow the action opens Target only for a lock.** A missile warning or
+  the game's HIT and MISL lights used to turn the frame to Target as well,
+  where it said NOTHING LOCKED through the fight. Now it waits for something
+  you have targeted. The warnings are still said.
+- **"Decoys low" and "Noise low".** With game telemetry on, the voice now
+  tells you when you are down to three decoys or three noise charges, the
+  count where the MFD and the Stream Deck already turn amber. Each is said
+  once and again only after you restock. A ship that carries three or fewer
+  to begin with is never told it is low. They have their own switch in
+  Settings → Callouts.
+- **"Hull critical" in the recorded voice.** It was said in the Windows
+  voice since it was added; it now sounds like every other callout.
+- **Library updates.** The screen reader's image library (SkiaSharp 4.159)
+  and the overlay's browser control (WebView2 1.0.4370) are up to date.
+  Nothing you use should look or behave differently.
+
 ### 1.3.65
 
 **The first Quantum Wake for Star Citizen 5.0.** This version is built on

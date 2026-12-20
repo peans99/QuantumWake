@@ -240,7 +240,11 @@ public sealed class SessionStore : IDisposable
     //     installed game's own rep figures reach it. All 734 contracts on this
     //     install have one; a summary without it would leave every contract
     //     flown before the update on the StarStrings tag, or on nothing.
-    private const int PayloadVersion = 20;
+    // 21: a jump to a party member's marker says so - "Quantum to a party
+    //     member" - instead of the marker's entity id. SC 5.0 names every
+    //     route target by number; the marker's own line is the only one that
+    //     says what two of the nine targets on 2026-12-19 were.
+    private const int PayloadVersion = 21;
 
 
     /// <summary>

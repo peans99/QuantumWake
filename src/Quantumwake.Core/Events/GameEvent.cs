@@ -115,6 +115,17 @@ public sealed record QuantumRouteEvent(
     public override string Kind => "quantum.route";
 }
 
+/// <summary>
+/// A party member's map marker streaming in on this client. On SC 5.0 a
+/// quantum route names its target by entity id alone, and a jump to a party
+/// member is a jump to this marker's id: this line is the only one in the log
+/// that says what that number is. Two such jumps on 2026-12-19.
+/// </summary>
+public sealed record PartyMarkerEvent(DateTimeOffset Timestamp, string MarkerId) : GameEvent(Timestamp)
+{
+    public override string Kind => "party.marker";
+}
+
 /// <summary>Player selected a quantum destination.</summary>
 public sealed record QuantumTargetEvent(
     DateTimeOffset Timestamp,

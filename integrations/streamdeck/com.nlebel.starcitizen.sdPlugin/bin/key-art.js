@@ -197,15 +197,28 @@
   // a key that has to be held (self destruct's half second, a pip held to max).
   const holding = (progress, color) => progress == null ? ''
     : `<rect x="10" y="137" width="124" height="4" rx="2" fill="#1c2733"/><rect x="10" y="137" width="${(124 * Math.max(0, Math.min(1, progress))).toFixed(1)}" height="4" rx="2" fill="${progress >= 1 ? '#5ef08a' : color}"/>`;
+  // Which situation a Follow Me key is showing (1.3.71), where a figure
+  // would go: a key that changed under the finger says why.
+  const tagPill = tag => {
+    if (!tag) return '';
+    const text = String(tag), w = width(text, 11) + 12;
+    return `<rect x="8" y="12" width="${w.toFixed(1)}" height="18" rx="9" fill="#06090e" fill-opacity=".85" stroke="#90a8c0" stroke-opacity=".35"/>`
+      + `<text x="${(8 + w / 2).toFixed(1)}" y="25" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#a9bccf">${esc(text)}</text>`;
+  };
   const svg = (body, title) => `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144" style="letter-spacing:0"><title>${esc(title)}</title>${body}</svg>`;
   function renderKey(options) {
+    // A Follow Me slot with nothing in it for this situation: a dim key that
+    // says so, rather than a blank one that looks broken.
+    if (options.empty) return svg(frame('#3a4a5c', options.pressed, false) + tagPill(options.tag)
+      + `<text x="72" y="84" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#6d8296">${esc(options.label || 'Nothing here')}</text>`,
+      (options.tag ? options.tag + ' · ' : '') + (options.label || 'Nothing here'));
     const color = colorOf(options.color), key = options.keyText || '', label = String(options.label || '');
     let keySize = width(key, 18) <= 124 ? 18 : 14;
     let hints = key ? wrap(key, keySize, 124) : [];
     if (hints.length > 2) { keySize = 12; hints = wrap(key, keySize, 124); }
     const center = hints.length > 1 ? 78 : 81, iconSize = hints.length > 1 ? 28 : 32;
     const flash = options.flash && FLASH[options.flash.kind] ? options.flash : null;
-    return svg(frame(color, options.pressed, options.warn, flash ? FLASH[flash.kind] : null) + sink(options.pressed, lamp(options.lit, options.blink) + figure(options.value)
+    return svg(frame(color, options.pressed, options.warn, flash ? FLASH[flash.kind] : null) + sink(options.pressed, lamp(options.lit, options.blink) + (options.value?.text ? figure(options.value) : tagPill(options.tag))
       + glyph(options.warn ? 'warning' : options.icon, options.warn ? '#ffa08b' : color, 72 - iconSize / 2, 12, iconSize)
       + `<g fill="#f5f8fc" font-weight="650" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif">${textBlock(label, center, 122, 36, hints.length > 1 ? 24 : 28)}</g>`
       + (key && !flash ? `<path d="M16 115h112" stroke="#90a8c0" stroke-opacity=".24"/><g fill="#c9d6e5" text-anchor="middle" font-size="${keySize}" font-weight="600" font-family="Segoe UI, Arial, sans-serif">${hints.map((line, index) => `<text x="72" y="${hints.length > 1 ? 126 + index * 13 : 133}">${esc(line)}</text>`).join('')}</g>` : '')
@@ -235,6 +248,30 @@
     const a = Math.max(0, Math.min(1, ratio)) * 2 * Math.PI, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
     return ratio >= .999 ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>` : `<path d="M${cx} ${cy - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}"/>`;
   };
+  /* Tape (1.3.73): the reading on a scale that slides under a fixed caret,
+     as an aircraft's speed or heading tape - the number above it, so the
+     tape adds where it is heading rather than replacing what it is. Majors
+     on a 1-2-5 step near half the value, five minors to each; a reading in
+     degrees is a compass, 30 degrees a major, wrapping past 360. */
+  const niceStep = x => {
+    const p = 10 ** Math.floor(Math.log10(x)), m = x / p;
+    return p * (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10);
+  };
+  function tape(value, degrees, accent) {
+    const major = degrees ? 30 : niceStep(Math.max(Math.abs(value), 1) / 2), minor = major / 5, px = 46 / major;
+    const lo = value - 64 / px, hi = value + 64 / px;
+    let marks = `<rect x="8" y="86" width="128" height="40" rx="5" fill="#0f1720" stroke="#3a4a5c"/>`;
+    for (let k = Math.ceil(lo / minor); k <= Math.floor(hi / minor); k++) {
+      const t = k * minor, x = 72 + (t - value) * px, big = k % 5 === 0;
+      if (x < 10 || x > 134) continue;
+      marks += `<path d="M${x.toFixed(1)} 126v-${big ? 12 : 6}" stroke="#90a8c0" stroke-width="${big ? 2 : 1}"/>`;
+      if (big && x > 22 && x < 122) {
+        const shown = degrees ? ((Math.round(t) % 360) + 360) % 360 : +t.toFixed(major < 1 ? 1 : 0);
+        marks += `<text x="${x.toFixed(1)}" y="106" text-anchor="middle" ${font} font-size="13" font-weight="600" fill="#a9bccf" stroke="#0f1720" stroke-width="3" paint-order="stroke">${esc(String(shown))}</text>`;
+      }
+    }
+    return marks + `<path d="M64 86h16l-8 9z" fill="${accent}"/><path d="M72 112v14" stroke="${accent}" stroke-width="2"/>`;
+  }
   function liveBody(face, style, accent, history, base, status_ = 'live', blink) {
     const text = face.text ?? '—', sub = face.sub || '';
     const main = (size, y) => line(text, y, fit(text, 124, size), face.level ? accent : '#f5f8fc');
@@ -286,6 +323,9 @@
     if (style === 'bar' && face.ratio != null) {
       return main(30, 76) + second(97)
         + `<rect x="12" y="${sub ? 106 : 96}" width="120" height="16" rx="4" fill="#1c2733"/><rect x="12" y="${sub ? 106 : 96}" width="${(120 * Math.max(0, Math.min(1, face.ratio))).toFixed(1)}" height="16" rx="4" fill="${accent}"/>`;
+    }
+    if (style === 'tape' && Number.isFinite(face.number)) {
+      return main(28, 72) + tape(face.number, /°$/.test(String(face.text ?? '')), accent);
     }
     if (style === 'graph' && history && history.length > 1) {
       const low = Math.min(...history), high = Math.max(...history), span = high - low || 1;

@@ -191,13 +191,18 @@ public class MfdMoreTests
             follow = panelId;
             navigate('task');
             lastPress = Date.now() - 60000;
-            followTheAction(Date.now(), { screenHealth: 'off', live: null,
-              telemetry: { enabled: true, link: 'streaming', values: { 'vehicle.state.class_name': 'X', 'vehicle.state.annunciators.misl': 'MAJOR_ON' } } });
+            followTheAction(Date.now(), { screenHealth: 'live',
+              live: { available: true, enabled: true, status: { combat: { target: { name: 'Vanduul Blade', stance: 'hostile', rangeKm: 4.24, candidates: [{ name: 'Blade', chance: 0.62 }] }, callouts: [] } } },
+              telemetry: { enabled: true, link: 'streaming', values: { 'vehicle.state.class_name': 'X' } } });
             """);
         Assert.Equal("target", panel.Eval("screen"));
         var posted = panel.Text("__fetch.calls.filter(c => c.url === '/api/mfd/follow-log').map(c => c.body).join('|')");
         Assert.Contains("\"kind\":\"switch\"", posted);
         Assert.Contains("\"reason\":\"fight\"", posted);
+        // What the reader said the target was goes with the switch (1.4.34).
+        Assert.Contains("\"read\":\"name \\\"Vanduul Blade\\\" · hostile · 4.2 km · likely Blade 62%\"", posted);
+        Assert.Equal("no name · unknown", panel.Text("targetRead({ stance: 'unknown' })"));
+        Assert.Equal("no target in the reading", panel.Text("targetRead(null)"));
     }
 
     [Fact]

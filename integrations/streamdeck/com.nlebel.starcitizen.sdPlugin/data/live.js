@@ -34,8 +34,8 @@ globalThis.SC_LIVE = [
   "id": "heading",
   "title": "Heading",
   "kind": "gauge",
-  "style": "ring",
-  "description": "Compass heading in degrees."
+  "style": "tape",
+  "description": "Compass heading in degrees, on a tape that slides as you turn."
  },
  {
   "id": "g-force",

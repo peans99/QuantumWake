@@ -6,14 +6,21 @@ namespace Quantumwake.Data;
 /// <summary>One thing Follow the action did, or the pilot did to it (1.2.141).</summary>
 /// <param name="Kind">switch: the frame turned the page; back: it gave the page back; cue: it lit a button instead; declined: the pilot pressed away from a page it chose.</param>
 /// <param name="Reason">The setup tick behind it: fight, landing, mining, foot. Null for a Target opened by hand.</param>
-public sealed record MfdFollowEntry(DateTimeOffset At, string Frame, string Kind, string? Reason, string? Page);
+/// <param name="Read">
+/// For a switch to Target, what the screen reader said the target was
+/// (1.4.34). On 2026-12-19 the right frame went to Target 51 times with, by
+/// the pilot's account, often nothing targeted, and the record could not say
+/// what had been read: only that it switched.
+/// </param>
+public sealed record MfdFollowEntry(DateTimeOffset At, string Frame, string Kind, string? Reason, string? Page,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Read = null);
 
 /// <summary>How one reason behaved over the window.</summary>
 /// <param name="QuickNo">Switches the pilot pressed away from within <see cref="MfdFollowLog.QuickNo"/>: the page was not wanted.</param>
 public sealed record MfdFollowReason(string Reason, int Switches, int Backs, int Cues, int Declined, int QuickNo);
 
 /// <summary>What a frame posts to /api/mfd/follow-log.</summary>
-public sealed record MfdFollowBody(string? Frame = null, string? Kind = null, string? Reason = null, string? Page = null);
+public sealed record MfdFollowBody(string? Frame = null, string? Kind = null, string? Reason = null, string? Page = null, string? Read = null);
 
 public sealed record MfdFollowSummary(int Days, int Evenings, int Switches, int QuickNo, IReadOnlyList<MfdFollowReason> Reasons);
 
@@ -41,6 +48,7 @@ public sealed record MfdFollowSummary(int Days, int Evenings, int Switches, int 
 public sealed class MfdFollowLog(string path)
 {
     public const long MaxBytes = 1_000_000;
+    public const int MaxRead = 160;
     public static readonly TimeSpan QuickNo = TimeSpan.FromSeconds(10);
     public static readonly string[] Kinds = ["switch", "back", "cue", "declined"];
     public static readonly string[] Reasons = ["fight", "landing", "mining", "foot"];
@@ -55,7 +63,14 @@ public sealed class MfdFollowLog(string path)
     {
         if (!Kinds.Contains(entry.Kind) || entry.Reason is not null && !Reasons.Contains(entry.Reason)) return false;
         if (entry.Frame is not ("left" or "right")) return false;
-        var line = JsonSerializer.Serialize(entry with { Page = entry.Page is { Length: > 24 } p ? p[..24] : entry.Page }, Json) + "\n";
+        var line = JsonSerializer.Serialize(entry with
+        {
+            Page = entry.Page is { Length: > 24 } p ? p[..24] : entry.Page,
+            // A reading is evidence, not prose: one line of it, and none of an empty one.
+            // Never cut between the two halves of one character: half a pair cannot be written as JSON, and the entry was lost.
+            Read = string.IsNullOrWhiteSpace(entry.Read) ? null
+                : entry.Read.Trim() is { Length: > MaxRead } r ? r[..(char.IsHighSurrogate(r[MaxRead - 1]) ? MaxRead - 1 : MaxRead)] : entry.Read.Trim(),
+        }, Json) + "\n";
         lock (_gate)
         {
             try

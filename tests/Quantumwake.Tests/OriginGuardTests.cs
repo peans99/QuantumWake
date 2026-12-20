@@ -69,6 +69,30 @@ public class OriginGuardTests : IClassFixture<ServerUnderTest>
     }
 
     /// <summary>
+    /// A page of another website cannot read an answer from here, but an
+    /// &lt;img&gt; of its can start the work: unpacking a hull's meshes,
+    /// tens of megabytes each, while the pilot flies (1.4.53). The browser
+    /// says where the request came from, and the model endpoints refuse it.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/models/status", "cross-site", HttpStatusCode.Forbidden)]
+    [InlineData("/api/models/mesh?path=x", "cross-site", HttpStatusCode.Forbidden)]
+    [InlineData("/api/models/status", "same-origin", HttpStatusCode.OK)]
+    [InlineData("/api/models/status", "same-site", HttpStatusCode.OK)]
+    [InlineData("/api/models/status", null, HttpStatusCode.OK)]
+    // Everything else stays readable from anywhere, as before: a pilot's own page may show a picture from the API.
+    [InlineData("/api/version", "cross-site", HttpStatusCode.OK)]
+    public async Task Another_sites_page_cannot_start_a_model_unpacking(string path, string? fetchSite, HttpStatusCode expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (fetchSite is not null) request.Headers.Add("Sec-Fetch-Site", fetchSite);
+
+        using var response = await _server.Client.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    /// <summary>
     /// The dashboard's own fetches declare the loopback origin they run on,
     /// whichever loopback name the pilot opened.
     /// </summary>

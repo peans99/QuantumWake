@@ -41,6 +41,17 @@ public sealed class TelemetryWalletService(
     }
 
     /// <summary>One reading; true when the balance changed and was kept.</summary>
-    public bool Tick(DateTimeOffset at) =>
-        telemetry.Fresh()?.Long("actor.state.uec_balance") is { } balance && wallet.Note(at, balance);
+    /// <remarks>
+    /// 5.0 says when it is in the main menu, loading or in Arena Commander
+    /// (1.4.6); those seconds keep the balance but are not hours of play. A
+    /// stream without the game block counts every second, as it always did.
+    /// </remarks>
+    public bool Tick(DateTimeOffset at)
+    {
+        var frame = telemetry.Fresh();
+        var play = Quantumwake.Core.Telemetry.GamePhase.Of(frame)?.CountsAsPlay ?? true;
+        if (frame?.Long("actor.state.uec_balance") is { } balance) return wallet.Note(at, balance, play);
+        if (!play) wallet.OutOfPlay();
+        return false;
+    }
 }

@@ -148,6 +148,9 @@ public sealed partial class LogEventParser
 
             "Calculate Route" => ParseQuantumRoute(line),
 
+            "CPartyMarkerComponent RWES" => Match(PartyMarkerRegex, line, m =>
+                new PartyMarkerEvent(line.Timestamp, m.Groups["id"].Value)),
+
             "Player Selected Quantum Target - Local" => Match(QuantumTargetRegex, line, m =>
                 new QuantumTargetEvent(
                     line.Timestamp,
@@ -504,6 +507,9 @@ public sealed partial class LogEventParser
         @"Projected Start Location is (?<origin>.+?) for route to destination (?<dest>\S+)",
         RegexOptions.Compiled)]
     private static partial Regex QuantumRouteRegex { get; }
+
+    [GeneratedRegex(@"Streamed in party marker id (?<id>\d+)", RegexOptions.Compiled)]
+    private static partial Regex PartyMarkerRegex { get; }
 
     [GeneratedRegex(
         @"selected point (?<dest>\S+) as their destination",

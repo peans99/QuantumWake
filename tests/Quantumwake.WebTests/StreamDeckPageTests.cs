@@ -471,6 +471,95 @@ public class StreamDeckPageTests
         Assert.False(page.Truth("deckLampsOn()"));
     }
 
+    private static Page FollowDeck(bool telemetry = true)
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", Telemetry(enabled: telemetry, cfgOn: telemetry));
+        page.Serve("/api/streamdeck?defaults=false", """
+            {"ready":true,"profileFound":true,"commands":[
+             {"id":"preset/Flight/gear","group":"Flight","label":"Gear","key":"n","preset":true,"appearance":{"icon":"gear","color":"#5ec8ff"}},
+             {"id":"preset/Flight/atc","group":"Flight","label":"ATC","key":"lalt+n","preset":true,"appearance":{"icon":"flight","color":"#5ec8ff"}},
+             {"id":"preset/Mining/mining_fire","group":"Mining","label":"Fire","key":"mouse1","preset":true,"appearance":{"icon":"mining","color":"#ffbf3c"}},
+             {"id":"preset/Mining/x","group":"Mining","label":"X","key":"","preset":true,"problem":"No supported keyboard or mouse binding."}],
+             "situations":[
+              {"id":"flight","title":"Flying","tag":"FLY","defaults":["preset/Flight/gear","preset/Flight/atc"]},
+              {"id":"mining","title":"Mining","tag":"MINE","defaults":["preset/Mining/x","preset/Mining/mining_fire"]}],
+             "followSlots":{"fifteen":14,"xl":31}}
+            """);
+        page.Do("await loadStreamDeck();");
+        return page;
+    }
+
+    /// <summary>
+    /// Follow Me (1.3.71): a folder whose keys change with the situation. It
+    /// reads telemetry, so it waits on the lamp choice, and it goes out with
+    /// the export only when ticked.
+    /// </summary>
+    [Fact]
+    public void Follow_me_needs_telemetry_on_the_keys_and_goes_with_the_export_when_ticked()
+    {
+        var off = FollowDeck(telemetry: false);
+        Assert.False(off.Truth("__dom.node('#deck-follow-row').hidden"));
+        Assert.True(off.Truth("__dom.node('#deck-follow').disabled"));
+        Assert.Contains("Light keys", off.Text("__dom.node('#deck-follow').title"));
+
+        var page = FollowDeck();
+        Assert.False(page.Truth("__dom.node('#deck-follow').disabled"));
+        Assert.True(page.Truth("__dom.node('#deck-follow-edit').hidden"));
+        page.Serve("/api/streamdeck/open", "{\"message\":\"ok\"}");
+        page.Do("""
+            __dom.node('#deck-follow').checked = true;
+            await __dom.node('#deck-follow').fire('change', { target: __dom.node('#deck-follow') });
+            await __dom.node('#deck-open').fire('click', { currentTarget: __dom.node('#deck-open') });
+            """);
+        Assert.False(page.Truth("__dom.node('#deck-follow-edit').hidden"));
+        var body = page.BodyOf("/api/streamdeck/open");
+        Assert.Contains("\"follow\":true", body);
+        Assert.Equal("true", page.Text("String(deckChoice().follow)"));
+        // It leads the first page, as the profile builds it.
+        Assert.Equal("Follow Me", page.Text("deckExportPages()[''][0][0]"));
+    }
+
+    /// <summary>
+    /// Each situation's keys start as the app's defaults, closed up over a key
+    /// with no binding, and a slot the pilot changes keeps its place - only the
+    /// changed situation is stored.
+    /// </summary>
+    [Fact]
+    public void A_situation_starts_from_its_defaults_and_keeps_the_pilot_s_change_in_place()
+    {
+        var page = FollowDeck();
+        page.Do("deckFollow = true; deckFollowSituation = 'mining'; renderStreamDeck();");
+        Assert.Equal("preset/Mining/mining_fire", page.Text("deckSituationKeys('mining', '15')[0]"));
+        Assert.Equal(14, page.Count("deckSituationKeys('mining', '15').length"));
+        Assert.Equal(14, page.Count("__dom.node('#deck-follow-slots').children.length"));
+
+        page.Do("""
+            const second = __dom.node('#deck-follow-slots').children[1].children[0];
+            second.value = 'preset/Flight/gear';
+            await second.fire('change', { target: second });
+            """);
+        Assert.Equal("preset/Mining/mining_fire,preset/Flight/gear", page.Text("deckSituations.mining.filter(Boolean).join(',')"));
+        Assert.Equal("preset/Flight/gear", page.Text("deckSituationKeys('mining', '15')[1]"));
+        Assert.Equal("undefined", page.Text("typeof deckSituations.flight"));
+        Assert.False(page.Truth("__dom.node('#deck-follow-reset').disabled"));
+
+        page.Do("await __dom.node('#deck-follow-reset').fire('click');");
+        Assert.Equal("undefined", page.Text("typeof deckSituations.mining"));
+    }
+
+    /// <summary>The preview opens Follow Me on the situation being edited, each key tagged with it.</summary>
+    [Fact]
+    public void The_preview_shows_follow_me_as_the_situation_being_edited()
+    {
+        var page = FollowDeck();
+        page.Do("deckFollow = true; deckFollowSituation = 'mining'; renderStreamDeck(); deckPreviewGo('Follow Me', 0);");
+        Assert.Equal("Follow Me", page.NodeText("#deck-preview-location"));
+        Assert.Equal("<", page.Text("deckFolderPages('Follow Me', deckSelected(), '15')[0][0]"));
+        Assert.Contains("Fire", page.Text("__dom.node('#deck-preview').children[1].title"));
+        Assert.Contains("MINE", page.Text("__dom.node('#deck-preview').children[1].children[0].src"));
+    }
+
     private const string DoorsDeck = """
         {"ready":true,"profileFound":true,"commands":[
          {"id":"preset/Doors/toggle","action":"spaceship_general/v_toggle_all_doors","group":"Doors","label":"Doors","key":"ralt+f1","preset":true},
@@ -507,6 +596,36 @@ public class StreamDeckPageTests
     }
 
     /// <summary>
+    /// Keys written while the game runs go to an import file, and the page
+    /// shows how to load it with the console command, step by step (1.3.69):
+    /// one line in the note was missed, and reloading from the game's menu
+    /// loads the profile the game already has.
+    /// </summary>
+    [Fact]
+    public void Keys_saved_as_an_import_file_show_the_console_steps_until_refreshed()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Serve("/api/mfd/free-keys?source=deck&ids=spaceship_general%2Fv_lock_all_doors&keep=spaceship_general%2Fv_toggle_all_doors",
+            "{\"moves\":[{\"id\":\"spaceship_general/v_lock_all_doors\",\"label\":\"Lock All Doors\",\"key\":\"RCtrl + Numpad 1\"}],\"changes\":[{\"actionMap\":\"spaceship_general\",\"action\":\"v_lock_all_doors\",\"input\":\"kb1_rctrl+np_1\"}],\"name\":\"quantumwake-deck\"}");
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
+        Assert.True(page.Truth("__dom.node('#deck-reload').hidden"));
+
+        page.Serve("/api/controls/bindings", "{\"how\":\"export\",\"command\":\"pp_rebindkeys layout_quantumwake-deck_exported.xml\"}");
+        page.Do("await giveDeckKeys(); await giveDeckKeys();");
+        Assert.False(page.Truth("__dom.node('#deck-reload').hidden"));
+        Assert.Equal("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-reload-command"));
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "index.html"));
+        Assert.Contains("open the console with the <kbd>~</kbd> key", html);
+        Assert.Contains("id=\"deck-reload-copy\"", html);
+        Assert.Contains("console command below", page.NodeText("#deck-keys-note"));
+
+        page.Do("await __dom.node('#deck-reload-refresh').fire('click');");
+        Assert.True(page.Truth("__dom.node('#deck-reload').hidden"));
+    }
+
+    /// <summary>
     /// A key given while the game ran sits in an import file until the game
     /// loads it (1.2.143). The page says so, with the console command, and
     /// offers nothing to click: it used to offer the same key again on every
@@ -523,7 +642,10 @@ public class StreamDeckPageTests
         page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck(); await loadDeckKeys(true);");
 
         Assert.False(page.Truth("__dom.node('#deck-keys').hidden"));
-        Assert.Contains("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-keys-state"));
+        Assert.Contains("waiting for Star Citizen to load them", page.NodeText("#deck-keys-state"));
+        // The console steps, with the command to copy (1.3.69).
+        Assert.False(page.Truth("__dom.node('#deck-reload').hidden"));
+        Assert.Equal("pp_rebindkeys layout_quantumwake-deck_exported.xml", page.NodeText("#deck-reload-command"));
         Assert.Contains("Lock All Doors → RCtrl + Numpad 1, waiting", page.NodeText("#deck-keys-list"));
         Assert.DoesNotContain("no key in Star Citizen", page.NodeText("#deck-keys-state"));
         Assert.True(page.Truth("__dom.node('#deck-keys-go').hidden"));
@@ -553,6 +675,32 @@ public class StreamDeckPageTests
         page.Do("await giveDeckKeys(); await giveDeckKeys();");
         Assert.Contains("kb1_rctrl+insert", page.BodyOf("/api/controls/bindings"));
         Assert.Contains("download and install the profile again", page.NodeText("#deck-keys-note"));
+    }
+
+    /// <summary>
+    /// A folder none of whose keys has a binding can be ticked (1.3.69). On
+    /// 5.0 every door key was unbound - the game moved the actions to
+    /// seat_general and the pilot's keys stayed behind - so Doors could not be
+    /// ticked, an unticked folder is never offered keys, and reloading the
+    /// bindings in the game changed nothing.
+    /// </summary>
+    [Fact]
+    public void A_folder_with_no_key_bound_can_be_ticked_to_ask_for_its_keys()
+    {
+        var page = new Page();
+        page.Serve("/api/telemetry", "{\"available\":false}");
+        page.Serve("/api/streamdeck?defaults=false", DoorsDeck);
+        page.Do("applyDeckChoice({model:'15',source:'current',actions:['preset/Doors/toggle']}); await loadStreamDeck();");
+
+        Assert.False(page.Truth("deckUnbound().some(c => c.id === 'preset/Mining/x')"));
+        const string mining = "[...__dom.node('#deck-categories').children].find(r => r.textContent.includes('Mining'))";
+        Assert.False(page.Truth(mining + ".children[0].disabled"));
+        Assert.Contains("no keys", page.Text(mining + ".textContent"));
+
+        page.Do(mining + ".children[0].checked = true; " + mining + ".children[0].fire('change');");
+        Assert.True(page.Truth("deckUnbound().some(c => c.id === 'preset/Mining/x')"));
+        // Asked for, not placed: it has no key to press until the game has one.
+        Assert.False(page.Truth("deckSelection.has('preset/Mining/x')"));
     }
 
     [Fact]

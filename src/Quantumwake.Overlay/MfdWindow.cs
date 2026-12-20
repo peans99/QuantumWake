@@ -16,6 +16,12 @@ internal sealed class MfdWindow : Window
     public event Action<JsonElement>? Message;
     public event Action? Ready;
 
+    /// <summary>
+    /// Raised, just before the window closes itself, when its browser could
+    /// not start - as the cockpit display's (<see cref="DisplayWindow"/>).
+    /// </summary>
+    public event Action<Exception>? BrowserFailed;
+
     public MfdWindow(string url, bool setup = false)
     {
         _url = url;
@@ -68,11 +74,21 @@ internal sealed class MfdWindow : Window
                 _browser.NavigationCompleted += (_, e) => { if (e.IsSuccess) Ready?.Invoke(); };
                 _browser.Source = new Uri(_url);
             }
-            catch (Exception e) when (e is InvalidOperationException or COMException or System.IO.IOException)
+            catch (Exception e)
             {
-                if (!_closed) Content = new System.Windows.Controls.TextBlock {
-                    Text = "MFD display could not load. Close it and reopen MFD setup from the tray.\n" + e.Message,
-                    Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24) };
+                // Every exception, not a list: see WebViewFailure.RuntimeMissing.
+                // A frame used to say so in its own glass, but a missing
+                // runtime was not on the list and ended the app instead; and a
+                // click-through frame over the cockpit is no place for a
+                // paragraph. Deferred, since a browser that fails at once
+                // fails inside Show().
+                Quantumwake.Data.DiagnosticTrace.Failed("webview mfd", e);
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (_closed) return;
+                    BrowserFailed?.Invoke(e);
+                    Close();
+                });
             }
         };
         Closed += (_, _) => { _closed = true; _browser.Dispose(); };

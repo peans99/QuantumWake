@@ -113,7 +113,7 @@ public sealed class TelemetrySettingsTests
         Assert.Contains("coupled", now);
         Assert.Contains("612 m/s", now);
         Assert.Contains("96%", now);
-        Assert.Contains("MISL flashing, SHLD", now);
+        Assert.Contains("Missile warning, flashing · Shields caution", now);
         Assert.DoesNotContain("HIT", now);
         Assert.Contains("46 decoys, 5 noise", now);
         Assert.Contains("10,477,490 aUEC", now);
@@ -292,6 +292,17 @@ public sealed class TelemetrySettingsTests
         Assert.Contains("Game Telemetry Actions", page.NodeText("#telemetry-actions-state"));
         Assert.Contains("Combat actions are never", page.NodeText("#telemetry-actions-state"));
         Assert.Contains("No list yet", page.NodeText("#telemetry-actions-list"));
+    }
+
+    [Fact]
+    public void Actions_allowed_in_the_games_options_say_so_and_ask_for_no_line()
+    {
+        var page = LoadActions(actions: true);
+        page.Do("telemetryState.userCfg.actionsBy = 'options'; renderTelemetryActions(telemetryState);");
+
+        Assert.True(page.Truth("__dom.node('#telemetry-actions-add').hidden"));
+        Assert.Contains("the game’s own options", page.NodeText("#telemetry-actions-state"));
+        Assert.Contains("no line is needed", page.NodeText("#telemetry-actions-state"));
     }
 
     [Fact]

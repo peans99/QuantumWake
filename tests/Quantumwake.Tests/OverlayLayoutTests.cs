@@ -33,6 +33,62 @@ public class OverlayLayoutTests : IDisposable
     }
 
     [Fact]
+    public void The_console_arrives_switched_on_in_a_layout_saved_before_it()
+    {
+        // Saved by 1.3.74, which offered everything but the console (1.3.75).
+        WriteLayout("""
+            {"Tabs":["now"],"Cards":["location","ship","feed"],"Density":"compact",
+             "Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],
+             "TelemetryOffered":true}
+            """);
+
+        var cards = new OverlayLayoutStore(_directory).Current.Cards;
+
+        Assert.Contains("console", cards);
+        Assert.DoesNotContain("briefing", cards);
+    }
+
+    [Fact]
+    public void The_contract_and_gauges_leave_the_console_without_leaving_the_overlay()
+    {
+        // Saved by 1.4.18: the contract and the gauge groups rode with the
+        // console, so where the console was on they were on, and stay so.
+        WriteLayout(Saved118("console", "feed"));
+        var withConsole = new OverlayLayoutStore(_directory).Current.Cards;
+        Assert.Contains("contract", withConsole);
+        Assert.Contains("gauges", withConsole);
+
+        // Where the console was off, nobody saw them, and nobody does now.
+        WriteLayout(Saved118("feed"));
+        var without = new OverlayLayoutStore(_directory).Current.Cards;
+        Assert.DoesNotContain("contract", without);
+        Assert.DoesNotContain("gauges", without);
+    }
+
+    [Fact]
+    public void The_evening_cards_are_offered_but_arrive_off()
+    {
+        WriteLayout(Saved118("console", "feed"));
+        var layout = new OverlayLayoutStore(_directory).Current;
+        foreach (var card in OverlayLayout.ArriveOff)
+        {
+            Assert.DoesNotContain(card, layout.Cards);
+            Assert.Contains(card, layout.Known!);
+        }
+        // A fresh install too: the default is everything else.
+        Assert.Empty(OverlayLayout.Default.Cards.Intersect(OverlayLayout.ArriveOff));
+        // The ship panel is the cockpit display's job, and the widget has no room for it.
+        Assert.DoesNotContain("panel", OverlayLayout.SelectableCards);
+    }
+
+    private static string Saved118(params string[] cards) =>
+        $$"""
+        {"Tabs":["now"],"Cards":[{{string.Join(",", cards.Select(c => $"\"{c}\""))}}],"Density":"compact",
+         "Known":["console","location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],
+         "TelemetryOffered":true}
+        """;
+
+    [Fact]
     public void A_card_switched_off_stays_off()
     {
         var store = new OverlayLayoutStore(_directory);
@@ -122,7 +178,8 @@ public class OverlayLayoutTests : IDisposable
         WriteLayout("""{"Tabs":["now"],"Cards":["location","ship"],"Density":"compact","Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],"HighContrast":false,"PopTarget":true}""");
 
         var store = new OverlayLayoutStore(_directory);
-        Assert.Equal(["location", "ship", "instruments"], store.Current.Cards);
+        // The console (1.3.75) is new to this layout too, so it arrives with it.
+        Assert.Equal(["console", "location", "ship", "instruments"], store.Current.Cards);
 
         // Switched off where the tick can be seen, it stays off.
         var saved = store.Save(new OverlayLayout(["now"], ["location", "ship"], "compact"));

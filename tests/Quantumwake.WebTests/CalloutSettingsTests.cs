@@ -95,6 +95,35 @@ public class CalloutSettingsTests
     }
 
     [Fact]
+    public void Playful_lines_is_one_switch_over_the_list_and_posts_with_the_voice()
+    {
+        const string Playful = "__dom.node('#settings-callouts').descendants().find(n => n.tagName === 'input' && n.dataset.calloutPlayful)";
+        // An older server says nothing about it: on, as the server's default is.
+        var page = Loaded(Live);
+        Assert.True(page.Truth($"{Playful}.checked"));
+
+        page.Serve("/api/live/voice", Live);
+        page.Do($$"""
+            const box = {{Playful}};
+            box.checked = false;
+            {{List}}.fire('change', { target: box });
+            await new Promise(r => setTimeout(r, 0));
+            """);
+        var body = page.BodyOf("/api/live/voice");
+        Assert.Contains("\"playful\":false", body);
+        Assert.Contains("\"enabled\":true", body);
+        // Still four sound rows: the switch is not one of them.
+        Assert.Equal(4, page.Number($"{List}.byClass('callout-row').length"));
+    }
+
+    [Fact]
+    public void Playful_lines_off_on_the_server_reads_off()
+    {
+        var page = Loaded(Live.Replace("\"voiceMissions\":true", "\"voiceMissions\":true,\"playful\":false"));
+        Assert.False(page.Truth("__dom.node('#settings-callouts').descendants().find(n => n.tagName === 'input' && n.dataset.calloutPlayful).checked"));
+    }
+
+    [Fact]
     public void Hear_it_asks_for_that_sounds_sample()
     {
         var page = Loaded(Live);

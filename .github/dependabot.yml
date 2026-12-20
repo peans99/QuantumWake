@@ -10,6 +10,20 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: 'deps'
+    # SkiaSharp refuses to start against a native library of another version
+    # ("native libSkiaSharp library (154.0) is incompatible ... [159.0,
+    # 160.0)"), so a PR moving one package without the other fails every
+    # Skia test on Linux. December 2026 offered 4.159 as two such PRs (#127,
+    # #128), each red on its own. They travel together.
+    groups:
+      skiasharp:
+        patterns:
+          - 'SkiaSharp'
+          - 'SkiaSharp.*'
+      test-tooling:
+        patterns:
+          - 'Microsoft.NET.Test.Sdk'
+          - 'xunit*'
     # The app stays on .NET 10 (Nicolas, 2026-12-04: "I want us to stay on
     # 10"). Packages versioned with .NET itself move to 11.x when .NET 11
     # does - Microsoft.Data.Sqlite 11.0.0 was offered on 2026-12-01 - so their

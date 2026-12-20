@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quantum Wake · Cockpit display</title><link rel="stylesheet" href="mfd-draw.css"><link rel="stylesheet" href="display.css"></head>
+<body>
+<!--
+  The cockpit display (1.4.17, docs/plan-display.md): one screen, no tabs, the
+  ship and what it can still take, for a pilot with a second monitor or a
+  tablet and no MFD or Stream Deck. It lays itself out by the window's shape
+  (data-shape: wide, strip, square) and reads only: no buttons press anything.
+-->
+<main id="display" data-shape="wide" data-mode="none" data-view="cruise">
+  <header id="head">
+    <div id="headline"><p class="kicker"><span id="source"></span><span id="clock"></span></p>
+      <h1 id="doing">Connecting</h1><p id="maker"></p><p id="where"></p></div>
+    <section id="contract" aria-label="Tracked contract" hidden></section>
+  </header>
+  <section id="left" class="column" aria-label="Flight"></section>
+  <div id="ship-cell">
+  <figure id="ship" aria-label="The ship">
+    <svg id="compass" class="instruments" viewBox="0 0 400 400" aria-hidden="true" focusable="false" hidden></svg>
+    <div id="motion" aria-hidden="true"></div>
+    <svg id="faces" class="instruments" viewBox="0 0 400 400" aria-hidden="true" focusable="false"></svg>
+    <svg id="hull" class="instruments" viewBox="0 0 400 400" aria-hidden="true" focusable="false"></svg>
+    <div id="model3d" aria-hidden="true" hidden></div>
+    <figcaption id="ship-top"></figcaption>
+  </figure>
+  </div>
+  <section id="right" class="column" aria-label="Protection"></section>
+  <section id="extra" aria-label="Target, guns and power" hidden></section>
+  <section id="gauges" aria-label="Fuel"></section>
+  <section id="alerts" aria-label="Warning lights" aria-live="polite"></section>
+  <p id="message" role="status" hidden></p>
+  <figure id="packed" aria-label="Flight" hidden></figure>
+  <p id="example" hidden></p>
+  <button id="settings-open" type="button" aria-label="Display settings" title="Display settings">⚙</button>
+</main>
+<!-- Not modal (1.4.41): the display stays in view beside it, so a tick
+     shows what it does at once. Outside #display, which is scaled down
+     beside it while it is open and would scale the panel too. -->
+  <dialog id="settings" aria-label="Display settings">
+    <div class="set-top"><h2>Cockpit display</h2>
+      <button id="set-side" type="button" class="quiet" title="Move this panel to the other side">⇄</button>
+      <button id="set-close" type="button">Close</button></div>
+    <label class="set-wear">This screen wears <select id="set-layout"></select></label>
+    <div id="set-situations" class="set-tabs" role="tablist" aria-label="Situation"></div>
+    <p id="set-about" class="hint"></p>
+    <ul id="set-modules"></ul>
+    <p id="set-room" class="hint warn" hidden></p>
+    <button id="set-default" type="button" class="quiet">Back to Quantum Wake’s for this situation</button>
+    <div class="set-save">
+      <input id="set-name" type="text" maxlength="40" aria-label="Name" placeholder="Name">
+      <button id="set-save" type="button">Save</button>
+      <button id="set-cancel" type="button" class="quiet">Cancel</button>
+    </div>
+    <button id="set-delete" type="button" class="quiet danger" hidden>Delete this layout</button>
+    <p id="set-note" class="hint" hidden></p>
+    <h3>Look</h3>
+    <label><input type="checkbox" id="set-still"> Still: nothing moves but the readings</label>
+    <label>Ship picture <select id="set-look"><option value="">The game's outline</option><option value="3d">3D model from the game files</option></select></label>
+    <p class="hint">Layouts are kept by Quantum Wake, so every screen can wear one; which one is this screen's choice. The look is this browser's. The window's shape decides where each module goes: wide, a strip, or the MFD's packed page on a small window.</p>
+  </dialog>
+<script src="mfd-core.js"></script><script src="mfd-draw.js"></script><script src="display-core.js"></script><script src="display.js"></script>
+</body></html>

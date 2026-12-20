@@ -11,6 +11,10 @@ public class FleetFeaturesTests
               {"name":"Drake Corsair","className":"DRAK_Corsair","sorties":4,"lastFlown":"2026-09-11T00:00:00Z","hours":2,"beam":30,"length":53,"height":25,"icon":true,"kind":"Spaceship"},
               {"name":"Greycat PTV","className":"GRIN_PTV","sorties":1,"lastFlown":"2026-08-01T00:00:00Z","hours":0.2,"beam":2.6,"length":4,"height":2.5,"icon":true,"kind":"Ground"}]}
             """);
+        // Both have a picture of their own: an outline nobody served is a 404,
+        // and the card takes the frame out.
+        page.Serve("/api/fleet/outline/DRAK_Corsair", "{}");
+        page.Serve("/api/fleet/outline/GRIN_PTV", "{}");
         page.Do("""
             excludedShips = new Set(['Greycat PTV']);
             favouriteShips = new Set(['Drake Corsair']);

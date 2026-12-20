@@ -37,10 +37,15 @@ public partial class App : System.Windows.Application
     private TrayPresence? _tray;
     private MainWindow? _overlay;
     private MfdController? _mfd;
+    private DisplayWindow? _display;
+    private string _displayUrl = DashboardUrl + "display.html";
     private Settings _settings = new();
 
     /// <summary>Set while shutting down, so a closing overlay is not mistaken for the user turning it off.</summary>
     private bool _quitting;
+
+    /// <summary>Set once the missing WebView2 runtime has been explained, so it is said once a run.</summary>
+    private bool _runtimeMissingSaid;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -67,6 +72,14 @@ public partial class App : System.Windows.Application
 
         Core.AppPaths.UseFromArguments(e.Args);
         DiagnosticTrace.Start("desktop overlay");
+        // Traced and left unhandled, so the process still ends. Marking every
+        // exception handled would keep a tray icon up over whatever state the
+        // failed handler left half-done - a window half-built, a setting half
+        // saved - and the pilot would be flying with an app that looks alive
+        // and is not. Failures the app knows how to recover from are caught
+        // where they happen, where the code knows what to put back: a window
+        // whose WebView2 will not start closes itself and says why
+        // (WebViewFailure), rather than being rescued here.
         DispatcherUnhandledException += (_, failure) => DiagnosticTrace.Failed("dispatcher unhandled", failure.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, failure) =>
         {
@@ -77,7 +90,7 @@ public partial class App : System.Windows.Application
 
         _settings = Settings.Load();
 
-        _tray = new TrayPresence(_settings.ShowOverlay);
+        _tray = new TrayPresence(_settings.ShowOverlay, _settings.ShowDisplay, _settings.DisplayOpacity, _settings.DisplaySeeThrough);
         _tray.OpenDashboardRequested += OpenDashboard;
         _tray.OverlayToggled += SetOverlayVisible;
         _tray.OverlayPinned += pinned => _overlay?.SetPinned(pinned);
@@ -85,6 +98,25 @@ public partial class App : System.Windows.Application
         _tray.CheckForUpdatesRequested += CheckForUpdates;
         _tray.QuitRequested += Quit;
         _tray.MfdSetupRequested += () => _mfd?.OpenSetup();
+        _tray.DisplayToggled += SetDisplayVisible;
+        _tray.DisplayPinned += pinned => _display?.SetPinned(pinned);
+        // A window is see-through from the moment it is made or never (WPF
+        // fixes AllowsTransparency before the window is shown), so an open
+        // display is closed and opened again, where it was left.
+        _tray.DisplaySeeThroughChanged += seeThrough =>
+        {
+            _settings = _settings with { DisplaySeeThrough = seeThrough };
+            _settings.Save();
+            if (_display is null) return;
+            SetDisplayVisible(false);
+            SetDisplayVisible(true);
+        };
+        _tray.DisplayOpacityChosen += percent =>
+        {
+            _settings = _settings with { DisplayOpacity = percent };
+            _settings.Save();
+            _display?.SetOpacity(percent);
+        };
 
         await StartServerAsync(e.Args);
 
@@ -107,7 +139,7 @@ public partial class App : System.Windows.Application
         var mfdRoot = _server?.Urls.FirstOrDefault() is { } address
             ? new UriBuilder(address) { Host = "127.0.0.1" }.Uri.AbsoluteUri
             : DashboardUrl;
-        _mfd = new MfdController(mfdRoot, message => _tray?.Notify(message));
+        _mfd = new MfdController(mfdRoot, message => _tray?.Notify(message), BrowserFailed);
 
         // The dashboard's button into MFD setup. On the dispatcher like the
         // other bridges: the request arrives on a server thread.
@@ -118,6 +150,17 @@ public partial class App : System.Windows.Application
 
         if (_settings.ShowOverlay)
             _overlay.Show();
+
+        // The cockpit display (1.4.18): its own window, its own switch. Off
+        // the same address as the MFD frames, which is the one the server
+        // actually bound.
+        _displayUrl = mfdRoot + "display.html";
+        var displayBridge = _server?.Services.GetRequiredService<DisplayBridge>();
+        displayBridge?.Attach(_settings.ShowDisplay, visible => Dispatcher.Invoke(() => SetDisplayVisible(visible)));
+        displayBridge?.AttachPin(pinned => Dispatcher.Invoke(() => _display?.SetPinned(pinned)));
+
+        if (_settings.ShowDisplay)
+            SetDisplayVisible(true);
     }
 
     /// <summary>
@@ -138,6 +181,7 @@ public partial class App : System.Windows.Application
         // menu has to end up saying the same thing, because it is the only
         // control that still works once clicks pass through.
         window.PinnedChanged += pinned => _tray?.SetOverlayPinned(pinned);
+        window.BrowserFailed += e => BrowserFailed(DesktopText.T("The overlay is turned off"), e);
 
         window.Closed += (_, _) =>
         {
@@ -345,6 +389,40 @@ public partial class App : System.Windows.Application
         }
     }
 
+    /// <summary>
+    /// Tells the pilot that a window could not start its browser, or lost its
+    /// page for good (<paramref name="error"/> null). The window has already
+    /// closed itself or is about to; this is the telling.
+    /// </summary>
+    private void BrowserFailed(string what, Exception? error)
+    {
+        if (error is null)
+        {
+            _tray?.Notify(WebViewFailure.Crashed(what));
+            return;
+        }
+        if (!WebViewFailure.RuntimeMissing(error))
+        {
+            _tray?.Notify(WebViewFailure.Explain(what, error), OpenDashboard);
+            return;
+        }
+        if (_runtimeMissingSaid) return;
+        _runtimeMissingSaid = true;
+        _tray?.Notify(WebViewFailure.Missing(), OpenWebViewDownload);
+    }
+
+    private void OpenWebViewDownload()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(WebViewFailure.DownloadUrl) { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _tray?.Notify(DesktopText.T("Could not open a browser. The WebView2 Runtime is at {url}", ("url", WebViewFailure.DownloadUrl)));
+        }
+    }
+
     private void OpenDashboard()
     {
         try
@@ -386,6 +464,57 @@ public partial class App : System.Windows.Application
         _settings.Save();
     }
 
+    /// <summary>
+    /// Shows or hides the cockpit display's window, and remembers the choice,
+    /// keeping the tray and the dashboard in step as the overlay's switch does.
+    /// Hidden is closed, not hidden: a WebView2 kept alive off screen would
+    /// keep polling the telemetry for a page nobody is looking at.
+    /// </summary>
+    private void SetDisplayVisible(bool visible)
+    {
+        if (visible)
+        {
+            if (_display is null)
+            {
+                var window = new DisplayWindow(_displayUrl, _settings.DisplayOpacity, _settings.DisplaySeeThrough);
+                window.PinnedChanged += pinned =>
+                {
+                    _tray?.SetDisplayPinned(pinned);
+                    _server?.Services.GetRequiredService<DisplayBridge>().ReportPinned(pinned);
+                };
+                // The window closes itself after this, and the Closed handler
+                // below turns the display off and saves it, so a start with no
+                // runtime does not fail again on the next launch.
+                window.BrowserFailed += e => BrowserFailed(DesktopText.T("The cockpit display is turned off"), e);
+                window.Closed += (_, _) =>
+                {
+                    if (!ReferenceEquals(_display, window)) return;
+                    _display = null;
+                    if (_quitting) return;
+                    // Closed from its own title bar is turned off.
+                    _tray?.SetDisplayVisible(false);
+                    _server?.Services.GetRequiredService<DisplayBridge>().Report(false);
+                    _settings = _settings with { ShowDisplay = false };
+                    _settings.Save();
+                };
+                _display = window;
+            }
+            _display.Show();
+        }
+        else if (_display is { } open)
+        {
+            _display = null;
+            open.Close();
+        }
+
+        _tray?.SetDisplayVisible(visible);
+        _server?.Services.GetRequiredService<DisplayBridge>().Report(visible);
+        // A window opens unpinned, and a closed one is not pinned.
+        _server?.Services.GetRequiredService<DisplayBridge>().ReportPinned(visible && (_display?.IsPinned ?? false));
+        _settings = _settings with { ShowDisplay = visible };
+        _settings.Save();
+    }
+
     private async void Quit()
     {
         _quitting = true;
@@ -394,6 +523,7 @@ public partial class App : System.Windows.Application
         // Close the window before stopping the server: closing is what saves the
         // overlay's geometry, and it should not race a shutting-down host.
         _overlay?.Close();
+        _display?.Close();
         _mfd?.Dispose();
 
         if (_server is not null)
