@@ -4562,6 +4562,27 @@
       </p>
     </div>
 
+    <!-- The cockpit display (1.4.18, docs/plan-display.md): not the overlay.
+         Its own window, its own switch; also a page any browser can open. -->
+    <div class="option-block" id="option-display">
+      <div class="option-head">
+        <h3>Cockpit display</h3>
+        <button class="ghost" id="display-toggle" hidden>—</button>
+        <button class="ghost" id="display-pin" hidden>—</button>
+      </div>
+      <p class="muted">
+        Not the overlay. One big picture of your ship instead of the site's
+        cards: the ship from above inside its shield faces, speed and height,
+        shields, hull and countermeasures, fuel, the tracked contract and only
+        the warning lights that are lit. Made for a second monitor, a long
+        strip screen, a tablet or a phone, and it lays itself out for whichever
+        it is on. It reads the game's telemetry and presses nothing. In its own
+        window it can be pinned, here or from the tray, so it sits on top and
+        clicks go through it; the tray sets how see-through it is while pinned.
+      </p>
+      <p class="muted" id="display-where"></p>
+    </div>
+
     <!--
       Nothing here is a setting, and it stopped pretending to be one. Every
       control that changes MFD mode lives in the tray window, because that is

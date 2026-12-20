@@ -170,4 +170,55 @@ public sealed class CockpitDisplayTests
         Assert.DoesNotContain("/api/game", source);
         Assert.DoesNotContain("app.js", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "display.html")));
     }
+
+    private static Page SettingsWith(string display, string tablets)
+    {
+        var page = new Page();
+        page.Serve("/api/overlay", """{"available":true,"visible":false}""");
+        page.Serve("/api/display", display);
+        page.Serve("/api/tablets", tablets);
+        page.Serve("/api/community", """{"enabled":false,"commodities":0,"fetchedAt":null,"dump":null,"playing":null,"behind":false,"source":"x"}""");
+        page.Serve("/api/uex", """{"enabled":false,"prices":0,"fetchedAt":null,"hasCredentials":false}""");
+        page.Do("await renderSettings();");
+        return page;
+    }
+
+    [Fact]
+    public void Settings_offers_the_window_when_there_is_one_and_the_page_always()
+    {
+        var page = SettingsWith("""{"available":true,"visible":false,"page":"/display.html"}""",
+            """{"here":true,"listening":true,"network":true,"addresses":["http://192.168.1.20:31337/"],"tablets":[]}""");
+        Assert.False(page.Truth("$('#display-toggle').hidden"));
+        Assert.Equal("Show the cockpit display", page.Text("$('#display-toggle').textContent"));
+        Assert.Contains("http://192.168.1.20:31337/display.html", page.Text("$('#display-where').textContent"));
+
+        // Pressed, it asks the shell for the window: the one write the block makes.
+        page.Do("$('#display-toggle').click(); await new Promise(r => setTimeout(r, 0));");
+        Assert.Contains("/api/display?visible=true", page.Text("__fetch.calls.filter(c => c.method === 'POST').map(c => c.url).join('|')"));
+    }
+
+    [Fact]
+    public void Under_the_bare_server_there_is_no_window_but_the_page_is_still_offered()
+    {
+        var page = SettingsWith("""{"available":false,"visible":false,"page":"/display.html"}""",
+            """{"here":true,"listening":false,"network":false,"addresses":[],"tablets":[]}""");
+        Assert.True(page.Truth("$('#display-toggle').hidden"));
+        Assert.Contains("Open it in this browser", page.Text("$('#display-where').textContent"));
+        Assert.Contains("Tablets and phones", page.Text("$('#display-where').textContent"));
+    }
+
+    [Fact]
+    public void An_open_window_can_be_pinned_and_unpinned_from_Settings()
+    {
+        // The second way back to a pinned window, beside the tray: a pinned
+        // window cannot be clicked.
+        var closed = SettingsWith("""{"available":true,"visible":false,"pinned":false,"page":"/display.html"}""", """{"here":true,"listening":false,"addresses":[],"tablets":[]}""");
+        Assert.True(closed.Truth("$('#display-pin').hidden"));
+
+        var pinned = SettingsWith("""{"available":true,"visible":true,"pinned":true,"page":"/display.html"}""", """{"here":true,"listening":false,"addresses":[],"tablets":[]}""");
+        Assert.False(pinned.Truth("$('#display-pin').hidden"));
+        Assert.Equal("Unpin it", pinned.Text("$('#display-pin').textContent"));
+        pinned.Do("$('#display-pin').click(); await new Promise(r => setTimeout(r, 0));");
+        Assert.Contains("/api/display/pin?pinned=false", pinned.Text("__fetch.calls.filter(c => c.method === 'POST').map(c => c.url).join('|')"));
+    }
 }

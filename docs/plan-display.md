@@ -113,8 +113,8 @@ before it loaded: the viewer sizes its canvas from its host, and a host left
 
 `/display.html` on the app's own server: any browser on the PC, or a tablet
 or phone on the LAN (the LAN guard already lets GETs through, and the page
-sends nothing else). The desktop window, tray item and Settings entry are
-stage 3.
+sends nothing else). Since 1.4.18 also a window of the app's own, beside or
+instead of the overlay: overlay, display, both or neither.
 
 ## Stage 1 and 2 (1.4.17)
 
@@ -159,3 +159,63 @@ Unverified:
   stream yet; all of it was drawn from the mock.
 - On a real tablet. The LAN path is the same GET the browser makes, but no
   tablet has loaded it.
+
+## Stage 3 (1.4.18): the window, the tray, Settings
+
+- **Window** (`src/Quantumwake.Overlay/DisplayWindow.cs`): `/display.html` in
+  WebView2, with the MFD frames' WebView2 profile. An ordinary window while
+  it is being placed (title bar, resizable, in the taskbar) because the page
+  takes its layout from the window's shape and that shape has to be dragged.
+  Pinned, it goes borderless and click-through, as the overlay does when
+  pinned. On top always, as the overlay and the MFD frames are. Where it was
+  left is kept in `display-window.json` beside `overlay.json`, and is not
+  used when that monitor is gone. Hidden is closed rather than hidden, so a
+  display nobody is looking at is not polling the telemetry.
+- **Tray**: *Show cockpit display*, *Pin cockpit display (clicks reach the
+  game)*, and *Cockpit display opacity when pinned* (100 to 45 %), in a group
+  of their own between the overlay's items and MFD setup. "Overlay" and
+  "cockpit display" are never used for each other anywhere.
+- **Settings → Overlay** gains a *Cockpit display* block under the overlay's:
+  what it is and how it differs from the overlay, the window's switch and a
+  pin button when the app has a window to offer, and always the page's
+  address, in this browser and on a tablet when the PC is listening on the
+  network (otherwise where to turn that on). The pin there is a second way
+  back to a pinned window besides the tray. `GET/POST /api/display` and
+  `POST /api/display/pin` are the bridge; off the PC they are refused like
+  every other write.
+- `settings.json` gains `ShowDisplay` (off by default, for the overlay's
+  reason) and `DisplayOpacity` (100).
+
+Checked: the desktop app built and run sandboxed (`--data` in the scratch
+folder, `--Port=31396`, LogSim's telemetry mock), the window drawing the
+live page, opened, pinned, unpinned, closed and reopened through the
+endpoints, and each state read back from the window's own styles.
+`settings.json` and `display-window.json` written as expected. WebTests for
+the Settings block: the switch and the tablet address when there is a
+window and a network, the page still offered under the bare server.
+
+Found, and not fixed here:
+
+- **The window's opacity does not apply, and neither does the overlay's.**
+  Both use `NativeWindowStyles.SetWindowAlpha`, which needs `WS_EX_LAYERED`.
+  On these WPF windows hosting WebView2 the bit does not stay set: read back
+  after `SetWindowLong` from inside the app, after a `WM_STYLECHANGING` hook
+  that put it back, and after `SetWindowLong` from another process, it was
+  off every time, and `GetLayeredWindowAttributes` failed. The overlay,
+  shown in the same sandboxed copy, read `0x188`: on top and a tool window,
+  not layered, so its 215 pinned alpha has not been applying either. A plain
+  WinForms window on the same desktop took the bit at once, so it is these
+  windows, not the machine. Unverified on Nicolas's own desktop session; one
+  look at a pinned overlay over something bright settles it. The opacity
+  item is kept because it is the overlay's own mechanism and the overlay
+  ships it; if the look confirms it does nothing, it should go from both.
+- **On top could not be asked for later.** `Topmost = true` at the pin left
+  `WS_EX_TOPMOST` off, as did `SetWindowPos(HWND_TOPMOST)` from another
+  process; set before the window exists it holds (`0x40108`). So the window
+  is on top from the start rather than only while pinned.
+
+Unverified: the tray menu itself (built and wired, not clicked: the
+endpoints drove the same calls); behaviour with the game running full
+screen rather than borderless; DPI scaling across monitors of different
+scale.
+

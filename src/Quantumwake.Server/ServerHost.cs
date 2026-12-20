@@ -141,6 +141,8 @@ public static partial class ServerHost
         // The overlay shell attaches to this after startup; under the bare
         // server it stays unattached and the endpoints report unavailable.
         builder.Services.AddSingleton<OverlayBridge>();
+        // The cockpit display's window (1.4.18), the same way and separately.
+        builder.Services.AddSingleton<DisplayBridge>();
 
         // UEX price integration, opt-in in both directions.
         builder.Services.AddSingleton<UexData>();
@@ -573,6 +575,30 @@ public static partial class ServerHost
                 : Results.Conflict(new
                 {
                     message = "No overlay in this process - the dashboard is running under the bare server."
+                }));
+
+        // The cockpit display's desktop window (1.4.18). The page itself is
+        // /display.html and needs none of this; these only open and close the
+        // app's own window round it, and say whether there is one to open.
+        app.MapGet("/api/display", (DisplayBridge display) => new
+        {
+            available = display.Available,
+            visible = display.Visible,
+            pinned = display.Pinned,
+            page = "/display.html"
+        });
+
+        app.MapPost("/api/display/pin", (DisplayBridge display, bool pinned) =>
+            display.TryPin(pinned)
+                ? Results.Ok(new { pinned })
+                : Results.Conflict(new { message = "The cockpit display's window is not open, so there is nothing to pin." }));
+
+        app.MapPost("/api/display", (DisplayBridge display, bool visible) =>
+            display.TrySet(visible)
+                ? Results.Ok(new { available = true, visible })
+                : Results.Conflict(new
+                {
+                    message = "No display window in this process - the dashboard is running under the bare server. /display.html still opens in a browser."
                 }));
 
         // MFD setup lives in the tray app, which alone can see the monitors and

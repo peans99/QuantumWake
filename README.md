@@ -450,7 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.17
+### 1.4.18
+
+- **The cockpit display in its own window.** Tick *Show cockpit display* in
+  the tray (or press the button on Settings → Overlay) and it opens in a
+  window you can drag onto any screen and size to any shape; it remembers
+  where you left it. *Pin cockpit display* makes it borderless and lets
+  clicks go through it, like the overlay; unpin it from the tray or from
+  Settings. It is separate from the overlay: have either, both or neither.
+  Settings also gives the address to open it on a tablet or phone.
 
 - **A cockpit display for a second screen, a tablet or a phone.** Open
   `http://localhost:31337/display.html` (or the PC's address from a tablet)

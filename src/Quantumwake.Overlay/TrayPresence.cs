@@ -26,6 +26,10 @@ internal sealed class TrayPresence : IDisposable
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _overlayItem;
     private readonly ToolStripMenuItem _pinItem;
+    private readonly ToolStripMenuItem _displayItem;
+    private readonly ToolStripMenuItem _displayPinItem;
+    private readonly ToolStripMenuItem _displayOpacityItem;
+    private static readonly int[] DisplayOpacities = [100, 90, 75, 60, 45];
     private readonly ToolStripMenuItem _updateItem;
     private readonly ToolStripMenuItem _dashboardItem;
     private readonly ToolStripMenuItem _mfdItem;
@@ -51,6 +55,11 @@ internal sealed class TrayPresence : IDisposable
 
     public event Action? QuitRequested;
 
+    /// <summary>The cockpit display's window (1.4.18): shown or not, pinned or not, how opaque when pinned.</summary>
+    public event Action<bool>? DisplayToggled;
+    public event Action<bool>? DisplayPinned;
+    public event Action<int>? DisplayOpacityChosen;
+
     /// <summary>The tray's answer to "it cannot find my game".</summary>
     public event Action? SetInstallFolderRequested;
 
@@ -61,7 +70,7 @@ internal sealed class TrayPresence : IDisposable
     /// </summary>
     public event Action? CheckForUpdatesRequested;
 
-    public TrayPresence(bool overlayVisible)
+    public TrayPresence(bool overlayVisible, bool displayVisible = false, int displayOpacity = 100)
     {
         _overlayItem = new ToolStripMenuItem("Show overlay")
         {
@@ -79,6 +88,25 @@ internal sealed class TrayPresence : IDisposable
 
         _pinItem.CheckedChanged += (_, _) => OverlayPinned?.Invoke(_pinItem.Checked);
 
+        // The cockpit display beside the overlay, under its own name every
+        // time: "overlay" is the site's cards over the game, "cockpit display"
+        // the one-picture page, and the menu never calls either the other.
+        _displayItem = new ToolStripMenuItem("Show cockpit display") { CheckOnClick = true, Checked = displayVisible };
+        _displayItem.CheckedChanged += (_, _) => DisplayToggled?.Invoke(_displayItem.Checked);
+        _displayPinItem = new ToolStripMenuItem("Pin cockpit display (clicks reach the game)") { CheckOnClick = true, Enabled = displayVisible };
+        _displayPinItem.CheckedChanged += (_, _) => DisplayPinned?.Invoke(_displayPinItem.Checked);
+        _displayOpacityItem = new ToolStripMenuItem("Cockpit display opacity when pinned");
+        foreach (var percent in DisplayOpacities)
+        {
+            var choice = new ToolStripMenuItem($"{percent}%") { Checked = percent == displayOpacity };
+            choice.Click += (_, _) =>
+            {
+                foreach (ToolStripMenuItem other in _displayOpacityItem.DropDownItems) other.Checked = ReferenceEquals(other, choice);
+                DisplayOpacityChosen?.Invoke(percent);
+            };
+            _displayOpacityItem.DropDownItems.Add(choice);
+        }
+
         _updateItem = new ToolStripMenuItem("Check for updates", null,
             (_, _) => CheckForUpdatesRequested?.Invoke());
 
@@ -91,6 +119,11 @@ internal sealed class TrayPresence : IDisposable
         menu.Items.Add(_dashboardItem);
         menu.Items.Add(_overlayItem);
         menu.Items.Add(_pinItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(_displayItem);
+        menu.Items.Add(_displayPinItem);
+        menu.Items.Add(_displayOpacityItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_mfdItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_folderItem);
@@ -131,6 +164,9 @@ internal sealed class TrayPresence : IDisposable
         _dashboardItem.Text = DesktopText.T("Open dashboard");
         _overlayItem.Text = DesktopText.T("Show overlay");
         _pinItem.Text = DesktopText.T("Pin overlay (clicks reach the game)");
+        _displayItem.Text = DesktopText.T("Show cockpit display");
+        _displayPinItem.Text = DesktopText.T("Pin cockpit display (clicks reach the game)");
+        _displayOpacityItem.Text = DesktopText.T("Cockpit display opacity when pinned");
         _mfdItem.Text = DesktopText.T("MFD setup…");
         _folderItem.Text = DesktopText.T("Set Star Citizen folder…");
         _updateItem.Text = _checking ? DesktopText.T("Checking…") : DesktopText.T("Check for updates");
@@ -160,6 +196,19 @@ internal sealed class TrayPresence : IDisposable
 
     /// <summary>Pinning means nothing while the overlay is not on screen.</summary>
     public void SetPinAvailable(bool available) => _pinItem.Enabled = available;
+
+    /// <summary>The cockpit display's ticks, reflecting a change made elsewhere: the dashboard, or its window closed.</summary>
+    public void SetDisplayVisible(bool visible)
+    {
+        if (_displayItem.Checked != visible) _displayItem.Checked = visible;
+        _displayPinItem.Enabled = visible;
+        if (!visible && _displayPinItem.Checked) _displayPinItem.Checked = false;
+    }
+
+    public void SetDisplayPinned(bool pinned)
+    {
+        if (_displayPinItem.Checked != pinned) _displayPinItem.Checked = pinned;
+    }
 
     /// <summary>
     /// A balloon, optionally worth clicking.
