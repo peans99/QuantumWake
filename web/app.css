@@ -10107,6 +10107,23 @@ body.overlay .now-gauge-end, body.overlay .now-gauge-note { display: none; }
 body.overlay .now-gauge-label { font-size: 8px; letter-spacing: .1em; gap: 3px; }
 body.overlay .now-gauge-label .now-icon svg { width: 11px; height: 11px; }
 body.overlay .now-lamps { padding: 4px 6px; gap: 4px 8px; font-size: 8.5px; }
+/* Tonight so far, Money tonight and Performance (offered from 1.4.19): the
+   whole width, in the widget's sizes rather than the page's serif display,
+   and Tonight to its last five lines - the logbook has the rest. */
+body.overlay .now-grid > :is(.now-tonight, .now-money, .now-perf) { grid-column: span 2; padding: 6px 8px; }
+body.overlay #view-now .now-own-head { gap: 6px; margin-bottom: 4px; }
+body.overlay #view-now .now-own-head h2 { font: 700 8.5px "Bahnschrift", var(--display); letter-spacing: .16em; text-transform: uppercase; color: #d9c79f; }
+body.overlay #view-now .now-own-head .now-icon svg { width: 12px; height: 12px; }
+body.overlay .now-own-link { display: none; }
+body.overlay .now-tonight-line { grid-template-columns: 34px 14px minmax(0, 1fr) auto; gap: 6px; min-height: 0; padding: 3px 0; font-size: 11px; }
+body.overlay .now-tonight-line time, body.overlay .now-tonight-line .amount { font-size: 10.5px; }
+body.overlay .now-tonight-line .now-icon svg { width: 12px; height: 12px; }
+body.overlay .now-tonight-list > li:not(:nth-last-child(-n+5)) { display: none; }
+body.overlay .now-money-balance b { font-size: 22px; }
+body.overlay .now-money-balance small, body.overlay .now-money-balance p, body.overlay .now-money-rate, body.overlay .now-money-period { font-size: 10.5px; }
+body.overlay .now-money-rate, body.overlay .now-money-sources { margin-top: 6px; }
+body.overlay .now-money-sources { gap: 4px; font-size: 10.5px; }
+body.overlay .now-own-note { font-size: 10px; }
 body.overlay .console-lamp { font-size: 7.5px; padding: 2px 4px; }
 
 /* The cards: square panels, a tracked caps label, no amber bracket. */

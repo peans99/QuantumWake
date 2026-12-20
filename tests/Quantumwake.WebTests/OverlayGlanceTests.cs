@@ -53,4 +53,42 @@ public class OverlayGlanceTests
 
         Assert.True(page.Truth("__dom.node('#now-status-card').classList.contains('layout-off')"));
     }
+
+    /// <summary>
+    /// The Instruments card's FLIGHT page draws the gauges' readings again;
+    /// with both ticked the overlay showed speed, shields and fuel twice
+    /// (1.4.19). The gauges win, and Instruments comes back without them.
+    /// </summary>
+    [Fact]
+    public void The_gauges_and_the_instruments_never_show_the_same_readings_twice()
+    {
+        var both = Laid("""["console","gauges","instruments"]""");
+        Assert.False(both.Truth("__dom.node('#now-gauges-flight').classList.contains('layout-off')"));
+        Assert.True(both.Truth("__dom.node('#now-instruments-card').classList.contains('layout-off')"));
+
+        var alone = Laid("""["console","instruments"]""");
+        Assert.False(alone.Truth("__dom.node('#now-instruments-card').classList.contains('layout-off')"));
+        Assert.True(alone.Truth("__dom.node('#now-gauges-flight').classList.contains('layout-off')"));
+    }
+
+    [Fact]
+    public void The_contract_is_its_own_card_now_not_the_consoles()
+    {
+        Assert.True(Laid("""["console"]""").Truth("__dom.node('#now-contract-card').classList.contains('layout-off')"));
+        Assert.False(Laid("""["console","contract"]""").Truth("__dom.node('#now-contract-card').classList.contains('layout-off')"));
+        // The warning lights stay the console's.
+        Assert.False(Laid("""["console"]""").Truth("__dom.node('#console-status').classList.contains('layout-off')"));
+    }
+
+    [Fact]
+    public void Every_preset_names_only_cards_the_app_offers()
+    {
+        var page = new Page();
+        var offered = new[] { "console", "contract", "gauges", "tonight", "money", "perf", "location", "briefing", "ship", "session", "handle", "feed", "stats", "party", "respawn", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture", "instruments" };
+        // OverlayLayout.SelectableCards (Quantumwake.Data), which this project does not reference.
+        var named = page.Text("[...new Set(Object.values(OVERLAY_PRESETS).filter(Boolean).flatMap(p => p.cards))].join()").Split(',');
+        Assert.All(named, n => Assert.Contains(n, offered));
+        // And every offered card has a name in the editor, not its id.
+        Assert.All(offered, n => Assert.False(string.IsNullOrEmpty(page.Text($"OVERLAY_LABELS['{n}'] || ''")), n));
+    }
 }

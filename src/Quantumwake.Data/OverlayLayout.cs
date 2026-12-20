@@ -47,11 +47,29 @@ public sealed record OverlayLayout(
 
     /// <summary>The Now page's cards, by their data-card name.</summary>
     public static readonly IReadOnlyList<string> SelectableCards =
-        ["console", "location", "briefing", "ship", "session", "handle", "feed", "stats", "party", "respawn", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture", "instruments"];
+        ["console", "contract", "gauges", "tonight", "money", "perf", "location", "briefing", "ship", "session", "handle", "feed", "stats", "party", "respawn", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture", "instruments"];
+
+    /// <summary>
+    /// The tracked contract and the gauge groups rode with the console until
+    /// 1.4.19, so a layout that showed the console showed them: they arrive
+    /// on exactly where the console is on, and nowhere else.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SplitFromConsole = ["contract", "gauges"];
+
+    /// <summary>
+    /// The Now page's cards the overlay never showed before 1.4.19 - Tonight
+    /// so far, Money tonight, Performance. Offered, but they arrive off, in a
+    /// fresh layout as in a saved one: three more cards in everyone's overlay
+    /// overnight is the opposite of what it needed. The ship panel is not
+    /// offered at all: the widget has no room for it (app.css hides it there
+    /// since 1.3.75), and the cockpit display is that panel for a screen of
+    /// its own.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ArriveOff = ["tonight", "money", "perf"];
 
     public static OverlayLayout Default => new(
         ["now", "telemetry", "map", "commodities", "market", "loadout", "stash"],
-        [.. SelectableCards],
+        [.. SelectableCards.Where(c => !ArriveOff.Contains(c))],
         "normal",
         [.. SelectableCards],
         false,
@@ -141,7 +159,10 @@ public sealed class OverlayLayoutStore
         if (added.Count == 0 && addedTabs.Count == 0)
             return saved;
 
-        var wanted = saved.Cards.Concat(added).ToHashSet(StringComparer.Ordinal);
+        var console = saved.Cards.Contains("console");
+        var wanted = saved.Cards.Concat(added.Where(c => !OverlayLayout.ArriveOff.Contains(c)
+                && (!OverlayLayout.SplitFromConsole.Contains(c) || console)))
+            .ToHashSet(StringComparer.Ordinal);
         var wantedTabs = saved.Tabs.Concat(addedTabs).ToHashSet(StringComparer.Ordinal);
 
         return saved with

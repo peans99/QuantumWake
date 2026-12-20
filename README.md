@@ -450,7 +450,17 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.18
+### 1.4.19
+
+- **The overlay catches up with the Now page.** The tracked contract and
+  the gauges are now cards you can tick on their own, and Tonight so far,
+  Money tonight and Performance can be added to the overlay too (they start
+  off, so your overlay does not grow by itself). If you have both the gauges
+  and the Instruments card ticked, the overlay shows the gauges only, instead
+  of the same speed and shields twice. The ready-made layouts include the
+  contract, and the gauges or the money where they fit. The small glance view
+  now says what the Now page says, such as "Flying the F7C Hornet Mk II ·
+  Lorville", instead of the ship's code name and "Location unknown".
 
 - **The cockpit display in its own window.** Tick *Show cockpit display* in
   the tray (or press the button on Settings → Overlay) and it opens in a

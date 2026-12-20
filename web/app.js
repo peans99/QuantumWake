@@ -1467,15 +1467,24 @@ function renderNowFocus(state, briefing = pilotBriefing) {
  * way, a tracked event - with cash on hand in its place otherwise. A line with
  * nothing to say is left out, and the shell sizes the window to what is left.
  */
-function overlayStripLines(state, briefing, live, event, cash) {
+function overlayStripLines(state, briefing, live, event, cash, head = null) {
   const closed = gameClosed(state);
   const phase = gamePhaseWords(state);
+  // Line one in the Now page's own words when its headline is to hand
+  // (1.4.19): "Flying the F7C Hornet Mk II · Lorville", the place the game
+  // said, rather than the log's last location and the ship's class name.
+  // Only when the game said where: from the log alone the old line - the
+  // last location and the ship - says more than "In the game" would.
+  const told = head && !closed && !phase?.out && !state?.travelling && state?.gameSays?.place?.length ? head : null;
+  const place = told?.where?.length ? told.where[told.where.length - 1] : null;
   const where = !state ? tx('Waiting for the game')
     : closed ? tx('Game closed')
       : phase?.out ? phase.where
       : state.travelling ? `${tx('In quantum')} → ${state.travellingTo || tx('Destination not identified')}`
+        : told ? told.headline
         : state.location || (state.inGame ? tx('Location unknown') : tx('In menus'));
-  const ship = !closed && state?.inGame && state.ship ? state.ship : '';
+  const ship = told ? (place && !told.headline.includes(place) ? place : '')
+    : !closed && state?.inGame && state.ship ? state.ship : '';
 
   // Travelling and "At location" are line one already; the strip does not say them twice.
   const focus = state && !closed ? nowFocus(state, briefing) : null;
@@ -1521,7 +1530,9 @@ function overlayStripEvent() {
 function renderOverlayStrip(state = nowState, briefing = pilotBriefing) {
   const strip = $('#overlay-strip');
   if (!strip) return;
-  const lines = overlayStripLines(state, briefing, liveState, overlayStripEvent(), nowCashRead);
+  let head = null;
+  try { head = state ? nowHeadlineModel(state, nowConsoleModel(state, instrumentsReading, instrumentsReadAt)) : null; } catch { head = null; }
+  const lines = overlayStripLines(state, briefing, liveState, overlayStripEvent(), nowCashRead, head);
   $('#strip-where').textContent = lines.where;
   $('#strip-ship').textContent = lines.ship ? ` · ${lines.ship}` : '';
   $('#strip-next').textContent = lines.next;
@@ -13422,7 +13433,11 @@ const OVERLAY_LABELS = {
   feed: 'Live feed', stats: 'This session', job: 'Job in hand', trade: 'Trade from here',
   checklist: 'Checklist', refinery: 'Refinery', event: 'Event', target: 'Target', fracture: 'Fracture',
   instruments: 'Instruments (game telemetry)',
-  console: 'Console (readings and warning lights)',
+  console: 'Console (headline and warning lights)',
+  // The Now page's own titles again (1.4.19), now that the overlay offers them.
+  contract: 'Tracked contract', gauges: 'Gauges',
+  tonight: 'Tonight so far', money: 'Money tonight', perf: 'Performance',
+  party: 'Party',
   telemetry: 'Telemetry',
   // Named as the Now page titles them, so the tick and the card read alike.
   briefing: 'What to do next', trip: 'Flight plan', respawn: 'Respawn', status: 'Current status',
@@ -20683,12 +20698,14 @@ const OVERLAY_PRESETS = {
   // The event card hides itself when no event is being played, so the layouts
   // whose work pays into one carry it without costing anyone a row.
   // The console (1.3.75) leads each one: it carries the place, ship and session the status card did.
-  flight: { tabs: ['now', 'map', 'logbook'], cards: ['console', 'briefing', 'feed', 'event'], density: 'compact' },
+  // The contract and the gauges were the console's until 1.4.19 and stay in
+  // the layouts that showed them; Money tonight joins the two that earn.
+  flight: { tabs: ['now', 'map', 'logbook'], cards: ['console', 'contract', 'gauges', 'briefing', 'feed', 'event'], density: 'compact' },
   // The fracture card hides itself until live reading has seen a charge window.
-  mining: { tabs: ['now', 'map', 'commodities', 'market'], cards: ['fracture', 'console', 'briefing', 'feed', 'trade', 'event'], density: 'compact' },
+  mining: { tabs: ['now', 'map', 'commodities', 'market'], cards: ['fracture', 'console', 'contract', 'briefing', 'feed', 'trade', 'money', 'event'], density: 'compact' },
   // The target card hides itself until live reading has seen a lock.
-  combat: { tabs: ['now', 'jobs', 'map', 'loadout', 'stash'], cards: ['target', 'console', 'briefing', 'feed', 'event'], density: 'compact' },
-  trading: { tabs: ['now', 'jobs', 'commodities', 'market'], cards: ['console', 'briefing', 'trip', 'trade', 'event'], density: 'compact' },
+  combat: { tabs: ['now', 'jobs', 'map', 'loadout', 'stash'], cards: ['target', 'console', 'contract', 'gauges', 'briefing', 'feed', 'event'], density: 'compact' },
+  trading: { tabs: ['now', 'jobs', 'commodities', 'market'], cards: ['console', 'contract', 'briefing', 'trip', 'trade', 'money', 'event'], density: 'compact' },
   minimal: { tabs: ['now', 'map'], cards: ['console'], density: 'tiny' },
   full: null,
 };
@@ -20791,7 +20808,10 @@ async function applyOverlayLayout() {
     // The headline's companions - contract, gauges, lights (1.4.11) - go
     // where the console goes: the layouts name the console, not its parts.
     const name = card.dataset.overlay || card.dataset.card;
-    const wanted = expanded || layout.cards.includes(name)
+    const wanted = expanded || (layout.cards.includes(name)
+      // The Instruments card's FLIGHT page is the gauges' readings drawn
+      // again (1.4.19): with the gauges on, the overlay shows them once.
+      && !(name === 'instruments' && layout.cards.includes('gauges')))
       || (name === 'status' && OVERLAY_STATUS_PARTS.some((part) => layout.cards.includes(part)));
     card.classList.toggle('layout-off', !wanted);
   }
@@ -42475,7 +42495,7 @@ function instrumentsWanted() {
   if (typeof QwMfd === 'undefined' || typeof QwMfdDraw === 'undefined' || !telemetryOffered()) return false;
   if (!$('#now-instruments-card') || nowState?.seat?.where !== 'ship') return false;
   // The console's tiles read the same frame (1.3.75), so either card is reason to ask.
-  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => c === 'instruments' || c === 'console')) return false;
+  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => ['instruments', 'console', 'gauges', 'perf'].includes(c))) return false;
   // The overlay asks off the Now view too: a landing brings it back there.
   return (isOverlay || shownView === 'now') && document.visibilityState !== 'hidden';
 }
@@ -43446,7 +43466,7 @@ function nowHullNode(picture, slot) {
 function renderNowConsole(now = Date.now()) {
   const box = $('#now-console');
   if (!box || !nowState) return;
-  if (!isOverlay) renderNowPerf();
+  if (!isOverlay || overlayApplied?.cards?.includes('perf')) renderNowPerf();
   const model = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt, now);
   const head = nowHeadlineModel(nowState, model);
   // Fifteen frames a second of the same figures are not fifteen redraws.

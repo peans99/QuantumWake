@@ -219,3 +219,46 @@ endpoints drove the same calls); behaviour with the game running full
 screen rather than borderless; DPI scaling across monitors of different
 scale.
 
+## Stage 4 (1.4.19): the overlay realigned with the Now page
+
+Part A of the split: the overlay stays the site's cards over the game, and
+catches up with the Now page's redesign (1.4.11 to 1.4.14), which it had
+only partly followed.
+
+- **Cards offered** (`OverlayLayout.SelectableCards`): the tracked contract
+  and the gauges are cards of their own instead of riding with the console,
+  and Tonight so far, Money tonight and Performance are offered for the first
+  time. On upgrade the contract and gauges arrive on exactly where the
+  console was on (so nobody loses what they saw) and the three evening cards
+  arrive off, in saved layouts and a fresh one alike (so nobody's overlay
+  grows three cards overnight). The warning lights stay the console's.
+- **The ship panel is not offered.** The widget is about 330 px wide and the
+  overlay's CSS has hidden the panel since 1.3.75 for want of room; a tick
+  for it would do nothing. The cockpit display is that panel, for a screen of
+  its own.
+- **Nothing twice.** With the gauges on, the Instruments card is left out of
+  the overlay: its FLIGHT page is the same speed, altitude, shields, fuel
+  and G drawn again (seen in `before-overlay-full.png`, where both stood one
+  above the other). Without the gauges, Instruments shows as before.
+- **Presets**: flight and combat gain the contract and the gauges; mining
+  and trading gain the contract and Money tonight; minimal is still the
+  console alone; full is everything offered.
+- **Glance** (`?overlay=1&glance=1`) still makes sense as a two-line strip,
+  but line one said "Location unknown · ANVL Hornet F7C Mk2" while the Now
+  page said "Flying the F7C Hornet Mk II" at Lorville: the strip read the
+  log's last location and the ship's class name. When the game has said
+  where, it now speaks the Now headline and the game's place; from the log
+  alone it keeps the old line, which says more than "In the game" would.
+- In the widget, the three evening cards take the full width in the
+  widget's own type sizes, and Tonight shows its last five lines.
+
+Not done: the layout editor stays out of the overlay, as asked.
+
+Checked: before and after shots of every preset and of glance, against the
+LogSim mock flying near Lorville with a tracked contract (the shots needed
+the page told the game was running, since the scratch server reads the real,
+closed install; and the pilot's handle replaced with "Citizen"). Tests:
+the upgrade rules in `OverlayLayoutTests`, the instruments-or-gauges rule,
+the contract as its own card and every preset naming only offered cards in
+`OverlayGlanceTests`, and the strip's headline in `OverlayStripTests`.
+

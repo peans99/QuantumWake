@@ -302,10 +302,12 @@ const GROUPS = {
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
   ],
-  // The overlay layout sweeps the same cards by a looser selector.
+  // The overlay layout sweeps the same cards by a looser selector, and the
+  // console's parts and the instruments with them (1.4.19).
   '#view-now [data-card]': [
     '#now-status-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
+    '#now-contract-card', '#now-gauges-flight', '#console-status', '#now-instruments-card',
   ],
 };
 
@@ -395,6 +397,13 @@ for (const [selector, card] of [
   ['#now-feed-card', 'feed'],
   ['#now-job-card', 'job'], ['#now-checklist-card', 'checklist'], ['#now-trip-card', 'trip'], ['#trade-advice-card', 'trade'],
 ]) node(selector).dataset.card = card;
+// As index.html marks them: the gauges by their group, the lights as the console's.
+node('#now-contract-card').dataset.card = 'contract';
+node('#now-gauges-flight').dataset.card = 'gauges-flight';
+node('#now-gauges-flight').dataset.overlay = 'gauges';
+node('#console-status').dataset.card = 'lamps';
+node('#console-status').dataset.overlay = 'console';
+node('#now-instruments-card').dataset.card = 'instruments';
 
 /* Network: a routing table the test fills in, and a record of what was asked. */
 globalThis.__fetch = { routes: {}, calls: [], unreachable: [], headers: {}, failures: {} };

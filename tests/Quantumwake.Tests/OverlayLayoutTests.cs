@@ -49,6 +49,46 @@ public class OverlayLayoutTests : IDisposable
     }
 
     [Fact]
+    public void The_contract_and_gauges_leave_the_console_without_leaving_the_overlay()
+    {
+        // Saved by 1.4.18: the contract and the gauge groups rode with the
+        // console, so where the console was on they were on, and stay so.
+        WriteLayout(Saved118("console", "feed"));
+        var withConsole = new OverlayLayoutStore(_directory).Current.Cards;
+        Assert.Contains("contract", withConsole);
+        Assert.Contains("gauges", withConsole);
+
+        // Where the console was off, nobody saw them, and nobody does now.
+        WriteLayout(Saved118("feed"));
+        var without = new OverlayLayoutStore(_directory).Current.Cards;
+        Assert.DoesNotContain("contract", without);
+        Assert.DoesNotContain("gauges", without);
+    }
+
+    [Fact]
+    public void The_evening_cards_are_offered_but_arrive_off()
+    {
+        WriteLayout(Saved118("console", "feed"));
+        var layout = new OverlayLayoutStore(_directory).Current;
+        foreach (var card in OverlayLayout.ArriveOff)
+        {
+            Assert.DoesNotContain(card, layout.Cards);
+            Assert.Contains(card, layout.Known!);
+        }
+        // A fresh install too: the default is everything else.
+        Assert.Empty(OverlayLayout.Default.Cards.Intersect(OverlayLayout.ArriveOff));
+        // The ship panel is the cockpit display's job, and the widget has no room for it.
+        Assert.DoesNotContain("panel", OverlayLayout.SelectableCards);
+    }
+
+    private static string Saved118(params string[] cards) =>
+        $$"""
+        {"Tabs":["now"],"Cards":[{{string.Join(",", cards.Select(c => $"\"{c}\""))}}],"Density":"compact",
+         "Known":["console","location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],
+         "TelemetryOffered":true}
+        """;
+
+    [Fact]
     public void A_card_switched_off_stays_off()
     {
         var store = new OverlayLayoutStore(_directory);
