@@ -156,14 +156,16 @@ public class GameRouteRunTests : IDisposable
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 18, 21, 0, 0, TimeSpan.Zero);
     }
 
-    private async Task<Setup> Ready(string endpoint, TimeProvider? clock = null)
+    private async Task<Setup> Ready(string endpoint, TimeProvider? clock = null, TimeSpan? wait = null)
     {
         var store = new TelemetryStore(_dir, available: true);
         store.Change(s => s with { Enabled = true, Endpoint = endpoint, Passphrase = "pass" });
         var actions = new TelemetryActionService(store, NullLogger<TelemetryActionService>.Instance, clock: clock, directory: _dir);
         Assert.Null((await actions.RefreshAsync()).Error);
         var telemetry = new TelemetryService(store, NullLogger<TelemetryService>.Instance, gameRunning: () => false);
-        return new Setup(new GameRoute(actions, NullLogger<GameRoute>.Instance, telemetry), telemetry);
+        // Long enough that a slow runner's first HTTP/2 answer is not mistaken for a game that never answered;
+        // these tests are about what the game said, and the one-second fallback has its own.
+        return new Setup(new GameRoute(actions, NullLogger<GameRoute>.Instance, telemetry) { WaitFor = wait ?? TimeSpan.FromSeconds(30) }, telemetry);
     }
 
     private static void Live(TelemetryService telemetry) =>
@@ -217,6 +219,30 @@ public class GameRouteRunTests : IDisposable
         Assert.True(run.UseKey);
         Assert.Contains("not streaming", run.Message);
         Assert.Empty(seen);
+    }
+
+    /// <summary>A game stuck loading holds the call open: the key is pressed once the wait is up.</summary>
+    [Fact]
+    public async Task A_game_that_does_not_answer_in_time_leaves_the_press_to_the_key()
+    {
+        var (app, endpoint) = await TelemetryActionsTests.Serve(async (method, body, context) =>
+        {
+            if (method == TelemetryActions.ListMethod)
+            {
+                await TelemetryActionsTests.Reply(context, TelemetryActions.EncodeList([new("v_toggle_landing_system", "spaceship_movement", false)]));
+                return;
+            }
+            try { await Task.Delay(Timeout.Infinite, context.RequestAborted); } catch (OperationCanceledException) { }
+        });
+        await using var _ = app;
+        var setup = await Ready(endpoint, wait: TimeSpan.FromMilliseconds(200));
+        Live(setup.Telemetry);
+
+        var run = await setup.Route.RunAsync("spaceship_movement", "v_toggle_landing_system");
+
+        Assert.True(run.UseKey);
+        Assert.Contains("did not answer in time", run.Message);
+        Assert.Equal(TimeSpan.FromSeconds(1), GameRoute.Wait);
     }
 
     [Theory]

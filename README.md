@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.28
+### 1.4.29
 
 - **A flickering warning is one warning.** Near a station the proximity lamp blinks on and off many times a second, and each time it came back FLIGHT, the cockpit display and the Now page showed a fresh warning. A warning now stays up for two seconds after the game last showed it, so a flickering lamp reads as one steady warning for as long as it flickers. Played back through last night's evening, proximity popped up 21 times instead of 39; the one missile warning still showed at once. A warning that drops to a caution for an instant stays a warning for those two seconds rather than stepping down and back up.
 - **A telemetry recording keeps its last seconds.** The recorder held up to 64 KB in memory and wrote it out only when that filled, so when the app closed without a goodbye - a shutdown, a crash - the last few seconds of play were lost and the final frame was cut in half. It now writes to disk at least once a second, and at once for anything the game reports as an event.

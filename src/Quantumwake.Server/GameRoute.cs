@@ -65,6 +65,15 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
     /// </summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// <see cref="Wait"/>, unless a test says otherwise. A property rather
+    /// than a constant because the tests' stand-in for the game is a real
+    /// HTTP/2 server: on a slow CI runner (run 50636009449, the suite at
+    /// 1 m 48 s instead of 1 m 10 s) its first answer took over a second, and
+    /// two tests about what the game answered failed on the fallback instead.
+    /// </summary>
+    public TimeSpan WaitFor { get; init; } = Wait;
+
     /// <summary>The list is read again at most this often when a press finds it missing or from another build.</summary>
     public static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
 
@@ -170,7 +179,7 @@ public sealed class GameRoute(TelemetryActionService actions, ILogger<GameRoute>
             return GameRunResult.Key("the game's telemetry is not streaming");
 
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        wait.CancelAfter(Wait);
+        wait.CancelAfter(WaitFor);
         TriggerOutcome outcome;
         try
         {
