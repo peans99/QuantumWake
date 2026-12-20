@@ -20,13 +20,14 @@ here has been changed yet; every retirement is a separate decision.
   holds 240 balance changes from 2026-12-01 02:45 to 2026-12-19 03:18 UTC.
   In the same data folder, none of the 275 kept screen readings is a wallet
   reading: in practice the balance already comes from the game.
-- **No 5.0 frame has been recorded.** The app keeps the balance and nothing
-  else of a frame. Location, the tracked contract, operator mode, quantum
-  travel and the death and downed events are decoded but have never been
-  looked at in a real stream (`TelemetryExtras.cs:64` says so for the
-  events). The 4.10 recordings of 2026-11-29 (docs/telemetry.md) sent no
-  `events` section at all. **Every recommendation below that leans on a
-  5.0 field waits on one recorded evening**: see *What to check in game*.
+- **No 5.0 frame had been recorded** when this was written. One evening
+  has been since (the app's recorder, 2026-12-20, 132,775 frames;
+  docs/telemetry.md): location, operator mode and quantum travel came in
+  it and read as expected, and the only events were ACTOR_ENTER_SEAT (4)
+  and ACTOR_LEAVE_SEAT (2). The 4.10 recordings of 2026-11-29 sent no
+  `events` section at all. **The recommendations below that lean on the
+  tracked contract or the death and downed events still wait on an evening
+  that has them**: see *What to check in game*.
 - **The log side, for scale:** the CLI over 151 backups reads 214 deaths,
   85 incapacitations, 3,089 quantum route lines, 1,415 quantum targets and
   3,475 vehicle identifications.

@@ -24517,7 +24517,44 @@ async function loadTelemetryLogbook() {
  */
 function logbookShown(entries) {
   const shipGone = new Set(entries.filter((e) => e.topic === 'ship' && e.value == null).map((e) => e.at));
-  return entries.filter((e) => !(e.value == null && (e.topic === 'lights' || e.topic === 'countermeasures') && shipGone.has(e.at)));
+  return logbookWarnings(entries).filter((e) => !(e.value == null && (e.topic === 'lights' || e.topic === 'countermeasures') && shipGone.has(e.at)));
+}
+
+/* The lamps in the logbook (1.4.25). The file keeps every change of the lit set,
+   as the stream sent it ("shld MINOR_ON, wpn MINOR_ON"): on the first real
+   5.0 evening that was 107 of its 247 lines, nearly all a steady caution
+   coming and going. The file stays complete; the lists say only a warning
+   coming on - a lamp turning MAJOR or starting to flash - in words, and
+   nothing for cautions or for lamps going out. That evening it is 38 lines:
+   proximity 19, thrusters 13, shields 5, weapons 1. */
+const LOGBOOK_LAMPS = { misl: 'Missile', hit: 'Hit', prox: 'Proximity', shld: 'Shields', thr: 'Thrusters', pwr: 'Power', cool: 'Cooling', qdrv: 'Quantum', wpn: 'Weapons', radr: 'Radar' };
+const logbookLampRank = (s) => (/_FLASHING$/.test(s || '') ? 2 : /^MAJOR/.test(s || '') ? 1 : 0);
+function logbookLamps(value) {
+  const out = {};
+  if (!value || value === 'none') return out;
+  for (const part of String(value).split(',')) {
+    const [k, s] = part.trim().split(/\s+/);
+    if (k && s) out[k] = s;
+  }
+  return out;
+}
+function logbookWarnings(entries) {
+  const said = new Map();
+  let before = {};
+  const ordered = entries.map((e, i) => ({ e, i })).sort((a, b) => (Date.parse(a.e.at) || 0) - (Date.parse(b.e.at) || 0) || a.i - b.i);
+  for (const { e } of ordered) {
+    if (e.topic === 'ship' && e.value == null) { before = {}; continue; }
+    if (e.topic !== 'lights') continue;
+    const now = logbookLamps(e.value);
+    const came = Object.keys(now).filter((k) => logbookLampRank(now[k]) > logbookLampRank(before[k]));
+    before = now;
+    if (!came.length) { said.set(e, null); continue; }
+    const lamps = came.map((k) => tx(LOGBOOK_LAMPS[k] || k) + (logbookLampRank(now[k]) === 2 ? ` (${tx('flashing')})` : '')).join(', ');
+    said.set(e, { ...e, value: tx('{lamps} came on', { lamps }), lamps,
+      // Being shot at, or something the game flashes: worth a line in Tonight so far.
+      attack: came.some((k) => k === 'misl' || k === 'hit' || logbookLampRank(now[k]) === 2) });
+  }
+  return entries.flatMap((e) => (said.has(e) ? (said.get(e) ? [said.get(e)] : []) : [e]));
 }
 
 function renderTelemetryLogbook(book) {
@@ -42621,7 +42658,8 @@ function consoleReadings(reading, readAt, now = Date.now()) {
   if (!reading || typeof QwMfd === 'undefined') return null;
   if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
   const ok = (m) => (m && !m.message ? m : null);
-  const fly = ok(QwMfd.instrument('fly', reading));
+  // With FLIGHT's memory, so a caution that has stood is quiet here as on the MFD (1.4.25).
+  const fly = ok(QwMfd.instrument('fly', reading, null, stepFlightFocus(reading, now)));
   return {
     fly: fly?.kind === 'flight' ? fly : null,
     power: ok(QwMfd.instrument('power', reading)),
@@ -42868,9 +42906,15 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
 
   // The ten lights, as the MFD's POWER page draws them.
   if (power?.lamps?.length) {
-    model.lamps = power.lamps;
-    const lit = power.lamps.filter((l) => l.state === 'major' || l.state === 'minor');
+    // One rule with FLIGHT's band and the cockpit display (1.4.25,
+    // QwMfd.flightAlerts): a caution that has stood is said quietly and its
+    // lamp dimmed, so the strip is not amber for most of an evening.
+    const standing = live?.fly?.alerts?.standing || [];
+    const stood = new Set(standing.map((a) => a.id.toUpperCase()));
+    model.lamps = power.lamps.map((l) => (stood.has(l.label) ? { ...l, standing: true } : l));
+    const lit = model.lamps.filter((l) => (l.state === 'major' || l.state === 'minor') && !l.standing);
     model.nominal = lit.length ? { text: txn(lit.length, '{count} warning light lit', '{count} warning lights lit'), tone: lit.some((l) => l.state === 'major') ? 'danger' : 'warn' }
+      : standing.length ? { text: tx('Steady caution: {lamps}', { lamps: standing.map((a) => tx(a.word)).join(', ') }), tone: null }
       : { text: tx('All systems nominal'), tone: 'ok' };
   } else if (inShip && seat.warnings) {
     model.nominal = seat.warnings.length
@@ -43549,7 +43593,7 @@ function renderNowConsole(now = Date.now()) {
   nominal.textContent = model.nominal?.text || air?.text || '';
   nominal.className = `console-nominal ${model.nominal?.tone || air?.tone || ''}`;
   $('#console-lamps').replaceChildren(...(air ? [el('span', 'console-air', air.detail || '')]
-    : model.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}`, l.label))));
+    : model.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}${l.standing ? ' standing' : ''}`, l.label))));
 
   $('#now-downs-deaths').textContent = String(nowState.deaths ?? 0);
   $('#now-downs-downs').textContent = String(nowState.incapacitations ?? 0);
@@ -43622,7 +43666,7 @@ function renderNowPanel(panel) {
     if (panel.foot.detail) foot.append(el('span', 'console-air', panel.foot.detail));
     if (panel.foot.lamps.length) {
       const lamps = el('span', 'console-lamps');
-      lamps.append(...panel.foot.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}`, l.label)));
+      lamps.append(...panel.foot.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}${l.standing ? ' standing' : ''}`, l.label)));
       foot.append(lamps);
     }
     parts.push(foot);
@@ -44093,7 +44137,8 @@ function tonightLogbookText(entry, shipNames = null) {
     }
     case 'contract': return v ? tx('Tracking {contract}', { contract: v }) : tx('Stopped tracking a contract');
     case 'crime': return v ? tx('Crime stat {level}', { level: v }) : tx('Crime stat cleared');
-    case 'lights': return v && v !== 'none' ? tx('Warning lights: {lights}', { lights: v }) : null;
+    // Only a warning about being shot at, or one the game flashes (1.4.25, logbookWarnings).
+    case 'lights': return entry.attack ? tx('Warning: {lamps}', { lamps: entry.lamps }) : null;
     case 'stream': case 'countermeasures': return null;
     default: {
       const line = logbookLine(entry);

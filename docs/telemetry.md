@@ -377,6 +377,28 @@ in a ship, an RSI Constellation Mk V Centaurus, from 03:04 to 04:10.
   a second on an approach.
 - **Height above sea level** (`altitude`) came in 9,610 frames, from 1.1 to
   32 km, and was left out of the rest: it is no longer always the marker.
+- **Seen for the first time, and read as the pages expected:** the location
+  hierarchy ("Stanton System > Stanton > microTech > New Babbage"), the
+  jurisdiction (MicroTech, ArcCorp, UEE) and the armistice flag, quantum
+  travel (IDLE, ALIGNING, TRAVELING, COOLDOWN, with destination, ETA and
+  remaining distance in 4,978 frames), operator mode (COMBAT 18,572 frames,
+  QUANTUM_NAVIGATION 14,061), game state and mode (FRONT_END, LOADING,
+  IN_GAME; SC_Frontend, SC_Default; menu open), seat name and crew role
+  (PILOT), heading (31,793 frames), the G meter (current in 23,268, max in
+  31,796), hydrogen and quantum fuel (31,636 each), the shield level
+  (18,058) and four shield faces in every in-ship frame, the doors' open
+  state, and the events ACTOR_ENTER_SEAT (4) and ACTOR_LEAVE_SEAT (2).
+- **Warning lamps are lit most of the time.** At least one was MINOR or
+  MAJOR in 89% of in-ship frames, a MAJOR in 14%. Weapons stood MINOR_ON in
+  78% of them (6 runs, median 151 s, longest 549 s) and shields MINOR_ON in
+  44% (8 runs, median 96 s); thrusters MAJOR_ON came 13 times (median 6.5 s)
+  and proximity MAJOR_ON 19 times (median 3.3 s). Power, HIT and MISL were
+  NOMINAL throughout, cooling OFF, and nothing flashed. Since 1.4.25 a steady
+  caution is news only for its first ten seconds (docs/mfd-mode.md).
+- **Still unseen:** a tracked contract, a crime stat, HIT or MISL lit, a
+  flashing lamp, the hull below 1.0 (it read 1.0 in every frame), a ship with
+  two shield faces or a bubble, a door lock, boost engaged, intoxication, and
+  the death and downed events. None of them occurred or was sent.
 
 **Connections**: each probe shows up in the log as `Client connected (id=N)`.
 A client that goes away is only noticed when there is a frame to send: both
@@ -605,12 +627,16 @@ two and five lines; clearing the hold, which dropped the jurisdiction for a
 moment, said nothing, as a jurisdiction change should; 3 to 0 in one
 jurisdiction said "Crime stat cleared. …"; with Playful lines off, 0 to 1
 said "Crime stat one."; the armistice flag after a stretch outside said
-"Entering armistice zone. …". **Unverified against the real game**, since no
-5.0 frame has been seen: whether `crime_stat` follows the HUD figure frame by
-frame, whether the jurisdiction id is steady within a zone, whether the
-armistice flag flickers at a zone's edge, how long COOLDOWN lasts and whether
-the ETA reaches 15 s before TRAVELING ends, and whether `quantum_fuel` is
-sent on 5.0 at all (4.10.3 never sent it).
+"Entering armistice zone. …". **Against the real game** (the recording of
+2026-12-20, 132,775 frames): the jurisdiction is steady within a zone
+(MicroTech for 97 minutes, ArcCorp 10, UEE 6.5, three changes and no
+flicker); the armistice flag changed 22 times with no stretch under 5 s, so
+it does not flicker at a zone's edge; COOLDOWN came 5 times, median 0.8 s,
+longest 9.4 s; the ETA ran down to 0.0 before TRAVELING ended on all 6
+jumps, so the 15 s line is reached; and `quantum_fuel` is sent on 5.0, in
+31,636 of 31,799 in-ship frames. **Still unseen:** `crime_stat`, never sent
+that evening because no crime stat occurred, so whether it follows the HUD
+figure frame by frame is open.
 
 What the gauges do, from the 130 minutes recorded on 2026-11-29 (one
 reading per minute of recording, first and last frame of each piece):
@@ -965,6 +991,16 @@ for on 19 Dec, against LIVE 5.0.205.33738:
 
 ## The logbook (1.4.2)
 
+**The lamps in the lists (1.4.25).** On the first real 5.0 evening the
+`lights` topic was 107 of the logbook's 247 lines, nearly all a steady
+caution coming and going, printed raw ("Warning lights: wpn MINOR_ON"). The
+file still keeps every change. The Telemetry page's logbook now shows only a
+warning coming on, a lamp turning MAJOR or starting to flash, in words
+("Proximity came on"): 38 lines that evening, proximity 19, thrusters 13,
+shields 5, weapons 1. Tonight so far keeps only a missile or hit warning, or
+anything flashing, none of which came that evening (`logbookWarnings` in
+`web/app.js`).
+
 Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
 shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 
@@ -979,7 +1015,7 @@ shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 | `quantum` | `vehicle.state.quantum_travel` state and destination (5.0) | `TRAVELING to Hurston` |
 | `contract` | `actor.state.tracked_contract` (5.0) | title, giver, n/m, objective, end |
 | `crime` | `actor.state.crime_stat` (5.0) | `2` |
-| `lights` | the ten annunciators, those not off or nominal | `misl MAJOR_FLASHING` |
+| `lights` | the ten annunciators, those not off or nominal; the lists show less (1.4.25, below) | `misl MAJOR_FLASHING` |
 | `countermeasures` | `weapons.countermeasures` amounts | `DECOY 46 · NOISE 5` |
 
 **The contract is remembered, not read per frame (1.4.5).** The game sends
@@ -1083,10 +1119,13 @@ control port: `/api/now` read `game` as null with nothing held; with
 `countsAsPlay: false`; with IN_GAME, `EA_Duel` and `menu_open` it read
 `arena: true`; the logbook wrote `front end · SC_Frontend`,
 `in game · EA_Duel · menu open`, then null when the hold was cleared.
-**Unverified against the real game:** whether 5.0 sends the block in the
-main menu as the proto says, whether `actor.state.uec_balance` comes with it
-there, whether LOADING is a state that lasts long enough to see, and whether
-`menu_open` covers mobiGlas or only the Esc menu.
+**Against the real game** (2026-12-20): 5.0 sends the block in the main
+menu, FRONT_END with SC_Frontend for 183 frames (9.5 s) before the first
+load. `actor.state.uec_balance` does not come with it there, nor in 1,602 of
+the 1,662 LOADING frames. LOADING lasts long enough to see: two loads, one of
+99 s. `menu_open` was true for one stretch of 69 s. **Still unseen:** whether
+it covers mobiGlas or only the Esc menu; nothing in the frame says which was
+open.
 
 ## Recording it (1.3.81)
 

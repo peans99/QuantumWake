@@ -192,7 +192,8 @@ stand-in game none of them appears:
   seen.
 - **Intoxication** (`actor.vitals.intoxication_level`): 1 MILDLY
   INTOXICATED, 2 INTOXICATED in amber, 3 OVERDOSED in red, in the ship or on
-  foot. Sober is 0 and never sent. Not seen in a real frame.
+  foot. Sober is 0 and never sent. Not sent in the first real 5.0 recording
+  (2026-12-20, 1 h 56 min), so still unseen.
 
 The Telemetry page lists the same: Boost's line adds "engaged" and
 "critical", a Transformation line, and the You card a tag.
@@ -438,7 +439,10 @@ nothing in it is a number of its own.
 Checked against the stand-in game at 24 m/s and at 1,180 m/s with boost,
 and the 3D look against this install's Hornet F7C Mk II, rendered in
 headless Chrome with software WebGL. Boost and heading are 5.0 telemetry
-fields; boost has not yet been seen in a real stream.
+fields. The first real recording (2026-12-20) sent heading in 31,793 of
+31,799 in-ship frames and boost reserves in all of them, but never
+`boost.engaged`: proto3 leaves a false flag out, so either the pilot never
+boosted or it is not sent. Boost engaged is still unseen.
 
 ## The Actions page (1.3.76)
 

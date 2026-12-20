@@ -9900,6 +9900,8 @@ body.overlay .now-layout-pill, body.overlay .now-layout-edit, body.overlay .now-
 .console-lamp.minor { color: #2a1700; background: #f2b54a; border-color: #ffc777; }
 .console-lamp.major { color: #fff; background: #d8382b; border-color: #ff6b5e; }
 .console-lamp.flash { animation: console-flash 1s steps(2, start) infinite; }
+/* A caution that has stood (1.4.25): outlined, not filled, so it reads as state rather than alarm. */
+.console-lamp.minor.standing { color: #f2b54a; background: transparent; border-color: rgb(242 181 74 / .45); }
 @keyframes console-flash { to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .console-lamp.flash { animation: none; } }
 

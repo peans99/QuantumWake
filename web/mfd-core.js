@@ -960,7 +960,7 @@ window.QwMfd = (() => {
      A collision also takes hull, so a scrape counts as a fight; the stream
      does not say what did the damage. */
   const FIGHT_QUIET = 20000, LANDING_HOLD = 5000, SHIELD_DROP = 0.03, HULL_DROP = 0.005;
-  const flightIdle = () => ({ view: 'cruise', why: null, fightAt: null, landingAt: null, ship: null, shieldBest: null, hullBest: null });
+  const flightIdle = () => ({ view: 'cruise', why: null, fightAt: null, landingAt: null, ship: null, shieldBest: null, hullBest: null, lamps: {} });
   /* A reading's recent best: it follows a value up (a shield recharging) and
      marks a fall of at least `drop` below it, then starts again from there,
      so a slow drain over many frames is caught as surely as one big hit. */
@@ -989,7 +989,9 @@ window.QwMfd = (() => {
     const landingAt = landingWanted(telemetry) ? now : m.landingAt;
     const landingNow = landingAt !== null && now - landingAt < LANDING_HOLD;
     return { view: landingNow ? 'landing' : fight ? 'fight' : 'cruise', why: why || (fight ? m.why : null),
-      fightAt, landingAt, ship, shieldBest: v ? shields.best : m.shieldBest, hullBest: v ? hull.best : m.hullBest };
+      fightAt, landingAt, ship, shieldBest: v ? shields.best : m.shieldBest, hullBest: v ? hull.best : m.hullBest,
+      // When each lamp took its state (1.4.25), for flightAlerts' steady cautions.
+      lamps: v ? lampStep(same ? m.lamps : null, v, now) : m.lamps || {} };
   }
 
   /* The warning lamps FLIGHT pops at its foot (1.4.16): only the lit ones,
@@ -999,14 +1001,46 @@ window.QwMfd = (() => {
      leaves UNSPECIFIED out, so it is counted as not sent. */
   const LAMP_WORDS = { misl: 'MISSILE', hit: 'HIT', prox: 'PROXIMITY', shld: 'SHIELDS', thr: 'THRUSTERS', pwr: 'POWER', cool: 'COOLING', qdrv: 'QUANTUM', wpn: 'WEAPONS', radr: 'RADAR' };
   const LAMP_URGENCY = ['misl', 'hit', 'prox', 'shld', 'thr', 'pwr', 'cool', 'qdrv', 'wpn', 'radr'];
-  function flightAlerts(v) {
+  /* The same lamps in a sentence's words, for the Now page and the logbook. */
+  const LAMP_PLAIN = { misl: 'Missile', hit: 'Hit', prox: 'Proximity', shld: 'Shields', thr: 'Thrusters', pwr: 'Power', cool: 'Cooling', qdrv: 'Quantum', wpn: 'Weapons', radr: 'Radar' };
+  /* Steady cautions (1.4.25). On the first real 5.0 evening (2026-12-19) at
+     least one lamp was lit in 89% of the 31,799 in-ship frames, and FLIGHT's
+     band, the cockpit display and the Now page all showed it lit: weapons
+     MINOR_ON stood in 6 runs, median 151 s and longest 549 s, shields
+     MINOR_ON in 8, median 96 s. A lamp that has stood that long is the
+     ship's state, not news. So a steady caution pops when it lights, as
+     before, and once it has stood CAUTION_NEWS it leaves the boxes and is
+     said in one quiet line instead. Said quietly rather than dropped: the
+     stream does not say why weapons stood for nine minutes, and a pilot who
+     looks should still find it. A warning (MAJOR) and anything flashing
+     always pop - thrusters' and proximity's MAJOR runs were seconds long
+     (median 6.5 s and 3.3 s) - and a lamp that changes state is news again.
+     Kept in flightStep's memory, which every page already steps, so the
+     band, the chips and the Now page share one clock and one rule. */
+  const CAUTION_NEWS = 10000;
+  const lampStep = (before, v, now) => {
+    const out = {};
+    for (const k of LAMP_URGENCY) {
+      const s = v['vehicle.state.annunciators.' + k];
+      if (typeof s !== 'string') continue;
+      const since = before?.[k]?.state === s ? before[k].since : now;
+      out[k] = { state: s, since, standing: s === 'MINOR_ON' && now - since >= CAUTION_NEWS };
+    }
+    return out;
+  };
+  /* `flight` is flightStep's memory; without it nothing is standing and every
+     lit lamp pops, as before 1.4.25. */
+  function flightAlerts(v, flight = null) {
     const state = k => v['vehicle.state.annunciators.' + k];
     const sent = LAMP_URGENCY.filter(k => typeof state(k) === 'string' && state(k) !== 'UNSPECIFIED').length;
-    const on = LAMP_URGENCY.map((k, order) => ({ k, s: state(k), order })).filter(x => lit(x.s))
+    const stands = k => flight?.lamps?.[k]?.standing === true && flight.lamps[k].state === state(k);
+    const all = LAMP_URGENCY.map((k, order) => ({ k, s: state(k), order })).filter(x => lit(x.s));
+    const on = all.filter(x => !stands(x.k))
       .map(x => ({ id: x.k, name: say(LAMP_WORDS[x.k]), level: /^MAJOR/.test(x.s) ? 'warning' : 'caution', flash: /_FLASHING$/.test(x.s), order: x.order }))
       .sort((a, b) => (a.level === b.level ? 0 : a.level === 'warning' ? -1 : 1) || Number(b.flash) - Number(a.flash) || a.order - b.order)
       .map(({ order, ...rest }) => rest);
-    return { sent, lit: on };
+    const standing = all.filter(x => stands(x.k)).map(x => ({ id: x.k, name: say(LAMP_WORDS[x.k]), word: LAMP_PLAIN[x.k] }));
+    return { sent, lit: on, standing };
   }
 
   /* The ship in motion (1.4.14, shared 1.4.17): decoration that only says
@@ -1352,7 +1386,7 @@ window.QwMfd = (() => {
         // The drive's state whatever it is doing, for the space slot: QT_WORDS
         // above only name a jump under way.
         drive: QT_DRIVE[qtState] ? { word: say(QT_DRIVE[qtState]), ...(quantumModel(v) || {}) } : null,
-        alerts: flightAlerts(v),
+        alerts: flightAlerts(v, flight),
       };
     }
     const bar = (label, key, low) => fuelBar(v, label, key, low);
@@ -2679,7 +2713,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { motion, flightStep, flightIdle, flightAlerts, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

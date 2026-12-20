@@ -257,6 +257,7 @@ window.QwMfdDraw = (() => {
       svgPart(svg, 'text', { x: W / 2, y: 17, class: 'scale' + (alerts.sent ? ' quiet' : ''), 'text-anchor': 'middle' }, alertQuiet(alerts));
       return svg;
     }
+    // A caution that has stood (1.4.25) is not boxed beside the news; the quiet line says it when nothing else is lit.
     const shown = alerts.lit.length > ALERT_SLOTS ? alerts.lit.slice(0, ALERT_SLOTS - 1) : alerts.lit;
     const rest = alerts.lit.slice(shown.length);
     const w = 92, gap = (W - 8 - ALERT_SLOTS * w) / (ALERT_SLOTS - 1);
@@ -277,7 +278,8 @@ window.QwMfdDraw = (() => {
     return svg;
   }
   // Nothing lit says so, and says when the panel was not sent at all.
-  const alertQuiet = alerts => !alerts.sent ? say('WARNING LAMPS NOT SENT')
+  const alertQuiet = alerts => alerts.standing?.length ? say('STEADY · {lamps}', { lamps: alerts.standing.map(a => a.name).join(' · ') })
+    : !alerts.sent ? say('WARNING LAMPS NOT SENT')
     : alerts.sent < 10 ? say('NO CAUTION OR WARNING · {n} NOT SENT', { n: 10 - alerts.sent }) : say('NO CAUTION OR WARNING');
 
   /* High above the landing tape (1.2.106): a linear kilometre scale, the ship

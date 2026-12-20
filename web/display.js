@@ -425,7 +425,11 @@ function drawAlerts(m) {
   const lit = m.alerts.lit;
   const shown = lit.length > slots ? lit.slice(0, slots - 1) : lit;
   const rest = lit.slice(shown.length);
-  const quiet = m.mode === 'none' ? '' : !lit.length ? (m.mode === 'foot' ? sayd('Vitals in the green') : !m.alerts.sent ? sayd('Warning lamps not sent') : sayd('No caution or warning')) : '';
+  // A caution that has stood is said here, not popped (1.4.25, QwMfd.flightAlerts).
+  const standing = m.alerts.standing || [];
+  const quiet = m.mode === 'none' ? '' : !lit.length ? (m.mode === 'foot' ? sayd('Vitals in the green')
+    : standing.length ? sayd('Steady: {lamps}', { lamps: standing.map(a => a.name).join(' · ') })
+    : !m.alerts.sent ? sayd('Warning lamps not sent') : sayd('No caution or warning')) : '';
   if (!changed('alerts', [shown, rest.length, quiet, m.mode])) return;
   const keep = new Set();
   const nodes = shown.map(a => {

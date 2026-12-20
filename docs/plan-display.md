@@ -155,9 +155,11 @@ Decided without Nicolas:
 
 Unverified:
 
-- Against a real 5.0 stream. None of the 5.0-only fields (faces, heading,
-  G meter, the tracked contract, the jurisdiction) has been seen in a real
-  stream yet; all of it was drawn from the mock.
+- Against a real 5.0 stream, in part. The first real recording
+  (2026-12-20) sent four faces, the heading, the G meter and the
+  jurisdiction (MicroTech, ArcCorp, UEE), and showed radar altitude's second
+  "no ground" marker (1.4.20). The tracked contract never came, so that part
+  is still drawn from the mock only.
 - On a real tablet. The LAN path is the same GET the browser makes, but no
   tablet has loaded it.
 

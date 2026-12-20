@@ -1158,9 +1158,10 @@ its control port and the frame opened at 760 px:
 - with the values cleared, the pressed page came back.
 
 Tests: `Mfd50Tests` (named order by count; the drawing; the fallback).
-**Not seen against the real game:** whether 5.0 sends the faces at all, and
-whether the order on a real ship matches the protos' words. A hit on a known
-side would settle it.
+**Seen against the real game** (2026-12-20): four faces in every one of
+31,799 in-ship frames, on a Constellation Mk V. **Still unseen:** whether the
+order on a real ship matches the protos' words, and a two-face or bubble
+shield. A hit on a known side would settle the order.
 
 ### FLIGHT, the page left up (1.4.16)
 
@@ -1226,6 +1227,23 @@ NOT SENT`. proto3 leaves UNSPECIFIED out, so a missing lamp is never drawn as
 lit or off. PROXIMITY left the chips at the top, where it had been since
 1.2.77; it would otherwise be said twice. GEAR UP and CS n stay there: they are
 not lamps.
+
+**Steady cautions are said quietly (1.4.25).** On the first real 5.0 evening
+(2026-12-19) a lamp was lit in 89% of in-ship frames, so the band popped
+almost all the time: weapons MINOR_ON stood in 6 runs, median 151 s and
+longest 549 s, shields MINOR_ON in 8, median 96 s. A steady caution
+(MINOR_ON) now pops for its first ten seconds (`CAUTION_NEWS`) and then leaves
+the boxes for the band's quiet line, `STEADY · WEAPONS · SHIELDS`, shown when
+nothing else is lit. A warning (MAJOR) and anything flashing always pop, and a
+lamp that changes state is news again. Said quietly rather than dropped,
+because the stream does not say why weapons stood for nine minutes and a
+pilot who looks should still find it. The time each lamp took its state is
+kept in `flightStep`'s memory, which FLIGHT, the cockpit display and the Now
+page each already step, so the band, the display's chips and the Now strip
+(which says "Steady caution: Shields, Weapons" and outlines those lamps
+instead of filling them) follow one rule from one function, `flightAlerts`.
+The routine cautions never made a fight: MISL and HIT, the lamps that do,
+stayed NOMINAL in all 31,799 in-ship frames.
 
 **FLIGHT and POWER.** FLIGHT now repeats POWER's fuel and countermeasures and
 SHIELDS' faces, deliberately: it is the page left up, and the other two are

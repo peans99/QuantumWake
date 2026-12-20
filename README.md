@@ -450,8 +450,9 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.24
+### 1.4.25
 
+- **Warning lights that stay on stop shouting.** On a real 5.0 evening a lamp was lit almost all the time, mostly the weapons and shields cautions standing for minutes, so FLIGHT's warning band, the cockpit display and the Now page were amber all evening. A steady caution now pops for its first ten seconds, then moves to a quiet "Steady" line; warnings and anything flashing still pop every time, and a lamp that changes is news again. The Telemetry logbook and Tonight so far no longer print raw lamp states: the logbook says a warning coming on in words ("Proximity came on"), and Tonight so far keeps only missile, hit or flashing warnings. The logbook file itself still keeps everything.
 - **Target no longer flickers up with nothing targeted.** A target read off the screen once - often a misread frame - used to send the MFD to Target, put FLIGHT and the cockpit display into the fight view and fill the Target card for about ten seconds; on one evening the frame went to Target 38 times, 11 of them for exactly that one-read stretch. A target now has to be read twice within two and a half seconds before anything shows it, which costs a real lock about a second.
 - **No more glow on the MFD's lit buttons.** G-SAFE, VTOL, quantum, the map and every other legend that is on are now lit by their green box and fill alone, without the soft halo the rest of the frame lost earlier, so they read as crisply as everything around them.
 - **The ship picture is your ship or a plain outline, never someone else's.** Some new hulls borrow another ship's picture in the game files until their own is drawn: the Constellation Mk V Centaurus, Aurora Mk II and Skylark all point at the Cutlass, so flying a Mk V showed a Cutlass Black. A picture named for a different hull is now dropped and the drawn outline used instead (36 hulls on 5.0, among them the Liberator, Storm, Meteor, M60 and M80). Where the game files name a hull poorly, the name the game sends while you fly is used.

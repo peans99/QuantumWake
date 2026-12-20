@@ -110,6 +110,27 @@ public sealed class NowConsoleTests
         Assert.Equal("Pilot=nekron", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).facts.map(([k, v]) => `${k}=${v}`).join()"));
     }
 
+    /// <summary>
+    /// The same rule as FLIGHT's band (1.4.25): weapons and shields MINOR_ON stood
+    /// for a median 151 s and 96 s on the first real 5.0 evening.
+    /// </summary>
+    [Fact]
+    public void A_caution_that_has_stood_is_said_quietly_on_the_strip()
+    {
+        var page = Live();
+        page.Do("""
+            instrumentsReading.values = Object.assign({}, instrumentsReading.values, { 'vehicle.state.annunciators.shld': 'MINOR_ON',
+              'vehicle.state.annunciators.wpn': 'MINOR_ON', 'vehicle.state.annunciators.misl': 'NOMINAL' });
+            var lampsT0 = Date.now();
+            var lampsFirst = nowConsoleModel(nowState, instrumentsReading, lampsT0, lampsT0);
+            var lampsLater = nowConsoleModel(nowState, instrumentsReading, lampsT0 + 151000, lampsT0 + 151000);
+            """);
+
+        Assert.Equal("2 warning lights lit", page.Text("lampsFirst.nominal.text"));
+        Assert.Equal("Steady caution: Shields, Weapons", page.Text("lampsLater.nominal.text"));
+        Assert.True(page.Truth("lampsLater.lamps.filter((l) => l.standing).length === 2"));
+    }
+
     [Fact]
     public void The_lamp_strip_counts_what_is_lit_and_flashes_what_flashes()
     {

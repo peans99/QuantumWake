@@ -674,8 +674,11 @@ each a free key. The lamps are keyed under both maps.
 The door states are enums with UNSPECIFIED as the zero value, which proto3
 leaves out of a message, so a door section that arrives with no state lights
 nothing rather than reading as closed. The schema has one state for the whole
-ship, not one per door. **Not yet seen changing in a real stream**: the
-mapping is taken from the field names, and the bench is what has been pressed.
+ship, not one per door. **Seen in a real stream** (2026-12-20): `open_state`
+went CLOSED to OPENED and back twice, two open stretches of about 163 s, so
+the open lamp follows the doors. `lock_state` read UNLOCKED in all 31,799
+in-ship frames, so a lock has still not been seen: the lock lamp is taken
+from the field names, and the bench is what has been pressed.
 
 The assists are read from `enabled`, not `active`: over a whole evening in a
 Hull B (2026-11-29, docs/telemetry.md) G-safe's and ESP's `active` changed 29
