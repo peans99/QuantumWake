@@ -9738,6 +9738,73 @@ body:not(.overlay) #view-now .now-focus { border-radius: 10px; clip-path: none; 
 .now-gauge.danger .now-gauge-note { color: var(--n-danger); }
 .now-gauges[hidden] { display: none; }
 
+/* The gauge cards' forms (1.4.60): each kind of reading its own shape, so the
+   card reads by shape before the figures are read (nowGaugeForm). A wide form
+   sits under its figure, a tall one to its left, the G dial over it; every
+   cell ends on its label so the labels line up across the card. The sizes are
+   custom properties so the widget can draw the same forms smaller. */
+/* --form-unit is one unit of a wide form's 100-unit drawing, so pips keep their size however many there are. */
+.now-gauges { --form-unit: .96px; --form-tall: 58px; --form-dial: 84px; --form-faces: 64px; }
+.now-form-row { display: flex; flex-wrap: wrap; justify-content: space-around; align-items: stretch; gap: 16px 14px; }
+.now-form { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+.now-form-main { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.now-form:is(.wide, .dial) .now-form-main { flex-direction: column; gap: 5px; }
+.now-form.wide .now-form-read { order: -1; }
+.now-form-art { flex: none; max-width: 100%; }
+.now-form-art svg { display: block; max-width: 100%; overflow: visible; }
+.now-form.wide .now-form-art svg { width: calc(var(--form-unit) * 100); height: auto; }
+.now-form:is(.form-flares, .form-chaff) .now-form-art svg { width: calc(var(--form-unit) * var(--form-w)); height: calc(var(--form-unit) * var(--form-h)); }
+.now-form.tall .now-form-art svg { height: var(--form-tall); width: auto; }
+.now-form.form-faces .now-form-art svg { height: var(--form-faces); }
+.now-form.dial .now-form-art svg { width: var(--form-dial); height: auto; }
+.now-form-ends { display: flex; justify-content: space-between; margin-top: 1px; font: 10px var(--mono); color: var(--n-dim); }
+.now-form-read { display: flex; align-items: baseline; gap: 4px; line-height: 1; white-space: nowrap; min-width: 0; }
+.now-form.tall .now-form-read { flex-direction: column; align-items: flex-start; gap: 3px; }
+.now-form-read b { font: 600 26px var(--n-face); color: var(--n-ink); font-variant-numeric: tabular-nums; }
+.now-form-read small { font-size: 13px; color: var(--n-muted); }
+.now-form.warn .now-form-read b { color: #ffcf8a; }
+.now-form.danger .now-form-read b { color: #ffaaa2; }
+.now-form-label { display: flex; align-items: center; gap: 5px; white-space: nowrap; font: 600 11px var(--n-face); letter-spacing: .1em; text-transform: uppercase; color: #c4d0dd; text-align: center; }
+.now-form-label .now-icon svg { width: 15px; height: 15px; }
+/* Under the label and out of the flow, so a note does not lift its cell's label above its neighbours'. */
+.now-form-note { position: absolute; top: 100%; left: 0; right: 0; margin-top: 3px; text-align: center; white-space: nowrap; font: 700 10.5px var(--n-face); font-style: normal; letter-spacing: .14em; color: var(--n-dim); }
+.now-form.warn .now-form-note { color: var(--n-warn); }
+.now-form.danger .now-form-note { color: var(--n-danger); }
+.now-form-row:has(.now-form-note) { padding-bottom: 14px; }
+/* On a page where the card is squeezed (a tablet's third of the width), the
+   readings go two to a line rather than running their labels into each other. */
+body:not(.overlay) .now-gauges { container-type: inline-size; }
+@container (max-width: 400px) {
+  .now-form-row:is(.n3, .n4) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The drawing's parts: one palette for every form, the tone recolouring what is filled. */
+.now-form-art .trk { fill: #1b2838; }
+.now-form-art .fil, .now-form-art .pip { fill: var(--n-live); }
+.now-form-art .strk, .now-form-art .sfil { fill: none; stroke-width: 5; }
+.now-form-art .strk { stroke: #1b2838; }
+.now-form-art .sfil { stroke: var(--n-live); }
+.now-form-art .shell { fill: none; stroke: #4a6075; stroke-width: 1.6; }
+.now-form-art .tick { stroke: #3d5266; stroke-width: 1.2; }
+.now-form-art .tick.major { stroke: #7d91a6; }
+.now-form-art .ptr { fill: #e8f6fa; }
+.now-form-art .needle { stroke: #e8f6fa; stroke-width: 2.4; stroke-linecap: round; }
+.now-form-art .zero { stroke: #7d91a6; stroke-width: 1.4; }
+.now-form-art .ground { fill: #1b2838; }
+.now-form-art .hatch { stroke: #4a6075; stroke-width: 1.2; }
+.now-form-art .zone { fill: none; stroke: var(--n-warn); stroke-width: 2; opacity: .55; }
+.now-form-art .peak { stroke: #e8f6fa; stroke-width: 2.4; stroke-linecap: round; }
+.now-form-art .reserve { stroke: var(--n-warn); stroke-width: 1.6; opacity: .8; }
+.now-form-art .hull { fill: #2a3d52; stroke: #9fb2c6; stroke-width: 2.4; stroke-linejoin: round; }
+.now-form-art .none { fill: none; stroke: #2b3d50; stroke-width: 2; stroke-dasharray: 3 4; }
+.now-form-art .trace { fill: none; stroke: var(--n-live); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.now-form.warn .now-form-art :is(.fil, .pip) { fill: var(--n-warn); }
+.now-form.danger .now-form-art :is(.fil, .pip) { fill: var(--n-danger); }
+.now-form.warn .now-form-art .sfil, .now-form-art .sfil.warn { stroke: var(--n-warn); }
+.now-form.danger .now-form-art .sfil, .now-form-art .sfil.danger { stroke: var(--n-danger); }
+.now-form.warn .now-form-art :is(.trace, .shell) { stroke: var(--n-warn); }
+.now-form.danger .now-form-art .shell, .now-form.danger .now-form-art .trk { stroke: var(--n-danger); }
+.now-form.danger.form-chevrons .now-form-art .trk { fill: #3a1512; stroke-width: 1; }
+
 /* The panel: the ship, or you. */
 .now-panel-body { display: flex; flex-direction: column; gap: 18px; height: 100%; }
 .now-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 600 12.5px var(--n-face); letter-spacing: .16em; text-transform: uppercase; color: #c4d0dd; }
@@ -10155,6 +10222,23 @@ body.overlay .now-gauge-figure small { font-size: 8.5px; margin-top: 1px; }
 body.overlay .now-gauge-end, body.overlay .now-gauge-note { display: none; }
 body.overlay .now-gauge-label { font-size: 8px; letter-spacing: .1em; gap: 3px; }
 body.overlay .now-gauge-label .now-icon svg { width: 11px; height: 11px; }
+/* The gauge cards' forms, widget-sized. A tone's note stays (LOW, CRITICAL):
+   a boost under its critical line must still say so over the game. */
+body.overlay .now-gauges { --form-unit: .8px; --form-tall: 44px; --form-dial: 64px; --form-faces: 48px; }
+body.overlay .now-form-row { gap: 8px 6px; }
+body.overlay .now-form { gap: 4px; }
+body.overlay .now-form-main { gap: 5px; }
+body.overlay .now-form:is(.wide, .dial) .now-form-main { gap: 3px; }
+body.overlay .now-form-read b { font-size: 17px; }
+body.overlay .now-form-read small { font-size: 9px; }
+body.overlay .now-form.tall .now-form-read { gap: 2px; }
+body.overlay .now-form-label { font-size: 8px; letter-spacing: .1em; gap: 3px; }
+body.overlay .now-form-label .now-icon svg { width: 11px; height: 11px; }
+body.overlay .now-form-ends { display: none; }
+body.overlay .now-form-note { display: none; margin-top: 1px; font-size: 8px; letter-spacing: .1em; }
+body.overlay .now-form:is(.warn, .danger) .now-form-note { display: block; }
+body.overlay .now-form-row:has(.now-form-note) { padding-bottom: 0; }
+body.overlay .now-form-row:has(:is(.warn, .danger) > .now-form-note) { padding-bottom: 10px; }
 body.overlay .now-lamps { padding: 4px 6px; gap: 4px 8px; font-size: 8.5px; }
 /* Tonight so far, Money tonight and Performance (offered from 1.4.19): the
    whole width, in the widget's sizes rather than the page's serif display,

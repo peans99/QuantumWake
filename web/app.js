@@ -42894,7 +42894,8 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     if (raw['vehicle.state.flight.instruments.g_meter.current'] !== undefined || raw['vehicle.state.flight.instruments.g_meter.max'] !== undefined) {
       const g = Math.abs(Number(fly.gauge.g) || 0);
       tiles.push({ id: 'g', label: tx('G-force'), value: g.toFixed(1), unit: 'g', ratio: Math.min(1, g / 10), ticks: ['0', '5', '10'],
-        tone: g >= 7 ? 'warn' : null, note: fly.gauge.gMax ? tx('peak {g}', { g: Number(fly.gauge.gMax).toFixed(1) }) : null, source: 'telemetry' });
+        tone: g >= 7 ? 'warn' : null, note: fly.gauge.gMax ? tx('peak {g}', { g: Number(fly.gauge.gMax).toFixed(1) }) : null,
+        peak: fly.gauge.gMax ? Math.min(1, Math.abs(Number(fly.gauge.gMax)) / 10) : null, source: 'telemetry' });
     }
   } else if (inShip && seat.speed != null) {
     tiles.push({ id: 'speed', label: tx('Speed'), value: fmtInt(Math.round(seat.speed)), unit: 'm/s', ratio: null, tone: null, source: 'telemetry' });
@@ -42942,13 +42943,13 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
     for (const [id, label] of [['health', tx('Health')], ['oxygen', tx('Oxygen')], ['nutrition', tx('Food')], ['hydration', tx('Water')]])
       if (seat[id] != null) tiles.push(consoleShareTile(id, label, seat[id], tone[id] || null));
-    if (seat.heartRate) tiles.push({ id: 'heart', label: tx('Heart rate'), value: fmtInt(seat.heartRate), unit: 'bpm', ratio: null, tone: null, source: 'telemetry' });
+    if (seat.heartRate) tiles.push({ id: 'heart', label: tx('Heart rate'), value: fmtInt(seat.heartRate), unit: 'bpm', ratio: null, bpm: Number(seat.heartRate), tone: null, source: 'telemetry' });
   }
   // The air the game reports around the pilot (1.2.78), on foot: a figure, not a share.
   const env = closed || inShip ? null : s.environment;
   if (env && env.outside != null) {
     tiles.push({ id: 'outside', label: tx('Outside'), value: Number(env.outside).toLocaleString('en-US', { maximumFractionDigits: 0 }), unit: '°C', ratio: null,
-      tone: env.verdict === 'cold' || env.verdict === 'hot' ? 'warn' : null, source: 'telemetry' });
+      celsius: Number(env.outside), tone: env.verdict === 'cold' || env.verdict === 'hot' ? 'warn' : null, source: 'telemetry' });
     model.air = {
       text: env.verdict === 'cold' ? tx('Too cold for your suit') : env.verdict === 'hot' ? tx('Too hot for your suit') : env.verdict === 'ok' ? tx('Suit fine for outside') : tx('Outside'),
       tone: env.verdict === 'cold' || env.verdict === 'hot' || env.breathable === false ? 'warn' : env.verdict === 'ok' ? 'ok' : null,
@@ -43226,12 +43227,14 @@ function nowHeadlineModel(state, model) {
   };
 }
 
-/* ---------- the gauges (1.4.11) ----------
-   Three shapes that cannot be mistaken for one another, because a speed is
+/* ---------- the gauges (1.4.11, 1.4.60) ----------
+   The panel's round gauges (1.4.11) are three shapes, because a speed is
    not a share and must not read as one: a full ring filled from the top is
    a share, with % inside; an open dial with its two ends labelled is a
    position on a scale (speed, altitude, climb, G), with the unit inside; a
-   plain circle with no fill is a count or a reading with no scale. */
+   plain circle with no fill is a count or a reading with no scale.
+   The gauge cards draw each reading in a form of its own instead (1.4.60,
+   nowGaugeForm): see there for why. */
 const NOW_GAUGE_GROUPS = [
   { id: 'flight', title: 'Flight', icon: 'flight', tiles: ['speed', 'altitude', 'vertical', 'g'] },
   { id: 'protection', title: 'Protection', icon: 'shield', tiles: ['shields', 'hull', 'countermeasures'] },
@@ -43258,7 +43261,7 @@ function nowGauges(tile) {
   if (!tile) return [];
   if (tile.parts?.length) {
     return tile.parts.map((part) => ({
-      id: `${tile.id}-${String(part.label).toLowerCase()}`, label: part.label, value: part.value, unit: '', ratio: null,
+      id: `${tile.id}-${String(part.label).toLowerCase()}`, label: part.label, value: part.value, unit: '', ratio: null, count: Number(part.value),
       tone: part.tone, note: part.tone === 'warn' ? tx('LOW') : null, kind: 'plain', icon: 'flare', source: tile.source,
     }));
   }
@@ -43276,7 +43279,12 @@ function nowGaugeGroups(model) {
     id: group.id,
     title: tx(group.title),
     icon: group.icon,
-    gauges: group.tiles.flatMap((id) => nowGauges(byId.get(id))),
+    gauges: group.tiles.flatMap((id) => nowGauges(byId.get(id))).map((g) => ({
+      ...g,
+      form: nowGaugeForm(g),
+      // The faces as the stream sent them; none drawn for a ship that sends a level only.
+      ...(g.id === 'shields' ? { faces: model.faces || [] } : {}),
+    })),
   }));
 }
 
@@ -43341,6 +43349,244 @@ function nowGaugeNode(g) {
   return box;
 }
 
+/* ---------- the gauge cards' forms (1.4.60) ----------
+   Over the game the card is read in a glance, and a dozen rings of one size
+   and weight read as a dozen of the same thing: which was the hull had to be
+   found by its label. So each kind of reading has a shape that says what it
+   is before its figure is read. Speed is a tape lying flat; altitude a
+   ladder standing on hatched ground; climb a bar that grows up or down from
+   a zero line; G a half dial with its 7 g zone and the peak marked; shields
+   the ship inside its faces, the panel's and SHIELDS page's own picture;
+   hull a row of blocks, because it is structure; decoys and noise one pip
+   per round left, as counts and not shares; the three fuels three different
+   tanks; on foot a cross for health, a trace for the heart, rations, a drop,
+   bubbles and a thermometer. The figure is printed beside every one: the
+   shape helps and never replaces it. No two readings in one card share a
+   form, which a test holds. */
+const NOW_GAUGE_FORMS = {
+  speed: 'tape', altitude: 'ladder', vertical: 'climb', g: 'arc',
+  shields: 'faces', hull: 'blocks', hydrogen: 'tank', quantum: 'tube', boost: 'chevrons',
+  health: 'cross', heart: 'trace', nutrition: 'rations', hydration: 'drop', oxygen: 'bubbles', outside: 'thermometer',
+};
+/* How each form sits beside its figure: a wide one under it, a tall one to its left, the dial over it. */
+const NOW_FORM_SHAPES = {
+  tape: 'wide', blocks: 'wide', tube: 'wide', chevrons: 'wide', flares: 'wide', chaff: 'wide', rations: 'wide', trace: 'wide',
+  ladder: 'tall', climb: 'tall', faces: 'tall', tank: 'tall', cross: 'tall', drop: 'tall', bubbles: 'tall', thermometer: 'tall',
+  arc: 'dial', figure: 'figure',
+};
+
+/** Which form a gauge is drawn in. A form that needs a number the game did not send gives way to the figure alone. */
+function nowGaugeForm(g) {
+  // Decoys and noise are both counts but sit in one card: a flare is a diamond, chaff a stroke.
+  if (g.id.startsWith('countermeasures-')) return !Number.isFinite(g.count) ? 'figure' : /noise/i.test(g.label) ? 'chaff' : 'flares';
+  const form = NOW_GAUGE_FORMS[g.id];
+  if (!form) return 'figure';
+  if (form === 'trace') return g.bpm > 0 ? form : 'figure';
+  if (form === 'thermometer') return Number.isFinite(g.celsius) ? form : 'figure';
+  // Shields with no level sent are still the ship in its bubble, dashed: on or off is the figure.
+  if (form === 'faces') return form;
+  // Without a scale (the seat's speed from the logs) there is no place on one to draw.
+  return g.ratio == null ? 'figure' : form;
+}
+
+/** The form as markup, from numbers only: nothing a pilot typed goes in here. */
+function nowGaugeArt(g) {
+  const r = Math.max(0, Math.min(1, Number(g.ratio) || 0));
+  const n = (v) => Number(v.toFixed(1));
+  const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false">${inner}</svg>`;
+  const rect = (cls, x, y, w, h, rx = 0, extra = '') => (w > .05 && h > .05
+    ? `<rect class="${cls}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${rx ? ` rx="${n(Math.min(rx, w / 2, h / 2))}"` : ''}${extra}></rect>` : '');
+  const line = (cls, x1, y1, x2, y2) => `<line class="${cls}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"></line>`;
+  const path = (cls, d, extra = '') => `<path class="${cls}" d="${d}"${extra}></path>`;
+  // A shape filled from the bottom is clipped to its own outline; one id per gauge, and each gauge is drawn once a page.
+  const clip = (d) => `<clipPath id="now-form-clip-${g.id}"><path d="${d}"></path></clipPath>`;
+  const clipped = ` clip-path="url(#now-form-clip-${g.id})"`;
+  switch (g.form) {
+    case 'tape': {
+      // A tape lying flat: the reading's caret over it, the scale's tenths under it.
+      const x = 1 + 98 * r;
+      let s = rect('trk', 0, 7, 100, 5, 1) + rect('fil', 0, 7, x, 5, 1);
+      for (let i = 0; i <= 10; i++) s += line(i % 5 ? 'tick' : 'tick major', 1 + 9.8 * i, 14, 1 + 9.8 * i, i % 5 ? 17 : 20);
+      return svg(100, 20, s + path('ptr', `M${n(x - 4)} 0H${n(x + 4)}L${n(x)} 6Z`));
+    }
+    case 'ladder': {
+      // Standing on the ground: rungs up the scale, the height as a column, the craft as a pointer at its rung.
+      const y = 48 - 46 * r;
+      let s = '';
+      for (let i = 0; i <= 8; i++) s += line(i === 4 ? 'tick major' : 'tick', i === 4 ? 1 : 3, 48 - 46 * i / 8, i === 4 ? 13 : 11, 48 - 46 * i / 8);
+      s += rect('fil', 5.5, y, 3, 48 - y);
+      s += rect('ground', 0, 49, 22, 7);
+      for (let x = -4; x < 22; x += 4) s += line('hatch', x, 56, x + 6, 49);
+      return svg(22, 56, s + path('ptr', `M22 ${n(y - 5)}V${n(y + 5)}L13 ${n(y)}Z`));
+    }
+    case 'climb': {
+      // From the zero line up for a climb, down for a sink, with the arrow on its end.
+      const k = (r - .5) * 2;
+      let s = rect('trk', 7, 2, 8, 52, 1);
+      const len = 20 * Math.abs(k);
+      if (len < .8) s += rect('fil', 3, 26.5, 16, 3, 1);
+      else if (k > 0) s += rect('fil', 7, 28 - len, 8, len) + path('fil', `M3 ${n(28 - len)}H19L11 ${n(22 - len)}Z`);
+      else s += rect('fil', 7, 28, 8, len) + path('fil', `M3 ${n(28 + len)}H19L11 ${n(34 + len)}Z`);
+      return svg(22, 56, s + line('zero', 0, 28, 22, 28));
+    }
+    case 'arc': {
+      // A half dial: the reading's sweep and needle, the 7 g line onwards marked, and the peak when sent.
+      const cx = 38, cy = 38;
+      const at = (v, rad) => [cx + rad * Math.cos(Math.PI * (1 + v)), cy + rad * Math.sin(Math.PI * (1 + v))];
+      const arc = (cls, from, to, rad) => {
+        if (to - from < .005) return '';
+        const [x1, y1] = at(from, rad), [x2, y2] = at(to, rad);
+        return path(cls, `M${n(x1)} ${n(y1)}A${rad} ${rad} 0 0 1 ${n(x2)} ${n(y2)}`);
+      };
+      let s = arc('strk', 0, 1, 27) + arc('sfil', 0, r, 27) + arc('zone', .7, 1, 33);
+      if (g.peak != null) { const [a, b] = at(g.peak, 30), [c, d] = at(g.peak, 37); s += line('peak', a, b, c, d); }
+      const [x, y] = at(r, 23);
+      return svg(76, 42, s + line('needle', cx, cy, x, y) + `<circle class="ptr" cx="${cx}" cy="${cy}" r="3"></circle>`);
+    }
+    case 'faces': {
+      // The ship inside its shield: one arc per face where it faces, filled from its middle, as the panel draws them.
+      const R = 26, C = 2 * Math.PI * R;
+      const ring = (cls, at, span, ratio = 1) => {
+        const len = (span / 360) * C * ratio;
+        if (len < .5) return '';
+        return `<circle class="${cls}" cx="30" cy="30" r="${R}" stroke-dasharray="${n(len)} ${n(C)}" transform="rotate(${n(at - (span * ratio) / 2)} 30 30)"></circle>`;
+      };
+      let s = '';
+      if (g.faces?.length) for (const f of g.faces) s += ring('strk', f.at, f.span) + ring(`sfil${f.tone && f.tone !== 'ok' ? ` ${f.tone}` : ''}`, f.at, f.span, f.ratio);
+      else if (g.ratio != null) s += ring('strk', -90, 360) + ring('sfil', -90, 360, r);
+      else s += `<circle class="none" cx="30" cy="30" r="${R}"></circle>`;
+      return svg(60, 60, s + path('hull', NOW_OUTLINES.ship, ' transform="translate(14 14) scale(.5)"'));
+    }
+    case 'blocks': {
+      // Structure: ten blocks, the last one lit by its part.
+      let s = '';
+      for (let i = 0; i < 10; i++) {
+        const part = Math.max(0, Math.min(1, r * 10 - i));
+        s += rect('trk', i * 10 + .5, 1, 9, 12, 1) + rect('fil', i * 10 + .5, 1, 9 * part, 12, part < 1 ? 0 : 1);
+      }
+      return svg(100, 14, s);
+    }
+    case 'flares':
+    case 'chaff': {
+      // One pip per round left, twelve to a row: the stack shrinks as they go. The line under the
+      // first three is the low mark (QwMfd counts three or fewer as low); no full load is sent, so none is drawn.
+      const shown = Math.max(0, Math.min(36, Math.floor(g.count)));
+      const rows = Math.max(1, Math.ceil(shown / 12));
+      // As wide as the pips (and the low mark) need, so a short stack stands centred under its figure.
+      const width = 8.3 * Math.max(3, Math.min(12, shown)) + .4, height = rows * 10 + 3;
+      let s = '';
+      for (let i = 0; i < shown; i++) {
+        const x = 4.2 + (i % 12) * 8.3, y = 5 + Math.floor(i / 12) * 10;
+        s += g.form === 'flares' ? path('pip', `M${n(x)} ${n(y - 4)}L${n(x + 3.2)} ${n(y)}L${n(x)} ${n(y + 4)}L${n(x - 3.2)} ${n(y)}Z`)
+          : rect('pip', x - 1.3, y - 4, 2.6, 8, .6);
+      }
+      return svg(width, height, s + line('reserve', .5, rows * 10 + 1.5, 24.5, rows * 10 + 1.5))
+        .replace('<svg ', `<svg style="--form-w:${n(width)};--form-h:${height}" `);
+    }
+    case 'tank': {
+      // An upright tank draining to its floor, with its quarters marked.
+      const inner = 'M5 11a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z';
+      let s = clip(inner) + rect('shell', 3, 3, 20, 48, 8) + rect('fil', 5, 49 - 44 * r, 16, 44 * r, 0, clipped);
+      for (const q of [.25, .5, .75]) s += line('tick', 23.5, 49 - 44 * q, 26, 49 - 44 * q);
+      return svg(26, 54, s);
+    }
+    case 'tube': {
+      // A long rounded tube, smooth: quantum fuel is spent by the jump, not in steps.
+      return svg(100, 14, rect('shell', 1, 1, 98, 12, 6) + rect('fil', 3.5, 3.5, 93 * r, 7, 3.5));
+    }
+    case 'chevrons': {
+      // Boost as eight chevrons pointing forward, lit while there is any part of one left.
+      const lit = r > 0 ? Math.ceil(r * 8 - 1e-9) : 0;
+      let s = '';
+      for (let i = 0; i < 8; i++) {
+        const x = i * 12.4 + .5;
+        s += path(i < lit ? 'fil' : 'trk', `M${n(x)} 1H${n(x + 6)}L${n(x + 12)} 8L${n(x + 6)} 15H${n(x)}L${n(x + 6)} 8Z`);
+      }
+      return svg(100, 16, s);
+    }
+    case 'cross': {
+      const plus = 'M16 2h12v14h14v12H28v14H16V28H2V16h14z';
+      return svg(44, 44, clip(plus) + rect('fil', 0, 42 - 40 * r, 44, 40 * r + 2, 0, clipped) + path('shell', plus));
+    }
+    case 'trace': {
+      // A two-second strip of the trace: as many beats on it as the heart makes in two seconds.
+      const gap = 3000 / g.bpm;
+      const w = Math.min(1, gap / 22);
+      let d = 'M0 16';
+      for (let x = gap / 2; x < 100; x += gap) {
+        d += `L${n(x - 7 * w)} 16l${n(2 * w)} -2l${n(2 * w)} 2L${n(x - w)} 16l${n(w)} 3l${n(2 * w)} -16l${n(2 * w)} 18l${n(1.5 * w)} -5L${n(x + 8 * w)} 16l${n(2.5 * w)} -3l${n(2.5 * w)} 3`;
+      }
+      return svg(100, 24, path('trace', `${d}L100 16`));
+    }
+    case 'rations': {
+      // Five rations, the last one eaten into.
+      let s = '';
+      for (let i = 0; i < 5; i++) {
+        const part = Math.max(0, Math.min(1, r * 5 - i));
+        s += rect('trk', i * 20 + 1, 2, 18, 10, 5) + rect('fil', i * 20 + 1, 2, 18 * part, 10, 5);
+      }
+      return svg(100, 14, s);
+    }
+    case 'drop': {
+      const drop = 'M18 2C14 9 4 21 4 31a14 14 0 0 0 28 0C32 21 22 9 18 2z';
+      return svg(36, 48, clip(drop) + rect('fil', 0, 45 - 43 * r, 36, 43 * r + 3, 0, clipped) + path('shell', drop));
+    }
+    case 'bubbles': {
+      // Five bubbles from the bottom; the top one lit by its part.
+      let s = '';
+      for (let i = 0; i < 5; i++) {
+        const part = Math.max(0, Math.min(1, r * 5 - i));
+        s += `<circle class="${part > 0 ? 'fil' : 'trk'}" cx="10" cy="${46 - i * 10.5}" r="4.4"${part > 0 && part < 1 ? ` fill-opacity="${n(.35 + .65 * part)}"` : ''}></circle>`;
+      }
+      return svg(20, 52, s);
+    }
+    case 'thermometer': {
+      // The drawing's own scale, -100 to +100 °C with 0 at the middle tick; the figure is the reading.
+      const t = Math.max(0, Math.min(1, (g.celsius + 100) / 200));
+      const top = 40 - 36 * t;
+      let s = rect('shell', 7, 2, 6, 42, 3) + `<circle class="shell" cx="10" cy="46" r="6"></circle>`;
+      s += rect('fil', 8.5, top, 3, 46 - top) + `<circle class="fil" cx="10" cy="46" r="4.5"></circle>`;
+      for (const [v, major] of [[0, false], [.5, true], [1, false]]) s += line(major ? 'tick major' : 'tick', 14.5, 40 - 36 * v, major ? 19 : 17, 40 - 36 * v);
+      return svg(20, 54, s);
+    }
+    default:
+      return '';
+  }
+}
+
+function nowGaugeFormNode(g) {
+  const shape = NOW_FORM_SHAPES[g.form] || 'figure';
+  const box = el('div', `now-form ${shape} form-${g.form}${g.tone ? ` ${g.tone}` : ''}`);
+  box.dataset.gauge = g.id;
+  box.dataset.form = g.form;
+  box.dataset.source = g.source || '';
+  const main = el('div', 'now-form-main');
+  const art = nowGaugeArt(g);
+  if (art) {
+    const holder = el('div', 'now-form-art');
+    holder.innerHTML = art;
+    // A scale that ranges with the speed needs its ends said, or the caret's place means nothing.
+    if ((g.form === 'tape' || g.form === 'arc') && g.ticks?.length) {
+      const ends = el('div', 'now-form-ends');
+      ends.append(el('span', null, g.ticks[0]), el('span', null, g.ticks[g.ticks.length - 1]));
+      holder.append(ends);
+    }
+    main.append(holder);
+  }
+  const read = el('div', 'now-form-read');
+  read.append(el('b', null, g.value));
+  if (g.unit) read.append(el('small', null, g.unit));
+  main.append(read);
+  const label = el('div', 'now-form-label');
+  label.append(nowIcon(g.icon, 'now-icon'), el('span', null, g.label));
+  box.append(main, label);
+  if (g.note) box.append(el('em', 'now-form-note', g.note));
+  const faces = (g.faces || []).length > 1 ? g.faces.map((f) => `${f.name} ${f.value}`) : [];
+  box.setAttribute?.('role', 'img');
+  box.setAttribute?.('aria-label', [g.label, `${g.value}${g.unit ? ` ${g.unit}` : ''}`, ...faces, g.note].filter(Boolean).join(', '));
+  return box;
+}
+
 /** A card heading: an icon and the words, as every card on the page now has. */
 function nowCardHead(icon, title, extra = null) {
   const head = el('div', 'card-label now-card-head');
@@ -43355,8 +43601,8 @@ function renderNowGaugeCard(group) {
   if (!card || !body) return;
   card.hidden = !group.gauges.length;
   if (!group.gauges.length) { body.replaceChildren(); return; }
-  const row = el('div', `now-gauge-row n${group.gauges.length}`);
-  row.append(...group.gauges.map(nowGaugeNode));
+  const row = el('div', `now-form-row n${group.gauges.length}`);
+  row.append(...group.gauges.map(nowGaugeFormNode));
   body.replaceChildren(nowCardHead(group.icon, group.title), row);
 }
 

@@ -170,16 +170,16 @@ public sealed class NowConsoleTests
     [Fact]
     public void The_gauges_draw_their_figure_and_scale()
     {
-        // The tiles became round gauges in 1.4.11; the figures are the same.
+        // The tiles became round gauges in 1.4.11 and a form each in 1.4.60; the figures are the same.
         var page = Live();
         page.Do("renderNowConsole();");
 
-        var speed = page.Text("[...__dom.node('#now-gauges-flight-body').byClass('now-gauge')].find((t) => t.dataset.gauge === 'speed').textContent");
+        var speed = page.Text("[...__dom.node('#now-gauges-flight-body').byClass('now-form')].find((t) => t.dataset.gauge === 'speed').textContent");
         Assert.Contains("Speed", speed);
         Assert.Contains("212", speed);
         Assert.Contains("m/s", speed);
         Assert.Contains("250", speed);
-        Assert.True(page.Truth("[...__dom.node('#now-gauges-fuel-body').byClass('now-gauge')].find((t) => t.dataset.gauge === 'quantum').className.includes('warn')"));
+        Assert.True(page.Truth("[...__dom.node('#now-gauges-fuel-body').byClass('now-form')].find((t) => t.dataset.gauge === 'quantum').className.includes('warn')"));
         Assert.Contains("Clipper", page.NodeText("#now-headline"));
     }
 

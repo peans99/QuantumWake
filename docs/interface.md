@@ -300,15 +300,62 @@ warning colours are the ones the tiles had.
   heading is not north. On foot the panel becomes you: a figure in a health
   ring, health and heart rate, oxygen and the outside temperature, food and
   water, and the suit against the air at the foot.
-- **Round gauges** have three shapes that cannot be mistaken for each other:
-  a full ring with % inside is a share; an open dial with its two ends
-  written and the unit inside is a place on a scale (speed, altitude, climb,
-  G); a plain dashed circle is a count. A reading the game did not send has
-  no gauge.
+- **The panel's round gauges** have three shapes that cannot be mistaken for
+  each other: a full ring with % inside is a share; an open dial with its two
+  ends written and the unit inside is a place on a scale (G); a plain dashed
+  circle is a count. A reading the game did not send has no gauge.
 - **Gauge cards** (Flight, Protection, Fuel, Body, Supplies, Air and
   outside), the lights, and deaths and downs are cards of their own, hidden
   in Quantum Wake's layout because the panel carries the same readings. They
   are there for a page without the panel and for the overlay.
+- **The gauge cards draw each reading in a form of its own** (1.4.60). Over
+  the game the card used to be a dozen rings of one size, and which was the
+  hull had to be found by its label. Now the shape says which reading it is
+  before the figure is read, and the figure is always printed beside it:
+  - *Speed* is a tape lying flat with a caret over it, tenths ticked under it
+    and its ends written on the page (the scale ranges with the speed).
+  - *Altitude* is a ladder standing on hatched ground, the height a column up
+    it and a pointer at its rung. Past 250 km the radar's number is no height
+    and the altitude is not drawn at all.
+  - *Vertical* is a bar from a zero line, up with an arrow for a climb and
+    down for a sink; level is a bar on the line.
+  - *G* is a half dial with a needle, the 7 g zone marked on its rim and a
+    tick at the peak when the game sends one.
+  - *Shields* are the ship inside its faces, the panel's and SHIELDS page's
+    own picture: front, back, left and right as arcs where they face, each
+    filled from its middle and toned on its own. A ship that sends a level
+    and no faces is one bubble; one that sends neither but says the shield is
+    on is the ship in a dashed bubble with On as the figure.
+  - *Hull* is ten blocks, because it is structure; the last lit by its part.
+  - *Decoys* are a diamond for each round left, *noise* a stroke for each,
+    twelve to a row, with a line under the first three: three or fewer is
+    low, and the count turns amber and says LOW. No full load is sent, so
+    none is drawn - the stack shrinks as rounds go.
+  - *Hydrogen* is an upright tank, *quantum fuel* a long smooth tube, *boost*
+    eight chevrons; under the game's critical line boost goes red, its unlit
+    chevrons outlined red, and CRITICAL is written under it even on the
+    overlay, where other notes are left out.
+  - On foot, *health* is a cross filling from the bottom, *heart rate* a trace
+    of two seconds with as many beats on it as the heart makes in that time
+    (a number and a pulse mark, not a share), *food* five rations, *water* a
+    drop, *oxygen* five bubbles, and *outside* a thermometer on the drawing's
+    own scale of -100 to +100 °C with 0 at the middle tick.
+
+  A form that needs a number the game did not send gives way to the figure
+  alone (the seat's speed from the logs has no scale). No two readings in one
+  card share a form, and the tests hold that (`NowGaugeFormTests`). Nothing
+  moves, so there is nothing for reduced motion to stop. The panel keeps its
+  rings: its gauges sit under the ship's picture, which already says what
+  they belong to.
+
+  Rendered with the stand-in harness on the overlay at 380, 480 and 520 px
+  wide (normal, compact and tiny densities: density changes the card's
+  padding, not the forms) in cruise, a fight (faces 45/100/86/29, hull 85%,
+  boost critical, 4.5 g, decoys 5 and noise 2), open space, a ship that
+  sends no faces and no boost, and on foot; and on the Now page at 1600 and
+  900 px, where the card is a third of the width - there, when the card is
+  under 400 px wide, three or four readings go two to a line rather than
+  running their labels together.
 - **Quantum Wake's layout.** A browser new to the page gets the headline,
   contract, panel and the cards that hide themselves until there is
   something to say (target, fracture, refinery, cargo transfer, trip,
