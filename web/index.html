@@ -784,9 +784,44 @@
       <h2 class="actions-title">Actions</h2>
       <nav class="actions-decks" id="actions-decks" aria-label="Decks"></nav>
       <label class="toggle actions-follow"><input type="checkbox" id="actions-follow" checked><span>Follow the game</span></label>
+      <!-- Arranging the keys (1.4.26): which saved grid this screen wears, and the way in. -->
+      <span class="actions-layout">
+        <select id="actions-layout-pick" aria-label="Key layout" hidden></select>
+        <button type="button" class="ghost actions-arrange" id="actions-arrange" aria-pressed="false">Arrange</button>
+      </span>
       <span class="actions-link" id="actions-link"></span>
     </header>
     <p class="actions-note" id="actions-note" hidden></p>
+    <!-- While arranging (1.4.26): nothing on the board presses. Drawn as markup so
+         the name box keeps what is typed through the once-a-second redraw. -->
+    <section class="actions-arranger" id="actions-arranger" aria-label="Arranging the keys" hidden>
+      <p class="actions-arrange-say"><b>Arranging</b> · keys do not press until you save or cancel</p>
+      <p class="actions-arrange-hint" id="actions-arrange-hint" aria-live="polite"></p>
+      <div class="actions-arrange-row">
+        <span class="actions-arrange-move" role="group" aria-label="Move the picked-up key">
+          <button type="button" id="actions-move-left" data-arrange="left" aria-label="Move left">&#9664;</button>
+          <button type="button" id="actions-move-up" data-arrange="up" aria-label="Move up">&#9650;</button>
+          <button type="button" id="actions-move-down" data-arrange="down" aria-label="Move down">&#9660;</button>
+          <button type="button" id="actions-move-right" data-arrange="right" aria-label="Move right">&#9654;</button>
+          <button type="button" id="actions-take-off" data-arrange="take-off">Take off</button>
+        </span>
+        <button type="button" id="actions-arrange-add" data-arrange="add">+ Add a key</button>
+        <span class="actions-arrange-columns" role="group" aria-label="Keys in a row">
+          <span>Keys in a row</span>
+          <button type="button" id="actions-narrower" data-arrange="narrower" aria-label="Fewer keys in a row">&minus;</button>
+          <b id="actions-columns"></b>
+          <button type="button" id="actions-wider" data-arrange="wider" aria-label="More keys in a row">+</button>
+        </span>
+        <button type="button" class="ghost" id="actions-arrange-default" data-arrange="default" title="This deck goes back to Quantum Wake's own order">Back to the default</button>
+      </div>
+      <div class="actions-arrange-row">
+        <label class="actions-arrange-name"><span>Layout name</span><input type="text" id="actions-layout-name" maxlength="40" autocomplete="off"></label>
+        <button type="button" class="primary" data-arrange="save">Save layout</button>
+        <button type="button" class="ghost" data-arrange="cancel">Cancel</button>
+        <button type="button" class="ghost danger" id="actions-layout-delete" data-arrange="delete" hidden>Delete this layout</button>
+      </div>
+      <p class="actions-note warn" id="actions-arrange-note" hidden></p>
+    </section>
     <section class="actions-tablets" id="actions-tablets" aria-label="Tablets and phones" hidden></section>
     <section class="actions-picker" id="actions-picker" aria-label="Add a key" hidden></section>
     <div class="actions-board" id="actions-board"></div>

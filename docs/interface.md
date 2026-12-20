@@ -527,3 +527,35 @@ go three to a row at 78 px tall, and the pairing box and button run the
 full width. Pairing is the same for a phone as for a tablet;
 `actionsDeviceName` already tells an Android phone from an Android tablet.
 
+### Your own grid (1.4.26)
+
+*Arrange* lays a deck out by hand, as the Stream Deck page does for a
+profile: a grid as many keys wide as the pilot sets with *Keys in a row*,
+read row by row, with any gap left in it kept as a gap. It starts from
+the deck as Quantum Wake draws it, each panel beginning a row, at as many
+keys a row as stand on that screen; one empty row stays open below while
+arranging so there is somewhere to move a key to.
+
+- **Nothing presses while arranging.** A tap picks a key up and a second
+  tap puts it down: on a key the two swap, on a gap it moves there. The
+  mouse drags after 6 px. A finger has to rest on the key for 300 ms
+  first, so a swipe still scrolls the page; in a headless touch test a
+  swipe from the first key to the fourth moved nothing, and the same path
+  after a rest swapped them. Each cell is a button, so Enter picks a key
+  up and puts it down; the arrows move a picked-up key, Escape puts it
+  down where it is, and Delete takes it off.
+- **Saved by name in the app** (`action-layouts.json`, `GET`/`POST
+  /api/actions/layouts`), as the Now page's layouts are, so a grid built at
+  the desk is on the tablet too. Which layout a screen wears is that
+  browser's choice. A tablet cannot write to the app (LanGuard), so what it
+  arranges for itself is kept in its own browser as *This screen's own*.
+- **A key the app adds later joins the grid.** Each deck remembers the keys
+  it held when it was arranged; one that is new since is put after the
+  last key, and one the pilot took off stays off.
+- **A grid keeps its shape on every screen.** A ten-wide grid made at 1440 px
+  scrolls sideways on an 820 px tablet rather than rewrapping into a shape
+  nobody arranged. Its keys do not shrink below 96 px (88 px on a phone):
+  at 64 px, the first floor tried, *LANDING* and *QUANTUM* broke mid-word.
+- *Back to the default* returns one deck to Quantum Wake's own order;
+  the pips stay where they are and are not part of the grid.
+

@@ -10265,6 +10265,59 @@ body.overlay.glance .overlay-strip {
 .actions-found-item:hover { border-color: #59cee0; }
 .actions-found-item.unbound { opacity: .5; }
 
+/* Arranging the keys (1.4.26). A deck laid out by hand is one grid as wide
+   as the pilot chose; it keeps that shape on every screen and scrolls
+   sideways where a screen is too narrow for it, rather than wrapping into
+   a shape nobody arranged. Arranging is drawn in brass, the colour of the
+   pilot's own record, so it never looks like the live board. */
+.actions-layout { display: inline-flex; align-items: center; gap: 8px; }
+.actions-layout select { min-height: 36px; max-width: 14em; }
+.actions-layout select[hidden] { display: none; }
+.actions-arrange { min-height: 36px; }
+.actions-arrange[aria-pressed="true"] { color: #f1dcae; border-color: #c9a868; }
+.actions-grid {
+  display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(96px, 1fr)); gap: 8px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+}
+/* Wide enough for the longest word of a label: at 64 px a ten-wide desk grid
+   on a tablet split LANDING and QUANTUM mid-letter. Scrolling sideways reads;
+   a word cut in two does not. */
+.actions-grid .actions-key { min-width: 0; overflow-wrap: break-word; }
+.actions-gap { min-height: 92px; border: 1px solid transparent; border-radius: 4px; background: none; }
+.actions-arranger {
+  margin: 0 0 10px; padding: 10px 12px; display: grid; gap: 8px;
+  border: 1px solid #c9a868; border-radius: 4px; background: #100f0b;
+}
+.actions-arranger[hidden] { display: none; }
+.actions-arrange-say { margin: 0; color: #c9a868; font: 700 11px "Bahnschrift", var(--display); letter-spacing: .18em; text-transform: uppercase; }
+.actions-arrange-say b { color: #f1dcae; }
+.actions-arrange-hint { margin: 0; color: #d8c9a6; font-size: 13px; min-height: 1.3em; }
+.actions-arrange-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.actions-arrange-move, .actions-arrange-columns { display: inline-flex; align-items: center; gap: 6px; }
+.actions-arranger button { min-height: 44px; min-width: 44px; }
+.actions-arrange-columns span { font-size: 12px; color: #a8987a; }
+.actions-arrange-columns b { min-width: 2ch; text-align: center; font: 700 16px "Bahnschrift", var(--display); color: #f1dcae; }
+.actions-arrange-name { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #a8987a; }
+.actions-arrange-name input { min-height: 40px; width: 14em; font-size: 15px; }
+#view-actions.actions-arranging .actions-board { outline: 1px dashed rgba(201, 168, 104, .6); outline-offset: 4px; }
+/* The pips stay where they are and press nothing while the keys are moved. */
+#view-actions.actions-arranging .actions-pips { opacity: .4; pointer-events: none; }
+.actions-grid button.actions-gap { border: 1px dashed #2f3a3a; cursor: pointer; }
+.actions-grid button.actions-gap:hover { border-color: #c9a868; }
+.actions-key.arranging, .actions-key.arranging.unbound {
+  cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.actions-key.arranging:active:not(:disabled) { background: linear-gradient(180deg, #0d1d25, #071015); border-color: #c9a868; }
+.actions-grid .picked { border: 2px solid #f1dcae; box-shadow: 0 0 0 3px rgba(201, 168, 104, .35); }
+.actions-grid .drop { border: 2px solid #c9a868; background: rgba(201, 168, 104, .14); }
+.actions-key.lifting { opacity: .3; }
+.actions-grid :focus-visible { outline: 2px solid #f1dcae; outline-offset: 2px; }
+.actions-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; margin: 0; pointer-events: none;
+  font-family: "Bahnschrift", var(--display); border-color: #f1dcae; opacity: .94;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .65);
+}
+
 /* Phones (1.3.79): the folders become one row that scrolls sideways, the
    keys go three to a row, and the follow switch shares its line with the
    lamps - on a 390 px screen the wrapped chips alone took four rows. */
@@ -10287,6 +10340,11 @@ body.overlay.glance .overlay-strip {
   .actions-pip-step { min-height: 54px; }
   .actions-pair input { width: 100%; }
   .actions-pair button { flex: 1; min-height: 44px; }
+  .actions-grid { grid-template-columns: repeat(var(--cols, 3), minmax(88px, 1fr)); gap: 6px; }
+  .actions-gap { min-height: 78px; }
+  .actions-layout { width: 100%; }
+  .actions-layout select { flex: 1; max-width: none; }
+  .actions-arrange-name, .actions-arrange-name input { width: 100%; }
 }
 
 /* Recording the telemetry stream (1.3.81). */

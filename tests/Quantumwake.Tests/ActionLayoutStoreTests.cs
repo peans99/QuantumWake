@@ -1,0 +1,89 @@
+using Quantumwake.Data;
+
+namespace Quantumwake.Tests;
+
+/// <summary>
+/// The Actions page's saved grids (1.4.26): kept by the app so a tablet wears
+/// one built at the desk, and tidied so a bad post cannot break the page.
+/// </summary>
+public sealed class ActionLayoutStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "qw-action-layouts-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (DirectoryNotFoundException) { }
+    }
+
+    private static Dictionary<string, ActionGrid> Decks(string deck, ActionGrid grid) => new() { [deck] = grid };
+
+    [Fact]
+    public void A_saved_grid_is_there_after_a_restart_gaps_and_all()
+    {
+        new ActionLayoutStore(_dir).Save([
+            new ActionLayout("Desk", Decks("Ship Systems", new ActionGrid(3,
+                ["preset/Flight/gear", "", "preset/Ship Systems/power", "", "lights/v_lights", ""],
+                ["preset/Flight/gear", "preset/Ship Systems/power", "preset/Doors/open"]))),
+        ]);
+
+        var layout = Assert.Single(new ActionLayoutStore(_dir).Layouts);
+        Assert.Equal("Desk", layout.Name);
+        var grid = layout.Decks!["Ship Systems"];
+        Assert.Equal(3, grid.Columns);
+        Assert.Equal(["preset/Flight/gear", "", "preset/Ship Systems/power", "", "lights/v_lights", ""], grid.Cells);
+        Assert.Equal(["preset/Flight/gear", "preset/Ship Systems/power", "preset/Doors/open"], grid.Seen);
+    }
+
+    [Fact]
+    public void Empty_rows_at_the_end_go_but_a_gap_inside_stays()
+    {
+        var grid = Assert.Single(ActionLayoutStore.Tidy([
+            new ActionLayout("Phone", Decks("Flight", new ActionGrid(2, ["a", "", "", "b", "", "", "", ""]))),
+        ])).Decks!["Flight"];
+
+        Assert.Equal(["a", "", "", "b"], grid.Cells);
+    }
+
+    [Fact]
+    public void A_key_stands_once_and_the_width_stays_drawable()
+    {
+        var grid = Assert.Single(ActionLayoutStore.Tidy([
+            new ActionLayout("Odd", Decks("Flight", new ActionGrid(40, ["a", "a", "b\nc", "c"]))),
+        ])).Decks!["Flight"];
+
+        Assert.Equal(ActionLayoutStore.MaxColumns, grid.Columns);
+        Assert.Equal(["a", "", "", "c"], grid.Cells.Take(4));
+        Assert.Equal(ActionLayoutStore.MinColumns, Assert.Single(ActionLayoutStore.Tidy([new ActionLayout("Thin", Decks("x", new ActionGrid(1, ["a"])))])).Decks!["x"].Columns);
+    }
+
+    [Fact]
+    public void Names_are_trimmed_and_the_first_of_two_with_one_name_wins()
+    {
+        var kept = ActionLayoutStore.Tidy([
+            new ActionLayout("  Tablet ", Decks("Flight", new ActionGrid(3, ["a"]))),
+            new ActionLayout("tablet", Decks("Combat", new ActionGrid(3, ["b"]))),
+            new ActionLayout("   ", null),
+        ]);
+
+        var layout = Assert.Single(kept);
+        Assert.Equal("Tablet", layout.Name);
+        Assert.Equal(["Flight"], layout.Decks!.Keys);
+    }
+
+    [Fact]
+    public void Nothing_posted_is_no_layouts_and_too_many_are_cut()
+    {
+        Assert.Empty(new ActionLayoutStore(_dir).Save(null));
+        var many = Enumerable.Range(0, 40).Select(i => new ActionLayout($"L{i}", null)).ToList();
+        Assert.Equal(ActionLayoutStore.MaxLayouts, ActionLayoutStore.Tidy(many).Count);
+    }
+
+    [Fact]
+    public void An_unreadable_file_is_no_layouts_rather_than_a_broken_start()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "action-layouts.json"), "{ not json");
+
+        Assert.Empty(new ActionLayoutStore(_dir).Layouts);
+    }
+}

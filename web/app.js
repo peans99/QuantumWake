@@ -44488,6 +44488,8 @@ function actionPipsNode() {
 /** The deck on screen: the game's situation while following, else the pilot's pick, else the first. */
 function actionDeckShown(decks, state = actionsState) {
   const ids = decks.map((d) => d.id);
+  // Nothing moves under the pilot's hands while the keys are being arranged (1.4.26).
+  if (actionsArranging && ids.includes(actionsArranging.deck)) return actionsArranging.deck;
   const followed = actionsFollow && state?.situation ? ACTIONS_FOR_SITUATION[state.situation] : null;
   if (followed && ids.includes(followed)) return followed;
   if (actionsDeck && ids.includes(actionsDeck)) return actionsDeck;
@@ -44507,6 +44509,7 @@ async function loadActions() {
     actionsData = null;
     actionsNote = { tone: 'warn', text: tx('The key bindings could not be read. Open the game once so it writes them, then come back.') };
   }
+  await loadActionsLayouts();
   await refreshActionsState();
   renderActions();
 }
@@ -44522,6 +44525,9 @@ async function refreshActionsState() {
 function renderActions() {
   const board = $('#actions-board');
   if (!board) return;
+  // A key under a finger or the mouse would be swept away with the board;
+  // the lamps catch up when it is put down.
+  if (actionsDrag) return;
   const decks = actionDecks(actionsData);
   const shown = actionDeckShown(decks);
   $('#actions-follow').checked = actionsFollow;
@@ -44551,9 +44557,15 @@ function renderActions() {
   note.className = `actions-note ${actionsNote?.tone || ''}`;
 
   const deck = decks.find((d) => d.id === shown);
-  if (shown !== 'mine') actionsEditing = false;
+  if (shown !== 'mine' || actionsArranging) actionsEditing = false;
+  // A deck the pilot arranged (1.4.26) is one grid, after the pips, which are a reading and not a key.
+  const grid = deck ? actionsGridShown(deck) : null;
+  const hadFocus = Boolean(actionsArranging) && Boolean(board.contains?.(document.activeElement));
+  actionsFocusNode = null;
+  board.classList.toggle('arranging', Boolean(actionsArranging));
   board.replaceChildren(...(deck?.panels || []).map((panel) => {
     if (panel.pips) return actionPipsNode();
+    if (grid) return null;
     if (panel.mine) return actionMineNode(panel);
     const box = el('section', 'actions-panel');
     const head = el('header', 'console-tile-head');
@@ -44565,7 +44577,10 @@ function renderActions() {
     for (const command of panel.commands) keys.append(actionKeyNode(command));
     box.append(keys);
     return box;
-  }));
+  }).filter(Boolean));
+  if (grid) board.append(actionGridNode(deck, grid));
+  if (hadFocus) actionsFocusNode?.focus?.({ preventScroll: true });
+  renderActionsArranger(deck, grid);
   if (!deck) board.append(el('p', 'actions-empty', actionsData ? tx('No deck commands are bound yet. The Stream Deck page can give them free keys.') : tx('Reading your key bindings…')));
 }
 
@@ -44624,8 +44639,11 @@ function actionsFound(query, data = actionsData, mine = actionsMine) {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length || !data?.commands) return [];
   const seen = new Set();
+  // A key already there is left out, and so is another name for what it presses.
+  const taken = new Set(mine);
+  const pressed = new Set(data.commands.filter((c) => taken.has(c.id) && c.action).map((c) => c.action));
   return data.commands
-    .filter((c) => c.action && !c.live && !mine.includes(c.id))
+    .filter((c) => c.action && !c.live && !taken.has(c.id) && !pressed.has(c.action))
     // Each word starts a word of the name: "light" is lights, not Flight.
     .filter((c) => {
       const names = `${c.label} ${c.group} ${c.action}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -44665,7 +44683,8 @@ function renderActionsFound() {
   const list = $('#actions-found');
   if (!list) return;
   const query = $('#actions-find')?.value || '';
-  const found = actionsFound(query);
+  // While arranging, the picker adds to the deck on screen: what it already holds is left out.
+  const found = actionsFound(query, actionsData, actionsArranging ? actionsGridOnScreen()?.cells.filter(Boolean) || [] : actionsMine);
   list.replaceChildren(...found.map((c) => {
     const item = el('button', `actions-found-item${c.problem ? ' unbound' : ''}`);
     item.type = 'button';
@@ -44681,6 +44700,11 @@ $('#actions-picker')?.addEventListener('input', () => renderActionsFound());
 $('#actions-picker')?.addEventListener('click', (event) => {
   if (event.target?.closest?.('[data-picker]')) return openActionsPicker(false);
   const id = event.target?.closest?.('[data-add]')?.dataset.add;
+  if (id && actionsArranging) {
+    actionsArrangeAdd(id);
+    renderActionsFound();
+    return;
+  }
   if (!id || actionsMine.includes(id)) return;
   actionsMine = [...actionsMine, id];
   saveActionsMine();
@@ -44918,9 +44942,698 @@ async function pairActionsDevice(code) {
   renderActions();
 }
 
+/* ---------- arranging the keys (1.4.26) ----------
+   "I wish you could drag them around or stack them to create your own grid
+   in the web page, like we do for Stream Deck, but do it for the action
+   page" (Nicolas, 2026-12-20). A deck the pilot arranged is one grid of a
+   width he chose, read row by row, with the gaps he left: the Stream Deck
+   preview's model (1.2.127) - a flat run of cells, a drop on a key swaps
+   the two, a drop on a gap moves it there, and the app's own order is one
+   button away - without the deck's pages, since a screen scrolls where a
+   deck cannot.
+
+   Saved as the Now layouts are (1.4.13): by name, in the app, so a grid
+   built at the desk is the tablet's too, and which one a screen wears is
+   that browser's choice. A tablet cannot write to the app (LanGuard), so
+   what it arranges for itself stays in its own browser as "This screen's
+   own".
+
+   Arranging never presses. A tap picks a key up or puts it down, a drag
+   moves it - a finger has to rest on the key first, so a swipe still
+   scrolls the page - and the arrow keys move a picked-up key, as the Now
+   editor's buttons do for a card. */
+const ACTIONS_LAYOUT_PICK_KEY = 'qw-actions-layout';
+const ACTIONS_OWN_KEY = 'qw-actions-own';
+const ACTIONS_OWN_PICK = '\u0000own';
+const ACTIONS_GRID_MIN = 2;
+const ACTIONS_GRID_MAX = 12;
+const ACTIONS_GRID_CELLS = 240;
+// How long a finger rests on a key before it lifts. Moving sooner is a swipe, and the page scrolls.
+const ACTIONS_LIFT_MS = 300;
+let actionsLayouts = [];
+let actionsLayoutPick = '';
+let actionsOwn = null;
+// While arranging: { name, own, decks, deck, selected, focus, columns, mine }.
+let actionsArranging = null;
+let actionsDrag = null;
+let actionsDropped = false;
+let actionsFocusNode = null;
+try {
+  actionsLayoutPick = localStorage.getItem(ACTIONS_LAYOUT_PICK_KEY) || '';
+  const own = JSON.parse(localStorage.getItem(ACTIONS_OWN_KEY) || 'null');
+  if (own && typeof own === 'object' && own.decks && typeof own.decks === 'object') actionsOwn = { name: String(own.name || ''), decks: own.decks };
+} catch { /* optional */ }
+
+const actionsClampColumns = (n) => Math.min(ACTIONS_GRID_MAX, Math.max(ACTIONS_GRID_MIN, Math.round(Number(n)) || ACTIONS_GRID_MIN));
+const actionsLastKey = (cells) => cells.reduce((end, id, i) => (id ? i + 1 : end), 0);
+
+/** Every key a deck holds as Quantum Wake lays it out, once each, in the order its panels show them. */
+function actionsDeckIds(deck) {
+  const ids = [];
+  for (const panel of deck?.panels || []) for (const c of panel.commands || []) if (!ids.includes(c.id)) ids.push(c.id);
+  return ids;
+}
+
+/** Whole rows, and no empty ones at the end; a gap inside stays, being the point. */
+function actionsTrimGrid(grid) {
+  const columns = actionsClampColumns(grid.columns);
+  const cells = (grid.cells || []).slice(0, ACTIONS_GRID_CELLS).map((id) => (typeof id === 'string' ? id : ''));
+  const rows = Math.ceil(actionsLastKey(cells) / columns);
+  const out = Array.from({ length: rows * columns }, (_, i) => cells[i] || '');
+  return { columns, cells: out, seen: grid.seen || [] };
+}
+
+/** The deck in Quantum Wake's order as a grid, each panel starting a row: where arranging starts. */
+function actionsSeedGrid(deck, columns) {
+  const width = actionsClampColumns(columns);
+  const cells = [];
+  const placed = new Set();
+  for (const panel of deck?.panels || []) {
+    const ids = (panel.commands || []).map((c) => c.id).filter((id) => !placed.has(id));
+    if (!ids.length) continue;
+    while (cells.length % width) cells.push('');
+    for (const id of ids) { placed.add(id); cells.push(id); }
+  }
+  return actionsTrimGrid({ columns: width, cells, seen: actionsDeckIds(deck) });
+}
+
+/**
+ * A saved grid brought up to date with its deck. A key whose command is gone
+ * leaves its gap. A key the deck gained since is put after the last key, not
+ * into a gap that may be there on purpose; one the pilot took off was seen
+ * then, and stays off. Your keys are what this browser picked, so a key
+ * taken off that list leaves its gap here too.
+ */
+function actionsSettleGrid(grid, deck, data = actionsData) {
+  const columns = actionsClampColumns(grid?.columns);
+  const known = new Set((data?.commands || []).map((c) => c.id));
+  const own = actionsDeckIds(deck);
+  const mineOnly = deck?.id === 'mine' ? new Set(own) : null;
+  const seen = new Set(Array.isArray(grid?.seen) ? grid.seen : []);
+  const placed = new Set();
+  const cells = (Array.isArray(grid?.cells) ? grid.cells : []).slice(0, ACTIONS_GRID_CELLS).map((id) => {
+    if (typeof id !== 'string' || !id || placed.has(id) || !known.has(id) || (mineOnly && !mineOnly.has(id))) return '';
+    placed.add(id);
+    return id;
+  });
+  const fresh = own.filter((id) => !seen.has(id) && !placed.has(id));
+  return actionsTrimGrid({ columns, cells: [...cells.slice(0, actionsLastKey(cells)), ...fresh], seen: [...new Set([...seen, ...own])] });
+}
+
+/** A key moved to another cell: onto a key the two swap, onto a gap it moves there. */
+function actionsMoveCell(grid, from, to) {
+  if (from === to || !grid.cells[from] || !(to >= 0) || to >= ACTIONS_GRID_CELLS) return grid;
+  const cells = [...grid.cells];
+  while (cells.length <= to) cells.push('');
+  [cells[from], cells[to]] = [cells[to] || '', cells[from]];
+  return actionsTrimGrid({ ...grid, cells });
+}
+
+/** The cell one step from this one, or -1 at an edge. Down can always open a row. */
+function actionsStepCell(grid, index, way) {
+  const { columns } = grid;
+  const column = index % columns;
+  if (way === 'left') return column > 0 ? index - 1 : -1;
+  if (way === 'right') return column < columns - 1 ? index + 1 : -1;
+  if (way === 'up') return index >= columns ? index - columns : -1;
+  if (way === 'down') return index + columns < ACTIONS_GRID_CELLS ? index + columns : -1;
+  return -1;
+}
+
+/** The grid at another width: each key keeps its row and column, and those past the new edge go after the last key. */
+function actionsGridColumns(grid, columns) {
+  const width = actionsClampColumns(columns);
+  if (width === grid.columns) return grid;
+  const cells = [];
+  const spill = [];
+  grid.cells.forEach((id, i) => {
+    if (!id) return;
+    const row = Math.floor(i / grid.columns);
+    const column = i % grid.columns;
+    if (column < width) cells[row * width + column] = id;
+    else spill.push(id);
+  });
+  const kept = Array.from({ length: cells.length }, (_, i) => cells[i] || '');
+  return actionsTrimGrid({ ...grid, columns: width, cells: [...kept.slice(0, actionsLastKey(kept)), ...spill] });
+}
+
+/** A key put in the grid: in the empty cell asked for, else after the last key. */
+function actionsAddCell(grid, id, at = -1) {
+  if (!id || grid.cells.includes(id)) return grid;
+  const cells = [...grid.cells];
+  if (at >= 0 && at < ACTIONS_GRID_CELLS && !cells[at]) {
+    while (cells.length <= at) cells.push('');
+    cells[at] = id;
+    return actionsTrimGrid({ ...grid, cells });
+  }
+  return actionsTrimGrid({ ...grid, cells: [...cells.slice(0, actionsLastKey(cells)), id] });
+}
+
+/** The saved layout this screen wears, or null for Quantum Wake's. */
+function actionsWornLayout() {
+  if (actionsLayoutPick === ACTIONS_OWN_PICK) return actionsOwn;
+  return actionsLayouts.find((l) => l.name === actionsLayoutPick) || null;
+}
+
+/** The grid a deck is drawn as, or null for its panels as Quantum Wake lays them out. */
+function actionsGridShown(deck) {
+  if (actionsArranging) {
+    const kept = actionsArranging.decks[deck.id];
+    return kept ? actionsSettleGrid(kept, deck) : actionsSeedGrid(deck, actionsArranging.columns);
+  }
+  const worn = actionsWornLayout()?.decks?.[deck.id];
+  return worn ? actionsSettleGrid(worn, deck) : null;
+}
+
+function actionsDeckOnScreen() {
+  const decks = actionDecks(actionsData);
+  return decks.find((d) => d.id === actionDeckShown(decks)) || null;
+}
+
+function actionsGridOnScreen() {
+  const deck = actionsDeckOnScreen();
+  return deck ? actionsGridShown(deck) : null;
+}
+
+/** How many keys a row holds when arranging starts: as many as stand in a row on this screen now. */
+function actionsSeedColumns() {
+  const width = $('#actions-board')?.getBoundingClientRect?.().width || 0;
+  if (!width) return 6;
+  if (width < 560) return 3;
+  const key = width < 700 ? 96 : 112;
+  return Math.min(ACTIONS_GRID_MAX, Math.max(3, Math.floor((width - 30 + 8) / (key + 8))));
+}
+
+/** A deck laid out by hand: one grid, its gaps kept; while arranging, every cell can be picked and one more row is open below. */
+function actionGridNode(deck, grid) {
+  const arranging = Boolean(actionsArranging);
+  const box = el('section', `actions-panel actions-arranged${arranging ? ' arranging' : ''}`);
+  const head = el('header', 'console-tile-head');
+  head.append(el('span', null, deck.title));
+  const byId = new Map((actionsData?.commands || []).map((c) => [c.id, c]));
+  const commands = grid.cells.map((id) => byId.get(id)).filter(Boolean);
+  const usable = commands.filter((c) => !c.problem).length;
+  if (!arranging && usable < commands.length) head.append(el('em', null, tx('{count} without a key', { count: commands.length - usable })));
+  if (!arranging && deck.id === 'mine') {
+    const add = el('button', 'ghost actions-mine-edit', tx('Add a key'));
+    add.type = 'button';
+    add.dataset.mine = 'add';
+    head.append(add);
+  }
+  box.append(head);
+  const cells = el('div', 'actions-grid');
+  cells.style.setProperty?.('--cols', String(grid.columns));
+  const picked = actionsArranging?.selected ?? null;
+  const rows = Math.ceil(grid.cells.length / grid.columns) + (arranging ? 1 : 0);
+  for (let i = 0; i < Math.min(rows * grid.columns, ACTIONS_GRID_CELLS); i++) {
+    const command = byId.get(grid.cells[i]);
+    const where = tx('row {row}, column {column}', { row: Math.floor(i / grid.columns) + 1, column: (i % grid.columns) + 1 });
+    let cell;
+    if (command) {
+      cell = actionKeyNode(command);
+      if (arranging) {
+        // Every key can be moved, a greyed-out one included; none of them presses.
+        cell.disabled = false;
+        cell.classList.add('arranging');
+        cell.setAttribute('aria-label', `${command.label.replace(/\s+/g, ' ')}, ${where}${i === picked ? `, ${tx('picked up')}` : ''}`);
+      }
+    } else if (arranging) {
+      cell = el('button', 'actions-gap');
+      cell.type = 'button';
+      cell.setAttribute('aria-label', tx('Empty, {where}', { where }));
+    } else {
+      cell = el('div', 'actions-gap');
+      cell.setAttribute('aria-hidden', 'true');
+    }
+    if (arranging) {
+      cell.dataset.cell = String(i);
+      cell.setAttribute('aria-pressed', String(i === picked));
+      if (i === picked) cell.classList.add('picked');
+      if (i === actionsArranging.focus) actionsFocusNode = cell;
+    }
+    cells.append(cell);
+  }
+  box.append(cells);
+  if (!commands.length && deck.id === 'mine' && !arranging) box.append(el('p', 'actions-pips-line', tx('Any action Star Citizen has can go here: the ones you reach for that no folder holds. They are kept in this browser, so a tablet keeps its own.')));
+  return box;
+}
+
+/** The band above the board while arranging: what is picked up, what can be done with it, and the way out. */
+function renderActionsArranger(deck, grid) {
+  const arranging = Boolean(actionsArranging);
+  $('#view-actions')?.classList.toggle('actions-arranging', arranging);
+  const band = $('#actions-arranger');
+  if (band) band.hidden = !arranging;
+  const button = $('#actions-arrange');
+  if (button) {
+    button.setAttribute('aria-pressed', String(arranging));
+    button.disabled = arranging || !actionsData?.commands?.length;
+    button.textContent = arranging ? tx('Arranging…') : tx('Arrange');
+  }
+  renderActionsLayoutPicker();
+  if (!arranging || !band) return;
+  const picked = actionsArranging.selected;
+  const holds = picked !== null && Boolean(grid?.cells[picked]);
+  for (const way of ['left', 'up', 'down', 'right']) {
+    const move = $(`#actions-move-${way}`);
+    if (move) move.disabled = !holds || actionsStepCell(grid, picked, way) < 0;
+  }
+  const takeOff = $('#actions-take-off');
+  if (takeOff) takeOff.disabled = !holds;
+  const columns = grid?.columns || actionsArranging.columns;
+  $('#actions-columns').textContent = String(columns);
+  const narrower = $('#actions-narrower');
+  if (narrower) narrower.disabled = !grid || columns <= ACTIONS_GRID_MIN;
+  const wider = $('#actions-wider');
+  if (wider) wider.disabled = !grid || columns >= ACTIONS_GRID_MAX;
+  const back = $('#actions-arrange-default');
+  if (back) back.disabled = !deck || !actionsArranging.decks[deck.id];
+  const label = holds ? (actionsData?.commands || []).find((c) => c.id === grid.cells[picked])?.label.replace(/\s+/g, ' ') : '';
+  $('#actions-arrange-hint').textContent = holds
+    ? tx('{label} is picked up: tap where it goes, or move it with the arrows. Tap it again to put it down.', { label })
+    : picked !== null
+      ? tx('Empty cell picked: Add a key puts one here.')
+      : tx('Tap a key to pick it up, then tap where it goes: onto a key to swap them, onto a gap to move it there. Or drag it; on a touch screen, rest your finger on it first.');
+  const remove = $('#actions-layout-delete');
+  if (remove) remove.hidden = !(actionsArranging.own || actionsLayouts.some((l) => l.name === actionsArranging.name));
+}
+
+function renderActionsLayoutPicker() {
+  const select = $('#actions-layout-pick');
+  if (!select) return;
+  const options = [['', tx('Quantum Wake’s')], ...actionsLayouts.map((l) => [l.name, l.name])];
+  if (actionsOwn) options.push([ACTIONS_OWN_PICK, tx('This screen’s own')]);
+  select.replaceChildren(...options.map(([value, label]) => {
+    const option = el('option', null, label);
+    option.value = value;
+    return option;
+  }));
+  select.value = actionsWornLayout() ? actionsLayoutPick : '';
+  // Only once there is something to choose between.
+  select.hidden = options.length < 2;
+  select.disabled = Boolean(actionsArranging);
+}
+
+async function loadActionsLayouts() {
+  // Not while arranging: the list being edited against stays as it was.
+  if (actionsArranging) return;
+  try {
+    const answer = await getJson('/api/actions/layouts');
+    actionsLayouts = Array.isArray(answer?.layouts) ? answer.layouts.filter((l) => l && typeof l.name === 'string') : [];
+  } catch { /* the app's layouts stay as last read */ }
+}
+
+function pickActionsLayout(name) {
+  actionsLayoutPick = name || '';
+  try { localStorage.setItem(ACTIONS_LAYOUT_PICK_KEY, actionsLayoutPick); } catch { /* lasts this visit */ }
+  renderActions();
+}
+
+function startActionsArranging() {
+  if (actionsArranging || !actionsData?.commands?.length) return;
+  const worn = actionsWornLayout();
+  const deck = actionDeckShown(actionDecks(actionsData));
+  actionsArranging = {
+    name: worn?.name || '',
+    own: actionsLayoutPick === ACTIONS_OWN_PICK && Boolean(actionsOwn),
+    decks: JSON.parse(JSON.stringify(worn?.decks || {})),
+    deck,
+    selected: null,
+    focus: null,
+    columns: actionsSeedColumns(),
+    // Your keys change as they are arranged; Cancel puts the list back too.
+    mine: [...actionsMine],
+  };
+  actionsEditing = false;
+  openActionsPicker(false);
+  const name = $('#actions-layout-name');
+  if (name) name.value = worn?.name || tx('My layout');
+  const note = $('#actions-arrange-note');
+  if (note) note.hidden = true;
+  renderActions();
+}
+
+function endActionsArranging() {
+  actionsArranging = null;
+  openActionsPicker(false);
+  renderActions();
+}
+
+function cancelActionsArranging() {
+  if (!actionsArranging) return;
+  actionsMine = actionsArranging.mine;
+  saveActionsMine();
+  endActionsArranging();
+}
+
+function actionsArrangeSay(text) {
+  const note = $('#actions-arrange-note');
+  if (!note) return;
+  note.hidden = !text;
+  note.textContent = text || '';
+}
+
+/** The grids as they will be kept: each brought up to date, so it remembers which of its deck's keys it has seen. */
+function actionsArrangedDecks() {
+  const decks = actionDecks(actionsData);
+  const out = {};
+  for (const [id, grid] of Object.entries(actionsArranging?.decks || {})) {
+    const deck = decks.find((d) => d.id === id);
+    const tidy = deck ? actionsSettleGrid(grid, deck) : actionsTrimGrid(grid);
+    out[id] = { columns: tidy.columns, cells: tidy.cells, seen: tidy.seen };
+  }
+  return out;
+}
+
+async function postActionsLayouts(layouts) {
+  try {
+    const response = await fetch('/api/actions/layouts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ layouts }),
+    });
+    if (!response.ok) return false;
+    const answer = await response.json().catch(() => null);
+    actionsLayouts = Array.isArray(answer?.layouts) ? answer.layouts : layouts;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Saving: to the app, so every screen has it. Another device cannot write to
+ * the app, so when it is refused the grid is kept in this browser instead,
+ * as this screen's own, and the page says so rather than losing the work.
+ */
+async function saveActionsArranging() {
+  if (!actionsArranging) return;
+  const name = String($('#actions-layout-name')?.value || '').trim().slice(0, 40);
+  const lower = (s) => String(s || '').toLowerCase();
+  if (!name) return actionsArrangeSay(tx('Give the layout a name to save it.'));
+  if (lower(name) === lower(tx('Quantum Wake’s')) || lower(name) === 'quantum wake\'s') return actionsArrangeSay(tx('Quantum Wake’s layout is the one that ships; save yours under another name.'));
+  const layout = { name, decks: actionsArrangedDecks() };
+  // Renaming the layout being edited replaces it rather than leaving a copy.
+  const replacing = actionsArranging.own ? '' : actionsArranging.name;
+  const list = [layout, ...actionsLayouts.filter((l) => lower(l.name) !== lower(name) && (!replacing || lower(l.name) !== lower(replacing)))];
+  if (await postActionsLayouts(list)) {
+    endActionsArranging();
+    pickActionsLayout(name);
+    return;
+  }
+  actionsOwn = layout;
+  try { localStorage.setItem(ACTIONS_OWN_KEY, JSON.stringify(layout)); } catch { /* lasts this visit */ }
+  endActionsArranging();
+  actionsNote = { tone: '', text: tx('Kept on this device as “This screen’s own”. Layouts saved on the PC running Quantum Wake show on every screen; another device can wear them but not change them.') };
+  pickActionsLayout(ACTIONS_OWN_PICK);
+}
+
+async function deleteActionsLayout() {
+  if (!actionsArranging) return;
+  if (actionsArranging.own) {
+    actionsOwn = null;
+    try { localStorage.removeItem(ACTIONS_OWN_KEY); } catch { /* optional */ }
+    endActionsArranging();
+    pickActionsLayout('');
+    return;
+  }
+  const gone = actionsArranging.name;
+  if (!gone) return;
+  if (!await postActionsLayouts(actionsLayouts.filter((l) => l.name !== gone))) {
+    actionsArrangeSay(tx('The layout was not deleted. Layouts are changed on the PC running Quantum Wake.'));
+    return;
+  }
+  endActionsArranging();
+  pickActionsLayout('');
+}
+
+/** Changes the grid of the deck on screen, keeping the change in what is being arranged. */
+function actionsArrangeChange(change) {
+  const deck = actionsDeckOnScreen();
+  if (!actionsArranging || !deck) return null;
+  const before = actionsGridShown(deck);
+  const after = change(before, deck);
+  if (!after || after === before) return null;
+  actionsArranging.decks[deck.id] = after;
+  return after;
+}
+
+/** A key moved; `keep` leaves it picked up, as the arrows do, rather than put down, as a tap or a drop does. */
+function actionsArrangeMove(from, to, keep = false) {
+  const moved = actionsArrangeChange((grid) => actionsMoveCell(grid, from, to));
+  if (moved) {
+    actionsArranging.selected = keep ? to : null;
+    actionsArranging.focus = to;
+  }
+  renderActions();
+  return Boolean(moved);
+}
+
+function actionsArrangeAdd(id) {
+  const picked = actionsArranging?.selected ?? null;
+  let deckId = null;
+  const added = actionsArrangeChange((grid, deck) => {
+    deckId = deck.id;
+    return actionsAddCell(grid, id, picked !== null && !grid.cells[picked] ? picked : -1);
+  });
+  if (!added) return;
+  // Your keys are this browser's pick: a key put there is one of them.
+  if (deckId === 'mine' && !actionsMine.includes(id)) {
+    actionsMine = [...actionsMine, id];
+    saveActionsMine();
+  }
+  actionsArranging.selected = null;
+  actionsArranging.focus = added.cells.indexOf(id);
+  renderActions();
+}
+
+function actionsArrangeTakeOff() {
+  const picked = actionsArranging?.selected ?? null;
+  if (picked === null) return;
+  let gone = '';
+  let deckId = null;
+  const after = actionsArrangeChange((grid, deck) => {
+    gone = grid.cells[picked];
+    deckId = deck.id;
+    if (!gone) return null;
+    const cells = [...grid.cells];
+    cells[picked] = '';
+    return actionsTrimGrid({ ...grid, cells });
+  });
+  if (!after) return;
+  if (deckId === 'mine') {
+    actionsMine = actionsMine.filter((m) => m !== gone);
+    saveActionsMine();
+  }
+  actionsArranging.selected = null;
+  actionsArranging.focus = picked;
+  renderActions();
+}
+
+/** A tap while arranging: pick a key up, put it down where it goes, or pick an empty cell to add a key into. */
+function actionsArrangeTap(index) {
+  const a = actionsArranging;
+  const grid = actionsGridOnScreen();
+  if (!a || !grid || !(index >= 0)) return;
+  const picked = a.selected;
+  const holds = picked !== null && Boolean(grid.cells[picked]);
+  a.focus = index;
+  if (picked === index) a.selected = null;
+  else if (holds) return void actionsArrangeMove(picked, index);
+  else a.selected = index;
+  renderActions();
+}
+
+function actionsArrangeClick(event) {
+  // The click a drag ends with is the drop, already done.
+  if (actionsDropped) { actionsDropped = false; return; }
+  const cell = event.target?.closest?.('[data-cell]');
+  if (cell) actionsArrangeTap(Number(cell.dataset.cell));
+}
+
+$('#actions-arrange')?.addEventListener('click', () => startActionsArranging());
+$('#actions-layout-pick')?.addEventListener('change', (event) => {
+  if (actionsArranging) return;
+  actionsNote = null;
+  pickActionsLayout(event.target.value);
+});
+$('#actions-arranger')?.addEventListener('click', (event) => {
+  const what = event.target?.closest?.('[data-arrange]')?.dataset.arrange;
+  if (!what || !actionsArranging) return;
+  const picked = actionsArranging.selected;
+  if (what === 'save') return void saveActionsArranging().catch(() => {});
+  if (what === 'cancel') return cancelActionsArranging();
+  if (what === 'delete') return void deleteActionsLayout().catch(() => {});
+  if (what === 'add') return openActionsPicker(true);
+  if (what === 'take-off') return actionsArrangeTakeOff();
+  if (what === 'default') {
+    // This deck back in Quantum Wake's order: its panels again once saved.
+    const deck = actionsDeckOnScreen();
+    if (deck) delete actionsArranging.decks[deck.id];
+    actionsArranging.selected = null;
+    return renderActions();
+  }
+  if (what === 'narrower' || what === 'wider') {
+    actionsArrangeChange((grid) => actionsGridColumns(grid, grid.columns + (what === 'wider' ? 1 : -1)));
+    actionsArranging.selected = null;
+    return renderActions();
+  }
+  const grid = actionsGridOnScreen();
+  if (picked === null || !grid?.cells[picked]) return;
+  const to = actionsStepCell(grid, picked, what);
+  if (to >= 0) actionsArrangeMove(picked, to, true);
+});
+
+/* The keyboard: Tab or the arrows walk the cells, Enter or Space picks a key
+   up, the arrows then carry it, Enter or Escape puts it down, Delete takes it
+   off. Everything a drag does, a keyboard can. */
+$('#actions-board')?.addEventListener('keydown', (event) => {
+  if (!actionsArranging) return;
+  const cell = event.target?.closest?.('[data-cell]');
+  if (!cell) return;
+  const index = Number(cell.dataset.cell);
+  const grid = actionsGridOnScreen();
+  if (!grid) return;
+  const way = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[event.key];
+  const holding = actionsArranging.selected === index && Boolean(grid.cells[index]);
+  if (way) {
+    event.preventDefault?.();
+    const to = actionsStepCell(grid, index, way);
+    if (to < 0) return;
+    if (holding) actionsArrangeMove(index, to, true);
+    else {
+      actionsArranging.focus = to;
+      renderActions();
+    }
+    return;
+  }
+  if (event.key === 'Escape' && actionsArranging.selected !== null) {
+    event.preventDefault?.();
+    actionsArranging.selected = null;
+    renderActions();
+  } else if ((event.key === 'Delete' || event.key === 'Backspace') && holding) {
+    event.preventDefault?.();
+    actionsArrangeTakeOff();
+  }
+});
+
+/* Dragging, by pointer events so a finger, a pen and a mouse are one path.
+   The mouse lifts a key once it moves a few pixels. A finger has to rest on
+   the key first: moving sooner is a swipe, and the page is left to scroll
+   it. Once lifted, the board stops the swipe, so the page holds still. */
+function actionsCellAt(x, y) {
+  const hit = document.elementFromPoint?.(x, y);
+  const cell = hit?.closest?.('[data-cell]');
+  return cell && $('#actions-board')?.contains?.(cell) ? cell : null;
+}
+
+function actionsLift() {
+  const drag = actionsDrag;
+  if (!drag || drag.lifted) return;
+  drag.lifted = true;
+  const box = drag.node.getBoundingClientRect();
+  drag.dx = drag.x - box.left;
+  drag.dy = drag.y - box.top;
+  const ghost = drag.node.cloneNode(true);
+  ghost.classList.add('actions-ghost');
+  ghost.removeAttribute('data-cell');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.width = `${box.width}px`;
+  ghost.style.height = `${box.height}px`;
+  document.body.append(ghost);
+  drag.ghost = ghost;
+  drag.node.classList.add('lifting');
+  actionsDragTo(drag.x, drag.y);
+}
+
+function actionsDragTo(x, y) {
+  const drag = actionsDrag;
+  if (!drag?.ghost) return;
+  drag.ghost.style.transform = `translate(${Math.round(x - drag.dx)}px, ${Math.round(y - drag.dy)}px)`;
+  const over = actionsCellAt(x, y);
+  if (over !== drag.over) {
+    drag.over?.classList.remove('drop');
+    over?.classList.add('drop');
+    drag.over = over;
+  }
+  // Near the top or bottom of the window the page moves, so a long grid can be crossed.
+  const edge = 56;
+  if (y < edge) window.scrollBy?.(0, -14);
+  else if (y > (window.innerHeight || 0) - edge) window.scrollBy?.(0, 14);
+}
+
+function actionsDragEnd() {
+  const drag = actionsDrag;
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.ghost?.remove();
+  drag.over?.classList.remove('drop');
+  drag.node.classList.remove('lifting');
+  actionsDrag = null;
+}
+
+$('#actions-board')?.addEventListener('pointerdown', (event) => {
+  if (!actionsArranging || event.button > 0 || actionsDrag) return;
+  const cell = event.target?.closest?.('[data-cell]');
+  if (!cell?.classList.contains('actions-key')) return;
+  actionsDrag = {
+    from: Number(cell.dataset.cell), node: cell, id: event.pointerId, x: event.clientX, y: event.clientY,
+    touch: event.pointerType === 'touch', lifted: false, timer: 0, ghost: null, over: null, dx: 0, dy: 0,
+  };
+  if (actionsDrag.touch) actionsDrag.timer = setTimeout(actionsLift, ACTIONS_LIFT_MS);
+});
+document.addEventListener('pointermove', (event) => {
+  const drag = actionsDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!drag.lifted) {
+    const moved = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+    // A finger that moves before it has rested is scrolling the page.
+    if (drag.touch) { if (moved > 10) actionsDragEnd(); return; }
+    if (moved < 6) return;
+    actionsLift();
+  }
+  event.preventDefault?.();
+  actionsDragTo(event.clientX, event.clientY);
+});
+document.addEventListener('pointerup', (event) => {
+  const drag = actionsDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  const lifted = drag.lifted;
+  const to = drag.over ? Number(drag.over.dataset.cell) : -1;
+  actionsDragEnd();
+  // Not lifted: a tap, and the click that follows picks the key up.
+  if (!lifted) return;
+  // Lifted: the click that follows is this drop, not a tap.
+  actionsDropped = true;
+  setTimeout(() => { actionsDropped = false; }, 0);
+  if (to >= 0 && to !== drag.from) actionsArrangeMove(drag.from, to);
+  else {
+    // Rested on and let go where it was: picked up, as a tap would.
+    actionsArranging.selected = drag.from;
+    actionsArranging.focus = drag.from;
+    renderActions();
+  }
+});
+document.addEventListener('pointercancel', (event) => {
+  if (!actionsDrag || event.pointerId !== actionsDrag.id) return;
+  actionsDragEnd();
+  renderActions();
+});
+// Once a key is lifted the finger is carrying it, not scrolling the page.
+$('#actions-board')?.addEventListener('touchmove', (event) => { if (actionsDrag?.lifted) event.preventDefault(); }, { passive: false });
+// A finger resting on a key would otherwise open the browser's own menu.
+$('#actions-board')?.addEventListener('contextmenu', (event) => { if (actionsArranging) event.preventDefault(); });
+
 $('#actions-decks')?.addEventListener('click', (event) => {
   const id = event.target?.closest?.('[data-deck]')?.dataset.deck;
   if (!id) return;
+  if (actionsArranging) {
+    // Another deck to arrange; following and the remembered pick are left as they were.
+    actionsArranging.deck = id;
+    actionsArranging.selected = null;
+    actionsArranging.focus = null;
+    renderActions();
+    renderActionsFound();
+    return;
+  }
   actionsDeck = id;
   // A deck picked by hand stays: following would move it on the next frame.
   actionsFollow = false;
@@ -44933,6 +45646,8 @@ $('#actions-follow')?.addEventListener('change', (event) => {
   renderActions();
 });
 $('#actions-board')?.addEventListener('click', (event) => {
+  // Arranging never presses: a tap picks a key up or puts it down (1.4.26).
+  if (actionsArranging) return actionsArrangeClick(event);
   const mine = event.target?.closest?.('[data-mine]')?.dataset.mine;
   if (mine === 'add') return openActionsPicker(true);
   if (mine === 'edit') {
