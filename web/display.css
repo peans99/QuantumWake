@@ -414,6 +414,15 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
   border: 1px solid var(--amber); border-radius: .35em; background: rgba(4, 7, 12, .9); color: var(--amber);
   font-size: max(11px, calc(var(--u) * 1.2)); font-weight: 700; letter-spacing: .14em; white-space: nowrap; pointer-events: none; }
 
+/* The link to the app lost (display.js drawLink): said over the display,
+   and the headline and contract dimmed, since they are the last the app
+   said rather than now. Under the example's badge when both are up. */
+#link { position: absolute; left: 50%; top: calc(var(--u) * .5); transform: translateX(-50%); z-index: 4; margin: 0; padding: .25em .9em;
+  border: 1px solid var(--red); border-radius: .35em; background: rgba(4, 7, 12, .92); color: var(--red);
+  font-size: max(11px, calc(var(--u) * 1.2)); font-weight: 700; letter-spacing: .1em; white-space: nowrap; pointer-events: none; }
+#display.example #link { top: calc(var(--u) * .5 + max(11px, calc(var(--u) * 1.2)) * 2.2); }
+#display.link-lost #head { opacity: .45; }
+
 /* The settings: small and dim in a corner, never hidden behind a hover a tablet does not have. */
 #settings-open { position: absolute; right: calc(var(--u) * .8); bottom: calc(var(--u) * .6); width: calc(var(--u) * 3); height: calc(var(--u) * 3); min-width: 22px; min-height: 22px;
   padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(4, 7, 12, .6); color: var(--dim); font-size: calc(var(--u) * 1.6); cursor: pointer; opacity: .55; }

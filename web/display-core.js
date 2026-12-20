@@ -205,13 +205,20 @@ window.QwDisplay = (() => {
       out.mode = 'ship';
       out.fly = flyModel;
       out.alerts = flyModel.alerts || { sent: 0, lit: [] };
-      if (flyModel.gauge?.gearUpLow) out.alerts = { ...out.alerts, lit: [{ id: 'gear', name: say('GEAR UP'), level: 'warning', flash: true }, ...out.alerts.lit] };
+      // Gear up near the ground leads the lamps, after PULL UP, which
+      // flightAlerts puts first because nothing is more urgent than the
+      // ground: sinking too fast to stop is the news, the gear is why.
+      if (flyModel.gauge?.gearUpLow) {
+        const lit = out.alerts.lit;
+        const after = lit.filter(a => a.id === 'terrain').length;
+        out.alerts = { ...out.alerts, lit: [...lit.slice(0, after), { id: 'gear', name: say('GEAR UP'), level: 'warning', flash: true }, ...lit.slice(after)] };
+      }
       out.motion = QwMfd.motion(motionInput(flyModel, v), look);
       // The small cards (1.4.41): drawn only when ticked, but cheap enough to
       // build every frame, so ticking one shows it at once.
       out.target = targetCard(live, trail);
       out.guns = QwMfd.instrument('weapons', telemetry, gunNames);
-      out.power = powerCard(v, QwMfd.powerPips(live, now));
+      out.power = powerCard(v, QwMfd.powerPips(live, now), telemetry.lit);
       return out;
     }
     const body = flyModel?.kind === 'body' ? flyModel
@@ -404,13 +411,20 @@ window.QwDisplay = (() => {
     return { state: 'locked', ...read, name, guessed: !t.name, cls: t.class || null };
   }
   /* What is switched on. proto3 leaves a false out, so a system the ship
-     sends nothing for is off, as POWER reads it; a frame with no power field
-     at all is said to be that, rather than every system shown off. */
+     sends nothing for is off, as POWER reads it - and a ship with every
+     system off sends no power value at all. Its power message still
+     arrives, empty, and the server marks it: the power-plant switch's lamp
+     in `lit` is there exactly when the frame carried vehicle.state.power
+     (StreamDeckState.Read), "off" when everything is. So the card tells a
+     ship powered down from one that sends no switches by that, not by the
+     values, which until 1.4.55 called a dark ship "sends no power". */
   const POWER_GROUPS = [['engines', 'Engines'], ['shield_generators', 'Shields'], ['weapons', 'Weapons'], ['powerplants', 'Power plant'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors']];
-  function powerCard(values, pips) {
+  const POWER_SECTION_LAMP = 'spaceship_power/v_power_toggle';
+  function powerCard(values, pips, lit = null) {
     if (!values) return null;
-    const sent = Object.keys(values).some(k => k.startsWith('vehicle.state.power.'));
-    return { sent, systems: POWER_GROUPS.map(([k, name]) => ({ id: k, name: say(name), on: values['vehicle.state.power.' + k] === true })), pips: pips?.columns?.length ? pips : null };
+    const sent = lit?.[POWER_SECTION_LAMP] !== undefined || Object.keys(values).some(k => k.startsWith('vehicle.state.power.'));
+    const systems = POWER_GROUPS.map(([k, name]) => ({ id: k, name: say(name), on: values['vehicle.state.power.' + k] === true }));
+    return { sent, dark: sent && !systems.some(s => s.on), systems, pips: pips?.columns?.length ? pips : null };
   }
 
   /* ---------- an example, for the settings ----------

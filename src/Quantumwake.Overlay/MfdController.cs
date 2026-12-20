@@ -9,6 +9,7 @@ internal sealed class MfdController : IDisposable
 {
     private readonly string _root;
     private readonly Action<string> _notify;
+    private readonly Action<string, Exception> _browserFailed;
     private readonly string _path = Core.AppPaths.In("mfd.json");
     private readonly Dictionary<string, MfdWindow> _windows = [];
     private readonly Dictionary<string, MfdBlackout> _blackouts = [];
@@ -22,13 +23,21 @@ internal sealed class MfdController : IDisposable
     private bool _dirty;
     private bool _disposing;
 
+    /// <summary>
+    /// Set when a frame's browser could not start. The frames are not built
+    /// again this run: every one would fail the same way, and the layout is
+    /// applied on every monitor change and every edit in setup.
+    /// </summary>
+    private bool _browserDown;
+
     /// <summary>The monitor the backdrop is currently keeping clear for setup.</summary>
     private string? _busy;
 
-    public MfdController(string root, Action<string> notify)
+    public MfdController(string root, Action<string> notify, Action<string, Exception> browserFailed)
     {
         _root = root;
         _notify = notify;
+        _browserFailed = browserFailed;
         _saved = MfdLayout.Default(_monitors);
         try
         {
@@ -63,6 +72,8 @@ internal sealed class MfdController : IDisposable
         _dirty = false;
         _setup = new MfdWindow(_root + "mfd-setup.html", setup: true);
         _setup.Ready += SendState;
+        // Closing is the rest of it: the Closed handler below tidies up.
+        _setup.BrowserFailed += e => _browserFailed(DesktopText.T("MFD setup closed"), e);
         _setup.Message += Receive;
         _setup.Closing += (_, close) =>
         {
@@ -230,8 +241,19 @@ internal sealed class MfdController : IDisposable
             }
             if (!_windows.TryGetValue(panel.Id, out var window))
             {
+                if (_browserDown) continue;
                 window = new MfdWindow(_root + "mfd.html?panel=" + panel.Id);
                 var created = window;
+                created.BrowserFailed += e =>
+                {
+                    // The window closes itself; forgotten here so it is never
+                    // placed, sent to or closed again, and its backdrop goes.
+                    if (_windows.TryGetValue(panel.Id, out var known) && ReferenceEquals(known, created)) _windows.Remove(panel.Id);
+                    Backdrops(_active);
+                    if (_browserDown) return;
+                    _browserDown = true;
+                    _browserFailed(DesktopText.T("The MFD frames are off until Quantum Wake starts again"), e);
+                };
                 window.Ready += () => {
                     created.Send(new { type = "alignment", enabled = _preview, panel = panel.Id });
                     created.Send(new { type = "inset", inset = _active.Panels.FirstOrDefault(p => p.Id == panel.Id)?.Inset });

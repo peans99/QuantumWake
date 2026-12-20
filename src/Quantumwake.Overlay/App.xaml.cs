@@ -44,6 +44,9 @@ public partial class App : System.Windows.Application
     /// <summary>Set while shutting down, so a closing overlay is not mistaken for the user turning it off.</summary>
     private bool _quitting;
 
+    /// <summary>Set once the missing WebView2 runtime has been explained, so it is said once a run.</summary>
+    private bool _runtimeMissingSaid;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -69,6 +72,14 @@ public partial class App : System.Windows.Application
 
         Core.AppPaths.UseFromArguments(e.Args);
         DiagnosticTrace.Start("desktop overlay");
+        // Traced and left unhandled, so the process still ends. Marking every
+        // exception handled would keep a tray icon up over whatever state the
+        // failed handler left half-done - a window half-built, a setting half
+        // saved - and the pilot would be flying with an app that looks alive
+        // and is not. Failures the app knows how to recover from are caught
+        // where they happen, where the code knows what to put back: a window
+        // whose WebView2 will not start closes itself and says why
+        // (WebViewFailure), rather than being rescued here.
         DispatcherUnhandledException += (_, failure) => DiagnosticTrace.Failed("dispatcher unhandled", failure.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, failure) =>
         {
@@ -128,7 +139,7 @@ public partial class App : System.Windows.Application
         var mfdRoot = _server?.Urls.FirstOrDefault() is { } address
             ? new UriBuilder(address) { Host = "127.0.0.1" }.Uri.AbsoluteUri
             : DashboardUrl;
-        _mfd = new MfdController(mfdRoot, message => _tray?.Notify(message));
+        _mfd = new MfdController(mfdRoot, message => _tray?.Notify(message), BrowserFailed);
 
         // The dashboard's button into MFD setup. On the dispatcher like the
         // other bridges: the request arrives on a server thread.
@@ -170,6 +181,7 @@ public partial class App : System.Windows.Application
         // menu has to end up saying the same thing, because it is the only
         // control that still works once clicks pass through.
         window.PinnedChanged += pinned => _tray?.SetOverlayPinned(pinned);
+        window.BrowserFailed += e => BrowserFailed(DesktopText.T("The overlay is turned off"), e);
 
         window.Closed += (_, _) =>
         {
@@ -377,6 +389,40 @@ public partial class App : System.Windows.Application
         }
     }
 
+    /// <summary>
+    /// Tells the pilot that a window could not start its browser, or lost its
+    /// page for good (<paramref name="error"/> null). The window has already
+    /// closed itself or is about to; this is the telling.
+    /// </summary>
+    private void BrowserFailed(string what, Exception? error)
+    {
+        if (error is null)
+        {
+            _tray?.Notify(WebViewFailure.Crashed(what));
+            return;
+        }
+        if (!WebViewFailure.RuntimeMissing(error))
+        {
+            _tray?.Notify(WebViewFailure.Explain(what, error), OpenDashboard);
+            return;
+        }
+        if (_runtimeMissingSaid) return;
+        _runtimeMissingSaid = true;
+        _tray?.Notify(WebViewFailure.Missing(), OpenWebViewDownload);
+    }
+
+    private void OpenWebViewDownload()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(WebViewFailure.DownloadUrl) { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _tray?.Notify(DesktopText.T("Could not open a browser. The WebView2 Runtime is at {url}", ("url", WebViewFailure.DownloadUrl)));
+        }
+    }
+
     private void OpenDashboard()
     {
         try
@@ -436,6 +482,10 @@ public partial class App : System.Windows.Application
                     _tray?.SetDisplayPinned(pinned);
                     _server?.Services.GetRequiredService<DisplayBridge>().ReportPinned(pinned);
                 };
+                // The window closes itself after this, and the Closed handler
+                // below turns the display off and saves it, so a start with no
+                // runtime does not fail again on the next launch.
+                window.BrowserFailed += e => BrowserFailed(DesktopText.T("The cockpit display is turned off"), e);
                 window.Closed += (_, _) =>
                 {
                     if (!ReferenceEquals(_display, window)) return;

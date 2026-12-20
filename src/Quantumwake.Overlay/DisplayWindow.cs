@@ -54,9 +54,18 @@ internal sealed class DisplayWindow : Window
     private bool _closed;
     private bool _pinned;
     private int _opacity;
+    private DateTime _reloadedAt = DateTime.MinValue;
 
     /// <summary>Raised when the window is pinned or unpinned, so the tray's tick can follow.</summary>
     public event Action<bool>? PinnedChanged;
+
+    /// <summary>
+    /// Raised, just before the window closes itself, when its browser could
+    /// not start (the exception) or its page died and could not be brought
+    /// back (null). The window closing is what turns the display off; this
+    /// is for telling the pilot why.
+    /// </summary>
+    public event Action<Exception?>? BrowserFailed;
 
     public bool IsPinned => _pinned;
 
@@ -93,6 +102,13 @@ internal sealed class DisplayWindow : Window
         // process too, while a plain WinForms window on the same desktop took
         // both (2026-12-19). Set before the window exists, it holds.
         Topmost = true;
+        // Not activated when shown: it opens with the app and again when
+        // see-through is switched, both moments the game may be in front, and
+        // a topmost window taking the focus takes it off the game - keys and
+        // mouse included. The MFD frames do the same. Only the first showing:
+        // a click still activates it, which is what moving and sizing it from
+        // the title bar or the handle, and the page's settings, need.
+        ShowActivated = false;
 
         // Where it was left, if that monitor is still there.
         if (DisplayGeometry.Load() is { } saved && saved.IsOnScreen())
@@ -153,20 +169,71 @@ internal sealed class DisplayWindow : Window
                     if (!string.Equals(e.Uri, _url, StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
                 };
                 _browser.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
+                _browser.CoreWebView2.ProcessFailed += (_, e) => Revive(e.ProcessFailedKind);
                 _browser.Source = new Uri(_url);
             }
-            catch (Exception e) when (e is InvalidOperationException or COMException or IOException)
+            catch (Exception e)
             {
-                if (!_closed) Content = new System.Windows.Controls.TextBlock
-                {
-                    Text = "The cockpit display could not load. Close it and show it again from the tray, or open "
-                        + _url + " in a browser.\n" + e.Message,
-                    Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24)
-                };
+                // Every exception, not a list: see WebViewFailure.RuntimeMissing.
+                // It used to show the error in place of the page, which a
+                // missing runtime never reached - it is not one of the three
+                // exceptions this caught, and it ended the app.
+                Quantumwake.Data.DiagnosticTrace.Failed("webview display", e);
+                GiveUp(e);
             }
         };
         Closed += (_, _) => { _closed = true; ((IDisposable)_browser).Dispose(); };
     }
+
+    /// <summary>
+    /// A page whose renderer died or hung is reloaded once, in place and
+    /// still pinned where it was; without this a crash left a blank window
+    /// over the game. Not in a loop: a renderer that dies again within a
+    /// minute of that reload, or a browser process gone (that WebView2 cannot
+    /// be used again), closes the window. One that hangs again within the
+    /// minute is left to come back by itself - a game loading can starve it
+    /// for a while, and that is no reason to turn the display off.
+    /// </summary>
+    private void Revive(CoreWebView2ProcessFailedKind kind)
+    {
+        Quantumwake.Data.DiagnosticTrace.Mark("webview", $"Cockpit display process failed: {kind}.");
+        if (_closed) return;
+        if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+        {
+            GiveUp(null);
+            return;
+        }
+        var exited = kind == CoreWebView2ProcessFailedKind.RenderProcessExited;
+        // A frame, a utility or a GPU process: the page itself carries on.
+        if (!exited && kind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) return;
+        if (DateTime.UtcNow - _reloadedAt < TimeSpan.FromMinutes(1))
+        {
+            if (exited) GiveUp(null);
+            return;
+        }
+        _reloadedAt = DateTime.UtcNow;
+        try
+        {
+            _browser.CoreWebView2?.Reload();
+        }
+        catch (Exception e) when (e is InvalidOperationException or COMException)
+        {
+            Quantumwake.Data.DiagnosticTrace.Failed("webview display reload", e);
+            GiveUp(null);
+        }
+    }
+
+    /// <summary>
+    /// Says why and closes. Deferred, so the window is never closed from
+    /// inside its own showing: a browser that fails at once can fail before
+    /// Show() has returned.
+    /// </summary>
+    private void GiveUp(Exception? error) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closed) return;
+        BrowserFailed?.Invoke(error);
+        Close();
+    });
 
     /// <summary>Pins it out of the way, or takes it back.</summary>
     public void SetPinned(bool pinned)

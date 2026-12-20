@@ -421,3 +421,43 @@ built (docs/interface.md).
   same strip, the figure runs from 552 px, the vitals from 847 to 1,124 and
   the lamp line from 1,146 to 1,368. A strip with gauges, cards or the
   headline takes the same path through `grid` as before.
+
+### Pre-release review, fixed (1.4.55)
+
+- **Lamps in a small window.** The square shape left the lamp row to the
+  packed page, which draws the lamps in a ship, but there is no packed page
+  when none of its modules is ticked: a 560x420 window wearing the headline
+  and the lamps showed an empty row where MISSILE and PULL UP should be. The
+  row now stands down only while a packed page is drawn in a ship; on foot
+  the packed page has no lamps and the row draws them. Rendered at 560x420
+  both ways; the packed page's own band names PULL UP and MISSILE but not
+  GEAR UP, which it shows by the altitude marker turning amber, as on the
+  MFD.
+- **PULL UP first.** GEAR UP near the ground was put in front of the list,
+  ahead of the PULL UP that `flightAlerts` puts first on purpose. It now
+  follows it.
+- **Cards dropped for room** came back only on a change of shape; the room
+  is now measured at every window size, as the settings' "A wider window
+  shows them" promised, and a card that no longer fits a smaller window
+  goes.
+- **Power, all off.** proto3 sends no value for a switch that is off, so a
+  ship with every system off sent no power value at all and the card said
+  "This ship sends no power switches". The empty power message still
+  arrives, and the power-plant lamp in `/api/telemetry`'s `lit` is there
+  exactly when it does (`StreamDeckState.Read`); the card goes by that and
+  says "Everything is switched off."
+- **The link to the app.** The headline, contract and clock come over
+  `/api/stream`, which had no error handler: a stream the server refused,
+  or a tablet's socket gone quiet in sleep, left them on the last state with
+  nothing saying so. A failure, or five seconds without the server's
+  one-second beat, now closes the stream and opens a fresh one after 1, 2,
+  4, 8 then 15 s, never two at once, and the display says *No link to
+  Quantum Wake · reconnecting* with the headline dimmed until a state
+  arrives.
+- **The window** opens without taking the focus (`ShowActivated = false`),
+  since it opens with the app and again when see-through is switched, both
+  moments the game may be in front. A missing WebView2 runtime no longer
+  ends the app: the window closes, which turns the display off and saves
+  it, and the tray says what is missing and links to it, once a run for
+  every window. A renderer that dies is reloaded once; one that dies again
+  within a minute closes the window.

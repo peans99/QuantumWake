@@ -549,6 +549,217 @@ public sealed class CockpitDisplayTests
         Assert.Contains("/api/fleet/outline/RSI_Constellation_Mk5_Centaurus", page.Text("$d('hull').querySelector('image')?.getAttribute('href')"));
     }
 
+    // ---------- pre-release review, 1.4.55 ----------
+
+    /// <summary>A dive at 80 m with the gear up: PULL UP, GEAR UP and the missile lamp all lit.</summary>
+    private static readonly string Diving = Flying
+        .Replace("\"vehicle.state.flight.instruments.radar_altitude\":1400", "\"vehicle.state.flight.instruments.radar_altitude\":80")
+        .Replace("\"vehicle.state.flight.instruments.vertical_speed_indicator\":3.2", "\"vehicle.state.flight.instruments.vertical_speed_indicator\":-100");
+
+    /// <summary>
+    /// Drives the page's own render path on a clock the test moves, wearing
+    /// a layout of its own for every ship situation.
+    /// </summary>
+    private static Page Rendered(string values, int width, int height, string sets)
+    {
+        var page = Display(values);
+        page.Do($"window.innerWidth = {width}; window.innerHeight = {height};");
+        page.Load("display.js", "bootDisplay();");
+        page.Do($$"""
+            localStorage.setItem('qw-display-own', JSON.stringify({ name: 'Test', situations: {{sets}} }));
+            localStorage.setItem('qw-display-layout', OWN_PICK);
+            loadLayoutChoice();
+            globalThis.__t = Date.now(); Date.now = () => __t;
+            qwd.state = nowState; qwd.reading = __reading(); qwd.readAt = __t; applyShape(); render();
+            // PULL UP shows once the dive has held (QwMfd.TERRAIN_HOLD), and held
+            // means a later reading that is lower: the same one again is no dive.
+            __t += 400; qwd.readAt = __t;
+            qwd.reading = __reading();
+            qwd.reading.values['vehicle.state.flight.instruments.radar_altitude'] -= 30;
+            render();
+            globalThis.__lamps = () => $d('alerts').children.map(n => n.textContent).join('|');
+            """);
+        return page;
+    }
+
+    /// <summary>
+    /// The square shape left the lamp row to the packed page, which draws
+    /// the lamps in a ship - but there is no packed page when none of its
+    /// modules is ticked, and a small window wearing the headline and the
+    /// lamps showed an empty row where MISSILE and PULL UP should have been.
+    /// The lamps are drawn by exactly one of the two.
+    /// </summary>
+    [Fact]
+    public void A_small_window_with_the_lamps_and_no_packed_page_still_shows_them()
+    {
+        const string headAndLamps = "{ cruise: ['head', 'alerts'], fight: ['head', 'alerts'], landing: ['head', 'alerts'] }";
+        var page = Rendered(Diving, 600, 500, headAndLamps);
+        Assert.Equal("square", page.Text("$d('display').dataset.shape"));
+        Assert.True(page.Truth("$d('packed').hidden"));
+        Assert.False(page.Truth("$d('alerts').hidden"));
+        Assert.StartsWith("PULL UP|GEAR UP|MISSILE", page.Text("__lamps()"));
+
+        // With the packed page up, its own band carries them and the row is not drawn as well.
+        var packed = Rendered(Diving, 600, 500, "{ cruise: ['head', 'picture', 'alerts'], fight: ['head', 'picture', 'alerts'], landing: ['head', 'picture', 'alerts'] }");
+        Assert.False(packed.Truth("$d('packed').hidden"));
+        Assert.Contains("PULL UP", packed.Text("$d('packed').textContent"));
+        Assert.True(packed.Truth("$d('alerts').hidden"));
+        Assert.Equal("", packed.Text("__lamps()"));
+
+        // Every other shape has no packed page: the row draws them, PULL UP first.
+        foreach (var (w, h) in new[] { (1920, 1080), (1920, 320), (390, 844) })
+            Assert.StartsWith("PULL UP|GEAR UP|MISSILE", Rendered(Diving, w, h, headAndLamps).Text("__lamps()"));
+    }
+
+    /// <summary>
+    /// On foot the packed page has no lamps, so the row is drawn beside it.
+    /// </summary>
+    [Fact]
+    public void On_foot_in_a_small_window_the_row_draws_the_vitals_lamps()
+    {
+        var page = Display(OnFoot, State.Replace("situation:'flight'", "situation:'foot'").Replace("seat:{where:'ship'", "seat:{where:'on-foot'"));
+        page.Do("window.innerWidth = 600; window.innerHeight = 500;");
+        page.Load("display.js", "bootDisplay();");
+        page.Do("qwd.state = nowState; qwd.reading = __reading(); qwd.readAt = Date.now(); applyShape(); render();");
+        Assert.Equal("foot", page.Text("$d('display').dataset.mode"));
+        Assert.False(page.Truth("$d('packed').hidden"));
+        Assert.False(page.Truth("$d('alerts').hidden"));
+        Assert.Contains("Vitals in the green", page.Text("$d('alerts').textContent"));
+    }
+
+    /// <summary>
+    /// PULL UP leads: flightAlerts puts it first because nothing is more
+    /// urgent than the ground, and gear up near the ground joins after it,
+    /// not in front.
+    /// </summary>
+    [Fact]
+    public void Gear_up_low_follows_pull_up_rather_than_leading_it()
+    {
+        var page = Display(Diving);
+        page.Do("globalThis.__falling = { ...QwMfd.flightIdle(), terrain: { since: 0, shownAt: Date.now(), on: true } };");
+        Assert.Equal("terrain|gear|misl", page.Text("__model({ flight: __falling }).alerts.lit.slice(0, 3).map(a => a.id).join('|')"));
+        // Without the dive held, GEAR UP leads as before.
+        Assert.Equal("gear|misl", page.Text("__model().alerts.lit.slice(0, 2).map(a => a.id).join('|')"));
+    }
+
+    /// <summary>
+    /// A card dropped for room came back only when the window changed shape:
+    /// a wide window made wider stayed short of it, though the settings said
+    /// "A wider window shows them". The room is measured at every size.
+    /// </summary>
+    [Fact]
+    public void A_card_dropped_for_room_comes_back_when_the_window_grows()
+    {
+        var page = DisplayPage();
+        page.Do("""
+            localStorage.setItem('qw-display-own', JSON.stringify({ name: 'Cards', situations: { fight: ['picture', 'target', 'guns', 'power'] } }));
+            localStorage.setItem('qw-display-layout', OWN_PICK);
+            loadLayoutChoice();
+            // The stub lays nothing out: the cards' box is a quarter of the
+            // window wide and each card 200 px, so three need 2,400 px.
+            Object.defineProperty($d('extra'), 'clientWidth', { get: () => window.innerWidth / 4, configurable: true });
+            Object.defineProperty($d('extra'), 'scrollWidth', { get: () => $d('extra').children.length * 200, configurable: true });
+            applyShape(); render();
+            globalThis.__cards = () => $d('extra').children.map(c => c.className.replace('card ', '').split(' ')[0]).join();
+            """);
+        Assert.Equal("wide", page.Text("$d('display').dataset.shape"));
+        Assert.Equal("target,guns", page.Text("__cards()"));
+        Assert.Equal("power", page.Text("[...qwd.squeezed].join()"));
+
+        page.Do("window.innerWidth = 2400; applyShape();");
+        Assert.Equal("wide", page.Text("$d('display').dataset.shape"));
+        Assert.Equal("target,guns,power", page.Text("__cards()"));
+
+        // And made smaller again, the card goes again.
+        page.Do("window.innerWidth = 1920; applyShape();");
+        Assert.Equal("target,guns", page.Text("__cards()"));
+    }
+
+    /// <summary>
+    /// proto3 leaves a false out, so a ship with every system off sends no
+    /// power value at all, and the card said "This ship sends no power
+    /// switches". Its power message still arrives, empty, and the server's
+    /// power-plant lamp is there exactly when it does.
+    /// </summary>
+    [Fact]
+    public void A_ship_powered_down_is_not_said_to_send_no_switches()
+    {
+        var page = Display();
+        Assert.True(page.Truth("QwDisplay.powerCard({ 'vehicle.state.class_name': 'X' }, null, { 'spaceship_power/v_power_toggle': 'off' }).sent"));
+        Assert.True(page.Truth("QwDisplay.powerCard({ 'vehicle.state.class_name': 'X' }, null, { 'spaceship_power/v_power_toggle': 'off' }).dark"));
+        Assert.False(page.Truth("QwDisplay.powerCard({ 'vehicle.state.class_name': 'X' }, null, {}).sent"));
+
+        var drawn = DisplayPage("cruise");
+        drawn.Do("""
+            localStorage.setItem('qw-display-own', JSON.stringify({ name: 'Power', situations: { cruise: ['power'] } }));
+            localStorage.setItem('qw-display-layout', OWN_PICK);
+            loadLayoutChoice();
+            const values = Object.fromEntries(Object.entries(__x.reading.values).filter(([k]) => !k.startsWith('vehicle.state.power.')));
+            qwd.reading = { ...__x.reading, values, lit: { 'spaceship_power/v_power_toggle': 'off' } };
+            applyShape(); render();
+            """);
+        Assert.Contains("Everything is switched off", drawn.Text("$d('extra').textContent"));
+        Assert.DoesNotContain("sends no power", drawn.Text("$d('extra').textContent"));
+
+        // With no power message at all, it is said to send none.
+        drawn.Do("qwd.reading = { ...qwd.reading, lit: {} }; render();");
+        Assert.Contains("This ship sends no power switches", drawn.Text("$d('extra').textContent"));
+    }
+
+    /// <summary>
+    /// The headline, the contract and the clock come over the live stream,
+    /// and a stream that failed for good left them standing on the last
+    /// state with nothing saying so. A failure now opens a fresh stream after
+    /// a wait, never two at once, and the display says the link is lost
+    /// until a state arrives; a stream that falls silent counts as failed.
+    /// </summary>
+    [Fact]
+    public void A_lost_stream_is_said_and_opened_again_one_at_a_time()
+    {
+        var page = Display();
+        page.Do("window.innerWidth = 1920; window.innerHeight = 1080;");
+        page.Load("display.js", "bootDisplay();");
+        page.Do("""
+            globalThis.__sources = [];
+            EventSource = class { constructor(url) { this.url = url; this.closed = false; __sources.push(this); } close() { this.closed = true; } };
+            globalThis.__timers = [];
+            setTimeout = (fn, ms) => { __timers.push({ fn, ms }); return __timers.length; };
+            globalThis.__t = Date.now(); Date.now = () => __t;
+            globalThis.__alive = () => __sources.filter(s => !s.closed).length;
+            globalThis.__lost = () => $d('display').classList.contains('link-lost');
+            qwd.reading = __reading(); qwd.readAt = __t; applyShape();
+            startStream();
+            __sources[0].onmessage({ data: JSON.stringify(nowState) });
+            """);
+        Assert.Equal("Flying the F7C Hornet Mk II", page.Text("$d('doing').textContent"));
+        Assert.False(page.Truth("__lost()"));
+
+        // The server goes: said at once, the stream closed, one retry waiting.
+        page.Do("__sources[0].onerror(); __sources[0].onerror();");
+        Assert.True(page.Truth("__lost()"));
+        Assert.Contains("No link to Quantum Wake", page.Text("$d('link').textContent"));
+        Assert.Equal(0, page.Count("__alive()"));
+        Assert.Equal("1000", page.Text("__timers.map(t => t.ms).join()"));
+
+        // The retry fails too, and waits longer.
+        page.Do("__timers[0].fn(); __sources[1].onerror();");
+        Assert.Equal("1000,2000", page.Text("__timers.map(t => t.ms).join()"));
+        Assert.True(page.Truth("__lost()"));
+
+        // Back: one stream, and the lost link no longer said.
+        page.Do("__timers[1].fn(); __sources[2].onmessage({ data: JSON.stringify(nowState) });");
+        Assert.Equal(1, page.Count("__alive()"));
+        Assert.False(page.Truth("__lost()"));
+        Assert.True(page.Truth("$d('link').hidden"));
+
+        // Silent past the server's one-second beat: said, and dropped by the watch.
+        page.Do("__t += 6000; qwd.readAt = __t; render();");
+        Assert.True(page.Truth("__lost()"));
+        page.Do("watchStream();");
+        Assert.Equal(0, page.Count("__alive()"));
+        Assert.Equal("1000,2000,1000", page.Text("__timers.map(t => t.ms).join()"));
+    }
+
     private static Page SettingsWith(string display, string tablets)
     {
         var page = new Page();

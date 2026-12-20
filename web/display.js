@@ -578,6 +578,8 @@ function powerCardNode(p) {
   const chips = dEl('p', 'systems');
   for (const sys of p.systems) chips.append(dEl('span', 'sys' + (sys.on ? ' on' : ' off'), sys.name));
   box.append(chips);
+  // Said, since a row of chips all off reads like a card that failed to load.
+  if (p.dark) box.append(dEl('p', 'line', sayd('Everything is switched off.')));
   if (p.pips) {
     // The pips are read off the game's power screen, the one figure here the stream does not send.
     const pips = dEl('div', 'pips' + (p.pips.stale ? ' stale' : ''));
@@ -636,8 +638,11 @@ function render() {
   const situation = QwDisplay.situationOf(m);
   const chosen = QwDisplay.selection(shownLayout(), situation);
   // A new selection, shape or footing measures the room afresh, and so does
-  // a card that grew: a lock taken fills the target card.
-  const squeezeKey = JSON.stringify([qwd.shape, situation, chosen, m.mode, m.target?.state, m.guns?.guns?.length, !!m.power?.pips, !!m.power?.sent]);
+  // a card that grew: a lock taken fills the target card. So does the
+  // window's size, within a shape too: a card dropped for room comes back
+  // when the window is made bigger, as the settings promise, and one that
+  // no longer fits a window made smaller goes.
+  const squeezeKey = JSON.stringify([qwd.shape, window.innerWidth, window.innerHeight, situation, chosen, m.mode, m.target?.state, m.guns?.guns?.length, !!m.power?.pips, !!m.power?.sent]);
   if (squeezeKey !== qwd.squeezeKey) { qwd.squeezeKey = squeezeKey; qwd.squeezed = new Set(); qwd.fitting = true; }
   const on = new Set(chosen.filter(id => !qwd.squeezed.has(id)));
   const root = $d('display');
@@ -680,11 +685,17 @@ function render() {
   present.extra = cards.length > 0;
   if (present.extra) drawCards(m, cards);
   if (cards.includes('guns')) askGunNames(QwMfd.weaponNamesWanted(example ? null : telemetry));
-  // The packed page carries its own lamps; on foot it has none.
+  // The packed page in a ship carries its own lamps, PULL UP among them, so
+  // there the row is not drawn as well. Only where there is a packed page:
+  // with none of its modules ticked there is none, and a set of the headline
+  // and the lamps had an empty row where MISSILE and PULL UP should be. On
+  // foot the packed page has no lamps, and every other shape has no packed
+  // page, so the row draws them.
+  if (present.packed && m.mode === 'ship') present.alerts = false;
   if (!present.alerts) { if (changed('alerts', 'off')) $d('alerts').replaceChildren(); }
-  else if (!square || m.mode !== 'ship') drawAlerts(m);
-  else if (changed('alerts', 'packed')) $d('alerts').replaceChildren();
+  else drawAlerts(m);
   layOut(present);
+  drawLink(now);
   const message = $d('message');
   message.hidden = !m.message;
   message.textContent = m.message || '';
@@ -749,8 +760,9 @@ function reshape() {
     qwd.squeezeKey = '';
     qwd.alertNodes.clear();
     render();
-  } else if (qwd.shape === 'strip') {
-    // A strip dragged across 4.5:1 keeps its shape and changes its rows.
+  } else {
+    // The same shape at another size: a strip dragged across 4.5:1 changes
+    // its rows, and in any shape the cards are measured for the new room.
     render();
   }
 }
@@ -815,14 +827,65 @@ async function askGunNames(wanted) {
   gunNamesAt = now;
   try { qwd.gunNames = { ...qwd.gunNames, ...(await getJson('/api/mfd/weapons?cls=' + encodeURIComponent(key), 8000)) }; } catch { /* the classes read as words will do */ }
 }
+/* The live state over the stream. The server sends it every second, so a
+   stream silent for longer than a few is as lost as one that failed: a
+   tablet waking from sleep keeps a socket that will never speak again, and
+   an EventSource the server refused has given up for good. Either way the
+   headline, the contract and the clock would stand on the last state with
+   nothing saying so - the telemetry ages out by itself (feedHealth), this
+   did not. So a failure closes the stream and a fresh one is opened after a
+   wait that grows to a quarter of a minute, never two at once, and the
+   display says the link is lost until a state arrives. */
+const STREAM_SILENT_MS = 5000;
+const STREAM_RETRY_MS = [1000, 2000, 4000, 8000, 15000];
+const streamLink = { source: null, at: null, opened: 0, down: false, tries: 0, retry: null };
 function startStream() {
   if (typeof EventSource !== 'function') return;
-  const stream = new EventSource('/api/stream');
-  stream.onmessage = event => {
+  streamLink.retry = null;
+  const source = streamLink.source = new EventSource('/api/stream');
+  streamLink.opened = Date.now();
+  source.onmessage = event => {
+    if (streamLink.source !== source) return;
     try { qwd.state = JSON.parse(event.data); } catch { return; }
+    streamLink.at = Date.now();
+    streamLink.down = false;
+    streamLink.tries = 0;
     render();
   };
-  window.addEventListener('beforeunload', () => stream.close());
+  source.onerror = () => { if (streamLink.source === source) dropStream(); };
+}
+function dropStream() {
+  streamLink.source?.close();
+  streamLink.source = null;
+  streamLink.down = true;
+  if (streamLink.retry === null) {
+    streamLink.retry = setTimeout(startStream, STREAM_RETRY_MS[Math.min(streamLink.tries, STREAM_RETRY_MS.length - 1)]);
+    streamLink.tries++;
+  }
+  render();
+}
+/* Run with the telemetry poll: a stream that has said nothing for too long
+   is dropped, which is what opens the next one. */
+function watchStream(now = Date.now()) {
+  if (streamLink.source && now - (streamLink.at ?? streamLink.opened) > STREAM_SILENT_MS) dropStream();
+}
+const linkLost = (now = Date.now()) => streamLink.down || (streamLink.at !== null && now - streamLink.at > STREAM_SILENT_MS);
+/* Said over the display while the link is lost, and the headline dimmed:
+   what it says is the last the app said, not now. Made here rather than in
+   the page, since nothing else ever needs it. */
+function drawLink(now) {
+  const lost = linkLost(now);
+  $d('display').classList.toggle('link-lost', lost);
+  let badge = $d('link');
+  if (!badge) {
+    if (!lost) return;
+    badge = dEl('p');
+    badge.id = 'link';
+    badge.setAttribute('role', 'status');
+    $d('display').append(badge);
+  }
+  badge.hidden = !lost;
+  badge.textContent = lost ? sayd('No link to Quantum Wake · reconnecting') : '';
 }
 
 /* ---------- layouts: which modules, saved by name (1.4.41) ----------
@@ -1086,9 +1149,10 @@ function bootDisplay() {
   });
   window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', render);
   startStream();
+  window.addEventListener('beforeunload', () => { streamLink.source?.close(); streamLink.source = null; });
   pollTelemetry();
   loadLayouts().then(render);
-  setInterval(() => { pollTelemetry(); pollLive(); }, 500);
+  setInterval(() => { watchStream(); pollTelemetry(); pollLive(); }, 500);
   // A layout changed at the desk reaches a screen wearing it; not while
   // this screen's settings are open, where the list is being worked on.
   setInterval(() => { if (!document.hidden && !qwd.edit) loadLayouts().then(render); }, 30000);
