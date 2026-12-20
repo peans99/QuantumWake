@@ -600,7 +600,8 @@ first version's big figures in boxes read like a spreadsheet, and he found it
   logarithmic so the last 30 m take half of it, with the 0–300 m landing band
   shaded and the ship drawn side-on at its height, legs out when the gear is
   (blinking while it moves). In space the radar altitude is the stream's "no
-  reading" value (`float.MaxValue`), and the tape says NO GROUND. A climb and
+  reading" value (`float.MaxValue`, or on 5.0 any figure past 250 km: see "No
+  ground on 5.0"), and the tape says NO GROUND. A climb and
   sink bar to ±50 m/s, amber when sinking faster than 5 m/s below 300 m. A G
   dial to 10 G with the stream's peak (`g_meter.max`) marked in red.
 - **POWER**: the ship from above inside its shield bubble (lit when
@@ -872,9 +873,22 @@ now a linear tape in kilometres, its scale picked the way the speed dial's is
 (5, 10, 25, 50, 100, 250 km; 18.25 km reads on 25), with the height filled
 as a column and written beside the ship. When the radar has no reading and
 `altitude` (above sea level) has one, that is drawn instead, captioned ALT
-rather than R-ALT; every recording so far sent "no reading" in `altitude`,
-so this is unverified. Checked on the test bench with the radar held at
+rather than R-ALT. The first real 5.0 evening sent it in 9,610 of 31,799
+in-ship frames, 1.1 to 32 km. Checked on the test bench with the radar held at
 18,250 m and at 240 m.
+
+**No ground on 5.0** (1.4.20). On the first real 5.0 evening the radar
+altitude came in every in-ship frame, and away from a surface it was either
+float.MaxValue (12,943 frames) or about 5.946×10¹⁰ m (4,779 frames), never
+only the first. The page printed the second as "R-ALT 59462263.0 km" across
+the ship. A radar altitude is now a height only under 250 km
+(`QwMfd.RADAR_CEILING`): its real readings reached 22.6 km, with one frame of
+127 km, and nothing came between that and 59 million km. Past it there is no
+height, so the packed page gives the room to the quantum drive, no approach
+is drawn, and GEAR UP cannot fire; a sea-level height sent beside it is shown
+as ALT. Every height is written in at most five characters with a unit that
+fits (`QwMfd.heightParts`: m, km, Mm, Gm), and the packed page's side columns
+clip whatever does not fit rather than letting it run across the ship.
 
 **Who runs the Cougar buttons** (1.2.104). The section became a switch,
 Quantum Wake | Star Citizen, because freeing the buttons was one way only:

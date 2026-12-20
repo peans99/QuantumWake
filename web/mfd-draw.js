@@ -145,15 +145,15 @@ window.QwMfdDraw = (() => {
     const named = (sh.faces || []).filter(f => f.name);
     const [speed, speedUnit] = speedText(m.gauge.speed);
     const spoken = [`${say('SPEED')} ${speed} ${speedUnit}`,
-      m.height && `${m.height.radar ? say('RADAR ALTITUDE') : say('ALTITUDE')} ${QwMfd.heightText(m.height.metres)} ${m.height.metres >= 1000 ? 'km' : 'm'}`,
+      m.height && `${m.height.radar ? say('RADAR ALTITUDE') : say('ALTITUDE')} ${QwMfd.heightText(m.height.metres)} ${QwMfd.heightUnit(m.height.metres)}`,
       m.climb !== null && m.climb !== undefined && `${say('CLIMB')} ${signed(m.climb)} m/s`,
       sh.level && `${say('SHIELDS')} ${sh.level.text}`, ...named.map(f => `${say(SHIELD_WORD[f.name] || 'SHIELD')} ${f.text}`),
       m.hull && `${say('HULL')} ${m.hull.text}`, ...(m.counts || []).map(c => `${c.label} ${c.value}`)].filter(Boolean);
     const svg = svgPart(figure, 'svg', { viewBox: `0 0 ${W} ${PACKED_H}`, class: 'instruments flight packed ' + m.view + (sh.powered === false ? ' shields-off' : ''),
       role: 'img', 'aria-label': spoken.join(', ') });
-    const text = (x, y, cls, value, anchor = 'start') => svgPart(svg, 'text', { x, y, class: cls, 'text-anchor': anchor }, value);
-    const withUnit = (x, y, cls, value, unit, anchor = 'start') => {
-      const node = text(x, y, cls, value, anchor);
+    const text = (x, y, cls, value, anchor = 'start', into = svg) => svgPart(into, 'text', { x, y, class: cls, 'text-anchor': anchor }, value);
+    const withUnit = (x, y, cls, value, unit, anchor = 'start', into = svg) => {
+      const node = text(x, y, cls, value, anchor, into);
       if (unit) svgPart(node, 'tspan', { class: 'unit', dx: 4 }, unit);
       return node;
     };
@@ -169,47 +169,56 @@ window.QwMfdDraw = (() => {
     if (fight) text(cx, 14, 'caption fight', `${say('FIGHT')} · ${say(WHY_WORDS[m.why] || 'ON')}`, 'middle');
     else if (m.heading !== null && m.heading !== undefined) text(cx, 14, 'caption lit', `${say('HDG')} ${String(m.heading).padStart(3, '0')}°`, 'middle');
 
+    /* Each side column is its own clipping box (1.4.20): on the first real
+       5.0 evening a radar altitude of 59,462,263 km ran across the ship.
+       The figures are formatted to fit; the box is there for the one that
+       is not. A nested svg clips by default, and its viewBox keeps the
+       page's own coordinates. */
+    const COL = 122;
+    const column = x0 => svgPart(svg, 'svg', { x: x0, y: 0, width: COL, height: PACKED_H, viewBox: `${x0} 0 ${COL} ${PACKED_H}`, class: 'col-clip' });
+    const leftCol = column(0), rightCol = column(W - COL);
+
     // Left: speed, then the height where there is one, else the drive.
     const lx = 8;
-    text(lx, 14, 'caption', say('SPEED'));
-    withUnit(lx, 44, 'big', speed, speedUnit);
+    text(lx, 14, 'caption', say('SPEED'), 'start', leftCol);
+    withUnit(lx, 44, 'big', speed, speedUnit, 'start', leftCol);
     if (m.height) {
       const low = m.gauge.gearUpLow;
-      text(lx, 70, 'caption', m.height.radar ? say('R-ALT') : say('ALT'));
-      withUnit(lx, 95, 'big-ish' + (low ? ' warn' : ''), QwMfd.heightText(m.height.metres), m.height.metres >= 1000 ? 'km' : 'm');
+      text(lx, 70, 'caption', m.height.radar ? say('R-ALT') : say('ALT'), 'start', leftCol);
+      withUnit(lx, 95, 'big-ish' + (low ? ' warn' : ''), QwMfd.heightText(m.height.metres), QwMfd.heightUnit(m.height.metres), 'start', leftCol);
       const sinking = m.height.radar && m.climb < -5 && m.height.metres < 300;
-      text(lx, 120, 'caption', say('CLIMB'));
-      withUnit(lx, 145, 'big-ish' + (sinking ? ' warn' : ''), signed(m.climb || 0), 'm/s');
+      text(lx, 120, 'caption', say('CLIMB'), 'start', leftCol);
+      withUnit(lx, 145, 'big-ish' + (sinking ? ' warn' : ''), signed(m.climb || 0), 'm/s', 'start', leftCol);
     } else if (m.drive) {
-      text(lx, 70, 'caption', say('QUANTUM'));
-      text(lx, 93, 'mid' + (m.drive.word === say('READY') ? ' lit' : m.drive.word === say('OFF') ? ' dim-text' : ''), m.drive.word);
-      if (m.drive.destination) text(lx, 112, 'caption lit', fitText('→ ' + m.drive.destination, 14));
+      text(lx, 70, 'caption', say('QUANTUM'), 'start', leftCol);
+      text(lx, 93, 'mid' + (m.drive.word === say('READY') ? ' lit' : m.drive.word === say('OFF') ? ' dim-text' : ''), m.drive.word, 'start', leftCol);
+      if (m.drive.destination) text(lx, 112, 'caption lit', fitText('→ ' + m.drive.destination, 14), 'start', leftCol);
       const left = [m.drive.distance, m.drive.eta && say('ETA {t}', { t: m.drive.eta })].filter(Boolean);
-      left.forEach((line, i) => text(lx, 129 + i * 16, 'scale', line));
-      if (!m.drive.destination && !left.length && m.drive.spool) text(lx, 112, 'scale', say('SPOOL {p}%', { p: m.drive.spool }));
+      left.forEach((line, i) => text(lx, 129 + i * 16, 'scale', line, 'start', leftCol));
+      if (!m.drive.destination && !left.length && m.drive.spool) text(lx, 112, 'scale', say('SPOOL {p}%', { p: m.drive.spool }), 'start', leftCol);
     }
 
     // Right: what the ship can still take.
     const rx = W - 8;
-    text(rx, 14, 'caption', say('SHIELDS'), 'end');
-    if (sh.powered === false) text(rx, 39, 'big-ish warn', say('OFF'), 'end');
-    else if (sh.level) text(rx, 39, 'big-ish' + shieldTone(sh.level.ratio), sh.level.text, 'end');
-    else text(rx, 36, 'scale', say('NOT SENT'), 'end');
+    text(rx, 14, 'caption', say('SHIELDS'), 'end', rightCol);
+    if (sh.powered === false) text(rx, 39, 'big-ish warn', say('OFF'), 'end', rightCol);
+    else if (sh.level) text(rx, 39, 'big-ish' + shieldTone(sh.level.ratio), sh.level.text, 'end', rightCol);
+    else text(rx, 36, 'scale', say('NOT SENT'), 'end', rightCol);
     // Each face by its initial, the figure toned as its arc is.
     const faceRows = named.length === 4 ? [['front', 'back'], ['left', 'right']] : named.length === 2 ? [['front', 'back']] : [];
     const byName = Object.fromEntries(named.map(f => [f.name, f]));
     faceRows.forEach((row, i) => {
-      const line = text(rx, 56 + i * 14, 'face-figures', '', 'end');
+      const line = text(rx, 56 + i * 14, 'face-figures', '', 'end', rightCol);
       row.forEach((name, j) => {
         svgPart(line, 'tspan', { class: 'face-initial', dx: j ? 8 : 0 }, say(SHIELD_INITIAL[name]) + ' ');
         svgPart(line, 'tspan', { class: 'face-figure' + shieldTone(byName[name].ratio) }, byName[name].text.replace('%', ''));
       });
     });
-    text(rx, 98, 'caption', say('HULL'), 'end');
-    if (m.hull) text(rx, 123, 'big-ish' + (m.hull.level === 'danger' ? ' danger' : m.hull.level === 'warn' ? ' warn' : ''), m.hull.text, 'end');
-    else text(rx, 120, 'scale', say('NOT SENT'), 'end');
+    text(rx, 98, 'caption', say('HULL'), 'end', rightCol);
+    if (m.hull) text(rx, 123, 'big-ish' + (m.hull.level === 'danger' ? ' danger' : m.hull.level === 'warn' ? ' warn' : ''), m.hull.text, 'end', rightCol);
+    else text(rx, 120, 'scale', say('NOT SENT'), 'end', rightCol);
     (m.counts || []).slice(0, 2).forEach((c, i) => {
-      const line = text(rx, 150 + i * 17, 'mid' + (c.warn ? ' warn' : ''), '', 'end');
+      const line = text(rx, 150 + i * 17, 'mid' + (c.warn ? ' warn' : ''), '', 'end', rightCol);
       svgPart(line, 'tspan', { class: 'count-label' }, c.label + ' ');
       svgPart(line, 'tspan', {}, c.value);
     });
@@ -286,7 +295,7 @@ window.QwMfdDraw = (() => {
     svgPart(svg, 'rect', { x: x + 3, y: y(km), width: w - 6, height: bottom - y(km), class: 'column' });
     const sy = Math.max(top + 4, y(km)), sx = x + w / 2;
     svgPart(svg, 'path', { d: `M${sx - 15} ${sy}h26l5 -4h-8l-4 -4h-12z`, class: 'craft' });
-    svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: 'mid' }, `${QwMfd.heightText(high.metres)} km`);
+    svgPart(svg, 'text', { x: x + w + 10, y: sy + 4, class: 'mid' }, `${QwMfd.heightText(high.metres)} ${QwMfd.heightUnit(high.metres)}`);
   }
 
   /* SHIELDS (1.2.106, 1.4.15): the ship from above with its side faces, and

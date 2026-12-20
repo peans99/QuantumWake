@@ -857,11 +857,18 @@ window.QwMfd = (() => {
   const flyIsBody = t => bodyWanted(t) || downedWanted(t);
 
   /* Landing from the game's telemetry (1.2.77). The surface instruments are
-     only there near a planet: in space radar altitude is float.MaxValue, the
-     stream's "no reading", and heading and vertical speed stop arriving
-     (docs/telemetry.md). So a radar altitude that is a real number is what
-     says the ground is close. */
-  const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38;
+     only there near a planet, and away from one radar altitude is a number
+     that is not a height (docs/telemetry.md). The first real 5.0 evening
+     (2026-12-20, 31,799 frames in a ship) sent it in every frame: 12,943
+     times float.MaxValue, 4,779 times about 5.946e10 m (59 million km, a
+     distance to nothing the pilot could land on), and otherwise a height
+     from 0.66 m to 22.6 km, with a single frame of 127 km. Nothing came
+     between 127 km and 59 million km. So a radar altitude is a height only
+     under RADAR_CEILING: 250 km, the top of the high tape's largest scale,
+     so every height kept is one the tape can draw - ten times the highest
+     steady reading, and five orders of magnitude under the smallest
+     "no ground". The height above sea level is left as sent. */
+  const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38, RADAR_CEILING = 250e3;
   const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
   /* Which live feed a menu legend depends on, and whether it is coming in:
      'on', 'off', or null for a page that reads the logs and has no feed to
@@ -905,9 +912,10 @@ window.QwMfd = (() => {
     const radar = v['vehicle.state.flight.instruments.radar_altitude'];
     const altitude = v['vehicle.state.flight.instruments.altitude'];
     return {
-      radar: typeof radar === 'number' && radar < NO_READING ? radar : null,
-      // Height above sea level: every recording so far sent "no reading"
-      // here, so it is drawn only when the radar has none and this has one.
+      radar: typeof radar === 'number' && radar < RADAR_CEILING ? radar : null,
+      // Height above sea level: drawn only when the radar has none and this
+      // has one. The real stream sent it in 9,610 of 31,799 frames, from
+      // 1.1 to 32 km, and left it out the rest of the time.
       altitude: typeof altitude === 'number' && altitude < NO_READING ? altitude : null,
       // proto3 leaves a zero out: a missing climb rate near the ground is level.
       climb: Number(v['vehicle.state.flight.instruments.vertical_speed_indicator']) || 0,
@@ -1054,7 +1062,24 @@ window.QwMfd = (() => {
      something near the ground; up there the question is how high. */
   const HIGH_SCALES = [5, 10, 25, 50, 100, 250];
   const highScale = metres => HIGH_SCALES.find(km => metres / 1000 <= km * .92) || HIGH_SCALES[HIGH_SCALES.length - 1];
-  const heightText = metres => metres >= 1000 ? `${(metres / 1000).toFixed(metres < 10000 ? 2 : 1)}` : String(Math.round(metres));
+  /* A height as a figure and the unit it is in, never more than five
+     characters whatever arrives: the figure "59462263.0 km" that filled the
+     MFD on the first real 5.0 evening came from a formatter that only knew
+     metres and kilometres. A height above sea level is not capped (the game
+     has only ever sent 1.1 to 32 km), so the larger units are there for it. */
+  const heightParts = metres => {
+    const m = Number(metres);
+    if (!Number.isFinite(m)) return ['—', ''];
+    const a = Math.abs(m), sign = m < 0 ? '−' : '';
+    if (a < 999.5) return [String(Math.round(m)), 'm'];
+    if (a < 9999.5) return [sign + (a / 1e3).toFixed(2), 'km'];
+    if (a < 999950) return [sign + (a / 1e3).toFixed(1), 'km'];
+    if (a < 999950e3) return [sign + (a / 1e6).toFixed(1), 'Mm'];
+    if (a < 999950e6) return [sign + (a / 1e9).toFixed(1), 'Gm'];
+    return [sign + '>999', 'Gm'];
+  };
+  const heightText = metres => heightParts(metres)[0];
+  const heightUnit = metres => heightParts(metres)[1];
   const GUN_RANK = { off: 0, powered: 1, ready: 2 };
   const LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
   // Systems with no button of their own: an off one is news worth a line.
@@ -1295,7 +1320,7 @@ window.QwMfd = (() => {
         modes,
         tiles: [
           { label: say('SPEED'), value: String(Math.round(l.speed)), unit: 'm/s' },
-          { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : l.radar >= 1000 ? 'km' : 'm' },
+          { label: say('RADAR ALT'), value: l.radar === null ? '—' : heightText(l.radar), unit: l.radar === null ? '' : heightUnit(l.radar) },
           { label: say('V/S'), value: l.radar === null ? '—' : `${l.climb > 0 ? '+' : ''}${l.climb.toFixed(1)}`, unit: l.radar === null ? '' : 'm/s' },
           { label: 'G', value: g.toFixed(1), unit: '' },
         ],
@@ -2654,7 +2679,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { motion, flightStep, flightIdle, flightAlerts, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { motion, flightStep, flightIdle, flightAlerts, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

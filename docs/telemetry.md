@@ -358,6 +358,26 @@ Orbituary). The game closed during the last piece, which got no frames.
   and the outside temperature stayed 21 °C, as every seat was in a hangar or
   a station's air. Health dipped once to 98.954.
 
+**On Star Citizen 5.0**, the app's own recording of 2026-12-20 from 02:19 to
+04:14 UTC (the pilot's evening of 19 December): 132,775 frames, 31,799 of them
+in a ship, an RSI Constellation Mk V Centaurus, from 03:04 to 04:10.
+
+- **Radar altitude is always sent, and is not always a height.** It came in
+  all 31,799 in-ship frames: float.MaxValue in 12,943, about 5.946×10¹⁰ m
+  (59 million km, slowly changing) in 4,779, and a height from 0.66 m to
+  22.6 km in the rest, with one frame of 127 km. Nothing came between 127 km
+  and 59 million km. The 4.10.3 recording above had only ever shown the
+  float.MaxValue marker, so the pages took that as the only "no ground" and
+  printed "59462263.0 km". Since 1.4.20 a radar altitude is a height only
+  under 250 km (`RADAR_CEILING` in `web/mfd-core.js`, and the deck's key):
+  the top of the high tape's largest scale, ten times the highest steady
+  reading, five orders of magnitude under the smallest marker. The marker
+  also came near the ground: twice in 65 minutes, for 0.16 s and 1.15 s,
+  while flying 300 to 500 m over a surface, so the height can blink out for
+  a second on an approach.
+- **Height above sea level** (`altitude`) came in 9,610 frames, from 1.1 to
+  32 km, and was left out of the rest: it is no longer always the marker.
+
 **Connections**: each probe shows up in the log as `Client connected (id=N)`.
 A client that goes away is only noticed when there is a frame to send: both
 menu-time probes were logged as disconnected at the moment the player spawned,

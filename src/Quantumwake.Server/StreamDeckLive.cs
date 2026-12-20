@@ -205,7 +205,17 @@ public sealed class StreamDeckLive
     private static double Scale(double value, params double[] scales) =>
         scales.FirstOrDefault(s => Math.Abs(value) < s * .92, scales[^1]);
 
-    private static string Distance(double metres) => metres >= 1e9 ? (metres / 1e9).ToString("0.00", CultureInfo.InvariantCulture) + " Gm"
+    /// <summary>
+    /// A radar altitude at or above this is "no ground", not a height. The
+    /// first real 5.0 evening (2026-12-20) sent float.MaxValue in 12,943
+    /// frames and about 5.946e10 m in 4,779: the key read "59.46 Gm" there.
+    /// Its real heights reached 22.6 km (one frame of 127 km), so the
+    /// ceiling is the MFD's own, 250 km (web/mfd-core.js RADAR_CEILING).
+    /// </summary>
+    internal const double RadarCeilingMetres = 250_000;
+
+    // Capped, so no figure the game sends can run off a key.
+    private static string Distance(double metres) => metres >= 999.5e9 ? ">999 Gm" : metres >= 1e9 ? (metres / 1e9).ToString("0.00", CultureInfo.InvariantCulture) + " Gm"
         : metres >= 1e6 ? (metres / 1e6).ToString("0.0", CultureInfo.InvariantCulture) + " Mm"
         : metres >= 10_000 ? Whole(metres / 1000) + " km"
         : metres >= 1000 ? (metres / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " km" : Whole(metres) + " m";
@@ -267,7 +277,7 @@ public sealed class StreamDeckLive
             r => Gauge(r, "Altitude", Instruments + ".altitude", v => new LiveFace("ALTITUDE", Distance(v), Number: v))),
         new(new("radar-altitude", "Radar altitude", "gauge", "bar", "spaceship_movement/v_toggle_landing_system", "gear",
                 "Height above the ground, the bar to 1 km; NO GROUND out of range. Pressed, the landing gear."),
-            r => Gauge(r, "Radar altitude", Instruments + ".radar_altitude", v => v >= float.MaxValue / 2
+            r => Gauge(r, "Radar altitude", Instruments + ".radar_altitude", v => v >= RadarCeilingMetres
                 ? new LiveFace("RADAR ALT", "NO GROUND")
                 : new LiveFace("RADAR ALT", Distance(v), Ratio: Math.Clamp(v / 1000, 0, 1), Number: v))),
         new(new("vertical-speed", "Vertical speed", "gauge", "number", null, "flight", "Climb or sink in m/s."),

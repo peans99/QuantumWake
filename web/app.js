@@ -42768,7 +42768,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     const high = fly.gauge.high;
     if (radar !== null || high) {
       const metres = radar !== null ? radar : high.metres;
-      tiles.push({ id: 'altitude', label: tx('Altitude'), value: QwMfd.heightText(metres), unit: metres >= 1000 ? 'km' : 'm',
+      tiles.push({ id: 'altitude', label: tx('Altitude'), value: QwMfd.heightText(metres), unit: QwMfd.heightUnit(metres),
         ratio: metres <= QwMfd.ALT_TOP ? QwMfd.altitudeAt(metres) : Math.min(1, metres / (high.scale * 1000)),
         ticks: metres <= QwMfd.ALT_TOP ? ['0', '30', '1 km'] : ['0', '', `${fmtInt(high.scale)} km`],
         tone: fly.gauge.gearUpLow ? 'warn' : null, note: radar !== null ? tx('RADAR') : tx('SEA LEVEL'), source: 'telemetry' });

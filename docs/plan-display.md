@@ -45,7 +45,8 @@ false or a zero, so an absent field is treated as unknown, never as off.
    engine glow, a boost flare, climb chevrons. No pitch or roll: the stream
    does not send them.
 2. **Flight**, left: speed (with landed, modes and the gear under it), radar
-   altitude and climb when a height is sent.
+   altitude and climb when a height is sent (a radar altitude past 250 km is no
+   height: docs/mfd-mode.md, "No ground on 5.0").
 3. **Protection**, right: shield level and each face by its initial, hull,
    decoys and noise.
 4. **Fuel**, under: boost, hydrogen, quantum fuel (guns ready in its place in

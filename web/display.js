@@ -125,7 +125,7 @@ function flightColumn(f) {
   out.push(reading(sayd('Speed'), speed, unit, 'lead', state.join(' · ') || null));
   if (f.height) {
     const low = f.gauge.gearUpLow;
-    out.push(reading(f.height.radar ? sayd('Radar altitude') : sayd('Altitude'), QwMfd.heightText(f.height.metres), f.height.metres >= 1000 ? 'km' : 'm', low ? 'warn' : ''));
+    out.push(reading(f.height.radar ? sayd('Radar altitude') : sayd('Altitude'), QwMfd.heightText(f.height.metres), QwMfd.heightUnit(f.height.metres), low ? 'warn' : ''));
     const sinking = f.height.radar && f.climb < -5 && f.height.metres < 300;
     out.push(reading(sayd('Climb'), signed(f.climb || 0), 'm/s', sinking ? 'warn' : ''));
   } else if (f.drive) {

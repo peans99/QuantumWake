@@ -450,8 +450,15 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.19
+### 1.4.20
 
+- **Radar altitude no longer fills the screen far from a planet.** Star
+  Citizen 5.0 sends a radar altitude all the time, and away from a surface
+  it is a huge number (on the first real evening, 59 million km) rather than
+  "no ground". The MFD's FLIGHT page, the cockpit display, the Now page and
+  the Stream Deck key printed it as "59462263.0 km". Now anything past
+  250 km counts as no ground: the height disappears and, in space, the
+  quantum drive takes its place, as designed. Heights always fit their cell.
 - **The overlay catches up with the Now page.** The tracked contract and
   the gauges are now cards you can tick on their own, and Tonight so far,
   Money tonight and Performance can be added to the overlay too (they start
