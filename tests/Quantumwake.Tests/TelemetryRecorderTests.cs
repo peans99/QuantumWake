@@ -163,7 +163,13 @@ public sealed class TelemetryRecorderTests : IDisposable
         recorder.Switch(false);
 
         using (File.Open(Path.Combine(recorder.Folder, finished), FileMode.Open, FileAccess.Read, FileShare.Read))
-            Assert.False(recorder.Delete(finished));
+        {
+            // Only Windows holds a file its reader has open; elsewhere it is
+            // simply deleted, and the point is that neither way throws.
+            var deleted = recorder.Delete(finished);
+            if (!OperatingSystem.IsWindows()) return;
+            Assert.False(deleted);
+        }
         Assert.Single(recorder.State().Files);
         Assert.True(recorder.Delete(finished));
     }

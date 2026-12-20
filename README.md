@@ -450,7 +450,7 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.57
+### 1.4.58
 
 Everything since 1.3.65, for Star Citizen 5.0 with Game Telemetry on: a new Now page you can lay out yourself, a cockpit display for a second screen or a tablet, an Actions page to press from a tablet, Stream Deck keys the game presses itself, folders and suggested sets for the deck, the evening told as a story, and warnings read from your instruments, "Pull up" among them. After updating, the app reads your stored sessions again once. Not yet tried in the game itself: the see-through display, "Pull up" in a real dive, and the suggested sets and folders on a real Stream Deck.
 
