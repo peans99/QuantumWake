@@ -32,16 +32,51 @@ public sealed class StreamDeckSectionsTests
     }
 
     [Fact]
-    public void Three_suggestions_each_unlike_the_others_and_each_with_a_reason()
+    public void Five_suggestions_each_unlike_the_others_and_each_with_a_reason()
     {
         var suggestions = StreamDeckSections.Resolve(Presets());
-        Assert.Equal(["run", "fight", "essentials"], suggestions.Select(s => s.Id));
+        Assert.Equal(["run", "fight", "essentials", "mining", "salvage"], suggestions.Select(s => s.Id));
         Assert.All(suggestions, s => Assert.False(string.IsNullOrWhiteSpace(s.Why)));
         // No two group the keys the same way.
         var shapes = suggestions.Select(s => string.Join("|", s.Sections.Select(x => x.Name))).ToList();
         Assert.Equal(shapes.Count, shapes.Distinct().Count());
         // Dogfight keeps the two folders laid out as the game's own screens.
         Assert.Equal(["Power", "Shields"], suggestions.Single(s => s.Id == "fight").Keep);
+    }
+
+    [Fact]
+    public void The_mining_and_salvage_runs_are_whole_jobs_and_say_where_they_come_from()
+    {
+        // Every preset given a key, as an install where all of them are bound.
+        var commands = Presets().Select(c => c with { Key = "n", Problem = null }).ToList();
+        var suggestions = StreamDeckSections.Resolve(commands);
+        foreach (var (id, folder, mode, work) in new[]
+        {
+            ("mining", "Mining", "preset/Mining/mining_mode", new[] { "preset/Mining/mining_fire", "preset/Mining/mining_power_up", "preset/Mining/mining_mod1" }),
+            ("salvage", "Salvage", "preset/Salvage/salvage_mode", new[] { "preset/Salvage/salvage_fire_left", "preset/Salvage/salvage_fire_fracture", "preset/Tractor Beam/ship_distance_up" }),
+        })
+        {
+            var run = suggestions.Single(s => s.Id == id);
+            var keys = run.Sections.SelectMany(s => s.Keys!).ToList();
+            // From arriving to selling: the mode, scanning and ping, the tools, the trip out, and the readings.
+            Assert.Contains(mode, keys);
+            Assert.Contains($"preset/{folder}/scan_mode", keys);
+            Assert.Contains($"preset/{folder}/ping", keys);
+            Assert.Contains("preset/Scan/scan", keys);
+            Assert.Subset(keys.ToHashSet(), work.ToHashSet());
+            Assert.Contains("preset/Ship & Utilities/quantum", keys);
+            Assert.Contains("live/modes", keys);
+            Assert.Contains("live/balance", keys);
+            // Not one of the app's own folder kept whole: the job's own folders hold it all.
+            Assert.Empty(run.Keep);
+            // The mode folder follows the game's operator mode, the scanning one the scan mode.
+            Assert.Contains(run.Sections, s => s.Follow!.Contains(id) && s.Keys!.Contains(mode));
+            Assert.Contains(run.Sections, s => s.Follow!.Contains("scan"));
+            // Each folder fits a 15-key page beside Back.
+            Assert.All(run.Sections, s => Assert.InRange(s.Keys!.Count, 1, 14));
+            // Honest about where it comes from: not his history, the game's commands.
+            Assert.Contains("not from your own trips", run.Why);
+        }
     }
 
     [Fact]

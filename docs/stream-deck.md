@@ -872,6 +872,8 @@ under the pilot's own name.
 | Cargo run | Take-off & landing · Quantum · Cargo & doors · Trouble · On foot | the order a trip goes |
 | Dogfight | Fight · Survive · Fly, plus Power and Shields kept whole | targets, weapons, countermeasures, pips |
 | Essentials | Essentials (14 keys) · On foot (14 keys) | a 15-key deck or a phone, one page each |
+| Mining run (1.4.44) | Prospect · Laser · Fly & sell | finding a rock, cracking it, taking the load to sell |
+| Salvage run (1.4.44) | Find a wreck · Scrape · Fracture & tractor · Haul & sell | finding a wreck, stripping it, taking the load to sell |
 
 **Why these three, from this install** (a copy of the data, 20 Dec):
 - *Cargo run.* Hauling is most of the history. Of 359 game logs, the 15
@@ -887,10 +889,43 @@ under the pilot's own name.
   page. On the same evening about 67 minutes were on foot against about
   38 seated as pilot. The default deck has no on-foot folder at all; only
   Follow Me holds those keys.
-- *Dropped:* a miner's and a salvager's set. No MINING or SALVAGE operator
-  mode was seen that evening, and none of the 15 commonest contracts is
-  either. A pure *phase of flight* set was dropped because Cargo run already
-  is one.
+- *Left out at first:* a miner's and a salvager's set, since nothing in this
+  install's history shows either job. No MINING or SALVAGE operator mode was
+  seen that evening, and none of the 15 commonest contracts is either. A
+  pure *phase of flight* set was dropped because Cargo run already is one.
+
+**Mining run and Salvage run (1.4.44) do not come from his history.** He is
+not the only pilot the app has, and the game has a mode, commands and a
+scanner for each job, as the app has a Mining and a Salvage folder, Follow
+Me situations and the MFD's Mining page. So these two are built from the
+game's command set and the app's own folders, and the line under the picker
+says so ("not from your own trips"). Each runs from arriving to selling:
+
+| Folder | Keys | Follows |
+|---|---|---|
+| Prospect | Scan Mode, Ping, Scan, scan angle − / +, previous / next contact and tab, Lights; speed and radar altitude | scanning |
+| Laser | Mining Mode, Set Mining Operator Mode (the game runs it), Next Mode, laser on/off and type, laser power − / +, the three module slots and the permanent one; Modes and Warning lights | mining |
+| Fly & sell | Flight Ready, Power All, gear, Request Landing, Quantum Mode and Jump, Star Map, Exit Seat, Jettison Cargo; quantum fuel, hydrogen, hull and aUEC | flying |
+| Find a wreck | the Salvage folder's Scan Mode and Ping, Scan, angle, contacts, Lights; speed | scanning |
+| Scrape | Salvage Mode, Set Salvage Operator Mode, Next Mode, fire and focus left, right and all heads, gimbal and its reset, beam axis, beam spacing + / − (the game runs both); Modes | salvage |
+| Fracture & tractor | fire and focus fracture, fire and focus disintegrate, cycle structural modes, ship tractor in / out, hand tractor in / out, rotate, detach; hull | |
+| Haul & sell | Doors, Flight Ready, Power All, gear, Request Landing, Quantum Mode and Jump, Star Map, Exit Seat; quantum fuel, hydrogen, ship status and aUEC | flying |
+
+- **The readings are what the deck has.** No live key reads a laser,
+  a rock or a salvage head: the 5.0 stream carries none of it, and the
+  MFD's fracture charge is read off the game's screen, not the telemetry
+  (`StreamDeckLive`). So the job's own reading is *Modes*, which shows the
+  operator mode (MINING, SALVAGE) the stream does send, with Warning lights
+  beside the laser for heat and power.
+- **Both kinds of mode key.** The toggle presses the pilot's key; *Set
+  Mining Operator Mode* has no default key, and the game runs it (1.3.54).
+  On this install the toggles have no binding, so each set has one key off
+  the deck and greyed on the Actions page, and the Set key stands in for it.
+- **Against this install's bindings** (a copy of the data, 2026-12-20):
+  Mining run resolves to 3 folders and 38 keys, 8 of them readings, and
+  37 can be pressed; Salvage run to 4 folders and 48 keys, 7 readings, 47
+  pressable. The game runs 18 and 25 of them. Every folder fits a 15-key
+  page beside Back (14 at most).
 
 **What a suggestion is** (`integrations/streamdeck/sections.json`): rules,
 not today's list. A key is a preset id, a game action (`actionmap/name`,

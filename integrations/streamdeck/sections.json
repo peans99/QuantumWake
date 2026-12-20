@@ -79,6 +79,52 @@
           "player/weapon_change_firemode", "player/downedRevivalRequest", "live/health", "live/oxygen" ] }
       ],
       "keep": []
+    },
+    {
+      "id": "mining",
+      "name": "Mining run",
+      "why": "From the game's mining commands and the app's Mining folder, not from your own trips: find a rock with scan and ping, work it with the laser, its power and modules, then fly the load out to sell.",
+      "sections": [
+        { "name": "Prospect", "look": "scan", "follow": ["scan"], "keys": [
+          "preset/Mining/scan_mode", "preset/Mining/ping", "preset/Scan/scan", "preset/Scan/angle_down", "preset/Scan/angle_up",
+          "preset/Scan/prev_contact", "preset/Scan/next_contact", "preset/Scan/prev_tab", "preset/Scan/next_tab", "preset/Mining/lights",
+          "live/speed", "live/radar-altitude" ] },
+        { "name": "Laser", "look": "mining", "follow": ["mining"], "keys": [
+          "preset/Mining/mining_mode", "seat_general/v_set_mining_mode", "preset/Mining/next_mode", "preset/Mining/mining_fire",
+          "preset/Mining/mining_switch", "preset/Mining/mining_power_down", "preset/Mining/mining_power_up", "preset/Mining/mining_perm",
+          "preset/Mining/mining_mod1", "preset/Mining/mining_mod2", "preset/Mining/mining_mod3", "live/modes", "live/annunciator" ] },
+        { "name": "Fly & sell", "look": "flight", "follow": ["flight"], "keys": [
+          "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc", "preset/Flight/quantum_mode",
+          "preset/Ship & Utilities/quantum", "preset/Ship & Utilities/starmap", "preset/Flight/exit_seat", "preset/Mining/jettison",
+          "live/quantum-fuel", "live/hydrogen", "live/hull", "live/balance" ] }
+      ],
+      "keep": []
+    },
+    {
+      "id": "salvage",
+      "name": "Salvage run",
+      "why": "From the game's salvage commands and the app's Salvage folder, not from your own trips: find a wreck, scrape its hull with the heads, take it apart with fracture and the tractor beam, then fly the load out to sell.",
+      "sections": [
+        { "name": "Find a wreck", "look": "scan", "follow": ["scan"], "keys": [
+          "preset/Salvage/scan_mode", "preset/Salvage/ping", "preset/Scan/scan", "preset/Scan/angle_down", "preset/Scan/angle_up",
+          "preset/Scan/prev_contact", "preset/Scan/next_contact", "preset/Ship & Utilities/lights", "live/speed" ] },
+        { "name": "Scrape", "look": "salvage", "follow": ["salvage"], "keys": [
+          "preset/Salvage/salvage_mode", "seat_general/v_set_salvage_mode", "preset/Salvage/next_mode", "preset/Salvage/salvage_fire_left",
+          "preset/Salvage/salvage_fire_right", "preset/Salvage/salvage_focus_all", "preset/Salvage/salvage_focus_left",
+          "preset/Salvage/salvage_focus_right", "preset/Salvage/salvage_gimbal", "preset/Salvage/salvage_gimbal_reset",
+          "preset/Salvage/salvage_beam_axis", "spaceship_salvage/v_salvage_increase_beam_spacing",
+          "spaceship_salvage/v_salvage_decrease_beam_spacing", "live/modes" ] },
+        { "name": "Fracture & tractor", "look": "tractor", "keys": [
+          "preset/Salvage/salvage_fire_fracture", "preset/Salvage/salvage_focus_fracture", "preset/Salvage/salvage_fire_disint",
+          "spaceship_salvage/v_salvage_focus_disintegrate", "spaceship_salvage/v_salvage_cycle_modifiers_structural",
+          "preset/Tractor Beam/ship_distance_down", "preset/Tractor Beam/ship_distance_up", "preset/Tractor Beam/distance_down",
+          "preset/Tractor Beam/distance_up", "preset/Tractor Beam/rotate", "preset/Tractor Beam/detach", "live/hull" ] },
+        { "name": "Haul & sell", "look": "door", "follow": ["flight"], "keys": [
+          "preset/Doors/toggle", "preset/Flight/flight_ready", "preset/Flight/power", "preset/Flight/gear", "preset/Flight/atc",
+          "preset/Flight/quantum_mode", "preset/Ship & Utilities/quantum", "preset/Ship & Utilities/starmap", "preset/Flight/exit_seat",
+          "live/quantum-fuel", "live/hydrogen", "live/status", "live/balance" ] }
+      ],
+      "keep": []
     }
   ]
 }

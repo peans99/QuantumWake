@@ -45033,6 +45033,18 @@ function actionDeckShown(decks, state = actionsState) {
   return ids[0] || null;
 }
 
+/**
+ * A command picked from the whole catalogue presses its own action: only a
+ * preset or a live key names another one. Without this every catalogue key
+ * on the page was greyed - the On foot deck's helmet, flashlight and
+ * holster, and the Mining run's Set Mining Operator Mode - though the game
+ * runs them by the same id (1.4.44).
+ */
+function actionsPressable(data) {
+  if (!Array.isArray(data?.commands)) return data;
+  return { ...data, commands: data.commands.map((c) => (c.action || c.preset || c.live ? c : { ...c, action: c.id })) };
+}
+
 /** A key's lamp: on, off or moving from the stream, or null where the game says nothing of it. */
 function actionLamp(command, state = actionsState) {
   return (command.action && state?.lit?.[command.action]) || null;
@@ -45041,7 +45053,7 @@ function actionLamp(command, state = actionsState) {
 async function loadActions() {
   loadActionsTablets().catch(() => {});
   try {
-    actionsData = await getJson('/api/streamdeck');
+    actionsData = actionsPressable(await getJson('/api/streamdeck'));
   } catch {
     actionsData = null;
     actionsNote = { tone: 'warn', text: tx('The key bindings could not be read. Open the game once so it writes them, then come back.') };
@@ -45260,7 +45272,9 @@ $('#actions-picker')?.addEventListener('click', (event) => {
 
 function actionKeyNode(command) {
   // A folder of the pilot's (1.4.39): a key that opens it, never a press.
-  if (command.folder) {
+  // Only the page's own folder keys say true: a catalogue command's folder
+  // is the deck folder it joins, a name, and it drew as a folder that opened nothing.
+  if (command.folder === true) {
     const key = el('button', 'actions-key actions-folder');
     key.type = 'button';
     key.dataset.openDeck = command.id;
@@ -45716,7 +45730,7 @@ function actionGridNode(deck, grid) {
   head.append(el('span', null, deck.title));
   const byId = new Map((actionsData?.commands || []).map((c) => [c.id, c]));
   for (const panel of deck.panels || []) for (const c of panel.commands || []) byId.set(c.id, c);
-  const commands = grid.cells.map((id) => byId.get(id)).filter((c) => c && !c.folder);
+  const commands = grid.cells.map((id) => byId.get(id)).filter((c) => c && c.folder !== true);
   const usable = commands.filter((c) => !c.problem).length;
   if (!arranging && usable < commands.length) head.append(el('em', null, tx('{count} without a key', { count: commands.length - usable })));
   if (!arranging && deck.id === 'mine') {

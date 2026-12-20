@@ -592,8 +592,10 @@ arranging so there is somewhere to move a key to.
 ### Suggested layouts (1.4.39)
 
 The layout picker offers **Suggested by Quantum Wake** between *Quantum
-Wake's* and the pilot's own: Cargo run, Dogfight and Essentials. They are
-the same three as on the Stream Deck page, read from the same
+Wake's* and the pilot's own: Cargo run, Dogfight and Essentials, and since
+1.4.44 Mining run and Salvage run, which come from the game's commands rather
+than from this install's history. They are the same five as on the Stream
+Deck page, read from the same
 `/api/streamdeck` answer (docs/stream-deck.md, *Suggested groupings*), so the
 two cannot drift.
 
@@ -602,9 +604,17 @@ two cannot drift.
   *Your keys*. A key in one of its folders is not also in its own deck.
 - **Following** opens the folder that follows the situation first: Cargo
   run's *Take-off & landing* while flying, its *Trouble* in a fight, *On foot*
-  on foot. The pips lead a folder that follows a fight, as they lead Combat.
+  on foot; Mining run's *Laser* in mining mode and *Prospect* while scanning. The pips lead a folder that follows a fight, as they lead Combat.
 - **Live readings** in a folder draw as the deck's live key does, from the
   same face in `/api/streamdeck/state`. One with an action presses it.
+- **A command from the game's whole catalogue presses its own id**
+  (`actionsPressable`, 1.4.44). `/api/streamdeck` names an `action` only for
+  a preset or a live key, so until 1.4.44 every catalogue key was greyed: on
+  this install 11 of the 13 keys of Quantum Wake's own On foot deck
+  (flashlight, helmet, holster, the weapon slots and the rest, each with a
+  key bound). The other two, mobiGlas and Star Map, and the Mining run's Set
+  Mining Operator Mode carry the deck folder they join in `folder`, and drew
+  as folder keys that opened nothing; a folder key is now only `folder: true`.
 - **Arranging one** never changes it. The name box starts as "My Dogfight",
   a suggestion's own name is refused, and what is saved carries the folders,
   the kept list and where it came from (`ActionLayout.Sections`, `Keep`,
