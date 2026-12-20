@@ -44105,6 +44105,10 @@ function initNowLayouts() {
 let nowTonightBook = null;
 let nowTonightEvening = null;
 let nowTonightOpen = false;
+/* Legs or Story (1.4.47): how this browser reads the card. Legs unless it chose otherwise. */
+const TONIGHT_TELLING_KEY = 'qw-tonight-telling';
+let nowTonightTelling = 'legs';
+try { if (localStorage.getItem(TONIGHT_TELLING_KEY) === 'story') nowTonightTelling = 'story'; } catch { /* optional */ }
 let nowMoneyPicture = null;
 let nowRightLoadedAt = 0;
 
@@ -44427,7 +44431,10 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
   let servers = 0;
   const legs = stints.map((x, n) => {
     const said = [];
-    const say = (t, text, tone = null) => { if (text) said.push({ t, text, tone }); };
+    // Every sentence is written once for the legs and, where it reads
+    // differently in a paragraph, once for the prose (1.4.47), from the same
+    // values in the same place: the two readings cannot say different things.
+    const say = (t, text, tone = null, prose = null, money = false) => { if (text) said.push({ t, text, tone, prose, money }); };
     const where = placeAt(x.from + 1), there = placeAt(x.to);
     const last = n === stints.length - 1;
     const end = last ? (live ? now : lastAt) : stints[n + 1].from;
@@ -44467,12 +44474,21 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
       const via = c.dests.slice(0, -1).filter((d) => d !== from);
       const span = storySpan((reached ? reached.t : c.end) - c.start);
       const arrived = !!reached;
-      say(c.start, c.open ? tx('Quantum from {from} towards {to}, still in quantum when the record ends.', { from, to: to || tx('no destination named') })
-        : arrived ? (via.length ? tx('Quantum from {from} to {to} by way of {via}, {span} from aligning to arriving.', { from, to, via: storyList(via), span })
-          : tx('Quantum from {from} to {to}, {span} from aligning to arriving.', { from, to, span }))
-        : to ? tx('Quantum from {from} for {to}, out after {span} in {out}.', { from, to, span, out: storyHere(out) || tx('an unnamed place') })
-          : storyHere(out) && storyHere(out) !== from ? tx('Quantum from {from} with no destination named, out after {span} at {out}.', { from, span, out: storyHere(out) })
-            : tx('Quantum from {from} with no destination named, out after {span} still in {out}.', { from, span, out: storyHere(out) || from }));
+      const words = { from, to: to || tx('no destination named'), via: storyList(via), span, out: storyHere(out) || tx('an unnamed place') };
+      const moved = storyHere(out) && storyHere(out) !== from;
+      say(c.start, c.open ? tx('Quantum from {from} towards {to}, still in quantum when the record ends.', words)
+        : arrived ? (via.length ? tx('Quantum from {from} to {to} by way of {via}, {span} from aligning to arriving.', words)
+          : tx('Quantum from {from} to {to}, {span} from aligning to arriving.', words))
+        : to ? tx('Quantum from {from} for {to}, out after {span} in {out}.', words)
+          : moved ? tx('Quantum from {from} with no destination named, out after {span} at {out}.', words)
+            : tx('Quantum from {from} with no destination named, out after {span} still in {out}.', { ...words, out: storyHere(out) || from }),
+      null,
+      c.open ? tx('You jumped from {from} towards {to} and were still in quantum when the record ends.', words)
+        : arrived ? (via.length ? tx('You jumped from {from} to {to} by way of {via}: {span} from aligning to arriving.', words)
+          : tx('You jumped from {from} to {to}: {span} from aligning to arriving.', words))
+        : to ? tx('You set off from {from} for {to} and came out of quantum after {span} in {out}.', words)
+          : moved ? tx('You jumped from {from} with no destination named and came out after {span} at {out}.', words)
+            : tx('You jumped from {from} with no destination named and came out after {span}, still in {out}.', { ...words, out: storyHere(out) || from }));
     }
 
     // Warnings about being shot at, or anything flashing, with what was fired by the time they went out.
@@ -44496,16 +44512,22 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
       const decoys = shots.reduce((a, f) => a + f.decoys, 0), noise = shots.reduce((a, f) => a + f.noise, 0);
       const fired = [decoys ? txn(decoys, '{count} decoy', '{count} decoys') : null, noise ? txn(noise, '{count} noise', '{count} noise') : null].filter(Boolean);
       const after = shots.some((f) => f.t > m.end);
+      const lamps = storyList(names), time = clock(m.start), span = storySpan(m.end - m.start), where = near ? ` ${tx('by {place}', { place: near })}` : '';
       say(m.start, [
-        tx(names.length > 1 ? '{lamps} warnings at {time}' : '{lamps} warning at {time}', { lamps: storyList(names), time: clock(m.start) })
-          + (near ? ` ${tx('by {place}', { place: near })}` : '')
-          + (m.open ? '' : `, ${tx('for {span}', { span: storySpan(m.end - m.start) })}`),
+        tx(names.length > 1 ? '{lamps} warnings at {time}' : '{lamps} warning at {time}', { lamps, time })
+          + where
+          + (m.open ? '' : `, ${tx('for {span}', { span })}`),
         fired.length ? tx(after ? '{fired} fired within a few seconds of it' : '{fired} fired by the time it went out', { fired: storyList(fired) }) : null,
-      ].filter(Boolean).join('; ') + '.', 'warning');
+      ].filter(Boolean).join('; ') + '.', 'warning',
+      [
+        tx(names.length > 1 ? 'At {time}{where} {lamps} warnings came on' : 'At {time}{where} a {lamps} warning came on', { lamps: lamps.toLowerCase(), time, where: near ? `, ${tx('by {place}', { place: near })},` : '' })
+          + (m.open ? '' : ` ${tx('for {span}', { span })}`),
+        fired.length ? tx(after ? '{fired} were fired within a few seconds of it' : '{fired} were fired by the time it went out', { fired: storyList(fired) }) : null,
+      ].filter(Boolean).join('; ') + '.');
     }
     for (const f of x.fired.filter((f) => !firedWith.has(f))) {
-      const fired = [f.decoys ? txn(f.decoys, '{count} decoy', '{count} decoys') : null, f.noise ? txn(f.noise, '{count} noise', '{count} noise') : null].filter(Boolean);
-      say(f.t, tx('Fired {fired}.', { fired: storyList(fired) }));
+      const fired = storyList([f.decoys ? txn(f.decoys, '{count} decoy', '{count} decoys') : null, f.noise ? txn(f.noise, '{count} noise', '{count} noise') : null].filter(Boolean));
+      say(f.t, tx('Fired {fired}.', { fired }), null, tx(f.decoys + f.noise > 1 ? '{fired} were fired.' : '{fired} was fired.', { fired }));
     }
 
     // Modes worth a sentence, for as long as each lasted.
@@ -44516,7 +44538,11 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
       modeSpans[m.value] = modeSpans[m.value] || { t: m.t, ms: 0 };
       modeSpans[m.value].ms += stop - m.t;
     });
-    for (const [mode, span] of Object.entries(modeSpans)) if (span.ms >= 30000) say(span.t, tx('{doing} for {span}.', { doing: tx(STORY_MODES[mode]), span: storySpan(span.ms) }));
+    for (const [mode, span] of Object.entries(modeSpans)) {
+      if (span.ms < 30000) continue;
+      const doing = tx(STORY_MODES[mode]);
+      say(span.t, tx('{doing} for {span}.', { doing, span: storySpan(span.ms) }), null, tx('You were {doing} for {span}.', { doing: doing.toLowerCase(), span: storySpan(span.ms) }));
+    }
 
     // The game's events, unless the log says the same thing with more.
     for (const ev of x.events) {
@@ -44536,8 +44562,10 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
     // Out of the seat and back, inside one flight.
     if (x.outs?.length) {
       const total = x.outs.reduce((a, o) => a + (o.to - o.from), 0);
-      say(x.outs[0].from, tx(x.outs.length > 1 ? 'Out of the seat {count} times, {span} in all{eva}.' : 'Out of the seat once, for {span}{eva}.',
-        { count: x.outs.length, span: storySpan(total), eva: x.outs.some((o) => o.eva) ? tx(', on EVA') : '' }));
+      const words = { count: x.outs.length, span: storySpan(total), eva: x.outs.some((o) => o.eva) ? tx(', on EVA') : '' };
+      say(x.outs[0].from, tx(x.outs.length > 1 ? 'Out of the seat {count} times, {span} in all{eva}.' : 'Out of the seat once, for {span}{eva}.', words), null,
+        tx(x.outs.length > 1 ? 'You were out of the seat {count} times, {span} in all{eva}.' : 'You were out of the seat once, for {span}{eva}.',
+          { ...words, eva: words.eva && x.outs.length > 1 ? tx(', some of it on EVA') : words.eva }));
     }
     // Vehicles sat in on the way.
     if (x.rides?.length) {
@@ -44553,7 +44581,7 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
           : rs[0].byLog ? tx('the {ship}, as the game log names it', { ship: name }) : tx('the {ship}', { ship: name });
         return rs.length > 1 ? tx('{what} ({count} times, {span} in all)', { what, count: rs.length, span }) : tx('{what} ({span})', { what, span });
       });
-      say(x.rides[0].from, tx('Sat in {rides}.', { rides: storyList(parts) }));
+      say(x.rides[0].from, tx('Sat in {rides}.', { rides: storyList(parts) }), null, tx('You sat in {rides}.', { rides: storyList(parts) }));
     }
 
     // Money and the rest of the log, grouped by what and where.
@@ -44565,7 +44593,9 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
         const region = f.detail || null;
         servers += 1;
         say(f.t, servers === 1 ? (region ? tx('Into the game on a {region} server.', { region }) : tx('Into the game.'))
-          : region ? tx('Joined another server, {region}.', { region }) : tx('Joined another server.'));
+          : region ? tx('Joined another server, {region}.', { region }) : tx('Joined another server.'), null,
+        servers === 1 ? (region ? tx('You came into the game on a {region} server.', { region }) : tx('You came into the game.'))
+          : region ? tx('You joined another server, {region}.', { region }) : tx('You joined another server.'));
         continue;
       }
       const amount = tonightAmount(f);
@@ -44590,29 +44620,36 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
       const at = g.shop ? ` ${tx('at {shop}', { shop: g.shop })}` : '';
       say(g.t, g.kind === 'bought' ? `${tx('Bought {what}', { what })}${at}, ${amount}.`
         : g.kind === 'sold' ? `${tx('Sold {what}', { what })}${at}, ${amount}.`
-          : g.items.length === 1 ? `${g.items[0].replace(/\.$/, '')}.` : tx('{count} payouts, {amount}.', { count: g.items.length, amount }));
+          : g.items.length === 1 ? `${g.items[0].replace(/\.$/, '')}.` : tx('{count} payouts, {amount}.', { count: g.items.length, amount }), null,
+      g.kind === 'bought' ? `${tx('You bought {what}', { what })}${at} ${tx('for {amount}', { amount })}.`
+        : g.kind === 'sold' ? `${tx('You sold {what}', { what })}${at} ${tx('for {amount}', { amount })}.` : null, true);
     }
 
     // The heading: what, where, how long.
-    let title, route = null, named = null;
+    let title, route = null, named = null, at = null, to = null;
     if (x.key === 'menu') title = tx('Main menu');
     else if (x.key === 'foot') {
-      title = storyHere(where) ? tx('On foot at {place}', { place: storyHere(where) }) : tx('On foot');
-      if (storyHere(there) && storyHere(there) !== storyHere(where)) say(x.to, tx('Then at {place}.', { place: storyHere(there) }));
+      at = storyHere(where);
+      title = at ? tx('On foot at {place}', { place: at }) : tx('On foot');
+      if (storyHere(there) && storyHere(there) !== storyHere(where)) say(x.to, tx('Then at {place}.', { place: storyHere(there) }), null, tx('Later you were at {place}.', { place: storyHere(there) }));
     } else {
       const ship = shipFrom(x) || loggedShip(x);
       named = x.cls ? 'game' : ship ? 'log' : null;
       title = ship || tx('A vehicle the game did not name');
       const a = storyHere(where), b = storyHere(placeAt(end));
       route = a && b && a !== b ? `${a} → ${b}` : a ? tx('at {place}', { place: a }) : null;
+      at = a;
+      to = b;
       if (named === 'log') say(x.from, tx('The game sent no ship name for this seat; the name is the game log’s.'), 'note');
     }
     said.sort((p, q) => p.t - q.t);
     return {
       kind: x.key === 'menu' ? 'menu' : x.key === 'foot' ? 'foot' : 'ship',
       from: x.from, to: end, span: storySpan(end - x.from), title, route, named,
+      // Where it was and, for a flight, where it ended: the route's two ends, for the prose.
+      at, end: to,
       now: last && live,
-      said: said.map(({ text, tone }) => ({ text, tone })),
+      said: said.map(({ text, tone, prose, money: paid }) => ({ text, tone, ...(prose ? { prose } : {}), ...(paid ? { money: true } : {}) })),
       money: money.in || money.out ? { in: money.in, out: money.out } : null,
     };
   });
@@ -44629,6 +44666,67 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
   const note = Number.isFinite(since) && first - since > 5 * 60 * 1000
     ? tx('The logbook starts at {time}; before that only the game log was kept.', { time: clock(first) }) : null;
   return { legs, ending, note };
+}
+
+/* ---------- Tonight so far as prose (1.4.47) ----------
+   Nicolas's wish was that the card "should read as a story". Legs shipped
+   first because they scan by time and carry their money; this is the other
+   reading of the same card, chosen with a switch on it.
+
+   It is written from tonightStory's legs and nothing else - each leg's
+   kind, places, time and length open it, and its sentences follow in the
+   wording tonightStory wrote for a paragraph beside the one for a leg - so
+   the two readings cannot disagree. Sentences are joined by when, never by
+   why: "then", "later", never "so" or "because". A leg ashore after a flight
+   or the menu is told in the same paragraph, as the place it came to. */
+
+/** Opens a leg: who was where, from when, for how long. */
+function proseOpening(leg, follows, time) {
+  const words = { time, span: leg.span, place: leg.at, to: leg.end };
+  if (leg.kind === 'menu') return tx(leg.now ? 'Since {time} you have been in the main menu, {span} so far.' : 'At {time} you were in the main menu for {span}.', words);
+  if (leg.kind === 'foot') {
+    if (leg.now) return tx(leg.at ? (follows ? 'Then you were on foot at {place}, {span} so far.' : 'Since {time} you have been on foot at {place}, {span} so far.')
+      : (follows ? 'Then you were on foot, {span} so far.' : 'Since {time} you have been on foot, {span} so far.'), words);
+    return tx(leg.at ? (follows ? 'Then you were on foot at {place} for {span}.' : 'At {time} you were on foot at {place}, for {span}.')
+      : (follows ? 'Then you were on foot for {span}.' : 'At {time} you were on foot, for {span}.'), words);
+  }
+  // A ship: the game's name, the log's name (its note follows in the
+  // sentences), or said as unnamed. "Were in", not "flew": the seat may not
+  // have been the pilot's.
+  const ship = leg.named ? tx('the {ship}', { ship: leg.title }) : tx('a vehicle the game did not name');
+  const moved = leg.at && leg.end && leg.end !== leg.at;
+  const w = { ...words, ship };
+  if (leg.now) return tx(moved ? 'Since {time} you have been in {ship}, from {place} to {to} so far, {span} now.'
+    : leg.at ? 'Since {time} you have been in {ship} at {place}, {span} now.' : 'Since {time} you have been in {ship}, {span} now.', w);
+  return tx(moved ? 'At {time} you were in {ship} at {place}, and {span} later at {to}.'
+    : leg.at ? 'At {time} you were in {ship} at {place}, for {span}.'
+      : leg.end ? 'At {time} you were in {ship}, and {span} later at {to}.' : 'At {time} you were in {ship}, for {span}.', w);
+}
+
+/**
+ * The legs as paragraphs: each a list of parts ({ text, tone, lead }), the
+ * lead being a leg's opening. Pure, like tonightStory: `clock` says a time.
+ */
+function tonightProse(story, { clock = storyClock } = {}) {
+  if (!story?.legs?.length) return null;
+  const paragraphs = [];
+  story.legs.forEach((leg, n) => {
+    const prev = story.legs[n - 1];
+    // Ashore after a flight, or back in after the menu: where the last leg came to.
+    const follows = !!prev && leg.kind === 'foot' && prev.kind !== 'foot';
+    if (!follows) paragraphs.push({ from: leg.from, time: clock(leg.from), now: false, parts: [] });
+    const para = paragraphs[paragraphs.length - 1];
+    para.now ||= !!leg.now;
+    para.parts.push({ text: proseOpening(leg, follows, clock(leg.from)), tone: null, lead: true });
+    for (const x of leg.said) para.parts.push({ text: x.prose || x.text, tone: x.tone, lead: false });
+    // A leg that paid or was paid more than once is totalled, as its heading is in the legs.
+    if (leg.money && leg.said.filter((x) => x.money).length > 1) {
+      const money = { in: `${fmtInt(leg.money.in)} aUEC`, out: `${fmtInt(leg.money.out)} aUEC` };
+      para.parts.push({ text: leg.money.in && leg.money.out ? tx('In all {in} came in and {out} went out.', money)
+        : leg.money.out ? tx('In all {out} went out.', money) : tx('In all {in} came in.', money), tone: null, lead: false });
+    }
+  });
+  return { paragraphs, ending: story.ending, note: story.note };
 }
 
 /* How many legs the card shows before folding the middle away: the first,
@@ -44674,7 +44772,13 @@ function nowStoryModel(state, book, evening, now = Date.now(), clock = storyCloc
     const last = isOverlay ? STORY_SHOWN_LAST_OVERLAY : STORY_SHOWN_LAST;
     const first = isOverlay ? 0 : 1;
     const fold = legs.length > last + first + 1 ? { from: first, to: legs.length - last } : null;
-    story = { ...told, legs, fold };
+    // Paragraphs fold as legs do: the page keeps the first and the last two,
+    // the overlay the last one, since a paragraph is a flight and where it came to.
+    const prose = tonightProse(told, { clock });
+    const pLast = isOverlay ? 1 : 2;
+    const pCount = prose.paragraphs.length;
+    const proseFold = pCount > pLast + first + 1 ? { from: first, to: pCount - pLast } : null;
+    story = { ...told, legs, fold, prose: { ...prose, fold: proseFold } };
   }
   nowStoryMemo = { key: memo, story };
   return story;
@@ -44713,6 +44817,36 @@ function renderNowStory(list, story) {
   open.addEventListener('click', () => { nowTonightOpen = true; nowRightDrawn = null; renderNowRight(nowState); });
   more.append(open);
   list.replaceChildren(...legs.slice(0, fold.from).map(leg), more, ...legs.slice(fold.to).map(leg));
+}
+
+/** The evening as paragraphs, folded as the legs are, its leg openings in the brass of a heading. */
+function renderNowProse(box, prose) {
+  const para = (p) => {
+    const node = el('p', `now-prose-para${p.now ? ' prose-now' : ''}`);
+    p.parts.forEach((x, i) => {
+      if (i) node.append(' ');
+      node.append(el(x.lead ? 'b' : 'span', x.lead ? 'lead' : x.tone ? `tone-${x.tone}` : null, x.text));
+    });
+    return node;
+  };
+  const { paragraphs, fold } = prose;
+  if (!fold || nowTonightOpen) { box.replaceChildren(...paragraphs.map(para)); return; }
+  const hidden = paragraphs.slice(fold.from, fold.to);
+  const words = { count: hidden.length, from: hidden[0].time, to: hidden[hidden.length - 1].time };
+  const more = el('p', 'now-prose-more');
+  const open = el('button', 'now-leg-open', fold.from ? tx('{count} more paragraphs, {from} to {to}', words) : tx('{count} earlier paragraphs, {from} to {to}', words));
+  open.type = 'button';
+  open.addEventListener('click', () => { nowTonightOpen = true; nowRightDrawn = null; renderNowRight(nowState); });
+  more.append(open);
+  box.replaceChildren(...paragraphs.slice(0, fold.from).map(para), more, ...paragraphs.slice(fold.to).map(para));
+}
+
+/** Reads the card as legs or as a story, and remembers it in this browser. */
+function setTonightTelling(telling) {
+  nowTonightTelling = telling === 'story' ? 'story' : 'legs';
+  try { localStorage.setItem(TONIGHT_TELLING_KEY, nowTonightTelling); } catch { /* optional */ }
+  nowRightDrawn = null;
+  renderNowRight(nowState);
 }
 
 /**
@@ -44797,16 +44931,27 @@ function renderNowRight(state) {
   const tonight = nowTonightModel(state, nowTonightBook);
   const story = nowStoryModel(state, nowTonightBook, nowTonightEvening);
   const moneyModel = nowMoneyModel(nowCashRead, nowMoneyPicture, nowEarnings);
-  const key = JSON.stringify([story || tonight, moneyModel, nowTonightOpen]);
+  const key = JSON.stringify([story || tonight, moneyModel, nowTonightOpen, nowTonightTelling]);
   if (key === nowRightDrawn) return;
   nowRightDrawn = key;
 
   const storyList = $('#now-tonight-story');
+  const proseBox = $('#now-tonight-prose');
+  const asProse = !!story && !!proseBox && nowTonightTelling === 'story';
   if (storyList) {
-    storyList.hidden = !story;
+    storyList.hidden = !story || asProse;
     list.hidden = !!story;
-    if (story) renderNowStory(storyList, story);
+    if (story && !asProse) renderNowStory(storyList, story);
   }
+  if (proseBox) {
+    proseBox.hidden = !asProse;
+    if (asProse) renderNowProse(proseBox, story.prose);
+  }
+  // The switch is for the story; the game log's lines have only the one reading.
+  const telling = $('#now-tonight-telling');
+  if (telling) telling.hidden = !story;
+  $('#now-tonight-telling-legs')?.setAttribute('aria-pressed', String(nowTonightTelling === 'legs'));
+  $('#now-tonight-telling-story')?.setAttribute('aria-pressed', String(nowTonightTelling === 'story'));
   if (!story) list.replaceChildren(...tonight.lines.map((line) => {
     const row = el('li', `now-tonight-line${line.amount != null ? ' money' : ''}`);
     const when = new Date(line.at);
@@ -44858,6 +45003,9 @@ function renderNowRight(state) {
   moneyNote.hidden = !moneyModel.note;
   moneyNote.textContent = moneyModel.note || '';
 }
+
+$('#now-tonight-telling-legs')?.addEventListener('click', () => setTonightTelling('legs'));
+$('#now-tonight-telling-story')?.addEventListener('click', () => setTonightTelling('story'));
 
 $('#now-tonight-open')?.addEventListener('click', () => {
   showView('telemetry');

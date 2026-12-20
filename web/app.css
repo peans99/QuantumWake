@@ -9960,6 +9960,24 @@ body:not(.overlay) #view-now .card.now-own { background: #100f0b; border-color: 
 .now-leg.leg-now time, .now-leg.leg-now .now-icon, .now-leg.leg-now .span { color: var(--n-live); }
 .now-leg.leg-now { box-shadow: inset 2px 0 0 var(--n-live); padding-left: 8px; margin-left: -8px; }
 .now-leg-more { padding: 4px 0 4px 84px; border-top: 1px solid #241f14; }
+/* Legs or Story (1.4.47): a quiet pair in the head, the one read lit in brass. */
+.now-telling[hidden] { display: none; }
+.now-telling { display: inline-flex; margin-left: auto; border: 1px solid #3a3122; border-radius: 4px; overflow: hidden; }
+#view-now .now-telling button {
+  min-height: 32px; padding: 0 10px; border: 0; border-radius: 0; background: none; cursor: pointer; clip-path: none;
+  color: #a8987a; font: 13px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-telling button + button { border-left: 1px solid #3a3122; }
+#view-now .now-telling button[aria-pressed="true"] { background: #2a2417; color: #f1dcae; }
+#view-now .now-telling button:hover { color: #f1dcae; }
+#view-now .now-telling + .now-own-link { margin-left: 4px; }
+.now-prose[hidden] { display: none; }
+.now-prose-para { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: #d8cdb5; overflow-wrap: anywhere; }
+.now-prose-para .lead { font-weight: 600; color: #f1dcae; }
+.now-prose-para .tone-warning { color: #ff9f8c; }
+.now-prose-para .tone-gap, .now-prose-para .tone-note { color: #8f8166; font-style: italic; }
+.now-prose-para.prose-now { box-shadow: inset 2px 0 0 var(--n-live); padding-left: 8px; margin-left: -8px; }
+.now-prose-more { margin: 0 0 8px; }
 #view-now .now-leg-open {
   min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; clip-path: none;
   color: var(--n-own); font: 14px var(--display); letter-spacing: 0; text-transform: none;
@@ -10165,6 +10183,9 @@ body.overlay .now-leg-more { padding: 0 0 0 54px; }
 body.overlay .now-leg-more:first-child { border-top: 0; }
 /* A mouse target, not a finger's: the widget is clicked, never touched. */
 body.overlay #view-now .now-leg-open { min-height: 22px; font-size: 10.5px; }
+body.overlay #view-now .now-telling button { min-height: 18px; padding: 0 6px; font-size: 9.5px; }
+body.overlay .now-prose-para { margin-bottom: 6px; font-size: 11px; line-height: 1.45; }
+body.overlay .now-prose-more { margin-bottom: 2px; }
 body.overlay .now-money-balance b { font-size: 22px; }
 body.overlay .now-money-balance small, body.overlay .now-money-balance p, body.overlay .now-money-rate, body.overlay .now-money-period { font-size: 10.5px; }
 body.overlay .now-money-rate, body.overlay .now-money-sources { margin-top: 6px; }

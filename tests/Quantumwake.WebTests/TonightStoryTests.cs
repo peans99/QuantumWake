@@ -62,8 +62,16 @@ public sealed class TonightStoryTests
         Assert.Contains(
             "Missile warning at 00:31 by Comm Array ST2-28, Cellin, for 6 s; 2 decoys and 2 noise fired by the time it went out.",
             page.Text("__all"));
-        foreach (var cause in new[] { "because", "to shake", "dodged", "evaded", "beat", "defeated", "so the" })
+        // The prose (1.4.47) is held to the same rule: its sentences are
+        // joined by "then" and "later", never by a reason.
+        var prose = page.Text("tonightProse(__s, { clock: __clock }).paragraphs.map(function (p) { return p.parts.map(function (x) { return x.text; }).join(' '); }).join(' ')");
+        Assert.Contains("2 decoys and 2 noise were fired by the time it went out.", prose);
+        foreach (var cause in new[] { "because", "to shake", "dodged", "evaded", "beat", "defeated", "so the", "so that", "therefore",
+                     "thanks to", "in order to", "which made", "led to", "caused", "forced", "in response", "to escape", "managed to" })
+        {
             Assert.DoesNotContain(cause, page.Text("__all"));
+            Assert.DoesNotContain(cause, prose, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]

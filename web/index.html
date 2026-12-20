@@ -421,11 +421,18 @@
         <header class="now-own-head">
           <span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4"></path></svg></span>
           <h2>Tonight so far</h2>
+          <!-- Legs or Story (1.4.47): the same evening read two ways, remembered per browser. -->
+          <div class="now-telling" id="now-tonight-telling" role="group" aria-label="Read the evening as" hidden>
+            <button type="button" id="now-tonight-telling-legs" aria-pressed="true">Legs</button>
+            <button type="button" id="now-tonight-telling-story" aria-pressed="false">Story</button>
+          </div>
           <button type="button" class="now-own-link" id="now-tonight-open" hidden>Open the logbook</button>
         </header>
         <ol class="now-tonight-list" id="now-tonight-list"></ol>
         <!-- The evening as legs (1.4.38), when the logbook covers it: drawn by renderNowStory. -->
         <ol class="now-story" id="now-tonight-story" hidden></ol>
+        <!-- The same evening as paragraphs (1.4.47): drawn by renderNowProse. -->
+        <div class="now-prose" id="now-tonight-prose" hidden></div>
         <p class="now-own-note" id="now-tonight-note" hidden></p>
       </article>
       <!-- The money (1.4.12): the balance, the rate while the game streamed,

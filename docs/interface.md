@@ -373,6 +373,26 @@ the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   streams the last leg is the live one, in the blue of a reading; after, the
   card ends with the log's disconnect and the last place named. Without a
   logbook the lines stay.
+- **Read as a story (1.4.47).** A switch in the card's head, *Legs* and
+  *Story*, remembered per browser (`qw-tonight-telling`), legs by default,
+  reads the same evening as paragraphs (`tonightProse` in `web/app.js`).
+  The prose is written from `tonightStory`'s legs and nothing else: each
+  leg's kind, places, start and length open its part ("At 22:04 you were in
+  the RSI Constellation Mk V Centaurus at New Babbage, and 7 min later at
+  Port Tressler."), and its sentences follow in a second wording that
+  `tonightStory` writes beside the first, from the same values at the same
+  line ("You jumped from New Babbage to Port Tressler: 53 s from aligning
+  to arriving."). So the two readings cannot disagree, and a test checks
+  that every sentence and every length of the legs is in the prose. A stop
+  ashore after a flight or after the menu is told in the flight's paragraph
+  ("Then you were on foot at Port Tressler for 7 min."), so his evening's 12
+  legs are 7 paragraphs. Sentences are joined by when, never why: the cause
+  words test (because, so that, therefore, forced, to escape and the rest)
+  runs over both readings. "You were in" a ship, never "you flew" it: the
+  seat may not have been the pilot's. A stop that paid more than once is
+  totalled ("In all 542,686 aUEC went out."), as its heading is in the legs.
+  The page shows the first paragraph and the last two, the overlay the last
+  one, and the middle opens in place.
 - **On the overlay (1.4.45)** the card tells the same legs by the same
   function. Until then the widget never loaded the logbook and showed the
   game log's last five lines, which on his evening were "Quantum to
