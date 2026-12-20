@@ -29,6 +29,7 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [naming.md](naming.md) | Why the project is called Quantum Wake, and what the name had to survive. |
 | [landscape.md](landscape.md) | Who else builds on Game.log, what overlaps, and what is still ours. |
 | [plan-1.3.md](plan-1.3.md) | Plan, unbuilt: the 1.3 line for Star Citizen 5.0. Two fixes before 5.0 reaches LIVE (Wikelo special names, loot themes), the new systems the app does not read (guilds, mission boards, crafting quality, item recovery), and the local telemetry API to investigate. |
+| [plan-display.md](plan-display.md) | The cockpit display (1.4.17): a second-screen page of the ship and what it can still take, laid out by the window's shape, split from the overlay; what it shows, what it leaves out, the graphics budget and each stage's checks. |
 | [plan-streamdeck.md](plan-streamdeck.md) | Plan, unbuilt: our Stream Deck plugin brought level with CIG's StarDeck (game actions, live keys, pages that follow the pilot, every deck, dials) while keeping what only Quantum Wake does, plus a helper for pilots who choose StarDeck. |
 | [org-network.md](org-network.md) | Plan, unbuilt: pooling blueprints, stashes and prices across an org. |
 | [player-market.md](player-market.md) | Plan, unbuilt: what a pilot will pay rather than what a shop pays, from UEX's marketplace feed. |

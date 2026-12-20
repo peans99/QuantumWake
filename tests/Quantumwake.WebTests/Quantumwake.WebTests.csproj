@@ -36,6 +36,9 @@
     <None Include="..\..\web\mfd-core.js" Link="web\mfd-core.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd.js" Link="web\mfd.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd-draw.js" Link="web\mfd-draw.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display-core.js" Link="web\display-core.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display.js" Link="web\display.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display.html" Link="web\display.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd.html" Link="web\mfd.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\mfd-setup.js" Link="web\mfd-setup.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\viewer3d.js" Link="web\viewer3d.js" CopyToOutputDirectory="PreserveNewest" />

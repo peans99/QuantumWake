@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quantum Wake · Cockpit display</title><link rel="stylesheet" href="mfd-draw.css"><link rel="stylesheet" href="display.css"></head>
+<body>
+<!--
+  The cockpit display (1.4.17, docs/plan-display.md): one screen, no tabs, the
+  ship and what it can still take, for a pilot with a second monitor or a
+  tablet and no MFD or Stream Deck. It lays itself out by the window's shape
+  (data-shape: wide, strip, square) and reads only: no buttons press anything.
+-->
+<main id="display" data-shape="wide" data-mode="none" data-view="cruise">
+  <header id="head">
+    <div id="headline"><p class="kicker"><span id="source"></span><span id="clock"></span></p>
+      <h1 id="doing">Connecting</h1><p id="maker"></p><p id="where"></p></div>
+    <section id="contract" aria-label="Tracked contract" hidden></section>
+  </header>
+  <section id="left" class="column" aria-label="Flight"></section>
+  <figure id="ship" aria-label="The ship">
+    <svg id="compass" class="instruments" viewBox="0 0 400 400" aria-hidden="true" focusable="false" hidden></svg>
+    <div id="motion" aria-hidden="true"></div>
+    <svg id="faces" class="instruments" viewBox="0 0 400 400" aria-hidden="true" focusable="false"></svg>
+    <svg id="hull" class="instruments" viewBox="0 0 400 400" aria-hidden="true" focusable="false"></svg>
+    <div id="model3d" aria-hidden="true" hidden></div>
+    <figcaption id="ship-top"></figcaption>
+  </figure>
+  <section id="right" class="column" aria-label="Protection"></section>
+  <section id="gauges" aria-label="Fuel"></section>
+  <section id="alerts" aria-label="Warning lights" aria-live="polite"></section>
+  <p id="message" role="status" hidden></p>
+  <figure id="packed" aria-label="Flight" hidden></figure>
+  <button id="settings-open" type="button" aria-label="Display settings" title="Display settings">⚙</button>
+  <dialog id="settings" aria-label="Display settings">
+    <form method="dialog">
+      <h2>Cockpit display</h2>
+      <label><input type="checkbox" id="set-still"> Still: nothing moves but the readings</label>
+      <label>Ship picture <select id="set-look"><option value="">The game's outline</option><option value="3d">3D model from the game files</option></select></label>
+      <p class="hint">Kept in this browser. The window's shape picks the layout: wide, a strip, or the MFD's packed page.</p>
+      <button value="close">Done</button>
+    </form>
+  </dialog>
+</main>
+<script src="mfd-core.js"></script><script src="mfd-draw.js"></script><script src="display-core.js"></script><script src="display.js"></script>
+</body></html>

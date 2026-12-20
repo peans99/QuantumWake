@@ -450,7 +450,20 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.16
+### 1.4.17
+
+- **A cockpit display for a second screen, a tablet or a phone.** Open
+  `http://localhost:31337/display.html` (or the PC's address from a tablet)
+  and you get one big picture instead of a page: your ship from above inside
+  its shield faces, with a compass round it near a planet, speed and altitude
+  on one side, shields, hull and countermeasures on the other, fuel and G
+  underneath, the tracked contract at the top and only the warning lights
+  that are lit at the foot. It goes red and tightens up in a fight, shows
+  you rather than the ship on foot, and lays itself out for the screen it is
+  on: a whole monitor, a long strip, a small square or a phone held upright.
+  It only reads; nothing on it presses anything in the game. Under the gear
+  in the corner you can make it still, or show the 3D model instead of the
+  outline. Needs the game's telemetry turned on.
 
 - **MFD: FLIGHT is now the page to leave up while you fly.** Your ship sits
   in the middle inside its shield faces, the same arcs as the SHIELDS page,

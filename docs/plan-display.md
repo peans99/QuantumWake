@@ -1,0 +1,161 @@
+# The cockpit display
+
+Plan and build log for the second-screen display, from 1.4.17. Built in stages
+on `dev140`; each stage below says what was built, how it was checked and what
+is still unverified.
+
+## Why a second thing, rather than a better overlay
+
+Nicolas, on the overlay: hard to make "efficient but also nice on a large
+screen and relevant versus the web page for someone without MFD or Stream
+Deck"; he wanted "great graphics" in the spirit of a dashboard screen such as
+Corsair's Xeneon Edge, and a "second screen, more visual, compact display. It
+doesn't need to be all." And: "keep a version of the site in an overlay but I
+would split the two functionality."
+
+So there are two things now, and they are not the same thing at two sizes:
+
+| | Overlay | Cockpit display |
+|---|---|---|
+| What it is | The Now page's cards in a small window over the game | One picture of the ship and what it can still take |
+| Made of | `app.js` cards, chosen per preset | `display.html`, `display.js`, `display.css`, `display-core.js` |
+| Reads | Everything the Now page reads | Telemetry first; the Now state for the headline and the contract |
+| Layout | A column of cards | By the window's shape: wide, strip, square, tall |
+| For | Glancing at the site while playing | A second monitor, a long strip screen, a tablet or a phone |
+| Presses anything | The cards' own buttons | Nothing |
+
+The display loads `mfd-core.js` and `mfd-draw.js` and never `app.js`, as the
+MFD page does: it shares the MFD's models (`flightStep`, the packed flight
+model, `bodyModel`, the shield faces and the hull outline) and so cannot drift
+from them, and it does not carry the 45,000 lines of the dashboard to draw one
+screen.
+
+## What it shows
+
+Only what the stream sends. A reading not sent is not drawn: no altitude or
+climb in open space, no shield faces on a ship that sends one level, "Not
+sent" under a protection heading rather than a zero. Protobuf never sends a
+false or a zero, so an absent field is treated as unknown, never as off.
+
+1. **The ship from above**, large: the game's own outline of the hull (the
+   MFD's mask image), else the drawn fighter. Round it, one arc per shield
+   face in the face's own tone, thicker in a fight; outside that a compass
+   rose turned by the heading, only when a heading is sent. Behind it, the
+   Now panel's motion: streaks by where the speed sits on its gauge, an
+   engine glow, a boost flare, climb chevrons. No pitch or roll: the stream
+   does not send them.
+2. **Flight**, left: speed (with landed, modes and the gear under it), radar
+   altitude and climb when a height is sent.
+3. **Protection**, right: shield level and each face by its initial, hull,
+   decoys and noise.
+4. **Fuel**, under: boost, hydrogen, quantum fuel (guns ready in its place in
+   a fight) and the G dial with its peak.
+5. **Headline**, top left, in the Now page's words (a test holds them to the
+   same sentence), with the maker, the game's own place and law, and the
+   session clock.
+6. **Tracked contract**, top right, only while the game says one is tracked.
+7. **Warnings**, at the foot: lit lamps only, most serious first, popping in
+   as they light. A warning is a filled red block, a caution an amber outline,
+   and a flashing lamp gets a double frame as well as the blink, so the three
+   differ in shape and not only in colour. More than fit becomes "+n more".
+8. **On foot**, the ship becomes a figure inside a health ring; health, heart
+   rate (a beating heart, at the rate) and body temperature left; oxygen, the
+   air outside and the suit's verdict right; food and water under. The crime
+   stat is left to the headline rather than shown as a lamp.
+9. **Fight or cruise**: the MFD's `flightStep` decides, with the lock read off
+   the screen when screen reading is on. A fight puts a red FIGHT tab with the
+   reason over the compass, thickens the shield arcs and swaps quantum fuel
+   for guns ready. It holds for `FIGHT_QUIET` (20 s) after the last sign, as
+   the MFD does.
+
+Left out on purpose: ledgers, reference, settings pages, the feed, tabs and
+buttons.
+
+## Layout by window shape
+
+`QwDisplay.shape(width, height)` picks it, never a setting, so the page works
+wherever it is put:
+
+- **wide** (1.3:1 to 2.6:1): ship in the middle, flight left, protection
+  right, fuel rings under, headline and contract on top, lamps at the foot.
+- **strip** (2.6:1 and wider): one row. Under 4.5:1 (2560x720 and the like)
+  the headline and the contract get a row of their own above it.
+- **square** (under 1.3:1, or anything under 640 px wide): the MFD's packed
+  FLIGHT page, without soft keys.
+- **tall** (under 0.75:1, a phone or a tablet stood up): the wide modules
+  stacked, ship on top. *Not in the brief*, which asked for the packed page
+  on square or tall windows: on a 390x844 phone the packed page filled the
+  top third and left the rest dark, so portrait got its own shape.
+
+Every size is drawn in one unit, `--u`, taken from the viewport, so a figure
+grows with the screen and nothing is placed in pixels.
+
+## Graphics budget
+
+SVG and CSS only. No render loop: each module keeps a key of what it last
+drew and redraws only when its part of the model changes, and the moving
+parts (streaks, glow, compass, heartbeat, lamp blink) are CSS animations on
+nodes that are kept between redraws, so a new speed rewrites one figure and
+the streaks never restart. Hidden, the page asks for nothing and the
+animations pause. `prefers-reduced-motion` and the page's own **Still**
+setting stop all of it; the heading still turns the rose, because the
+heading is a reading. No blur filters: Nicolas has asked before for MFD
+figures without the haze.
+
+The 3D model from the game files is a setting, not the default. On the
+Hornet F7C Mk II, `viewer3d.js`'s top-down framing left the ship at about a
+third of the disc and above its centre, where the outline fills the disc and
+sits under the shield arcs drawn for it. The 3D look also had to be laid out
+before it loaded: the viewer sizes its canvas from its host, and a host left
+`display:none` drew at 1x1.
+
+## Where it runs
+
+`/display.html` on the app's own server: any browser on the PC, or a tablet
+or phone on the LAN (the LAN guard already lets GETs through, and the page
+sends nothing else). The desktop window, tray item and Settings entry are
+stage 3.
+
+## Stage 1 and 2 (1.4.17)
+
+Built together, against the plan's order, because the four layouts, the
+fight emphasis and the motion are one renderer keyed by shape and view, and
+splitting them would have meant writing the wide layout twice.
+
+Checked:
+
+- WebTests (`CockpitDisplayTests`, 19): shape choice at ten window sizes; the
+  headline the same sentence as the Now page's, flying and on foot; the
+  motion the Now panel's own model; a live frame outweighing a log that says
+  the game is closed, and closed meaning closed with nothing streaming;
+  "connecting" before the first answer; the contract only while tracked;
+  lamps most serious first; on foot with the crime stat left out of the
+  lamps; no climb when no height is sent; the whole page rendered once in the
+  stub with every module filled, and no request in it that could press
+  anything.
+- Headless Chrome against the server and the LogSim telemetry mock (cruise
+  in space, near a planet, a fight with uneven faces and five lamps, on foot,
+  no telemetry) at 1920x1080, 2560x1440, 3440x1440, 1920x320, 2560x720,
+  480x480 and 390x844. A script measured every module for overflow at each;
+  none.
+
+Decided without Nicolas:
+
+- A frame streaming now outweighs the server's "game closed". The server's
+  word comes from the game's process and its log, and the telemetry-first
+  rule says to trust the stream; the case that showed it was a mock stream
+  with the game closed, but a build whose log the app is not watching would
+  look the same.
+- The headline is a compact copy of the Now page's rather than a call into
+  `app.js`, held to it by a test.
+- Settings (Still, the ship picture) are per browser, in `localStorage`, and
+  can be given in the URL (`?still=1`, `?look=3d`) so the desktop window can
+  ask without a click.
+
+Unverified:
+
+- Against a real 5.0 stream. None of the 5.0-only fields (faces, heading,
+  G meter, the tracked contract, the jurisdiction) has been seen in a real
+  stream yet; all of it was drawn from the mock.
+- On a real tablet. The LAN path is the same GET the browser makes, but no
+  tablet has loaded it.

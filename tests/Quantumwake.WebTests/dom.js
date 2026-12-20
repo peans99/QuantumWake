@@ -178,6 +178,14 @@ class El {
     return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
   }
   removeAttribute(name) { delete this.attrs[name]; }
+  // The cockpit display hides SVG parts this way: on an SVG element the
+  // hidden property does nothing in a browser, the attribute does.
+  toggleAttribute(name, force) {
+    const on = force === undefined ? !Object.prototype.hasOwnProperty.call(this.attrs, name) : Boolean(force);
+    if (on) this.attrs[name] = ''; else delete this.attrs[name];
+    if (name === 'hidden') this.hidden = on;
+    return on;
+  }
   addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); }
   removeEventListener() {}
   getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 700 }; }

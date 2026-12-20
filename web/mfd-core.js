@@ -1001,6 +1001,24 @@ window.QwMfd = (() => {
     return { sent, lit: on };
   }
 
+  /* The ship in motion (1.4.14, shared 1.4.17): decoration that only says
+     what a reading already says. Bands rather than a continuous pace, since
+     a pace that changed every frame would make the streaks stutter: the
+     speed's place on the speed gauge's own scale in fifths, the climb as
+     none, slow or fast either way, boost only while moving. Moved here from
+     the Now page so the Now panel and the cockpit display cannot disagree;
+     `input` is { speed, ratio, climb, boost, heading }, `look` 'still' stops
+     everything but the heading, which is a reading. */
+  function motion(input, look = '') {
+    if (!input) return null;
+    const heading = input.heading ?? null;
+    if (look === 'still') return { band: 0, climb: 0, boost: false, heading, still: true };
+    const band = input.speed < 1 ? 0 : Math.max(1, Math.min(5, Math.ceil(input.ratio * 5)));
+    const rate = Math.abs(input.climb ?? 0);
+    const climb = rate < .5 ? 0 : Math.sign(input.climb) * (rate >= 20 ? 2 : 1);
+    return { band, climb, boost: band > 0 && !!input.boost, heading, still: false };
+  }
+
   /* How an edge button's switch stands (1.2.83): "on", "off" or "moving",
      read by the server from the same frame the deck's lamps use, or null
      when the game has not said - no ship, no telemetry, a value not sent.
@@ -2636,7 +2654,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { flightStep, flightIdle, flightAlerts, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { motion, flightStep, flightIdle, flightAlerts, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

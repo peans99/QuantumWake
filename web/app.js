@@ -43247,15 +43247,9 @@ function nowPanelRingSvg(panel) {
 
 const NOW_PANEL_LOOKS = [['', 'Moving'], ['still', 'Still'], ['3d', '3D model from the game files']];
 
-/** Bands rather than a continuous pace: a pace that changed every frame would make the streaks stutter. */
+/** The bands live in mfd-core.js (QwMfd.motion) since 1.4.17, shared with the cockpit display. */
 function nowMotionModel(motion, look = '') {
-  if (!motion) return null;
-  const heading = motion.heading ?? null;
-  if (look === 'still') return { band: 0, climb: 0, boost: false, heading, still: true };
-  const band = motion.speed < 1 ? 0 : Math.max(1, Math.min(5, Math.ceil(motion.ratio * 5)));
-  const rate = Math.abs(motion.climb ?? 0);
-  const climb = rate < .5 ? 0 : Math.sign(motion.climb) * (rate >= 20 ? 2 : 1);
-  return { band, climb, boost: band > 0 && motion.boost, heading, still: false };
+  return QwMfd.motion(motion, look);
 }
 
 function nowCompassSvg() {

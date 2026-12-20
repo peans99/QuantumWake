@@ -133,6 +133,24 @@ public sealed class Page
     /// rather than quietly testing a page that never loaded.
     /// </para>
     /// </remarks>
+    /// <summary>
+    /// Runs another of <c>web/</c>'s scripts in the same scope, as a page that
+    /// loads it after app.js would: the cockpit display's models (1.4.17) are
+    /// checked against the Now page's own in one engine. A trailing call that
+    /// would start the page is cut off when named.
+    /// </summary>
+    public void Load(string webFile, string? autoStart = null)
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", webFile));
+        if (autoStart is not null)
+        {
+            var at = source.LastIndexOf("\n" + autoStart, StringComparison.Ordinal);
+            if (at < 0) throw new InvalidOperationException($"web/{webFile} no longer ends by calling {autoStart}; the harness needs updating.");
+            source = source.Remove(at, autoStart.Length + 1);
+        }
+        Run(source, webFile);
+    }
+
     private static string WithoutAutoStart(string source)
     {
         const string autoStart = "\nboot();";
