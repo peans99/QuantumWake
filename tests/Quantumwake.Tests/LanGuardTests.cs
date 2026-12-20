@@ -55,6 +55,29 @@ public class LanGuardTests
     }
 
     /// <summary>
+    /// With the network switch on, a page the pilot is reading can point its
+    /// own name at the PC's LAN address and read the history as same-origin
+    /// (1.4.52). A tablet is given the address in digits, so a Host that is
+    /// neither digits nor the PC's own name is not a tablet.
+    /// </summary>
+    [Theory]
+    [InlineData("192.168.1.20", true)]
+    [InlineData("[fe80::1c2a:3b4c:5d6e:7f80]", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("localhost", true)]
+    [InlineData("HANGAR-PC", true)]
+    [InlineData("hangar-pc.local", true)]
+    [InlineData("evil.example", false)]
+    [InlineData("hangar-pc.evil.example", false)]
+    [InlineData("hangar-pc.lan", false)]
+    [InlineData("192.168.1.20.evil.example", false)]
+    [InlineData("", false)]
+    public void Only_a_Host_naming_this_machine_is_answered_from_elsewhere(string host, bool answered)
+    {
+        Assert.Equal(answered, LanGuard.NamesThisMachine(host, "Hangar-PC"));
+    }
+
+    /// <summary>
     /// The live feed is the other half of a second screen, and SignalR
     /// negotiates over POST. LiveHub declares no callable methods, so it only
     /// ever broadcasts outwards.

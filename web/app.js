@@ -42587,7 +42587,8 @@ let instrumentsPop = targetPopIdle();
  * Whether FLIGHT is cruising, fighting or landing (1.4.16, QwMfd.flightStep),
  * for the card and the Telemetry page alike: one memory, stepped with every
  * reading either fetches. A reading stepped twice changes nothing, since a
- * fall is measured from the last best. The lock is the Target card's own.
+ * fall is measured from the last best and PULL UP's hold from a height seen
+ * to fall (1.4.52). The lock is the Target card's own.
  */
 let flightFocus = null;
 function stepFlightFocus(reading, now = Date.now()) {
@@ -44350,7 +44351,7 @@ const storyClock = (at) => new Date(at).toLocaleTimeString(QW_DATE_LOCALES, { ho
  * log's timeline for the session. Pure: `clock` says a time, `live` whether
  * the game is streaming now, so a test can tell a fixed evening.
  */
-function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live = false, shipNames = {}, clock = storyClock } = {}) {
+function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live = false, shipNames = {}, clock = storyClock, cut = false } = {}) {
   const book = (entries || []).map((e, i) => ({ ...e, t: Date.parse(e.at), i }))
     .filter((e) => e.t >= since)
     .filter((e) => Number.isFinite(e.t))
@@ -44456,9 +44457,12 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
   const shipFrom = (x) => (x.cls ? shipNames[x.cls] || tonightRecordName(x.cls) : null);
   // Targets the game log names (1.4.50). On 5.0 its route lines carry numbers
   // only ("Quantum to 990528995780"), but a party member's marker is said as
-  // one; a number is never taken for a name.
-  const picks = lines.filter((f) => f.kind === 'quantum' && /^Quantum to ./.test(f.text || '') && !/^Quantum to \d+$/.test(f.text))
-    .map((f) => ({ t: f.t, name: f.text.replace(/^Quantum to /, '') }));
+  // one; a number is never taken for a name. The numbered ones are kept in
+  // the list all the same, nameless (1.4.52): a station picked after a party
+  // member is the target the jump was made for, and with only the named ones
+  // listed that jump was told as "for a party member".
+  const picks = lines.filter((f) => f.kind === 'quantum' && /^Quantum to ./.test(f.text || ''))
+    .map((f) => ({ t: f.t, name: /^Quantum to \d+$/.test(f.text) ? null : f.text.replace(/^Quantum to /, '') }));
   // A seat the game named no ship for: the log's "Left ..." at the same moment names it.
   const loggedShip = (x) => {
     const left = lines.find((f) => f.kind === 'ship' && /^Left /.test(f.text || '') && Math.abs(f.t - x.to) < 5000);
@@ -44497,7 +44501,7 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
     for (const tr of trips) {
       if (tr.dests.length) continue;
       const pick = picks.filter((p) => p.t > tr.after && p.t <= tr.start).pop();
-      if (pick) { tr.dests.push(pick.name); tr.picked = pick.name; }
+      if (pick?.name) { tr.dests.push(pick.name); tr.picked = pick.name; }
     }
     const chains = [];
     for (const tr of trips) {
@@ -44713,8 +44717,10 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
       + (last ? `, ${tx('last at {place}', { place: last })}.` : '.');
   }
   const first = book[0].t;
-  const note = Number.isFinite(since) && first - since > 5 * 60 * 1000
-    ? tx('The logbook starts at {time}; before that only the game log was kept.', { time: clock(first) }) : null;
+  // Lines the endpoint left out are not lines the logbook never had (1.4.52).
+  const note = cut ? tx('This starts at {time}: the logbook holds more of the evening than is told here.', { time: clock(first) })
+    : Number.isFinite(since) && first - since > 5 * 60 * 1000
+      ? tx('The logbook starts at {time}; before that only the game log was kept.', { time: clock(first) }) : null;
   return { legs, ending, note };
 }
 
@@ -44813,7 +44819,7 @@ function nowStoryModel(state, book, evening, now = Date.now(), clock = storyCloc
   const live = !!(instrumentsReading?.enabled && instrumentsReading.link === 'streaming');
   const memo = [book, feed, since, live, JSON.stringify(shipNames), live ? Math.floor(now / 10000) : 0, clock, isOverlay];
   if (nowStoryMemo && memo.every((v, i) => v === nowStoryMemo.key[i])) return nowStoryMemo.story;
-  const told = tonightStory(entries, feed, { since, now, live, shipNames, clock });
+  const told = tonightStory(entries, feed, { since, now, live, shipNames, clock, cut: book.cut === true });
   let story = null;
   if (told?.legs.length) {
     const legs = told.legs.map((leg) => ({ ...leg, time: clock(leg.from) }));
@@ -44963,7 +44969,9 @@ async function loadNowRight(force = false) {
   if (!force && Date.now() - nowRightLoadedAt < 30000) return;
   nowRightLoadedAt = Date.now();
   const [book, pic, evening] = await Promise.all([
-    tonight ? getJson('/api/telemetry/logbook?days=1').catch(() => null) : null,
+    // From the session's start, whole (1.4.52): the newest 1,000 lines are a
+    // list for the Logbook page, and an evening over five hours lost its start to them.
+    tonight ? getJson(`/api/telemetry/logbook?days=1${nowEveningSince(nowState)}`).catch(() => null) : null,
     moneyCard ? getJson('/api/ledger/money?days=1').catch(() => null) : null,
     tonight ? getJson('/api/now/evening').catch(() => null) : null,
   ]);
@@ -44974,6 +44982,12 @@ async function loadNowRight(force = false) {
 }
 
 let nowRightDrawn = null;
+
+/** The session's start as the logbook endpoint takes it, or nothing before a session is known. */
+function nowEveningSince(state) {
+  const startedAt = state?.sessionStarted ? Date.parse(state.sessionStarted) : NaN;
+  return Number.isFinite(startedAt) ? `&since=${Math.floor(startedAt)}` : '';
+}
 
 function renderNowRight(state) {
   const list = $('#now-tonight-list');

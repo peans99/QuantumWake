@@ -164,6 +164,44 @@ public class WarningLampTests
         Assert.Equal(0.75, e.Evaluate("QwMfd.TERRAIN_G").AsNumber());
     }
 
+    /// <summary>
+    /// A page steps one reading more than once: the Now page on its half-second
+    /// poll and again on its one-second tick, every page when a stalled stream
+    /// hands each poll the same frame. Counted in looks, the 21.7 m frame showed
+    /// PULL UP for two seconds (1.4.52).
+    /// </summary>
+    [Fact]
+    public void One_wild_reading_stepped_again_and_again_shows_no_pull_up()
+    {
+        var e = Core();
+        e.Execute("""
+            var fall = (radar, sink) => ship({ 'vehicle.state.flight.instruments.radar_altitude': radar,
+              'vehicle.state.flight.instruments.vertical_speed_indicator': sink });
+            var ids = a => a.lit.map(x => x.id).join();
+            var blip = fall(21.702095, -168.5823);
+            """);
+
+        Assert.Equal("", Eval(e, "[0, 400, 800, 1200, 1600].map(t => ids(at(blip, t))).join('')"));
+        Assert.Equal("", Eval(e, "ids(at(fall(5.9462136e10, -169.2), 2000))"));
+    }
+
+    [Fact]
+    public void Sinking_as_fast_as_the_ground_falls_away_shows_no_pull_up()
+    {
+        var e = Core();
+        e.Execute("""
+            var fall = (radar, sink) => ship({ 'vehicle.state.flight.instruments.radar_altitude': radar,
+              'vehicle.state.flight.instruments.vertical_speed_indicator': sink });
+            var ids = a => a.lit.map(x => x.id).join();
+            """);
+
+        // Down a slope at 35 m/s with a steady 50 m underneath, then creeping down a metre a second.
+        Assert.Equal("", Eval(e, "[0,1,2,3,4,5,6,7].map(i => ids(at(fall(50 + i % 2, -35), i * 500))).join('')"));
+        Assert.Equal("", Eval(e, "[0,1,2,3,4,5,6,7].map(i => ids(at(fall(49 - i * 0.5, -35), 4000 + i * 500))).join('')"));
+        // The same sink with the height really going is a dive.
+        Assert.Equal("terrain", Eval(e, "[0,1].map(i => ids(at(fall(48 - i * 17, -35), 8000 + i * 500))).join('')"));
+    }
+
     [Fact]
     public void Routine_cautions_never_start_the_fight_view()
     {

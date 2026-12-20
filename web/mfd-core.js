@@ -1053,7 +1053,16 @@ window.QwMfd = (() => {
      one 50 ms frame on leaving quantum on 2026-12-19, and kept up
      WARNING_HOLD after the last frame inside like any other warning. It is
      not a lamp: the game sends none for this, so it needs flightStep's
-     memory and is never shown without it. */
+     memory and is never shown without it.
+
+     Held means the height was seen to fall (1.4.52), not that the page kept
+     looking: a page steps the same reading more than once (its poll, then its
+     one-second tick), and a stalled stream hands every poll the same frame,
+     so counted in looks that one 21.7 m frame showed PULL UP for two seconds.
+     The hold runs from the first reading inside to a later one that is lower,
+     by at least half of what TERRAIN_SINK covers in that time, which also
+     keeps a ship sinking down a slope at a steady height quiet; a reading
+     higher than the last starts it again. TelemetryWatch holds the same way. */
   const TERRAIN_SINK = 30, TERRAIN_G = 0.75, TERRAIN_HOLD = 300;
   const terrainCloses = v => {
     const radar = Number(v['vehicle.state.flight.instruments.radar_altitude']);
@@ -1062,9 +1071,19 @@ window.QwMfd = (() => {
       && sink <= -TERRAIN_SINK && sink * sink / (2 * radar) >= TERRAIN_G * 9.81;
   };
   const terrainStep = (before, v, now) => {
-    const since = terrainCloses(v) ? before?.since ?? now : null;
-    const shownAt = since !== null && now - since >= TERRAIN_HOLD ? now : before?.shownAt ?? null;
-    return { since, shownAt, on: shownAt !== null && now - shownAt < WARNING_HOLD };
+    let from = null, proven = false;
+    if (terrainCloses(v)) {
+      const radar = Number(v['vehicle.state.flight.instruments.radar_altitude']), was = before?.from;
+      if (!was || radar > was.last) from = { since: now, first: radar, last: radar };
+      else if (radar === was.last) { from = was; proven = before.proven === true; }
+      else {
+        const held = now - was.since;
+        from = { since: was.since, first: was.first, last: radar };
+        proven = before.proven === true || (held >= TERRAIN_HOLD && was.first - radar >= TERRAIN_SINK / 2 * held / 1000);
+      }
+    }
+    const shownAt = proven ? now : before?.shownAt ?? null;
+    return { from, proven, shownAt, on: shownAt !== null && now - shownAt < WARNING_HOLD };
   };
   /* `flight` is flightStep's memory; without it nothing is standing and every
      lit lamp pops, as before 1.4.25. */

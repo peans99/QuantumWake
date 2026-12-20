@@ -365,6 +365,13 @@ public static partial class ServerHost
                 var remote = context.Connection.RemoteIpAddress;
                 var here = remote is null || IPAddress.IsLoopback(remote);
 
+                if (!here && !LanGuard.NamesThisMachine(context.Request.Host.Host, Environment.MachineName))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new { message = LanGuard.WrongName });
+                    return;
+                }
+
                 if (here || TabletEndpoints.AllowsFromElsewhere(context, tablets))
                 {
                     await next();
@@ -1269,10 +1276,16 @@ public static partial class ServerHost
         // nose to the right, white on clear, cropped, so a page masks either
         // the same way. The header says which one it is. ?from=model skips
         // the icon, which no page asks for; it is there so a trace can be
-        // checked against the game's own picture of the same hull.
+        // checked against the game's own picture of the same hull. It is
+        // honoured only at this machine and not for another site's page
+        // (1.4.52): without it only the few dozen hulls with no picture are
+        // ever traced, with it a tablet or an <img> on any web page could have
+        // every hull in the game traced, 50 MB of meshes each, while the pilot flies.
         app.MapGet("/api/fleet/outline/{vehicleClass}", async (string vehicleClass, string? from, LogLibrary lib, ModelLibrary models, HttpContext ctx) =>
         {
-            if (from != "model" && lib.GameCommodities.Vehicle(vehicleClass)?.Icon is { } entry)
+            var check = from == "model" && TabletEndpoints.Here(ctx)
+                && ctx.Request.Headers["Sec-Fetch-Site"].ToString() is "" or "same-origin" or "none";
+            if (!check && lib.GameCommodities.Vehicle(vehicleClass)?.Icon is { } entry)
             {
                 ctx.Response.Headers["X-Outline-From"] = "icon";
                 return ArchivePicture(entry, "vehicle-icons");

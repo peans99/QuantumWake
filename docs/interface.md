@@ -373,9 +373,22 @@ the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   streams the last leg is the live one, in the blue of a reading; after, the
   card ends with the log's disconnect and the last place named. Without a
   logbook the lines stay.
+- **The whole evening, not the list's newest thousand (1.4.52).** The card
+  asks `/api/telemetry/logbook?days=1&since=<session start, Unix ms>` and
+  gets every line from then on (up to 20,000). It used to read the Logbook
+  page's list, the newest 1,000: the first real evening wrote 577 lines in
+  3 h 15, so about five and a half hours of play lost its start, and because
+  a ship or a seat is written only when it changes, a cut that fell
+  mid-flight told the rest of that flight as on foot. The answer carries
+  `cut` when lines were left out, and the card then says "the logbook holds
+  more of the evening than is told here" rather than "before that only the
+  game log was kept", which was untrue of a cut. Still open: a crash and
+  relaunch starts a new game log, so the card starts the evening again.
 - **Hops the logbook does not name (1.4.50).** A jump with no destination
-  in the logbook takes the game log's name for a target picked after the
-  jump before it ended and before this one began, and says whose name it is
+  in the logbook takes the game log's name for the last target picked after
+  the jump before it ended and before this one began (the last of any kind
+  since 1.4.52: a station picked after a party member is a number, names
+  nothing, and no longer leaves the jump told as his), and says whose name it is
   ("Quantum from Crusader for a party member, as the game log names the
   target, out after 17 s at Comm Array ST2-28."). A newly picked target
   starts a trip of its own rather than joining the one before. A number is
@@ -564,6 +577,17 @@ are left out; they are the console's.
 There is no login, so off the PC the server is read-only (`LanGuard`).
 Pairing opens exactly one write, `POST /api/game/press`, and only for a
 device that proved it was in front of the PC.
+
+Off the PC it also answers only to its own name (1.4.52,
+`LanGuard.NamesThisMachine`): the address in digits, which is what Settings
+prints for a tablet, the PC's Windows name, or that name with `.local`. The
+loopback guard already refused a Host naming another site, which is DNS
+rebinding to 127.0.0.1; with the network switch on the same trick worked
+against the LAN address, where a page the pilot was reading could point its
+own name at 192.168.x.y and read the history as same-origin. A router's
+suffix (`pc.lan`) is refused too, because a name that merely ends in the
+PC's is one anybody can register. Not tried against a real browser's own
+local-network prompt, which may also stop it.
 
 - **Listening.** *Let devices on this network open Quantum Wake*
   (`POST /api/tablets/network`) is kept in `tablets.json` and binds every

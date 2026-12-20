@@ -1055,6 +1055,29 @@ lamp for it. `WarningLampTests` hold the page to the voice's figures (the
 six points of the 03:22 UTC approach show nothing; the 21.7 m blip shows
 nothing). Rendered on a stand-in frame at 520 m sinking 104 m/s.
 
+**The hold is a height seen to fall, not a time spent looking (1.4.52).** A
+pre-release review found the 300 ms was counted in looks. The callout service
+looks every 150 ms at the newest frame, and a frame stays the newest for 2 s
+after the stream stalls (`TelemetryService.FreshFor`), so the one 21.7 m frame
+followed by a stall of 0.45 s - the game streaming a planet in on leaving
+quantum - was three looks inside and a spoken "Pull up". On the pages the Now
+page steps each reading on its 500 ms poll and again on its 1 s tick: the same
+frame stepped at 0 and 400 ms showed PULL UP for two seconds (reproduced in
+node). Three things changed, the same in `TelemetryWatch` and `terrainStep`:
+
+- The hold runs from the first reading inside to a later reading that is
+  *lower*. The same reading seen again counts for nothing.
+- Lower by at least half of what 30 m/s covers in that time. A ship sinking
+  35 m/s down a slope with a steady 50 m under it is 1.25 g by the vertical
+  speed alone and is not a dive; neither is a height creeping down 1 m/s.
+- A reading higher than the last starts the hold again, and so does a gap in
+  the stream: a dive begun before a loading screen used to fire on the first
+  frame after it.
+
+Not changed, and still as written above: the rule reads vertical speed and
+height only. A steep descent from orbit trips it by design (1,300 m/s down at
+100 km needs 0.86 g), and it has still never fired against the real game.
+
 Not seen yet: a real crash, so the warning has never fired against the game.
 The stream has no pitch and no terrain ahead; level flight into a hillside is
 not warned of. What a hull can brake at is not sent, so 0.75 g is one pilot's
@@ -1118,7 +1141,9 @@ be in the logbook.
   first 100 s: spawn, into the Hornet, gear and thruster warnings, the
   missile warning, two decoys (48 to 46), the hits with shields down.
 - **Read back:** `/api/telemetry/logbook?days=N` (1 to 90), newest first, at
-  most 1,000; *Flight → Telemetry → Logbook* lists them. Leaving a ship
+  most 1,000, with `cut` saying when there were more; `&since=<Unix ms>`
+  (1.4.52) gives everything from a moment on instead, up to 20,000, which is
+  how Tonight so far reads an evening. *Flight → Telemetry → Logbook* lists them. Leaving a ship
   shows as one line: lights and countermeasures going with it are folded
   into "ship no longer sent".
 

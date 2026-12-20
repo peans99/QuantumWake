@@ -67,7 +67,9 @@ public sealed class MfdFollowLog(string path)
         {
             Page = entry.Page is { Length: > 24 } p ? p[..24] : entry.Page,
             // A reading is evidence, not prose: one line of it, and none of an empty one.
-            Read = string.IsNullOrWhiteSpace(entry.Read) ? null : entry.Read.Trim() is { Length: > MaxRead } r ? r[..MaxRead] : entry.Read.Trim(),
+            // Never cut between the two halves of one character: half a pair cannot be written as JSON, and the entry was lost.
+            Read = string.IsNullOrWhiteSpace(entry.Read) ? null
+                : entry.Read.Trim() is { Length: > MaxRead } r ? r[..(char.IsHighSurrogate(r[MaxRead - 1]) ? MaxRead - 1 : MaxRead)] : entry.Read.Trim(),
         }, Json) + "\n";
         lock (_gate)
         {

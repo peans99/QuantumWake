@@ -201,6 +201,52 @@ public class TelemetryWatchTests
         Assert.False(TelemetryWatch.TerrainCloses(500f, null, landed: false));
     }
 
+    /// <summary>
+    /// The watch looks every 150 ms at the newest frame, and a frame stays the
+    /// newest for two seconds once the stream stalls - which it does on leaving
+    /// quantum, while the planet streams in. Looked at three times, the blip is
+    /// still one reading (1.4.52).
+    /// </summary>
+    [Fact]
+    public void One_wild_reading_looked_at_again_and_again_is_still_one_reading()
+    {
+        var watch = new TelemetryWatch();
+        var blip = Flying(21.702095f, -168.5823f);
+
+        Assert.Empty(Said(watch, Flying(float.MaxValue, 156.9f), 0));
+        for (var look = 1; look <= 12; look++)
+            Assert.Empty(Said(watch, blip, look * 0.15));
+        Assert.Empty(Said(watch, Flying(5.9462136e10f, -169.2f), 2.0));
+    }
+
+    [Fact]
+    public void A_dive_before_the_stream_went_quiet_does_not_shorten_the_hold_after_it()
+    {
+        var watch = new TelemetryWatch();
+
+        // One reading inside, then a loading screen: no frame for longer than a frame stays fresh.
+        Assert.Empty(Said(watch, Flying(650, -100), 0));
+        Assert.Empty(Said(watch, null, 3));
+        // Back, and inside again: the hold starts here, not three seconds ago.
+        Assert.Empty(Said(watch, Flying(640, -100), 20));
+        Assert.Empty(Said(watch, Flying(628, -100), 20.15));
+        Assert.Equal(["Pull up"], Said(watch, Flying(610, -100), 20.30));
+    }
+
+    [Fact]
+    public void Sinking_as_fast_as_the_ground_falls_away_is_not_a_dive()
+    {
+        var watch = new TelemetryWatch();
+
+        // Down a slope at 35 m/s with a steady 50 m underneath: by the vertical
+        // speed alone that is 1.25 g to stop, but nothing is getting closer.
+        for (var look = 0; look < 20; look++)
+            Assert.Empty(Said(watch, Flying(50f + look % 2, -35f), look * 0.15));
+        // Nor is a height that creeps down a metre a second under a ship sinking at 35.
+        for (var look = 0; look < 20; look++)
+            Assert.Empty(Said(watch, Flying(49f - look * 0.15f, -35f), 3 + look * 0.15));
+    }
+
     [Fact]
     public void Every_telemetry_callout_has_a_row_and_a_recorded_clip()
     {

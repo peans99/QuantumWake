@@ -12,12 +12,16 @@ public sealed class OverlayTonightTests
     private static string Fixture(string name) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
 
+    /// <summary>The logbook as the card asks for it since 1.4.52: from the session's start, whole, not the list's newest thousand.</summary>
+    private static readonly string Book =
+        $"/api/telemetry/logbook?days=1&since={DateTimeOffset.Parse("2026-12-20T02:18:42Z").ToUnixTimeMilliseconds()}";
+
     /// <summary>The overlay page, with his evening served as the endpoints answer it: the logbook newest first.</summary>
     private static Page Overlay(string cards)
     {
         var page = new Page(search: "?overlay=1");
         page.Do($$"""
-            __fetch.routes['/api/telemetry/logbook?days=1'] = { entries: {{Fixture("tonight-2026-12-19-logbook.json")}}.reverse(),
+            __fetch.routes['{{Book}}'] = { entries: {{Fixture("tonight-2026-12-19-logbook.json")}}.reverse(),
               ships: { RSI_Constellation_Mk5_Centaurus: 'RSI Constellation Mk V Centaurus', ANVL_Hornet_F7CM_Mk2: 'Anvil F7C-M Super Hornet Mk II' } };
             __fetch.routes['/api/now/evening'] = { entries: {{Fixture("tonight-2026-12-19-evening.json")}} };
             __fetch.routes['/api/ledger/money?days=1'] = { gained: 0, spent: 0, hours: 0 };
@@ -36,11 +40,11 @@ public sealed class OverlayTonightTests
 
         // Before the layout comes, no card is known to be off: nothing is asked.
         page.Do("await loadNowRight(true);");
-        Assert.Equal(0, Asked(page, "/api/telemetry/logbook?days=1"));
+        Assert.Equal(0, Asked(page, Book));
 
         page.Do("await applyOverlayLayout();");
 
-        Assert.Equal(1, Asked(page, "/api/telemetry/logbook?days=1"));
+        Assert.Equal(1, Asked(page, Book));
         Assert.Equal(1, Asked(page, "/api/now/evening"));
         Assert.False(page.Truth("__dom.node('#now-tonight-story').hidden"));
         Assert.True(page.Truth("__dom.node('#now-tonight-list').hidden"));
@@ -56,7 +60,7 @@ public sealed class OverlayTonightTests
         var page = Overlay("""["console","money"]""");
         page.Do("await applyOverlayLayout();");
 
-        Assert.Equal(0, Asked(page, "/api/telemetry/logbook?days=1"));
+        Assert.Equal(0, Asked(page, Book));
         Assert.Equal(0, Asked(page, "/api/now/evening"));
         Assert.Equal(1, Asked(page, "/api/ledger/money?days=1"));
 
@@ -72,7 +76,7 @@ public sealed class OverlayTonightTests
         page.Do("await applyOverlayLayout(); await loadNowRight(); await loadNowRight(); await applyOverlayLayout();");
 
         // Every state frame calls it; twice a minute is the most it goes out.
-        Assert.Equal(1, Asked(page, "/api/telemetry/logbook?days=1"));
+        Assert.Equal(1, Asked(page, Book));
     }
 
     [Fact]

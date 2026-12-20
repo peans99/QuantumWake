@@ -88,6 +88,48 @@ public sealed class TonightStoryTests
         Assert.Contains("Quantum from Crusader with no destination named, out after 17 s at Comm Array ST2-28.", page.Text("__all"));
     }
 
+    /// <summary>
+    /// The jump is made for the last target picked (1.4.52). With only the
+    /// named picks listed, a station picked after a party member left the
+    /// party member as the newest name, and the jump was told as his.
+    /// </summary>
+    [Fact]
+    public void A_target_picked_after_a_party_member_takes_the_jump_from_him()
+    {
+        var page = Evening(extra: """
+            __feed = __feed.concat([{ at: '2026-12-20T05:11:42.56+00:00', kind: 'quantum', text: 'Quantum to 990528995780', detail: 'Stanton' }]);
+            """);
+
+        // Unnamed, it is no longer a trip of its own: it joins the unnamed hop three minutes before it.
+        Assert.DoesNotContain("Quantum from Stanton System for a party member", page.Text("__all"));
+        Assert.Equal("1", page.Text("String(__all.split('for a party member').length - 1)"));
+        // The other hop, picked for a party member and not picked again, keeps his name.
+        Assert.Contains("Quantum from Crusader for a party member, as the game log names the target, out after 17 s at Comm Array ST2-28.", page.Text("__all"));
+    }
+
+    /// <summary>
+    /// Lines the endpoint left out are not lines the logbook never had
+    /// (1.4.52): the card said "before that only the game log was kept" of an
+    /// evening whose start the newest-1,000 rule had dropped.
+    /// </summary>
+    [Fact]
+    public void An_evening_told_from_a_cut_logbook_says_so_and_a_whole_one_does_not()
+    {
+        var page = Evening();
+        Assert.Equal("", page.Text("__s.note || ''"));
+
+        page.Do("""
+            var __late = __book.filter(function (e) { return Date.parse(e.at) >= Date.parse('2026-12-20T04:00:00Z'); });
+            var __opts = { since: Date.parse('2026-12-20T02:18:42Z'), now: Date.parse('2026-12-20T05:35:00Z'), clock: __clock };
+            globalThis.__cut = tonightStory(__late, __feed, Object.assign({ cut: true }, __opts)).note;
+            globalThis.__short = tonightStory(__late, __feed, __opts).note;
+            """);
+        Assert.StartsWith("This starts at 23:0", page.Text("__cut"));
+        Assert.Contains("holds more of the evening than is told here", page.Text("__cut"));
+        // Telemetry switched on mid-evening is the other case, and still says its own line.
+        Assert.Contains("before that only the game log was kept", page.Text("__short"));
+    }
+
     [Fact]
     public void The_missile_and_the_countermeasures_are_one_sentence_joined_by_time_not_by_a_cause()
     {

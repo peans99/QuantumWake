@@ -146,4 +146,56 @@ public sealed class TelemetryRecorderTests : IDisposable
         Assert.True(recorder.Delete(current));
         Assert.Empty(recorder.State().Files);
     }
+
+    /// <summary>
+    /// The recorder shares its files for reading so the CLI can replay one,
+    /// and Windows will not delete a file somebody holds open: the answer is
+    /// "not now", not an exception out of the endpoint (1.4.52).
+    /// </summary>
+    [Fact]
+    public void A_recording_somebody_is_reading_is_not_deleted_and_nothing_is_thrown()
+    {
+        var recorder = new TelemetryRecorder(_dir);
+        recorder.Switch(true);
+        var (message, frame) = Frame(100);
+        recorder.Offer(message, frame, T0);
+        var finished = recorder.State().File!;
+        recorder.Switch(false);
+
+        using (File.Open(Path.Combine(recorder.Folder, finished), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.False(recorder.Delete(finished));
+        Assert.Single(recorder.State().Files);
+        Assert.True(recorder.Delete(finished));
+    }
+
+    /// <summary>
+    /// A fault while writing ends the recording and says so in the app's own
+    /// words (1.4.52). The file's handle taken away under it stands in for a
+    /// full disk: before, the close threw again from inside the catch, the
+    /// recorder kept pointing at a dead stream, and its state answered 500.
+    /// </summary>
+    [Fact]
+    public void A_write_that_fails_ends_the_recording_without_throwing_and_the_next_one_starts_clean()
+    {
+        var recorder = new TelemetryRecorder(_dir);
+        recorder.Switch(true);
+        var (message, frame) = Frame(100);
+        recorder.Offer(message, frame, T0);
+
+        var file = (FileStream)typeof(TelemetryRecorder).GetField("_file", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(recorder)!;
+        file.Dispose();
+        var (next, changed) = Frame(250);
+        recorder.Offer(next, changed, T0.AddSeconds(2));
+
+        var state = recorder.State();
+        Assert.False(state.On);
+        Assert.Null(state.File);
+        Assert.StartsWith("Stopped:", state.Stopped);
+        Assert.DoesNotContain(_dir, state.Stopped);
+
+        Assert.True(recorder.Switch(true).On);
+        recorder.Offer(next, changed, T0.AddSeconds(5));
+        Assert.Equal(1, recorder.State().Frames);
+        recorder.Switch(false);
+    }
 }

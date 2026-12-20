@@ -34,6 +34,37 @@ public class TonightEndpointTests : IClassFixture<ServerUnderTest>
         Assert.Equal(JsonValueKind.Object, book.GetProperty("ships").ValueKind);
     }
 
+    /// <summary>
+    /// An evening is asked for from its start and comes whole (1.4.52). The
+    /// Logbook page's list is the newest 1,000 lines, and read through that an
+    /// evening past about five and a half hours lost its start - and with it
+    /// the line that says which ship the pilot was in.
+    /// </summary>
+    [Fact]
+    public async Task An_evening_asked_for_from_its_start_is_not_cut_at_the_lists_thousand()
+    {
+        var folder = Path.Combine(_server.DataDirectory, "telemetry-logbook");
+        Directory.CreateDirectory(folder);
+        var start = DateTimeOffset.Now.AddHours(-3);
+        var day = start.AddDays(-40);
+        await File.WriteAllLinesAsync(Path.Combine(folder, $"logbook-{day:yyyy-MM-dd}.jsonl"),
+            Enumerable.Range(0, 1500).Select(i => JsonSerializer.Serialize(new { at = day.AddSeconds(i), topic = i == 0 ? "ship" : "lamp", value = i == 0 ? "ANVL_Hornet_F7CM_Mk2" : $"prox {i}" })));
+
+        var listed = await _server.Get("/api/telemetry/logbook?days=90");
+        var evening = await _server.Get($"/api/telemetry/logbook?days=1&since={day.AddSeconds(-1).ToUnixTimeMilliseconds()}");
+
+        Assert.Equal(1000, listed.GetProperty("entries").GetArrayLength());
+        Assert.True(listed.GetProperty("cut").GetBoolean());
+        Assert.Equal(1500, evening.GetProperty("entries").GetArrayLength());
+        Assert.False(evening.GetProperty("cut").GetBoolean());
+        // Newest first, so the ship the flight began in is the last line.
+        Assert.Equal("ship", evening.GetProperty("entries")[1499].GetProperty("topic").GetString());
+        // A moment that is no time at all falls back to the days asked for.
+        var nonsense = await _server.Get("/api/telemetry/logbook?days=1&since=-5");
+        var today = await _server.Get("/api/telemetry/logbook?days=1");
+        Assert.Equal(today.GetProperty("entries").GetArrayLength(), nonsense.GetProperty("entries").GetArrayLength());
+    }
+
     [Fact]
     public async Task The_evening_is_the_sessions_whole_timeline()
     {

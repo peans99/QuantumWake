@@ -188,7 +188,16 @@ public sealed class TelemetryService : BackgroundService
                 var contract = contracts.Take(frame);
                 lock (_gate) _contract = contract;
                 // The message as the game sent it (1.3.81), when the pilot asked for a recording.
-                _recorder?.Offer(message, frame, _clock.GetUtcNow());
+                // A recorder fault must never cost the stream either (1.4.52): thrown from
+                // here it reads as the game dropping the connection, and the link restarts.
+                try
+                {
+                    _recorder?.Offer(message, frame, _clock.GetUtcNow());
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Telemetry recorder skipped a frame.");
+                }
                 // What changed, kept for looking back (1.4.2). A logbook fault must never cost the stream.
                 try
                 {
@@ -408,40 +417,63 @@ public static class TelemetryEndpoints
     private static IResult NotOffered() =>
         Results.Conflict(new { error = "This version of Quantum Wake does not read the game's telemetry." });
 
+    /// <summary>How many lines the Logbook page lists, and how many an evening may hold: 20,000 is over a hundred hours at the first real evening's 177 an hour.</summary>
+    public const int LogbookListed = 1000, LogbookEvening = 20_000;
+
     public static void Map(WebApplication app, GameInstall? install)
     {
         app.MapGet("/api/telemetry", (TelemetryService service, LogLibrary lib) => Results.Ok(service.Describe(lib.ItemName)));
 
         // The recorder (1.3.81): its state, its switch, and taking a file away.
-        app.MapGet("/api/telemetry/recording", (TelemetryRecorder recorder) => Results.Ok(recorder.State()));
+        // The folder is this PC's, with the Windows user's name in it: a
+        // tablet is told the folder's own name and not the way to it (1.4.52).
+        app.MapGet("/api/telemetry/recording", (TelemetryRecorder recorder, HttpContext ctx) =>
+        {
+            var state = recorder.State();
+            return Results.Ok(TabletEndpoints.Here(ctx) ? state : state with { Folder = Path.GetFileName(state.Folder) });
+        });
 
         // The logbook (1.4.2): what changed over the last days, newest first,
         // with where it is kept and since when.
-        app.MapGet("/api/telemetry/logbook", (TelemetryLogbook logbook, LogLibrary lib, int? days) =>
+        //
+        // ?since= (Unix ms) asks for everything from a moment on, which is how
+        // Tonight so far reads an evening (1.4.52). The newest 1,000 lines are
+        // the Logbook page's list, but an evening is not a list: the first real
+        // one wrote 577 lines in 3 h 15, so about five and a half hours of play
+        // lost its start, and since a ship or a seat is written only when it
+        // changes, a cut mid-flight told the rest of that flight as on foot.
+        // `cut` says when lines were left out all the same, so nothing is told
+        // as the whole of what was kept.
+        app.MapGet("/api/telemetry/logbook", (TelemetryLogbook logbook, LogLibrary lib, HttpContext ctx, int? days, long? since) =>
         {
             var span = Math.Clamp(days ?? 1, 1, 90);
-            var entries = logbook.Read(DateTimeOffset.UtcNow.AddDays(-span));
-            var (since, bytes) = logbook.Size();
-            var shown = entries.AsEnumerable().Reverse().Take(1000).ToArray();
+            var now = DateTimeOffset.UtcNow;
+            var from = since is { } ms && ms > now.AddDays(-90).ToUnixTimeMilliseconds() && ms <= now.ToUnixTimeMilliseconds()
+                ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
+                : now.AddDays(-span);
+            var entries = logbook.Read(from);
+            var (kept, bytes) = logbook.Size();
+            var shown = entries.AsEnumerable().Reverse().Take(since is null ? LogbookListed : LogbookEvening).ToArray();
             return Results.Ok(new
             {
                 days = span,
                 count = entries.Count,
+                cut = entries.Count > shown.Length,
                 entries = shown,
                 // The logbook keeps the class ("RSI_Constellation_Mk5_Centaurus");
                 // Tonight so far (1.4.38) says the name the Reference pages use.
                 ships = shown.Where(e => e.Topic == "ship" && e.Value is { Length: > 0 }).Select(e => e.Value!).Distinct()
                     .Select(c => (Class: c, Name: LiveSessionService.ShipName(lib, c))).Where(s => s.Name is not null)
                     .ToDictionary(s => s.Class, s => s.Name!),
-                folder = logbook.Folder,
-                since,
+                folder = TabletEndpoints.Here(ctx) ? logbook.Folder : Path.GetFileName(logbook.Folder),
+                since = kept,
                 bytes,
             });
         });
         app.MapPost("/api/telemetry/recording", (TelemetryRecordingBody body, TelemetryRecorder recorder) =>
             Results.Ok(recorder.Switch(body.On)));
         app.MapDelete("/api/telemetry/recordings/{name}", (string name, TelemetryRecorder recorder) =>
-            recorder.Delete(name) ? Results.Ok(recorder.State()) : Results.NotFound(new { message = "No such recording, or it is the one being written." }));
+            recorder.Delete(name) ? Results.Ok(recorder.State()) : Results.NotFound(new { message = "No such recording, or it is being written or read just now." }));
 
         // The switch, and the address for pointing it at a mock. An address off
         // this machine is refused rather than stored.

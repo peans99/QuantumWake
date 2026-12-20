@@ -197,6 +197,19 @@ public sealed class TelemetryWatch
     /// condition has to hold for <see cref="TerrainHold"/> before it is said.
     /// </para>
     /// <para>
+    /// Held means the height was seen to fall, not that the watch kept looking
+    /// (1.4.52). This watch looks every 150 ms at whatever frame is newest, and
+    /// a frame stays the newest for two seconds after the stream stalls, as it
+    /// does while the game streams a planet in on leaving quantum: counted in
+    /// looks, that one 21.7 m frame seen three times was a dive. So the hold
+    /// runs from the first reading inside to a later one that is lower, and
+    /// lower by at least half of what <see cref="TerrainSink"/> would have
+    /// covered in that time. That also keeps it quiet where the ground falls
+    /// away as fast as the ship does - down a slope at a steady height - which
+    /// the vertical speed alone would call a dive. A reading higher than the
+    /// last starts the hold again: over a cliff edge the ground is a new one.
+    /// </para>
+    /// <para>
     /// What it cannot see: the stream has no pitch and no terrain ahead, so
     /// flying level into a mountainside is not warned of, and the radar
     /// altitude is to whatever is under the ship, a tower included. What a
@@ -223,7 +236,8 @@ public sealed class TelemetryWatch
     private readonly Lamp _missile = new(MissileKind, MissileText, MissileRearm);
     private readonly Lamp _hit = new(HitKind, HitText, HitRearm);
     private readonly Lamp _terrain = new(TerrainKind, TerrainText, TerrainRearm);
-    private DateTimeOffset? _terrainSince;
+    private (DateTimeOffset Since, float First, float Last)? _terrainFrom;
+    private bool _terrainProven;
     private readonly Stock _decoys = new("DECOY", DecoyText), _noise = new("NOISE", NoiseText);
     private bool _fuelSaid, _oxygenSaid, _suitSaid, _hullSaid, _hullPoints;
     private int _oxygenNext, _coldNext, _hotNext;
@@ -252,7 +266,12 @@ public sealed class TelemetryWatch
     public IReadOnlyList<CombatCallout> See(TelemetryFrame? frame, DateTimeOffset at, TrackedContract? contract = null)
     {
         if (frame is null)
+        {
+            // A dive that began before the stream went quiet is not the one after it.
+            _terrainFrom = null;
+            _terrainProven = false;
             return [];
+        }
 
         var said = new List<CombatCallout>();
         var ship = frame.Text("vehicle.state.name");
@@ -267,7 +286,8 @@ public sealed class TelemetryWatch
             _quantumFuelSaid = false;
             _travelling = false;
             _lastEta = null;
-            _terrainSince = null;
+            _terrainFrom = null;
+            _terrainProven = false;
         }
 
         if (ship is not null)
@@ -275,11 +295,28 @@ public sealed class TelemetryWatch
             _missile.See(Lit(frame.Text("vehicle.state.annunciators.misl")), at, said);
             _hit.See(Lit(frame.Text("vehicle.state.annunciators.hit")), at, said);
 
-            // Held before it counts: one look inside is as likely a radar blip as a dive.
-            var closing = TerrainCloses(frame.Float("vehicle.state.flight.instruments.radar_altitude"),
+            // Held before it counts: one reading inside is as likely a radar blip as a dive,
+            // and the same reading looked at again is still one reading.
+            var radar = frame.Float("vehicle.state.flight.instruments.radar_altitude");
+            var closing = TerrainCloses(radar,
                 frame.Float("vehicle.state.flight.instruments.vertical_speed_indicator"), frame.Bool("vehicle.state.flight.state.is_landed"));
-            _terrainSince = closing ? _terrainSince ?? at : null;
-            _terrain.See(closing && at - _terrainSince >= TerrainHold, at, said);
+            if (!closing)
+            {
+                _terrainFrom = null;
+                _terrainProven = false;
+            }
+            else if (_terrainFrom is not { } from || radar!.Value > from.Last)
+            {
+                _terrainFrom = (at, radar!.Value, radar.Value);
+            }
+            else if (radar.Value < from.Last)
+            {
+                _terrainFrom = (from.Since, from.First, radar.Value);
+                var held = at - from.Since;
+                _terrainProven |= held >= TerrainHold
+                    && from.First - radar.Value >= TerrainSink / 2f * (float)held.TotalSeconds;
+            }
+            _terrain.See(_terrainProven, at, said);
 
             // Only from a value that arrived. A missing one could be an empty
             // tank the game left out as 0, but it is as likely a vehicle with

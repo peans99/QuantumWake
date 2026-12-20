@@ -129,10 +129,13 @@ public sealed class TelemetryRecorder : IDisposable
                     Close();
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ObjectDisposedException)
             {
                 _on = false;
-                _stopped = $"Stopped: the file could not be written ({e.Message}).";
+                // Said in our own words: the system's message carries the whole path, and this is read from tablets too.
+                _stopped = e is UnauthorizedAccessException ? "Stopped: Windows refused access to the recordings folder."
+                    : (e.HResult & 0xFFFF) is 0x70 or 0x27 ? "Stopped: the disk is full."
+                    : "Stopped: the file could not be written.";
                 Close();
             }
         }
@@ -156,8 +159,16 @@ public sealed class TelemetryRecorder : IDisposable
             if (name == _name) return false;
             var path = Path.Combine(_folder, name);
             if (!File.Exists(path)) return false;
-            File.Delete(path);
-            return true;
+            try
+            {
+                File.Delete(path);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Being replayed by the CLI, which the recorder shares its files for.
+                return false;
+            }
         }
     }
 
@@ -185,8 +196,20 @@ public sealed class TelemetryRecorder : IDisposable
 
     private void Close()
     {
-        _file?.Dispose();
+        // Forgotten before it is disposed: disposing flushes what is still
+        // buffered, and on a full disk that throws a second time, from inside
+        // the catch that was closing the file because the first write failed.
+        // Left pointing at a disposed stream, the state endpoint answered 500
+        // and the next recording threw on every frame (1.4.52).
+        var file = _file;
         _file = null;
+        try
+        {
+            file?.Dispose();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
         _name = null;
         _since = null;
         _thinning = new TelemetryThinning();

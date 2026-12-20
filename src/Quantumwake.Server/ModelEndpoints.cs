@@ -161,7 +161,20 @@ public sealed class ModelLibrary(GameInstall? install)
     private byte[]? TraceOutline(ModelEntity entity, string file)
     {
         var dir = Path.GetDirectoryName(file)!;
-        var picture = HullSilhouette.Draw(entity, Catalogue.Find, Mesh, ServerHost.Visible);
+        VehicleIcon? picture;
+        try
+        {
+            picture = HullSilhouette.Draw(entity, Catalogue.Find, Mesh, ServerHost.Visible);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+            or ArgumentException or InvalidOperationException or IndexOutOfRangeException or FormatException)
+        {
+            // The answer is kept for the run, and a fault kept would be a 500 for
+            // that hull until the app restarts (1.4.52): an archive read while the
+            // launcher patches it, a mesh this build cannot parse. No outline is
+            // the honest answer, and the page draws its plain one.
+            return null;
+        }
         if (picture is null) return null;
         try
         {
