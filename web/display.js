@@ -16,6 +16,21 @@ const qwd = {
   shape: null,
   settings: { still: false, look: '' },
   alertNodes: new Map(),
+  // Which modules (1.4.41): the app's saved layouts, the one this screen
+  // wears, this screen's own when it could not save, and the settings' draft.
+  layouts: [],
+  pick: '',
+  own: null,
+  edit: null,
+  note: '',
+  gridKey: '',
+  squeezeKey: '',
+  squeezed: new Set(),
+  fitting: false,
+  shaping: false,
+  situationNow: 'cruise',
+  trail: [],
+  gunNames: {},
 };
 const $d = id => document.getElementById(id);
 const sayd = QwMfd.say;
@@ -120,20 +135,21 @@ const SHIELD_INITIAL = { front: 'F', back: 'B', left: 'L', right: 'R' };
 /* The left of the ship: how it is flying. Speed always; the height and
    climb where the game sends a height (near a planet); in open space the
    quantum drive, which is the way out whether cruising or fighting. */
-function flightColumn(f) {
+function flightColumn(f, on = null) {
   const out = [];
+  const want = id => !on || on.has(id);
   const [speed, unit] = speedParts(f.gauge.speed);
   // The ship's state under the speed: landed, the gear, the modes. FLYING
   // is the headline's word already.
   const gear = f.gauge.gear === 'DEPLOYED' ? sayd('GEAR DOWN') : f.gauge.gear === 'RETRACTED' ? sayd('GEAR UP') : f.gauge.gear ? sayd('GEAR MOVING') : null;
   const state = [f.gauge.landed ? f.status : null, ...(f.modes || []), gear].filter(Boolean);
-  out.push(reading(sayd('Speed'), speed, unit, 'lead', state.join(' · ') || null));
-  if (f.height) {
+  if (want('flight')) out.push(reading(sayd('Speed'), speed, unit, 'lead', state.join(' · ') || null));
+  if (f.height && want('flight')) {
     const low = f.gauge.gearUpLow;
     out.push(reading(f.height.radar ? sayd('Radar altitude') : sayd('Altitude'), QwMfd.heightText(f.height.metres), QwMfd.heightUnit(f.height.metres), low ? 'warn' : ''));
     const sinking = f.height.radar && f.climb < -5 && f.height.metres < 300;
     out.push(reading(sayd('Climb'), signed(f.climb || 0), 'm/s', sinking ? 'warn' : ''));
-  } else if (f.drive) {
+  } else if (f.drive && !f.height && want('quantum')) {
     const d = f.drive;
     const lines = [d.destination && '→ ' + d.destination, [d.distance, d.eta && sayd('ETA {t}', { t: d.eta })].filter(Boolean).join(' · ')].filter(Boolean);
     const box = reading(sayd('Quantum'), d.word, '', 'word' + (d.word === sayd('READY') ? ' lit' : d.word === sayd('OFF') ? ' dim' : ''));
@@ -480,55 +496,258 @@ function drawPacked(m) {
   }
 }
 
+/* ---------- the small cards (1.4.41) ----------
+   Target, guns and power: readings the MFD already models, for the pilot
+   with no MFD to put them on. Small, in a column of their own beside the
+   protection readings, so ticking one does not shrink the big figures. */
+const STANCE_WORDS = { hostile: 'HOSTILE', friendly: 'FRIENDLY', neutral: 'NEUTRAL' };
+const HULL_WORDS = { sound: 'Hull sound', damaged: 'Hull damaged', critical: 'Hull critical' };
+const rangeParts = km => (km < 1 ? [String(Math.round(km * 1000)), 'm'] : [km.toFixed(km < 10 ? 2 : 1), 'km']);
+function cardBox(cls, title, chip, chipCls) {
+  const box = dEl('div', 'card ' + cls);
+  const kicker = dEl('p', 'kicker', title);
+  if (chip) kicker.append(dEl('span', 'chip' + (chipCls ? ' ' + chipCls : ''), chip));
+  box.append(kicker);
+  return box;
+}
+function targetCardNode(t) {
+  const locked = t?.state === 'locked';
+  const box = cardBox('target' + (locked && t.stance ? ' ' + t.stance : ''), sayd('Target'), locked && t.stance ? sayd(STANCE_WORDS[t.stance]) : null, t?.stance === 'hostile' ? 'danger' : t?.stance === 'friendly' ? 'ok' : '');
+  if (!locked) {
+    // Why there is nothing, rather than a blank: the lock comes off the
+    // game's screen, never the stream.
+    const why = t?.state === 'off' ? sayd('Read off the game’s screen, which is off here: Log → Read from the game.')
+      : t?.state === 'unknown' ? sayd('Waiting for the screen reader.') : null;
+    box.append(dEl('p', 'big dim', sayd('Nothing locked')));
+    if (why) box.append(dEl('p', 'line', why));
+    return box;
+  }
+  if (t.cls) {
+    const img = document.createElement('img');
+    img.className = 'hull-pic';
+    img.alt = '';
+    img.src = '/api/fleet/icons/' + encodeURIComponent(t.cls);
+    img.addEventListener?.('error', () => img.remove());
+    box.append(img);
+  }
+  box.append(dEl('p', 'name' + (t.guessed ? ' guess' : ''), t.name));
+  if (Number.isFinite(t.rangeKm)) {
+    const [value, unit] = rangeParts(t.rangeKm);
+    const big = dEl('p', 'big');
+    big.append(dEl('b', null, value), dEl('small', null, unit));
+    if (t.closure) big.append(dEl('em', 'closure ' + t.closure.dir, t.closure.dir === 'holding' ? sayd('holding') : sayd(t.closure.dir === 'closing' ? 'closing {rate} m/s' : 'opening {rate} m/s', { rate: t.closure.rate })));
+    box.append(big);
+  }
+  const facts = [t.disabled ? sayd('Disabled') : Number.isFinite(t.speedMs) ? sayd('{speed} m/s', { speed: fmt(t.speedMs) }) : null, t.hull ? sayd(HULL_WORDS[t.hull]) : null].filter(Boolean);
+  if (facts.length) {
+    const line = dEl('p', 'line');
+    facts.forEach((fact, i) => { if (i) line.append(dEl('i', 'dot', '·')); line.append(dEl('span', i && t.hull === 'critical' ? 'danger' : i && t.hull === 'damaged' ? 'warn' : null, fact)); });
+    box.append(line);
+  }
+  const sig = dEl('p', 'sig');
+  for (const s of t.signature || []) { const cell = dEl('span'); cell.append(dEl('small', null, s.label), dEl('b', null, s.value)); sig.append(cell); }
+  box.append(sig);
+  return box;
+}
+const GUN_WORDS = { ready: 'ready', held: 'powered', off: 'off' };
+function gunsCardNode(g) {
+  const list = g && !g.message && g.guns ? g.guns : [];
+  const box = cardBox('guns', sayd('Guns'), list.length ? sayd('{ready}/{n} ready', { ready: g.ready, n: list.length }) : null, list.length && g.ready < list.length ? 'warn' : '');
+  if (!list.length) { box.append(dEl('p', 'big dim', sayd('No guns in the frame'))); return box; }
+  const rows = dEl('ul', 'gun-list');
+  // A gun that will not fire first: it is the one worth the glance.
+  const order = { off: 0, held: 1, ready: 2 };
+  const shown = [...list].sort((a, b) => order[a.state] - order[b.state]);
+  for (const gun of shown.slice(0, 6)) {
+    const li = dEl('li', gun.state);
+    li.append(dEl('i', 'lamp'), dEl('span', 'gun', gun.name), dEl('small', null, [gun.size ? 'S' + gun.size : null, sayd(GUN_WORDS[gun.state])].filter(Boolean).join(' · ')));
+    rows.append(li);
+  }
+  if (shown.length > 6) rows.append(dEl('li', 'more', sayd('+{count} more', { count: shown.length - 6 })));
+  box.append(rows);
+  if (g.group) box.append(dEl('p', 'line', sayd('Group: {name}', { name: g.group })));
+  return box;
+}
+function powerCardNode(p) {
+  const box = cardBox('power', sayd('Power'));
+  if (!p?.sent) { box.append(dEl('p', 'big dim', sayd('Not sent')), dEl('p', 'line', sayd('This ship sends no power switches.'))); return box; }
+  const chips = dEl('p', 'systems');
+  for (const sys of p.systems) chips.append(dEl('span', 'sys' + (sys.on ? ' on' : ' off'), sys.name));
+  box.append(chips);
+  if (p.pips) {
+    // The pips are read off the game's power screen, the one figure here the stream does not send.
+    const pips = dEl('div', 'pips' + (p.pips.stale ? ' stale' : ''));
+    for (const c of p.pips.columns) {
+      const col = dEl('span', 'pip-col');
+      const bar = dEl('span', 'pip-bar');
+      const total = Math.max(c.total || 0, c.lit || 0);
+      for (let i = total - 1; i >= 0; i--) bar.append(dEl('i', i < c.lit ? 'lit' : null));
+      col.append(bar, dEl('small', null, c.name));
+      pips.append(col);
+    }
+    box.append(pips);
+    if (p.pips.age !== null) box.append(dEl('p', 'line', sayd('Pips read off the screen {s} s ago', { s: p.pips.age })));
+  }
+  return box;
+}
+const CARD_NODES = { target: m => targetCardNode(m.target), guns: m => gunsCardNode(m.guns), power: m => powerCardNode(m.power) };
+function drawCards(m, ids) {
+  if (!changed('cards', [ids, ids.includes('target') ? m.target : null, ids.includes('guns') ? m.guns : null, ids.includes('power') ? m.power : null])) return;
+  $d('extra').replaceChildren(...ids.map(id => CARD_NODES[id](m)));
+  $d('extra').dataset.count = String(ids.length);
+}
+
 /* ---------- putting it together ---------- */
-function columns(m) {
-  if (m.mode === 'ship') return [flightColumn(m.fly), protectionColumn(m.fly)];
-  if (m.mode === 'foot') return [bodyLeft(m.body), [...bodyRight(m.body), ...suitReading(m.suit)]];
+function columns(m, on) {
+  if (m.mode === 'ship') return [flightColumn(m.fly, on), on.has('protection') ? protectionColumn(m.fly) : []];
+  if (m.mode === 'foot') return [on.has('body') ? bodyLeft(m.body) : [], [...(on.has('body') ? bodyRight(m.body) : []), ...(on.has('suit') ? suitReading(m.suit) : [])]];
   return [[], []];
 }
-function render() {
-  if (document.hidden) return;
-  const now = Date.now();
+/* The packed page is the MFD's own drawing, whole: it shows while any of
+   the modules it draws is ticked, and cannot be cut into them. */
+const PACKED_PARTS = { ship: ['flight', 'quantum', 'picture', 'protection', 'gauges'], foot: ['picture', 'body', 'gauges'] };
+const CARD_ORDER = ['target', 'guns', 'power'];
+const REGION_NODES = { head: 'head', left: 'left', ship: 'ship-cell', right: 'right', extra: 'extra', gauges: 'gauges', alerts: 'alerts', packed: 'packed' };
+
+/* What is drawn this moment: the game's, or while the settings show a
+   situation the game is not in, the example of it. */
+function frameModel(now) {
   const { telemetry } = QwDisplay.telemetryNow(qwd.reading, qwd.readAt, now);
   const locked = !!(qwd.live?.enabled && qwd.live?.status?.combat?.target);
   qwd.flight = QwMfd.flightStep(qwd.flight, { telemetry, locked, now });
-  const m = QwDisplay.model({ state: qwd.state, telemetry: qwd.reading === undefined ? undefined : telemetry, flight: qwd.flight, look: stillNow() ? 'still' : '', now });
+  const look = stillNow() ? 'still' : '';
+  const real = QwDisplay.model({ state: qwd.state, telemetry: qwd.reading === undefined ? undefined : telemetry, flight: qwd.flight, look, now,
+    live: qwd.live === null ? undefined : qwd.live, trail: qwd.trail, gunNames: qwd.gunNames });
+  qwd.situationNow = QwDisplay.situationOf(real);
+  const edit = qwd.edit;
+  if (!edit || (real.mode !== 'none' && qwd.situationNow === edit.situation)) return { m: real, example: false, telemetry };
+  const ex = QwDisplay.example(edit.situation, { state: qwd.state, now });
+  return { m: QwDisplay.model({ state: ex.state, telemetry: ex.reading, flight: ex.flight, look, now, live: ex.live, trail: ex.trail, gunNames: qwd.gunNames }), example: true, telemetry };
+}
+
+function render() {
+  if (document.hidden) return;
+  const now = Date.now();
+  const { m, example, telemetry } = frameModel(now);
+  const situation = QwDisplay.situationOf(m);
+  const chosen = QwDisplay.selection(shownLayout(), situation);
+  // A new selection, shape or footing measures the room afresh, and so does
+  // a card that grew: a lock taken fills the target card.
+  const squeezeKey = JSON.stringify([qwd.shape, situation, chosen, m.mode, m.target?.state, m.guns?.guns?.length, !!m.power?.pips, !!m.power?.sent]);
+  if (squeezeKey !== qwd.squeezeKey) { qwd.squeezeKey = squeezeKey; qwd.squeezed = new Set(); qwd.fitting = true; }
+  const on = new Set(chosen.filter(id => !qwd.squeezed.has(id)));
   const root = $d('display');
   root.dataset.mode = m.mode;
   root.dataset.view = m.mode === 'ship' ? m.fly.view : '';
+  root.dataset.situation = situation;
   root.classList.toggle('still', stillNow());
+  root.classList.toggle('example', example);
+  const badge = $d('example');
+  badge.hidden = !example;
+  badge.textContent = example ? sayd('EXAMPLE · {situation} · not your readings', { situation: sayd(QwDisplay.SITUATIONS.find(s => s.id === situation)?.name || '') }) : '';
+
   drawHead(m);
+  const contractShown = on.has('contract') && !!m.contract;
+  $d('headline').hidden = !on.has('head');
+  $d('contract').hidden = !contractShown;
+  // Shown by what is ticked while there is nothing to read (menus, closed),
+  // as before 1.4.41, and by what has something in it once there is.
+  const waiting = m.mode === 'none';
+  const present = { head: on.has('head') || contractShown, gauges: on.has('gauges'), alerts: on.has('alerts') };
   const square = qwd.shape === 'square';
-  $d('packed').hidden = !square || m.mode === 'none';
-  if (square) drawPacked(m);
-  else {
-    if (changed('columns', [m.mode, m.fly && { ...m.fly, alerts: null }, m.body, m.suit])) {
-      const [left, right] = columns(m);
+  if (square) {
+    present.packed = !waiting && PACKED_PARTS[m.mode].some(id => on.has(id));
+    if (present.packed) drawPacked(m);
+    present.gauges = false;
+  } else {
+    if (changed('columns', [m.mode, [...on], m.fly && { ...m.fly, alerts: null }, m.body, m.suit])) {
+      const [left, right] = columns(m, on);
       $d('left').replaceChildren(...left);
       $d('right').replaceChildren(...right);
     }
-    drawShip(m);
-    drawGauges(m);
+    present.left = waiting ? on.has('flight') || on.has('quantum') : $d('left').childElementCount > 0;
+    present.right = waiting ? on.has('protection') : $d('right').childElementCount > 0;
+    present.ship = on.has('picture');
+    if (present.ship) drawShip(m);
+    else if (model3d) drop3d();
+    if (present.gauges) drawGauges(m);
   }
+  const cards = m.mode === 'ship' ? CARD_ORDER.filter(id => on.has(id)) : [];
+  present.extra = cards.length > 0;
+  if (present.extra) drawCards(m, cards);
+  if (cards.includes('guns')) askGunNames(QwMfd.weaponNamesWanted(example ? null : telemetry));
   // The packed page carries its own lamps; on foot it has none.
-  if (!square || m.mode !== 'ship') drawAlerts(m);
+  if (!present.alerts) { if (changed('alerts', 'off')) $d('alerts').replaceChildren(); }
+  else if (!square || m.mode !== 'ship') drawAlerts(m);
   else if (changed('alerts', 'packed')) $d('alerts').replaceChildren();
+  layOut(present);
   const message = $d('message');
   message.hidden = !m.message;
   message.textContent = m.message || '';
+  if (qwd.fitting) fitRoom(chosen);
+  if (qwd.edit) drawSettings();
+}
+
+/* The grid for what is there (QwDisplay.grid): a region with nothing in it
+   takes no track, so a module switched off gives its room to the others. */
+function layOut(present) {
+  for (const [region, id] of Object.entries(REGION_NODES)) $d(id).hidden = !present[region];
+  const deep = qwd.shape === 'strip' && window.innerWidth / window.innerHeight < 4.5;
+  const g = QwDisplay.grid(qwd.shape, present, { deep });
+  const key = JSON.stringify(g);
+  if (key === qwd.gridKey) return;
+  qwd.gridKey = key;
+  const root = $d('display');
+  root.style.gridTemplateColumns = g.columns;
+  root.style.gridTemplateRows = g.rows;
+  root.style.gridTemplateAreas = g.areas;
+  $d('message').style.gridArea = g.message;
+  // The 3D view is framed for its box, and the box has just changed; a
+  // resize frames it once itself (applyShape).
+  if (!qwd.shaping) refit3d();
+}
+
+/* More cards than the window holds: drop them one at a time, power first,
+   until nothing spills, and say so in the settings. Measured once per
+   selection and shape, not per frame, so the display never flickers
+   between two answers as a figure grows a digit. */
+function fitRoom(chosen) {
+  qwd.fitting = false;
+  // The cards' own box, the gauges pushed into each other, or a strip
+  // pushed past the window's edge. Not the headline: it ends in an ellipsis
+  // whatever is ticked.
+  const over = (id, down) => { const n = $d(id); return !n.hidden && (n.scrollWidth > n.clientWidth + 2 || (down && n.scrollHeight > n.clientHeight + 2)); };
+  const spills = () => over('extra', true) || over('gauges', false) || over('display', true);
+  if (!spills()) return;
+  const next = QwDisplay.SQUEEZE.find(id => chosen.includes(id) && !qwd.squeezed.has(id));
+  if (!next) return;
+  qwd.squeezed.add(next);
+  qwd.fitting = true;
+  qwd.drawn.cards = null;
+  render();
 }
 
 function applyShape() {
+  if (qwd.edit) fitBeside();
+  qwd.shaping = true;
+  try { reshape(); } finally { qwd.shaping = false; }
+  refit3d();
+}
+function reshape() {
   const next = QwDisplay.shape(window.innerWidth, window.innerHeight);
   if (next !== qwd.shape) {
     qwd.shape = next;
     $d('display').dataset.shape = next;
     // Another shape draws other modules: start them all afresh.
     qwd.drawn = {};
+    qwd.gridKey = '';
+    qwd.squeezeKey = '';
     qwd.alertNodes.clear();
     render();
+  } else if (qwd.shape === 'strip') {
+    // A strip dragged across 4.5:1 keeps its shape and changes its rows.
+    render();
   }
-  refit3d();
 }
 
 /* The model is drawn once for the box it was mounted in. A window resized,
@@ -571,6 +790,25 @@ async function pollLive() {
   if (Date.now() - liveAt < every - 250) return;
   liveBusy = true; liveAt = Date.now();
   try { qwd.live = await getJson('/api/live', 4000); } catch { qwd.live = null; } finally { liveBusy = false; }
+  // The lock's last ranges, for closing or opening (QwMfd.closure): kept
+  // for the lock that is up, and let go when it goes.
+  const km = qwd.live?.enabled ? qwd.live?.status?.combat?.target?.rangeKm : null;
+  if (Number.isFinite(km)) {
+    const at = Date.now();
+    qwd.trail = [...qwd.trail.filter(p => at - p.at < 12000), { km, at }];
+  } else qwd.trail = [];
+}
+/* The guns by their names, from the game's catalogue, as the MFD asks
+   (GET /api/mfd/weapons). Until a name comes, the class is read as words. */
+let gunNamesAsked = '', gunNamesAt = 0;
+async function askGunNames(wanted) {
+  const key = wanted.join(',');
+  if (!key) return;
+  const now = Date.now();
+  if (key === gunNamesAsked && (wanted.every(w => qwd.gunNames[w]) || now - gunNamesAt < 30000)) return;
+  gunNamesAsked = key;
+  gunNamesAt = now;
+  try { qwd.gunNames = { ...qwd.gunNames, ...(await getJson('/api/mfd/weapons?cls=' + encodeURIComponent(key), 8000)) }; } catch { /* the classes read as words will do */ }
 }
 function startStream() {
   if (typeof EventSource !== 'function') return;
@@ -582,20 +820,248 @@ function startStream() {
   window.addEventListener('beforeunload', () => stream.close());
 }
 
-function wireSettings() {
+/* ---------- layouts: which modules, saved by name (1.4.41) ----------
+   Kept by the app, like the Now page's and the Actions page's, so a set
+   built at the desk is the tablet's too; which one a screen wears is that
+   browser's choice, since a tablet by the stick and a monitor across the
+   desk want different things. A tablet cannot write to the app (LanGuard),
+   so what it saves is kept in its own browser as "This screen's own". */
+const LAYOUT_PICK_KEY = 'qw-display-layout', LAYOUT_OWN_KEY = 'qw-display-own', OWN_PICK = '\u0001own';
+const QW_LAYOUT = "Quantum Wake’s";
+function loadLayoutChoice() {
+  try { qwd.pick = localStorage.getItem(LAYOUT_PICK_KEY) || ''; } catch { qwd.pick = ''; }
+  try { qwd.own = JSON.parse(localStorage.getItem(LAYOUT_OWN_KEY) || 'null'); } catch { qwd.own = null; }
+  if (!qwd.own || typeof qwd.own !== 'object') qwd.own = null;
+}
+function rememberPick(name) {
+  qwd.pick = name || '';
+  try { localStorage.setItem(LAYOUT_PICK_KEY, qwd.pick); } catch { /* lasts this visit */ }
+}
+function wornLayout() {
+  if (qwd.pick === OWN_PICK) return qwd.own;
+  return qwd.layouts.find(l => l.name === qwd.pick) || null;
+}
+const shownLayout = () => (qwd.edit ? qwd.edit.draft : wornLayout());
+async function loadLayouts() {
+  try {
+    const answer = await getJson('/api/display/layouts', 4000);
+    qwd.layouts = Array.isArray(answer?.layouts) ? answer.layouts.filter(l => l && typeof l.name === 'string') : [];
+  } catch { /* the app's layouts stay as last read */ }
+}
+/* Each situation's set as the draft would draw it, to tell a change from
+   none: a set ticked back to what it was is no change. */
+const setsOf = layout => JSON.stringify(QwDisplay.SITUATIONS.map(s => QwDisplay.selection(layout, s.id)));
+const dirty = () => !!qwd.edit && setsOf(qwd.edit.draft) !== setsOf(wornLayout());
+function seedDraft() {
+  const worn = wornLayout();
+  qwd.edit.draft = { name: worn?.name || '', situations: { ...(worn?.situations || {}) } };
+  qwd.edit.name = worn?.name || '';
+}
+/* Only the situations the pilot changed are kept: the rest follow Quantum
+   Wake's, so a layout made for the fight alone does not freeze the others. */
+function draftToSave(name) {
+  const situations = {};
+  for (const s of QwDisplay.SITUATIONS) if (!QwDisplay.isDefault(qwd.edit.draft, s.id)) situations[s.id] = QwDisplay.selection(qwd.edit.draft, s.id);
+  return { name, situations };
+}
+async function postLayouts(layouts) {
+  try {
+    const response = await fetch('/api/display/layouts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ layouts }) });
+    if (!response.ok) return false;
+    const answer = await response.json().catch(() => null);
+    qwd.layouts = Array.isArray(answer?.layouts) ? answer.layouts : layouts;
+    return true;
+  } catch {
+    return false;
+  }
+}
+const lower = text => String(text || '').trim().toLowerCase();
+async function saveDraft() {
+  const name = String($d('set-name').value || '').trim().slice(0, 40);
+  if (!name) return settingsNote(sayd('Give the layout a name to save it.'));
+  if (lower(name) === lower(QW_LAYOUT) || lower(name) === 'quantum wake\'s') return settingsNote(sayd('Quantum Wake’s is the one that ships; save yours under another name.'));
+  const layout = draftToSave(name);
+  // Renaming the layout being changed replaces it rather than leaving a copy.
+  const replacing = qwd.pick === OWN_PICK ? '' : qwd.edit.name;
+  const list = [layout, ...qwd.layouts.filter(l => lower(l.name) !== lower(name) && (!replacing || lower(l.name) !== lower(replacing)))];
+  if (await postLayouts(list)) {
+    rememberPick(name);
+    seedDraft();
+    return settingsNote(sayd('Saved as “{name}”. Every screen can wear it.', { name }));
+  }
+  qwd.own = layout;
+  try { localStorage.setItem(LAYOUT_OWN_KEY, JSON.stringify(layout)); } catch { /* lasts this visit */ }
+  rememberPick(OWN_PICK);
+  seedDraft();
+  settingsNote(sayd('Kept on this device as “This screen’s own”. Layouts saved on the PC running Quantum Wake show on every screen; another device can wear them but not change them.'));
+}
+async function deleteWorn() {
+  if (qwd.pick === OWN_PICK) {
+    qwd.own = null;
+    try { localStorage.removeItem(LAYOUT_OWN_KEY); } catch { /* gone for this visit */ }
+  } else {
+    const name = qwd.pick;
+    if (!await postLayouts(qwd.layouts.filter(l => l.name !== name))) return settingsNote(sayd('Only the PC running Quantum Wake can delete a saved layout.'));
+  }
+  rememberPick('');
+  seedDraft();
+  settingsNote(sayd('Back to Quantum Wake’s.'));
+}
+function settingsNote(text) { qwd.note = text || ''; render(); }
+
+/* The settings panel: a situation, its modules, and the layout they make.
+   Not modal, so the display beside it shows each tick at once - drawn with
+   example readings when the game is not in that situation. */
+function drawSettings() {
+  const edit = qwd.edit;
+  if (!edit) return;
+  const isDirty = dirty();
+  const picker = $d('set-layout');
+  const options = [['', QW_LAYOUT], ...qwd.layouts.map(l => [l.name, l.name]), ...(qwd.own ? [[OWN_PICK, sayd('This screen’s own')]] : [])];
+  const optionsKey = JSON.stringify(options);
+  if (picker.dataset.options !== optionsKey) {
+    picker.dataset.options = optionsKey;
+    picker.replaceChildren(...options.map(([value, label]) => { const o = dEl('option', null, label); o.value = value; return o; }));
+  }
+  picker.value = wornLayout() ? qwd.pick : '';
+  // Another layout is not worn over unsaved ticks: save or cancel first.
+  picker.disabled = isDirty;
+
+  const tabsKey = JSON.stringify([edit.situation, qwd.situationNow, QwDisplay.SITUATIONS.map(s => QwDisplay.isDefault(edit.draft, s.id))]);
+  const tabs = $d('set-situations');
+  if (tabs.dataset.key !== tabsKey) {
+    tabs.dataset.key = tabsKey;
+    tabs.replaceChildren(...QwDisplay.SITUATIONS.map(s => {
+      const b = dEl('button', 'tab' + (s.id === edit.situation ? ' on' : '') + (s.id === qwd.situationNow ? ' now' : ''), sayd(s.name));
+      b.type = 'button';
+      b.dataset.situation = s.id;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(s.id === edit.situation));
+      if (s.id === qwd.situationNow) b.title = sayd('The game is in this one now');
+      if (!QwDisplay.isDefault(edit.draft, s.id)) b.append(dEl('i', 'mark', '•'));
+      return b;
+    }));
+  }
+  const sit = QwDisplay.SITUATIONS.find(s => s.id === edit.situation);
+  $d('set-about').textContent = `${sayd(sit.about)} ${$d('display').classList.contains('example') ? sayd('Drawn with example readings: the game is not in this situation now.') : sayd('Drawn with your readings.')}`;
+
+  const chosen = QwDisplay.selection(edit.draft, edit.situation);
+  const listKey = JSON.stringify([edit.situation, chosen]);
+  const list = $d('set-modules');
+  if (list.dataset.key !== listKey) {
+    list.dataset.key = listKey;
+    list.replaceChildren(...QwDisplay.modulesFor(edit.situation).map(mod => {
+      const li = dEl('li');
+      const label = dEl('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = chosen.includes(mod.id);
+      box.dataset.module = mod.id;
+      const words = dEl('span');
+      words.append(dEl('b', null, mod.name), dEl('small', null, mod.about));
+      label.append(box, words);
+      li.append(label);
+      return li;
+    }));
+  }
+  const squeezed = QwDisplay.MODULES.filter(mod => qwd.squeezed.has(mod.id)).map(mod => sayd(mod.name));
+  const room = $d('set-room');
+  room.hidden = !squeezed.length;
+  room.textContent = squeezed.length ? sayd('No room in this window for: {modules}. A wider window shows them.', { modules: squeezed.join(', ') }) : '';
+  $d('set-default').disabled = QwDisplay.isDefault(edit.draft, edit.situation);
+  const name = $d('set-name');
+  if (name.dataset.seeded !== String(edit.seed)) { name.dataset.seeded = String(edit.seed); name.value = edit.name || sayd('My display'); }
+  $d('set-cancel').disabled = !isDirty;
+  $d('set-delete').hidden = isDirty || !wornLayout();
+  $d('set-close').textContent = isDirty ? sayd('Discard and close') : sayd('Close');
+  const note = $d('set-note');
+  note.hidden = !qwd.note;
+  note.textContent = qwd.note;
+}
+
+function openSettings() {
+  qwd.edit = { situation: qwd.situationNow, draft: null, name: '', seed: Date.now() };
+  qwd.note = '';
+  seedDraft();
+  $d('set-still').checked = qwd.settings.still;
+  $d('set-look').value = qwd.settings.look;
   const dialog = $d('settings');
+  if (typeof dialog.show === 'function') dialog.show(); else dialog.setAttribute('open', '');
+  $d('settings-open').hidden = true;
+  fitBeside();
+  render();
+  // A layout saved at the desk since this screen last asked.
+  loadLayouts().then(render);
+}
+function closeSettings() {
+  qwd.edit = null;
+  qwd.note = '';
+  const dialog = $d('settings');
+  if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open');
+  $d('settings-open').hidden = false;
+  fitBeside();
+  render();
+}
+/* The display drawn smaller beside the open panel, its layout untouched:
+   the shape comes from the window, so the preview is the real thing. */
+function fitBeside() {
+  const panel = Math.min(380, window.innerWidth);
+  const k = (window.innerWidth - panel - 8) / window.innerWidth;
+  const beside = !!qwd.edit && k >= .45;
+  document.body.classList.toggle('setting', beside);
+  document.body.style.setProperty('--k', beside ? k.toFixed(3) : '1');
+}
+
+function wireSettings() {
   const still = $d('set-still'), look = $d('set-look');
-  $d('settings-open').addEventListener('click', () => {
-    still.checked = qwd.settings.still;
-    look.value = qwd.settings.look;
-    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+  $d('settings-open').addEventListener('click', openSettings);
+  $d('set-close').addEventListener('click', closeSettings);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && qwd.edit) closeSettings(); });
+  $d('set-side').addEventListener('click', () => {
+    const left = $d('settings').classList.toggle('left');
+    document.body.classList.toggle('panel-left', left);
   });
+  $d('set-situations').addEventListener('click', event => {
+    // The mark inside a tab can be what was clicked.
+    const id = event.target?.dataset?.situation || event.target?.closest?.('[data-situation]')?.dataset.situation;
+    if (!id || !qwd.edit) return;
+    qwd.edit.situation = id;
+    render();
+  });
+  $d('set-modules').addEventListener('change', event => {
+    const id = event.target?.dataset?.module;
+    if (!id || !qwd.edit) return;
+    const sit = qwd.edit.situation;
+    const set = new Set(QwDisplay.selection(qwd.edit.draft, sit));
+    if (event.target.checked) set.add(id); else set.delete(id);
+    qwd.edit.draft.situations = { ...qwd.edit.draft.situations, [sit]: QwDisplay.MODULES.map(mod => mod.id).filter(m => set.has(m)) };
+    qwd.note = '';
+    render();
+  });
+  $d('set-default').addEventListener('click', () => {
+    if (!qwd.edit) return;
+    const situations = { ...qwd.edit.draft.situations };
+    delete situations[qwd.edit.situation];
+    qwd.edit.draft.situations = situations;
+    render();
+  });
+  $d('set-layout').addEventListener('change', () => {
+    if (!qwd.edit || dirty()) return;
+    rememberPick($d('set-layout').value);
+    seedDraft();
+    qwd.edit.seed = Date.now();
+    settingsNote('');
+  });
+  $d('set-save').addEventListener('click', () => { if (qwd.edit) saveDraft().then(() => { if (qwd.edit) { qwd.edit.seed = Date.now(); render(); } }); });
+  $d('set-cancel').addEventListener('click', () => { if (!qwd.edit) return; seedDraft(); qwd.edit.seed = Date.now(); settingsNote(''); });
+  $d('set-delete').addEventListener('click', () => { if (qwd.edit) deleteWorn().then(() => { if (qwd.edit) { qwd.edit.seed = Date.now(); render(); } }); });
   still.addEventListener('change', () => { qwd.settings.still = still.checked; saveSettings(); render(); });
   look.addEventListener('change', () => { qwd.settings.look = look.value === '3d' ? '3d' : ''; saveSettings(); qwd.drawn.hull = null; render(); });
 }
 
 function bootDisplay() {
   loadSettings();
+  loadLayoutChoice();
   wireSettings();
   applyShape();
   window.addEventListener('resize', applyShape);
@@ -607,6 +1073,10 @@ function bootDisplay() {
   window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', render);
   startStream();
   pollTelemetry();
+  loadLayouts().then(render);
   setInterval(() => { pollTelemetry(); pollLive(); }, 500);
+  // A layout changed at the desk reaches a screen wearing it; not while
+  // this screen's settings are open, where the list is being worked on.
+  setInterval(() => { if (!document.hidden && !qwd.edit) loadLayouts().then(render); }, 30000);
 }
 bootDisplay();

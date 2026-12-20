@@ -163,12 +163,235 @@ public sealed class CockpitDisplayTests
         Assert.Contains("Covalex", page.Text("$d('contract').textContent"));
         Assert.Contains("MISSILE", page.Text("$d('alerts').textContent").ToUpperInvariant());
 
-        // Telemetry may redraw; it must never trigger a game action. The page
-        // only ever asks: no fetch with a method, no game route.
+        // Telemetry may redraw; it must never trigger a game action. The one
+        // write the page makes is saving a layout of its own modules (1.4.41),
+        // and there is no game route in it at all.
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "display.js"));
-        Assert.DoesNotContain("method:", source);
+        var writes = source.Split('\n').Where(line => line.Contains("method:")).ToList();
+        Assert.Single(writes);
+        Assert.Contains("'/api/display/layouts'", writes[0]);
         Assert.DoesNotContain("/api/game", source);
         Assert.DoesNotContain("app.js", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "display.html")));
+    }
+
+    // ---------- modules and situations (1.4.41) ----------
+
+    /// <summary>
+    /// "Select different cockpit modules, some adapting depending on what the
+    /// user is doing, like on foot, in ship" (Nicolas, 2026-12-20). Quantum
+    /// Wake's set for each situation is the display as it was, so a pilot who
+    /// never opens the settings sees nothing move: the same modules, and the
+    /// same grid the stylesheet used to fix.
+    /// </summary>
+    [Fact]
+    public void Quantum_Wakes_set_is_the_display_as_it_was_in_every_shape()
+    {
+        var page = Display();
+        const string ship = "head,contract,flight,quantum,picture,protection,gauges,alerts";
+        foreach (var situation in new[] { "cruise", "fight", "landing" })
+            Assert.Equal(ship, page.Text($"QwDisplay.selection(null, '{situation}').join()"));
+        Assert.Equal("head,contract,picture,body,suit,gauges,alerts", page.Text("QwDisplay.selection(null, 'foot').join()"));
+
+        page.Do("globalThis.__all = { head: 1, left: 1, ship: 1, right: 1, gauges: 1, alerts: 1 };");
+        Assert.Equal("minmax(0, 1fr) calc(var(--u) * 48) minmax(0, 1fr)|calc(var(--u) * 12) minmax(0, 1fr) calc(var(--u) * 14) calc(var(--u) * 5)|\"head head head\" \"left ship right\" \"gauges gauges gauges\" \"alerts alerts alerts\"",
+            page.Text("(g => [g.columns, g.rows, g.areas].join('|'))(QwDisplay.grid('wide', __all))"));
+        Assert.Equal("calc(var(--u) * 27) auto auto auto minmax(calc(var(--u) * 24), 1fr) calc(var(--u) * 22)|calc(var(--u) * 27)|\"ship left right gauges head alerts\"",
+            page.Text("(g => [g.columns, g.rows, g.areas].join('|'))(QwDisplay.grid('strip', __all))"));
+        Assert.Equal("calc(var(--u) * 28) auto auto minmax(0, 1fr) calc(var(--u) * 22)|auto minmax(0, 1fr)|\"head head head head head\" \"ship left right gauges alerts\"",
+            page.Text("(g => [g.columns, g.rows, g.areas].join('|'))(QwDisplay.grid('strip', __all, { deep: true }))"));
+        Assert.Equal("auto minmax(0, 1fr) auto auto auto|\"head head\" \"ship ship\" \"left right\" \"gauges gauges\" \"alerts alerts\"",
+            page.Text("(g => [g.rows, g.areas].join('|'))(QwDisplay.grid('tall', __all))"));
+        Assert.Equal("auto minmax(0, 1fr) auto|\"head\" \"packed\" \"alerts\"",
+            page.Text("(g => [g.rows, g.areas].join('|'))(QwDisplay.grid('square', { head: 1, packed: 1, alerts: 1 }))"));
+    }
+
+    /// <summary>
+    /// Every selection in every shape: a region with nothing in it takes no
+    /// track, every region that has something gets one, each row of the
+    /// template is as wide as the columns, and something takes the leftover
+    /// room so the grid fills the window rather than huddling in a corner.
+    /// </summary>
+    [Fact]
+    public void Any_selection_in_any_shape_leaves_no_hole()
+    {
+        var page = Display();
+        var faults = page.Text("""
+            (() => {
+              const faults = [];
+              const check = (shape, regions, opts = {}) => {
+                for (let bits = 0; bits < 1 << regions.length; bits++) {
+                  const present = {};
+                  regions.forEach((r, i) => { if (bits & 1 << i) present[r] = true; });
+                  const g = QwDisplay.grid(shape, present, opts);
+                  const rows = g.areas.match(/"[^"]*"/g).map(r => r.slice(1, -1).split(' '));
+                  // Tracks split on the spaces outside brackets: minmax(calc(...), 1fr) is one.
+                  const tracks = text => { const out = ['']; let depth = 0;
+                    for (const ch of text) { depth += ch === '(' ? 1 : ch === ')' ? -1 : 0; if (ch === ' ' && !depth) out.push(''); else out[out.length - 1] += ch; }
+                    return out.filter(Boolean); };
+                  const named = new Set(rows.flat().filter(n => n !== 'mid'));
+                  const want = regions.filter(r => present[r]);
+                  const name = `${shape}${opts.deep ? '-deep' : ''} ${want.join('+') || 'nothing'}`;
+                  if (want.some(r => !named.has(r)) || [...named].some(n => !present[n])) faults.push(name + ': regions ' + [...named].join('+'));
+                  if (rows.length !== tracks(g.rows).length) faults.push(name + ': rows');
+                  if (rows.some(r => r.length !== tracks(g.columns).length)) faults.push(name + ': ragged');
+                  if (!/1fr/.test(g.rows + ' ' + g.columns)) faults.push(name + ': nothing grows');
+                  if (!/^\d+ \/ \d+ \/ \d+ \/ -?\d+$/.test(g.message)) faults.push(name + ': message ' + g.message);
+                }
+              };
+              check('wide', ['head', 'left', 'ship', 'right', 'extra', 'gauges', 'alerts']);
+              check('strip', ['head', 'left', 'ship', 'right', 'extra', 'gauges', 'alerts']);
+              check('strip', ['head', 'left', 'ship', 'right', 'extra', 'gauges', 'alerts'], { deep: true });
+              check('tall', ['head', 'left', 'ship', 'right', 'extra', 'gauges', 'alerts']);
+              check('square', ['head', 'packed', 'extra', 'alerts']);
+              return faults.slice(0, 12).join('\n');
+            })()
+            """);
+        Assert.Equal("", faults);
+    }
+
+    [Fact]
+    public void A_set_saved_for_the_fight_leaves_the_others_to_Quantum_Wake()
+    {
+        var page = Display();
+        page.Do("globalThis.__layout = { name: 'Desk', situations: { fight: ['target', 'picture', 'alerts'], foot: [], cruise: ['body', 'bogus', 'head', 'head'] } };");
+        // In the modules' own order, whatever order they were ticked in.
+        Assert.Equal("picture,alerts,target", page.Text("QwDisplay.selection(__layout, 'fight').join()"));
+        Assert.Equal("head,contract,flight,quantum,picture,protection,gauges,alerts", page.Text("QwDisplay.selection(__layout, 'landing').join()"));
+        // Everything unticked on foot is the pilot's choice, not a reason to fall back.
+        Assert.Equal("", page.Text("QwDisplay.selection(__layout, 'foot').join()"));
+        // An id the ship does not offer, or one nobody knows, is ignored.
+        Assert.Equal("head", page.Text("QwDisplay.selection(__layout, 'cruise').join()"));
+        Assert.False(page.Truth("QwDisplay.isDefault(__layout, 'fight')"));
+        Assert.True(page.Truth("QwDisplay.isDefault(__layout, 'landing')"));
+        // The new cards are offered in a ship and not on foot.
+        Assert.Contains("target", page.Text("QwDisplay.modulesFor('fight').map(m => m.id).join()"));
+        Assert.DoesNotContain("target", page.Text("QwDisplay.modulesFor('foot').map(m => m.id).join()"));
+        Assert.Equal("You", page.Text("QwDisplay.modulesFor('foot').find(m => m.id === 'picture').name"));
+    }
+
+    [Fact]
+    public void The_situation_is_the_flight_view_or_the_footing()
+    {
+        var page = Display();
+        foreach (var situation in new[] { "cruise", "fight", "landing", "foot" })
+            Assert.Equal(situation, page.Text($$"""
+                (() => { const x = QwDisplay.example('{{situation}}');
+                  const m = QwDisplay.model({ state: x.state, telemetry: x.reading, flight: QwMfd.flightStep(x.flight, { telemetry: x.reading, locked: !!x.live.status.combat.target }), live: x.live });
+                  return QwDisplay.situationOf(m); })()
+                """));
+        // With nothing to read, the ship's set stands.
+        Assert.Equal("cruise", page.Text("QwDisplay.situationOf(QwDisplay.model({ state: nowState }))"));
+    }
+
+    /// <summary>
+    /// The cards say what they read, and when they read nothing, why: the lock
+    /// is the screen reader's (which since 1.4.24 waits for two reads), never
+    /// the stream's, and a ship that sends no power switches is said to send
+    /// none rather than drawn with every system off.
+    /// </summary>
+    [Fact]
+    public void The_cards_say_what_they_read_and_why_they_read_nothing()
+    {
+        var page = Display();
+        Assert.Equal("unknown", page.Text("QwDisplay.targetCard(undefined).state"));
+        Assert.Equal("off", page.Text("QwDisplay.targetCard({ enabled: false }).state"));
+        Assert.Equal("none", page.Text("QwDisplay.targetCard({ enabled: true, status: {} }).state"));
+        page.Do("globalThis.__lock = t => QwDisplay.targetCard({ enabled: true, status: { combat: { target: { stance: 'hostile', rangeKm: 1.84, speedMs: 176, hull: 'damaged', em: 9800, ir: 6200, crossSection: 14500, candidates: [], ...t } } } }, [{ km: 2.1, at: 0 }, { km: 1.84, at: 3000 }]);");
+        Assert.Equal("Cutlass Black|false|closing|87", page.Text("(c => [c.name, c.guessed, c.closure.dir, c.closure.rate].join('|'))(__lock({ name: 'Cutlass Black' }))"));
+        Assert.Equal("Likely Gladius · 64%|true", page.Text("(c => [c.name, c.guessed].join('|'))(__lock({ candidates: [{ name: 'Gladius', chance: 0.64 }] }))"));
+
+        Assert.False(page.Truth("QwDisplay.powerCard({ 'vehicle.state.class_name': 'X' }, null).sent"));
+        Assert.Equal("Engines,Shields", page.Text("QwDisplay.powerCard({ 'vehicle.state.power.engines': true, 'vehicle.state.power.shield_generators': true, 'vehicle.state.power.weapons': false }, null).systems.filter(s => s.on).map(s => s.name).join()"));
+    }
+
+    private static Page DisplayPage(string situation = "fight")
+    {
+        var page = Display();
+        page.Do("window.innerWidth = 1920; window.innerHeight = 1080;");
+        page.Load("display.js", "bootDisplay();");
+        page.Do($$"""
+            globalThis.__x = QwDisplay.example('{{situation}}');
+            qwd.state = __x.state; qwd.reading = __x.reading; qwd.readAt = Date.now(); qwd.live = __x.live;
+            loadLayoutChoice(); wireSettings();
+            """);
+        return page;
+    }
+
+    [Fact]
+    public void A_module_switched_off_gives_its_room_to_the_others()
+    {
+        var page = DisplayPage();
+        page.Do("""
+            localStorage.setItem('qw-display-own', JSON.stringify({ name: 'Focus', situations: { fight: ['picture', 'protection', 'target', 'alerts'] } }));
+            localStorage.setItem('qw-display-layout', OWN_PICK);
+            loadLayoutChoice(); applyShape(); render();
+            """);
+        Assert.Equal("fight", page.Text("$d('display').dataset.situation"));
+        // No flight readings, no headline, no gauges: their tracks are gone, not empty.
+        Assert.Equal("\"ship right extra\" \"alerts alerts alerts\"", page.Text("$d('display').style.gridTemplateAreas"));
+        Assert.True(page.Truth("$d('left').hidden"));
+        Assert.True(page.Truth("$d('head').hidden"));
+        Assert.True(page.Truth("$d('gauges').hidden"));
+        Assert.Contains("Cutlass Black", page.Text("$d('extra').textContent"));
+        Assert.Contains("HOSTILE", page.Text("$d('extra').textContent"));
+        Assert.Contains("58", page.Text("$d('right').textContent"));
+        // Nothing about the example is said: these are the game's own readings here.
+        Assert.True(page.Truth("$d('example').hidden"));
+    }
+
+    /// <summary>
+    /// The settings draw the situation being set, so each tick shows at once;
+    /// one the game is not in is drawn from an example and the display says
+    /// EXAMPLE over it. Saved, the layout goes to the app with only the
+    /// situations the pilot changed.
+    /// </summary>
+    [Fact]
+    public void The_settings_preview_a_situation_and_save_only_what_changed()
+    {
+        var page = DisplayPage("cruise");
+        page.Serve("/api/display/layouts", """{"layouts":[]}""");
+        page.Do("applyShape(); render(); $d('settings-open').click();");
+        Assert.Equal("cruise", page.Text("$d('display').dataset.situation"));
+        Assert.True(page.Truth("$d('example').hidden"));
+
+        page.Do("$d('set-situations').fire('click', { target: { dataset: { situation: 'fight' } } });");
+        Assert.Equal("fight", page.Text("$d('display').dataset.situation"));
+        Assert.Contains("EXAMPLE", page.Text("$d('example').textContent"));
+        Assert.True(page.Truth("$d('extra').hidden"));
+
+        page.Do("$d('set-modules').fire('change', { target: { dataset: { module: 'target' }, checked: true } });");
+        Assert.False(page.Truth("$d('extra').hidden"));
+        Assert.Contains("Cutlass Black", page.Text("$d('extra').textContent"));
+        Assert.Equal("Discard and close", page.Text("$d('set-close').textContent"));
+
+        page.Do("$d('set-name').value = 'Desk fight'; $d('set-save').click();");
+        var posted = page.Text("JSON.stringify(JSON.parse(__fetch.calls.filter(c => c.url === '/api/display/layouts' && c.method === 'POST').pop().body).layouts)");
+        Assert.Equal("""[{"name":"Desk fight","situations":{"fight":["head","contract","flight","quantum","picture","protection","gauges","alerts","target"]}}]""", posted);
+        Assert.Equal("Desk fight", page.Text("qwd.pick"));
+        Assert.Equal("Close", page.Text("$d('set-close').textContent"));
+
+        // Closed, the game's own situation is drawn again, and nothing is an example.
+        page.Do("$d('set-close').click();");
+        Assert.Equal("cruise", page.Text("$d('display').dataset.situation"));
+        Assert.True(page.Truth("$d('example').hidden"));
+    }
+
+    [Fact]
+    public void A_screen_that_cannot_save_keeps_its_own()
+    {
+        var page = DisplayPage("foot");
+        page.Fail("/api/display/layouts", 403, """{"message":"read-only"}""");
+        page.Do("""
+            applyShape(); render(); $d('settings-open').click();
+            $d('set-modules').fire('change', { target: { dataset: { module: 'picture' }, checked: false } });
+            $d('set-name').value = 'Tablet'; $d('set-save').click();
+            """);
+        Assert.Equal("""{"name":"Tablet","situations":{"foot":["head","contract","body","suit","gauges","alerts"]}}""", page.Text("localStorage.getItem('qw-display-own')"));
+        Assert.True(page.Truth("qwd.pick === OWN_PICK"));
+        Assert.Contains("This screen’s own", page.Text("$d('set-note').textContent"));
+        Assert.Contains("This screen’s own", page.Text("$d('set-layout').options.map(o => o.textContent).join('|')"));
+        // Worn: the figure is gone and its room with it.
+        Assert.True(page.Truth("$d('ship-cell').hidden"));
     }
 
     /// <summary>

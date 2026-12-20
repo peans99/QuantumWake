@@ -39,16 +39,17 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- wide: a whole second monitor ---------- */
-#display[data-shape="wide"] {
-  grid-template-columns: minmax(0, 1fr) calc(var(--u) * 48) minmax(0, 1fr);
-  grid-template-rows: calc(var(--u) * 12) minmax(0, 1fr) calc(var(--u) * 14) calc(var(--u) * 5);
-  grid-template-areas: "head head head" "left ship right" "gauges gauges gauges" "alerts alerts alerts";
-}
+/* ---------- wide: a whole second monitor ----------
+   Which tracks exist is QwDisplay.grid's (display-core.js, 1.4.41): it lays
+   out only the modules ticked for the situation, so a module switched off
+   gives its room to the others. This sheet keeps the sizes and the type. */
+/* A ship alone in its row stands in the middle of it. */
+#display[data-shape="wide"] { justify-content: center; }
 #head { grid-area: head; display: flex; justify-content: space-between; align-items: flex-start; gap: calc(var(--u) * 4); min-width: 0; overflow: hidden; }
 #left { grid-area: left; }
 #right { grid-area: right; }
-#ship { grid-area: ship; }
+#ship-cell { grid-area: ship; }
+#extra { grid-area: extra; }
 #gauges { grid-area: gauges; }
 #alerts { grid-area: alerts; }
 #message { grid-area: ship; }
@@ -116,8 +117,12 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
 .beat { width: .7em; height: .7em; font-size: calc(var(--u) * 5.6); fill: var(--red); margin-right: .15em; animation: qwd-beat var(--beat, 1s) ease-in-out infinite; }
 @keyframes qwd-beat { 0%, 50%, 100% { transform: scale(.84); } 12% { transform: scale(1); } 26% { transform: scale(.92); } }
 
-/* ---------- the ship, from above ---------- */
-#ship { position: relative; margin: 0; width: 100%; aspect-ratio: 1; align-self: center; justify-self: center; max-height: 100%; }
+/* ---------- the ship, from above ----------
+   Square whatever its cell (1.4.41): the cell is a size container and the
+   ship the smaller of its sides, so a ship given the room of a module
+   switched off grows into it rather than being stretched across it. */
+#ship-cell { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+#ship { position: relative; margin: 0; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
 #ship > svg, #motion { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 #compass .rose { transform-box: view-box; transform-origin: 50% 50%; transform: rotate(var(--heading, 0deg)); transition: transform .6s ease-out; }
 #compass .tick { stroke: rgba(150, 175, 195, .32); stroke-width: 1.4; }
@@ -240,9 +245,6 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
 #display[data-shape="strip"] {
   --u: min(calc(100vh / 30), calc(100vw / 190));
   padding: calc(var(--u) * 1) calc(var(--u) * 1.6); gap: 0 calc(var(--u) * 2.2); align-content: center;
-  grid-template-columns: calc(var(--u) * 27) auto auto auto minmax(calc(var(--u) * 24), 1fr) calc(var(--u) * 22);
-  grid-template-rows: calc(var(--u) * 27);
-  grid-template-areas: "ship left right gauges head alerts";
 }
 #display[data-shape="strip"] #head { flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); }
 #display[data-shape="strip"] #headline .kicker { font-size: calc(var(--u) * .95); }
@@ -270,11 +272,17 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
 #display[data-shape="strip"] #gauges { gap: calc(var(--u) * 1.6); }
 #display[data-shape="strip"] .gauge-cell svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); }
 #display[data-shape="strip"] .gauge-cell .label { font-size: calc(var(--u) * .95); }
+/* With the small cards beside them the gauges can have less room than they
+   want (1.4.41): they get smaller rather than run into each other, and a
+   label too long for its dial ends in an ellipsis. With room, as before. */
+#display[data-shape="strip"] .gauge-cell { flex: 0 1 auto; }
+#display[data-shape="strip"] .gauge-cell svg { max-width: 100%; height: auto; aspect-ratio: 1; }
+#display[data-shape="strip"] .gauge-cell .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 #display[data-shape="strip"] #ship-top { font-size: calc(var(--u) * 1.1); }
 #display[data-shape="strip"] #alerts { flex-direction: column; justify-content: center; gap: calc(var(--u) * .7); }
 #display[data-shape="strip"] .alert { min-width: 0; min-height: calc(var(--u) * 3.6); font-size: calc(var(--u) * 1.3); }
 #display[data-shape="strip"] #alerts .quiet { font-size: calc(var(--u) * 1); text-align: center; }
-#display[data-shape="strip"] #message { max-width: none; font-size: calc(var(--u) * 1.3); grid-area: left / left / left / gauges; }
+#display[data-shape="strip"] #message { max-width: none; font-size: calc(var(--u) * 1.3); }
 
 /* A deeper band, 2560x720 and the like (under 4.5:1): the headline and the
    contract get a row of their own above the instruments, which then take the
@@ -283,29 +291,21 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
   #display[data-shape="strip"] {
     --u: min(calc(100vh / 42), calc(100vw / 150));
     padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4); gap: calc(var(--u) * 1.6) calc(var(--u) * 3); align-content: stretch;
-    grid-template-columns: calc(var(--u) * 28) auto auto minmax(0, 1fr) calc(var(--u) * 22);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "head head head head head" "ship left right gauges alerts";
   }
   #display[data-shape="strip"] #head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
   #display[data-shape="strip"] #contract { flex: 0 1 calc(var(--u) * 70); width: auto; }
   #display[data-shape="strip"] #doing { font-size: calc(var(--u) * 3); }
-  #display[data-shape="strip"] #ship { height: 100%; width: auto; max-width: 100%; }
 }
 
 /* ---------- tall: a phone or a tablet stood up ---------- */
 #display[data-shape="tall"] {
   --u: min(calc(100vh / 100), calc(100vw / 46));
   padding: calc(var(--u) * 2) calc(var(--u) * 2.2); gap: calc(var(--u) * 1.6) calc(var(--u) * 2);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
-  grid-template-areas: "head head" "ship ship" "left right" "gauges gauges" "alerts alerts";
 }
 #display[data-shape="tall"] #head { flex-direction: column; gap: calc(var(--u) * 1.2); }
 #display[data-shape="tall"] #doing { font-size: calc(var(--u) * 3.2); white-space: normal; }
 #display[data-shape="tall"] #where { white-space: normal; }
 #display[data-shape="tall"] #contract { flex: none; width: 100%; }
-#display[data-shape="tall"] #ship { height: 100%; width: auto; max-width: 100%; }
 #display[data-shape="tall"] .column { justify-content: flex-start; gap: calc(var(--u) * 1.4); }
 #display[data-shape="tall"] #left { align-items: flex-start; text-align: left; }
 #display[data-shape="tall"] #left .reading .value { justify-content: flex-start; }
@@ -331,30 +331,130 @@ html.clear .faces .disc { fill: rgba(4, 10, 14, .55); }
   --u: min(calc(100vh / 70), calc(100vw / 52));
   --muted: #9ab5bf;
   padding: calc(var(--u) * 1.6); gap: calc(var(--u) * 1);
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "head" "packed" "alerts";
 }
-#display[data-shape="square"] #left, #display[data-shape="square"] #right, #display[data-shape="square"] #ship, #display[data-shape="square"] #gauges { display: none; }
+#display[data-shape="square"] #left, #display[data-shape="square"] #right, #display[data-shape="square"] #ship-cell, #display[data-shape="square"] #gauges { display: none; }
 #display[data-shape="square"] #head { flex-direction: column; gap: calc(var(--u) * 1); }
 #display[data-shape="square"] #doing { font-size: calc(var(--u) * 3.4); }
 #display[data-shape="square"] #where { font-size: calc(var(--u) * 1.7); white-space: normal; }
 #display[data-shape="square"] #contract { flex: none; width: 100%; }
-#display[data-shape="square"] #message { grid-area: packed; }
 #packed { margin: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; gap: calc(var(--u) * .6); font-size: calc(var(--u) * 1.6); }
 #packed svg { width: 100%; height: 100%; min-height: 0; }
 #packed svg.flight-alerts { height: auto; }
 #packed .read-line { font-size: calc(var(--u) * 1.5); }
 
+/* ---------- the small cards: target, guns, power (1.4.41) ----------
+   The contract box's look, smaller figures than the readings either side of
+   the ship: they are for a glance after the big ones, not instead. */
+#extra { display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1.6); min-width: 0; min-height: 0; }
+.card { position: relative; min-width: 0; padding: calc(var(--u) * 1) calc(var(--u) * 1.6); border-left: 2px solid var(--glow);
+  background: linear-gradient(90deg, rgba(89, 206, 224, .07), rgba(89, 206, 224, 0)); overflow: hidden; }
+.card p { margin: 0; }
+.card .kicker { font-size: calc(var(--u) * 1.25); align-items: center; }
+.card .kicker .chip { margin-left: 0; font-size: .85em; }
+.chip.ok { border-color: var(--green); color: var(--green); }
+.chip.warn { border-color: var(--amber); color: var(--amber); }
+.card .big { margin-top: calc(var(--u) * .5); display: flex; align-items: baseline; gap: calc(var(--u) * .6); white-space: nowrap; overflow: hidden; }
+.card .big b { font-size: calc(var(--u) * 4.2); font-weight: 600; line-height: 1.05; }
+.card .big small { font-size: calc(var(--u) * 1.6); color: var(--muted); }
+.card p.big.dim { font-size: calc(var(--u) * 2.2); font-weight: 600; color: var(--dim); }
+.card .closure { font-style: normal; font-size: calc(var(--u) * 1.45); letter-spacing: .08em; color: var(--glow); }
+.card .closure.closing { color: var(--amber); }
+.card .name { margin-top: calc(var(--u) * .5); font-size: calc(var(--u) * 2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: calc(var(--u) * 7); }
+.card .name.guess { color: var(--muted); font-style: italic; }
+.card .line { margin-top: calc(var(--u) * .4); font-size: calc(var(--u) * 1.45); color: var(--muted); line-height: 1.35; }
+.card .line .dot { font-style: normal; margin: 0 .45em; color: var(--dim); }
+.card .line .warn { color: var(--amber); }
+.card .line .danger { color: var(--red); }
+.card .sig { margin-top: calc(var(--u) * .5); display: flex; gap: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.5); }
+.card .sig small { margin-right: .35em; font-size: .8em; letter-spacing: .12em; color: var(--muted); }
+.card .hull-pic { position: absolute; right: calc(var(--u) * 1); top: calc(var(--u) * 1); width: calc(var(--u) * 6.5); height: calc(var(--u) * 6.5); object-fit: contain; opacity: .9; }
+.card.target.hostile { border-left-color: var(--red); background: linear-gradient(90deg, rgba(255, 90, 77, .1), rgba(255, 90, 77, 0)); }
+.card.target.friendly { border-left-color: var(--green); }
+.gun-list { margin: calc(var(--u) * .5) 0 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * .35); font-size: calc(var(--u) * 1.6); }
+.gun-list li { display: flex; align-items: baseline; gap: calc(var(--u) * .8); min-width: 0; }
+.gun-list .gun { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gun-list small { flex: none; font-size: .78em; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+.gun-list .lamp { flex: none; width: calc(var(--u) * .9); height: calc(var(--u) * .9); border-radius: 50%; border: 2px solid var(--dim); align-self: center; }
+.gun-list .ready .lamp { background: var(--green); border-color: var(--green); }
+.gun-list .held .lamp { border-color: var(--amber); }
+.gun-list .held small { color: var(--amber); }
+.gun-list .off .gun, .gun-list .off small { color: var(--dim); }
+.gun-list .more { color: var(--muted); font-size: .85em; }
+.card .systems { margin-top: calc(var(--u) * .6); display: flex; flex-wrap: wrap; gap: calc(var(--u) * .5); }
+.card .sys { padding: .15em .55em; border: 1px solid; border-radius: .3em; font-size: calc(var(--u) * 1.3); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.card .sys.on { border-color: var(--glow); color: var(--hot); background: rgba(89, 206, 224, .12); }
+/* Off is said by the strike as well as the dimming, not by colour alone. */
+.card .sys.off { border-color: var(--line); color: var(--dim); text-decoration: line-through; }
+.card .pips { margin-top: calc(var(--u) * .7); display: flex; gap: calc(var(--u) * 1.2); }
+.card .pips.stale { opacity: .5; }
+.pip-col { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .3); }
+.pip-col small { font-size: calc(var(--u) * 1); letter-spacing: .08em; color: var(--muted); }
+.pip-bar { display: flex; flex-direction: column; gap: 2px; }
+.pip-bar i { display: block; width: calc(var(--u) * 2.4); height: calc(var(--u) * .55); background: #1a3340; }
+.pip-bar i.lit { background: var(--glow); }
+#display[data-shape="strip"] #extra { width: calc(var(--u) * 26); gap: calc(var(--u) * .8); }
+#display[data-shape="strip"] .card { padding: calc(var(--u) * .5) calc(var(--u) * 1); }
+#display[data-shape="strip"] .card .kicker { font-size: calc(var(--u) * .9); }
+#display[data-shape="strip"] .card .big b { font-size: calc(var(--u) * 2.6); }
+#display[data-shape="strip"] .card .name { font-size: calc(var(--u) * 1.3); }
+#display[data-shape="strip"] .card .line, #display[data-shape="strip"] .card .sig, #display[data-shape="strip"] .gun-list { font-size: calc(var(--u) * 1.05); }
+#display[data-shape="strip"] .card .sys { font-size: calc(var(--u) * .95); }
+#display[data-shape="strip"] .card .hull-pic { width: calc(var(--u) * 4); height: calc(var(--u) * 4); }
+#display[data-shape="tall"] #extra, #display[data-shape="square"] #extra { flex-direction: row; align-items: stretch; }
+#display[data-shape="tall"] .card, #display[data-shape="square"] .card { flex: 1 1 0; }
+#display[data-shape="square"] .card .big b { font-size: calc(var(--u) * 3); }
+#display[data-shape="square"] .card .sig, #display[data-shape="square"] .card .pips { display: none; }
+
+/* Drawn from the example while the settings show a situation the game is
+   not in: said on the display itself, so a screenshot cannot pass it off as
+   a real ship. */
+#example { position: absolute; left: 50%; top: calc(var(--u) * .5); transform: translateX(-50%); z-index: 3; margin: 0; padding: .25em .9em;
+  border: 1px solid var(--amber); border-radius: .35em; background: rgba(4, 7, 12, .9); color: var(--amber);
+  font-size: max(11px, calc(var(--u) * 1.2)); font-weight: 700; letter-spacing: .14em; white-space: nowrap; pointer-events: none; }
+
 /* The settings: small and dim in a corner, never hidden behind a hover a tablet does not have. */
 #settings-open { position: absolute; right: calc(var(--u) * .8); bottom: calc(var(--u) * .6); width: calc(var(--u) * 3); height: calc(var(--u) * 3); min-width: 22px; min-height: 22px;
   padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(4, 7, 12, .6); color: var(--dim); font-size: calc(var(--u) * 1.6); cursor: pointer; opacity: .55; }
 #settings-open:hover, #settings-open:focus-visible { opacity: 1; color: var(--hot); }
-#settings { max-width: min(92vw, 460px); padding: 18px 20px; border: 1px solid #23495a; border-radius: 8px; background: #08131a; color: var(--ink); font: 15px var(--face); }
-#settings::backdrop { background: rgba(0, 0, 0, .55); }
-#settings h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: .06em; }
-#settings label { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-#settings select { font: inherit; color: inherit; background: #0c1d26; border: 1px solid #23495a; border-radius: 4px; padding: 3px 6px; }
-#settings .hint { color: var(--muted); font-size: 13px; line-height: 1.4; }
-#settings button { font: inherit; color: #04121a; background: var(--glow); border: 0; border-radius: 4px; padding: 6px 16px; cursor: pointer; }
+/* A panel down one side rather than a dialog over the middle, so the
+   display stays in sight while it is set; it moves to the other side with
+   the arrows when it hides what is being changed. */
+/* While the panel is open the whole display is drawn smaller beside it,
+   laid out exactly as it is at full size (the shape still comes from the
+   window), so what is ticked can be seen as it will look. A window too
+   narrow for both keeps the display whole under the panel. */
+body.setting #display { transform: scale(var(--k, 1)); transform-origin: 0 50%; }
+body.setting.panel-left #display { transform-origin: 100% 50%; }
+#settings { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(380px, 100vw); max-width: none; height: 100vh; max-height: none; overflow: auto; z-index: 5;
+  padding: 16px 18px 20px; border: 0; border-left: 1px solid #23495a; background: rgba(8, 19, 26, .97); color: var(--ink); font: 14px var(--face); }
+#settings.left { inset: 0 auto 0 0; border-left: 0; border-right: 1px solid #23495a; }
+#settings .set-top { display: flex; align-items: center; gap: 8px; }
+#settings h2 { flex: 1; margin: 0; font-size: 16px; letter-spacing: .06em; white-space: nowrap; }
+#settings h3 { margin: 18px 0 6px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+#settings label { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+#settings .set-wear { margin: 14px 0 10px; }
+#settings select, #settings input[type="text"] { font: inherit; color: inherit; background: #0c1d26; border: 1px solid #23495a; border-radius: 4px; padding: 4px 6px; min-width: 0; }
+#settings .set-wear select { flex: 1; }
+#settings .hint { margin: 6px 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+#settings .hint.warn { color: var(--amber); }
+#settings button { font: inherit; color: #04121a; background: var(--glow); border: 1px solid var(--glow); border-radius: 4px; padding: 5px 14px; cursor: pointer; }
+#settings button.quiet { color: var(--ink); background: transparent; border-color: #23495a; }
+#settings button.danger { color: var(--red); border-color: rgba(255, 90, 77, .5); }
+#settings button:disabled { opacity: .4; cursor: default; }
+#settings .set-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+#settings .set-tabs .tab { position: relative; padding: 7px 4px; color: var(--muted); background: #0c1d26; border-color: #1b3a48; font-size: 12.5px; }
+#settings .set-tabs .tab.on { color: #04121a; background: var(--glow); border-color: var(--glow); font-weight: 700; }
+/* The game is in this one now: a dot under the word, not a colour alone. */
+#settings .set-tabs .tab.now::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--green); }
+#settings .set-tabs .mark { font-style: normal; margin-left: 3px; color: var(--amber); }
+#settings .set-tabs .tab.on .mark { color: #04121a; }
+#set-modules { list-style: none; margin: 8px 0; padding: 0; }
+#set-modules li { border-top: 1px solid #12303c; }
+#set-modules label { align-items: flex-start; margin: 0; padding: 7px 0; cursor: pointer; }
+#set-modules input { margin-top: 3px; flex: none; width: 16px; height: 16px; accent-color: var(--glow); }
+#set-modules span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#set-modules b { font-weight: 600; }
+#set-modules small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+#settings .set-save { display: flex; gap: 6px; margin: 12px 0 6px; }
+#settings .set-save input { flex: 1; }
 #model3d.loading { visibility: hidden; }

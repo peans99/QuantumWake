@@ -631,3 +631,54 @@ the Stream Deck page saves, so a tablet wearing the layout gets them too.
 A tablet wears a suggestion as it wears any layout. Arranged there, the copy
 is kept as *This screen's own*, since a tablet cannot write to the app.
 
+## The cockpit display's modules (1.4.41)
+
+"It would be nice to be able to select different cockpit modules, some
+adapting depending on what the user is doing, like on foot, in ship"
+(Nicolas, 2026-12-20, on seeing the display). The display (`/display.html`,
+docs/plan-display.md) was one fixed picture that changed by itself between a
+ship, a fight and on foot. It is now a set of modules, and the pilot picks
+which show in each situation.
+
+- **Modules.** Headline, tracked contract, flight (speed, height, climb),
+  quantum drive, the ship picture (on foot, the figure in its health ring),
+  protection, gauges, warning lights; on foot vitals and the suit line; and
+  three new small cards a ship can show beside the protection readings:
+  **target** (the lock read off the screen: name, stance, range closing or
+  opening, its speed, how hurt it looks, EM, IR and cross-section),
+  **guns** (each gun by name, ready, powered or off, the one that will not
+  fire first) and **power** (which systems are switched on, struck through
+  when off, and the pips when the power screen is read).
+- **Situations** are the ones the app already tells apart: *in a ship*
+  (cruising, in quantum, on a pad), *in a fight* and *landing* are the
+  MFD's three FLIGHT views (`QwMfd.flightStep`), and *on foot* is the
+  display's own foot mode. Nothing new is guessed to choose between them.
+- **Quantum Wake's set** for each situation is the display as it was in
+  1.4.36, so a pilot who never opens the settings sees nothing move. The
+  three cards start off everywhere.
+- **Where a module goes is the window's shape, never the pilot's.** A
+  module switched off takes its track with it (`QwDisplay.grid`): with the
+  flight readings and the headline off in a fight, the ship and protection
+  share the width and the ship grows into it. A card the window has no room
+  for is left out, power first and the target last, and the settings say
+  which.
+- **The settings** are a panel down one side, behind the gear as before,
+  and only there when the desktop window is unpinned. It has a tab per
+  situation (a green dot marks the one the game is in, an amber bullet one
+  changed from Quantum Wake's), a tick per module with one line saying
+  what it shows, *Back to Quantum Wake's for this situation*, a name and
+  *Save*. While it is open the display is drawn smaller beside it, laid out
+  exactly as at full size, so each tick shows at once. A situation the game
+  is not in - often all of them, at the desk with the game closed - is drawn
+  from example readings, and the display says *EXAMPLE · not your readings*
+  over it.
+- **Saved by name in the app** (`display-layouts.json`, `GET`/`POST
+  /api/display/layouts`), as the Now page's and the Actions page's layouts
+  are, so a set ticked at the desk is the tablet's too. Only the situations
+  that were changed are kept; the rest follow Quantum Wake's. Which layout a
+  screen wears is that browser's choice. A tablet cannot write to the app
+  (LanGuard), so what it saves is kept in its own browser as *This screen's
+  own*, and the panel says so.
+- **Not done, and could be:** whole alternative designs of the display to
+  choose between (a "minimal" or a "combat" look), rather than modules
+  within this one; choosing where a module sits; the cards on foot.

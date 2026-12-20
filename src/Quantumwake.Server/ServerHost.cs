@@ -302,6 +302,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton<OverlayLayoutStore>();
         builder.Services.AddSingleton<NowLayoutStore>();
         builder.Services.AddSingleton<ActionLayoutStore>();
+        builder.Services.AddSingleton<DisplayLayoutStore>();
 
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
@@ -654,6 +655,14 @@ public static partial class ServerHost
         app.MapGet("/api/actions/layouts", (ActionLayoutStore store) => new { layouts = store.Layouts });
 
         app.MapPost("/api/actions/layouts", (ActionLayoutStore store, ActionLayoutsBody? body) =>
+            Results.Ok(new { layouts = store.Save(body?.Layouts) }));
+
+        // The cockpit display's module sets (1.4.41), kept for the same reason:
+        // a set ticked at the desk is the tablet's too. A tablet reads them;
+        // LanGuard refuses its writes, and the page keeps its own instead.
+        app.MapGet("/api/display/layouts", (DisplayLayoutStore store) => new { layouts = store.Layouts });
+
+        app.MapPost("/api/display/layouts", (DisplayLayoutStore store, DisplayLayoutsBody? body) =>
             Results.Ok(new { layouts = store.Save(body?.Layouts) }));
 
         app.MapPost("/api/overlay/reload", (OverlayLayoutStore store) =>

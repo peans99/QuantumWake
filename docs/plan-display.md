@@ -345,3 +345,60 @@ creation, which is why the see-through build is layered and they are not.
 That suggests the overlay's pinned translucency could be had the same way;
 not tried.
 
+## Stage 6 (1.4.41): modules per situation
+
+Nicolas, 2026-12-20: "it would be nice to be able to select different cockpit
+modules, some adapting depending on what the user is doing, like on foot, in
+ship". Built as: the pilot ticks which modules show, a separate set for each
+situation, saved by name in the app. The design itself stays one design;
+choosing between whole alternative displays was the other reading and is not
+built (docs/interface.md).
+
+- **Modules** (`QwDisplay.MODULES`): headline, tracked contract, flight,
+  quantum, the picture, protection, gauges, warning lights; on foot vitals and
+  suit; and in a ship three new cards: target, guns, power. Each card reads
+  only what the app already has. The target is `/api/live`'s
+  `status.combat.target`, already held back until two reads agree
+  (`CombatWatch`, 1.4.24); its closure is the MFD's (`QwMfd.closure` over a
+  12 s trail of the range). Guns are `QwMfd.instrument('weapons')` with the
+  names `/api/mfd/weapons` gives. Power is `vehicle.state.power.*`, which the
+  first real 5.0 recording sent for all seven systems (shield generators 43
+  changes, sensors 17, the others 13 to 15), plus the pips when the power
+  screen is read. A frame with no power key says *Not sent*, rather than
+  drawing every system off.
+- **Left out**: the nav route and the cargo pages (built from logs and the
+  briefing in `app.js`, which this page does not load), the cargo transfer
+  timer (an OCR estimate), missiles (the stream sends the fit, not the count
+  left), pitch and roll (not sent), the landing tape (possible later), and
+  callouts (they are spoken, and the lamps are already here).
+- **Situations** are the MFD's FLIGHT views plus footing
+  (`QwDisplay.situationOf`): fight and landing when `flightStep` says so, on
+  foot when the display is in foot mode, otherwise *in a ship*.
+- **Quantum Wake's set is 1.4.36.** Rendered before and after at ten
+  windows (1920x1080 in a ship, a fight, landing and on foot, the closed
+  page, a 2560x720 deep strip, 1920x320 thin strip, 1080x1920 tall,
+  1000x1000 square, 600x400 small), every module's box is the same to the
+  pixel, but for one: in the deep strip the ship was 478x487, not square,
+  and is now 478x478.
+- **The grid is computed** (`QwDisplay.grid`), not written in the
+  stylesheet: a module switched off takes its row or column with it. A test
+  walks every subset of regions in every shape (7 regions, so 128 per shape,
+  in five shapes) and checks that each present region has a track, no absent
+  one does, the rows are even and something takes the spare room. In a fight
+  with only the ship, protection and target ticked, the ship is 950 px
+  instead of 576 px.
+- **Too much for the window**: the cards are dropped one at a time, power,
+  then guns, then the target (`QwDisplay.SQUEEZE`), measured after drawing,
+  and the settings name the ones left out. The strip's gauges shrink rather
+  than overlap. 63 renders (nine selections across three situations, in
+  seven windows) show no region spilling over.
+- **Settings**: a side panel behind the gear, only when the window is
+  unpinned. While it is open the display is drawn at a reduced scale beside
+  it, laid out exactly as at full size. A situation the game is not in is
+  drawn from example readings (`QwDisplay.example`), marked EXAMPLE.
+- **Saved** in `display-layouts.json` through `GET`/`POST
+  /api/display/layouts` (`DisplayLayoutStore`: up to 24 layouts, ids checked,
+  unknown situations dropped). Only the situations changed from Quantum
+  Wake's are stored. A tablet's save is refused by LanGuard, and it keeps the
+  set in its own browser as *This screen's own*. That POST is the only write
+  the page makes, and it still presses nothing (WebTest).

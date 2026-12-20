@@ -192,11 +192,11 @@ window.QwDisplay = (() => {
      - `alerts` are only the lit lamps, most serious first, and the warnings
        the MFD raises beside them (gear up near the ground, body readings
        gone red), each with its level so the drawing can say it by shape. */
-  function model({ state = null, telemetry = undefined, flight = null, look = '', now = Date.now() } = {}) {
+  function model({ state = null, telemetry = undefined, flight = null, look = '', now = Date.now(), live = undefined, trail = [], gunNames = null } = {}) {
     const streaming = !!telemetryValues(telemetry);
     const head = headline(state, now, streaming);
     const out = { head, contract: contract(state, now, streaming), mode: 'none', message: null, fly: null, body: null,
-      alerts: { sent: 0, lit: [] }, motion: null, suit: null, link: telemetry?.link || null };
+      alerts: { sent: 0, lit: [] }, motion: null, suit: null, link: telemetry?.link || null, target: null, guns: null, power: null };
     if (telemetry === undefined) { out.message = say('Connecting to Quantum Wake…'); return out; }
     if (head.closed) { out.message = say('The game is closed. The ship and its readings come back when it streams again.'); return out; }
     const flyModel = QwMfd.instrument('fly', telemetry, null, flight);
@@ -207,6 +207,11 @@ window.QwDisplay = (() => {
       out.alerts = flyModel.alerts || { sent: 0, lit: [] };
       if (flyModel.gauge?.gearUpLow) out.alerts = { ...out.alerts, lit: [{ id: 'gear', name: say('GEAR UP'), level: 'warning', flash: true }, ...out.alerts.lit] };
       out.motion = QwMfd.motion(motionInput(flyModel, v), look);
+      // The small cards (1.4.41): drawn only when ticked, but cheap enough to
+      // build every frame, so ticking one shows it at once.
+      out.target = targetCard(live, trail);
+      out.guns = QwMfd.instrument('weapons', telemetry, gunNames);
+      out.power = powerCard(v, QwMfd.powerPips(live, now));
       return out;
     }
     const body = flyModel?.kind === 'body' ? flyModel
@@ -224,5 +229,248 @@ window.QwDisplay = (() => {
     return out;
   }
 
-  return { shape, STRIP_FROM, SQUARE_BELOW, SMALL_BELOW, TALL_BELOW, telemetryNow, sessionClock, shipWords, headline, contract, endsIn, suitLine, motionInput, model, DOING };
+  /* ---------- modules and situations (1.4.41) ----------
+     "It would be nice to be able to select different cockpit modules, some
+     adapting depending on what the user is doing, like on foot, in ship"
+     (Nicolas, 2026-12-20). The display is a set of named modules, and each
+     situation the app already tells apart - the MFD's three flight views and
+     on foot - has its own set. Quantum Wake's set for each is the display as
+     it was before 1.4.41, so nothing moves for a pilot who never opens the
+     settings. A module is placed by the window's shape, never by the pilot:
+     the choice is what is on the display, not where. */
+  const SITUATIONS = [
+    { id: 'cruise', name: 'In a ship', about: 'Flying, in quantum, or sat on a pad: whenever the ship is not fighting or landing.' },
+    { id: 'fight', name: 'In a fight', about: 'A lock, a missile, a hit, or shields or hull falling, and 20 s after the last of them.' },
+    { id: 'landing', name: 'Landing', about: 'Low over the ground and coming down, or hovering with the gear out.' },
+    { id: 'foot', name: 'On foot', about: 'Walking, in EVA, or seated anywhere but a ship.' },
+  ];
+  /* `where`: the regions of the grid a module draws into, by mode. The new
+     ones (target, guns, power) share one region, a column of small cards,
+     so turning them on does not crowd the big readings either side of the
+     ship. Every reading in them is one the MFD already models from the
+     stream or the screen reader: nothing here is new data. */
+  const MODULES = [
+    { id: 'head', name: 'Headline', about: 'What you are doing and where, the law there, and the session clock.', ship: ['head'], foot: ['head'] },
+    { id: 'contract', name: 'Tracked contract', about: 'The contract the game says you are tracking, its next step and time left.', ship: ['head'], foot: ['head'] },
+    { id: 'flight', name: 'Flight', about: 'Speed with the modes and gear under it; radar altitude and climb near the ground.', ship: ['left'] },
+    { id: 'quantum', name: 'Quantum drive', about: 'In open space, the drive’s state, and on a jump where to, how far and how long.', ship: ['left'] },
+    { id: 'picture', name: 'Ship picture', footName: 'You', about: 'The hull from above, an arc for each shield face, the heading and the motion.',
+      footAbout: 'A figure inside a ring for your health.', ship: ['ship'], foot: ['ship'] },
+    { id: 'protection', name: 'Protection', about: 'Shields and each face, the hull, decoys and noise.', ship: ['right'] },
+    { id: 'body', name: 'Vitals', about: 'Health, heart rate and body temperature; oxygen, the air outside and radiation.', foot: ['left', 'right'] },
+    { id: 'suit', name: 'Suit', about: 'Whether your suit is fine for the temperature outside.', foot: ['right'] },
+    { id: 'gauges', name: 'Gauges', about: 'Boost, hydrogen, quantum fuel (guns ready in a fight) and the G dial.', footAbout: 'Food and water.', ship: ['gauges'], foot: ['gauges'] },
+    { id: 'alerts', name: 'Warning lights', about: 'Lit lamps only, most serious first.', footAbout: 'A vital gone red, no air, radiation.', ship: ['alerts'], foot: ['alerts'] },
+    { id: 'target', name: 'Target', about: 'The ship you have locked, read off the screen: who, how far, closing or opening, its speed and how hurt it looks.', ship: ['extra'] },
+    { id: 'guns', name: 'Guns', about: 'Each gun by name, ready, held or off, and how many are ready.', ship: ['extra'] },
+    { id: 'power', name: 'Power', about: 'Which systems are switched on, and the pips when the power screen is read.', ship: ['extra'] },
+  ];
+  const SHIP_DEFAULT = ['head', 'contract', 'flight', 'quantum', 'picture', 'protection', 'gauges', 'alerts'];
+  const DEFAULTS = { cruise: SHIP_DEFAULT, fight: SHIP_DEFAULT, landing: SHIP_DEFAULT, foot: ['head', 'contract', 'picture', 'body', 'suit', 'gauges', 'alerts'] };
+  const footing = situation => (situation === 'foot' ? 'foot' : 'ship');
+  const moduleName = (mod, situation) => (footing(situation) === 'foot' && mod.footName) || mod.name;
+  const moduleAbout = (mod, situation) => (footing(situation) === 'foot' && mod.footAbout) || mod.about;
+  /* The modules a situation offers, in the order the settings list them. */
+  const modulesFor = situation => MODULES.filter(mod => mod[footing(situation)]).map(mod => ({ id: mod.id, name: say(moduleName(mod, situation)), about: say(moduleAbout(mod, situation)) }));
+  /* Which situation the moment is: the flight view in a ship, on foot on
+     foot, and the ship's set while there is neither (menus, closed). */
+  const situationOf = m => (m?.mode === 'foot' ? 'foot' : m?.mode === 'ship' && ['fight', 'landing'].includes(m.fly?.view) ? m.fly.view : 'cruise');
+  /* A layout's set for a situation, else Quantum Wake's. An id a later
+     version dropped, or one for the other footing, is ignored; an empty set
+     is the pilot's and is kept. */
+  function selection(layout, situation) {
+    const sit = DEFAULTS[situation] ? situation : 'cruise';
+    const offered = new Set(modulesFor(sit).map(mod => mod.id));
+    const saved = layout?.situations?.[sit];
+    const list = Array.isArray(saved) ? saved : DEFAULTS[sit];
+    return MODULES.map(mod => mod.id).filter(id => offered.has(id) && list.includes(id));
+  }
+  const isDefault = (layout, situation) => !Array.isArray(layout?.situations?.[situation]);
+
+  /* ---------- the grid, for any selection ----------
+     A module switched off gives its room to the others: the window's shape
+     still picks the layout, and within it a region with nothing in it takes
+     no track, so there is never a hole where a module was. Returned as the
+     grid's own three properties, so the stylesheet keeps the sizes and the
+     type and this decides only which tracks exist. `present` names the
+     regions with something in them: head, left, ship, right, extra, gauges,
+     alerts, and packed for the square shape. `deep` is a strip under 4.5:1,
+     where the headline gets a row of its own (display.css). */
+  const U = n => `calc(var(--u) * ${n})`;
+  function grid(shapeName, present = {}, { deep = false } = {}) {
+    const has = name => !!present[name];
+    const rows = [], areas = [];
+    let columns, message;
+    const row = (size, cells) => { rows.push(size); areas.push(`"${cells.join(' ')}"`); };
+    if (shapeName === 'strip') {
+      const order = deep ? ['ship', 'left', 'right', 'extra', 'gauges', 'alerts'] : ['ship', 'left', 'right', 'extra', 'gauges', 'head', 'alerts'];
+      let cells = order.filter(has);
+      if (!cells.length) cells = ['mid'];
+      // One column takes what is left: the headline on a thin strip, else
+      // the gauges, else whatever is nearest the middle, and the lamps or
+      // the ship last, so a short selection spreads out rather than
+      // huddling at the left, and a strip of warnings alone spans it.
+      const grow = ['head', 'gauges', 'extra', 'right', 'left', 'alerts', 'ship', 'mid'].find(n => cells.includes(n) && (n !== 'head' || !deep));
+      const size = { ship: U(deep ? 28 : 27), left: 'auto', right: 'auto', extra: 'auto', gauges: 'auto', head: `minmax(${U(24)}, 1fr)`, alerts: U(22), mid: 'minmax(0, 1fr)' };
+      columns = cells.map(n => (n === grow && n !== 'head' ? (['gauges', 'mid', 'ship'].includes(n) ? 'minmax(0, 1fr)' : 'minmax(auto, 1fr)') : size[n])).join(' ');
+      if (deep && has('head')) row('auto', cells.map(() => 'head'));
+      const mid = rows.length + 1;
+      row(deep ? 'minmax(0, 1fr)' : U(27), cells);
+      // A sentence over the readings, never over the ship or the headline.
+      const first = cells[0] === 'ship' && cells.length > 1 ? 2 : 1;
+      const head = cells.indexOf('head');
+      message = `${mid} / ${first} / ${mid + 1} / ${head > first - 1 ? head + 1 : -1}`;
+      return { columns, rows: rows.join(' '), areas: areas.join(' '), message };
+    }
+    if (shapeName === 'tall') {
+      columns = 'minmax(0, 1fr) minmax(0, 1fr)';
+      const sides = has('left') && has('right') ? ['left', 'right'] : has('left') ? ['left', 'left'] : has('right') ? ['right', 'right'] : null;
+      const grow = has('ship') ? 'ship' : sides ? 'sides' : has('extra') ? 'extra' : has('gauges') ? 'gauges' : 'mid';
+      const fr = name => (name === grow ? (name === 'ship' || name === 'mid' ? 'minmax(0, 1fr)' : 'minmax(auto, 1fr)') : 'auto');
+      if (has('head')) row('auto', ['head', 'head']);
+      if (has('ship')) row(fr('ship'), ['ship', 'ship']);
+      if (grow === 'mid') row(fr('mid'), ['mid', 'mid']);
+      if (sides) row(fr('sides'), sides);
+      if (has('extra')) row(fr('extra'), ['extra', 'extra']);
+      if (has('gauges')) row(fr('gauges'), ['gauges', 'gauges']);
+      if (has('alerts')) row('auto', ['alerts', 'alerts']);
+      const at = rows.findIndex(r => r.includes('1fr')) + 1;
+      message = `${at} / 1 / ${at + 1} / -1`;
+      return { columns, rows: rows.join(' '), areas: areas.join(' '), message };
+    }
+    if (shapeName === 'square') {
+      columns = 'minmax(0, 1fr)';
+      const grow = has('packed') ? 'packed' : has('extra') ? 'extra' : 'mid';
+      if (has('head')) row('auto', ['head']);
+      if (has('packed')) row('minmax(0, 1fr)', ['packed']);
+      if (grow === 'mid') row('minmax(0, 1fr)', ['mid']);
+      if (has('extra')) row(grow === 'extra' ? 'minmax(auto, 1fr)' : 'auto', ['extra']);
+      if (has('alerts')) row('auto', ['alerts']);
+      const at = rows.findIndex(r => r.includes('1fr')) + 1;
+      message = `${at} / 1 / ${at + 1} / -1`;
+      return { columns, rows: rows.join(' '), areas: areas.join(' '), message };
+    }
+    // wide: the middle row is the readings either side of the ship, and
+    // the small cards beyond them; it is always there, even empty, so the
+    // grid fills the window and a message has somewhere to stand.
+    let middle = ['left', 'ship', 'right', 'extra'].filter(has);
+    if (!middle.length) middle = ['mid'];
+    // With readings either side the ship keeps the width it had before
+    // 1.4.41. With fewer neighbours it grows to the height of its row (the
+    // window less the padding, the other rows and the gaps, display.css),
+    // and the readings and cards share what is left, so a ship given the
+    // room of a module switched off fills it rather than sitting small in
+    // a wide cell with a gap beside it.
+    const flanked = middle.includes('left') && middle.includes('right');
+    const others = [has('head') && 12, has('gauges') && 14, has('alerts') && 5].filter(Boolean);
+    const height = `calc(100vh - var(--u) * ${(4.4 + others.reduce((a, b) => a + b, 0) + 1.4 * others.length).toFixed(1)})`;
+    columns = middle.map(n => (n === 'ship' ? (flanked ? U(48) : `minmax(0, ${height})`) : n === 'extra' ? 'minmax(0, .85fr)' : 'minmax(0, 1fr)')).join(' ');
+    if (has('head')) row(U(12), middle.map(() => 'head'));
+    const mid = rows.length + 1;
+    row('minmax(0, 1fr)', middle);
+    if (has('gauges')) row(U(14), middle.map(() => 'gauges'));
+    if (has('alerts')) row(U(5), middle.map(() => 'alerts'));
+    message = `${mid} / 1 / ${mid + 1} / -1`;
+    return { columns, rows: rows.join(' '), areas: areas.join(' '), message };
+  }
+  /* What goes when a selection is more than the window can hold: the small
+     cards, power first and the target last, since a lock is what a pilot
+     turns the target on for. Only the cards: Quantum Wake's own sets do not
+     overflow at the sizes checked (docs/plan-display.md), and a strip too
+     thin even for those clips a figure as it always has, so a display
+     nobody configured never loses a module to this. The settings say which
+     cards went. */
+  const SQUEEZE = ['power', 'guns', 'target'];
+
+  /* ---------- the small cards ---------- */
+  /* The lock, as the Target page reads it (QwMfd.pageInstrument), with its
+     name: the panel's printed hull, else the likeliest at its odds and said
+     to be a guess. Only from the screen reader, which since 1.4.24 shows
+     nothing until two reads agree; the stream says nothing about a lock. */
+  function targetCard(live, trail) {
+    if (!live) return { state: 'unknown' };
+    if (!live.enabled) return { state: 'off' };
+    const t = live.status?.combat?.target;
+    const read = QwMfd.pageInstrument('target', { live, trail });
+    if (!t || !read) return { state: 'none' };
+    const top = Array.isArray(t.candidates) ? t.candidates[0] : null;
+    const name = t.name || (top?.name ? say('Likely {ship} · {p}%', { ship: top.name, p: Math.round((Number(top.chance) || 0) * 100) }) : say('Not identified yet'));
+    return { state: 'locked', ...read, name, guessed: !t.name, cls: t.class || null };
+  }
+  /* What is switched on. proto3 leaves a false out, so a system the ship
+     sends nothing for is off, as POWER reads it; a frame with no power field
+     at all is said to be that, rather than every system shown off. */
+  const POWER_GROUPS = [['engines', 'Engines'], ['shield_generators', 'Shields'], ['weapons', 'Weapons'], ['powerplants', 'Power plant'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors']];
+  function powerCard(values, pips) {
+    if (!values) return null;
+    const sent = Object.keys(values).some(k => k.startsWith('vehicle.state.power.'));
+    return { sent, systems: POWER_GROUPS.map(([k, name]) => ({ id: k, name: say(name), on: values['vehicle.state.power.' + k] === true })), pips: pips?.columns?.length ? pips : null };
+  }
+
+  /* ---------- an example, for the settings ----------
+     The settings show each situation's set as it is ticked, and the pilot
+     setting the display up at the desk is usually not in that situation -
+     often not in the game at all. So while the settings are open, a
+     situation the game is not in is drawn from these frames, and the page
+     says EXAMPLE over it: none of it is the pilot's. The ship is the
+     pilot's own when the app knows it, so the outline is the one they fly. */
+  function example(situation, { state = null, now = Date.now() } = {}) {
+    const facts = state?.shipFacts?.class ? state.shipFacts : { class: 'ANVL_Hornet_F7C_Mk2', name: 'Anvil F7C Hornet Mk II', maker: 'Anvil Aerospace', picture: true, kind: 'Spaceship' };
+    const foot = situation === 'foot';
+    const landingNow = situation === 'landing';
+    const values = foot ? {
+      'actor.state.locomotion': 'ON_FOOT', 'actor.vitals.health.current': 86, 'actor.vitals.health.max': 100, 'actor.vitals.heart_rate': 92,
+      'actor.vitals.body_temperature.current': 36.9, 'actor.vitals.oxygen.current': 94, 'actor.vitals.oxygen.max': 100,
+      'actor.vitals.hunger.current': 64, 'actor.vitals.hunger.max': 100, 'actor.vitals.thirst.current': 22, 'actor.vitals.thirst.max': 100,
+      'actor.environment.external_temperature': -38, 'actor.environment.breathable_atmosphere': true,
+    } : {
+      'vehicle.state.class_name': facts.class, 'vehicle.state.type': 'SPACESHIP', 'actor.state.crew_role': 'PILOT', 'actor.state.locomotion': 'SEATED',
+      'vehicle.state.master_mode.mode': 'SCM', 'vehicle.state.flight.state.gear': landingNow ? 'DEPLOYED' : 'RETRACTED',
+      'vehicle.state.flight.instruments.speed': landingNow ? 14 : situation === 'fight' ? 186 : 1240,
+      'vehicle.state.flight.instruments.radar_altitude': landingNow ? 62 : 3.40282e38,
+      'vehicle.state.flight.instruments.vertical_speed_indicator': landingNow ? -3.4 : 0,
+      'vehicle.state.flight.instruments.heading': 284, 'vehicle.state.flight.instruments.g_meter.current': situation === 'fight' ? 4.2 : 1.1,
+      'vehicle.state.flight.instruments.g_meter.max': situation === 'fight' ? 6.8 : 2.4,
+      'vehicle.state.flight.instruments.boost.reserves': situation === 'fight' ? 0.42 : 0.9, 'vehicle.state.flight.instruments.hydrogen_fuel': 0.71,
+      'vehicle.state.flight.instruments.quantum_fuel': 0.58,
+      'vehicle.state.power.engines': true, 'vehicle.state.power.shield_generators': true, 'vehicle.state.power.weapons': true,
+      'vehicle.state.power.powerplants': true, 'vehicle.state.power.coolers': true, 'vehicle.state.power.life_support': true,
+      'vehicle.state.shields.level': situation === 'fight' ? 0.58 : 1,
+      'vehicle.state.shields.faces[0]': situation === 'fight' ? 0.31 : 1, 'vehicle.state.shields.faces[1]': 1,
+      'vehicle.state.shields.faces[2]': situation === 'fight' ? 0.64 : 1, 'vehicle.state.shields.faces[3]': 1,
+      'vehicle.state.health': situation === 'fight' ? 0.82 : 1,
+      'vehicle.state.quantum_travel.state': landingNow ? 'OFF' : 'IDLE',
+      'weapons.weapons[0].name': 'BEHR_LaserCannon_S2', 'weapons.weapons[0].ready_to_fire': true, 'weapons.weapons[0].is_powered': true, 'weapons.weapons[0].contained_in_preset': true,
+      'weapons.weapons[1].name': 'BEHR_LaserCannon_S2', 'weapons.weapons[1].ready_to_fire': true, 'weapons.weapons[1].is_powered': true, 'weapons.weapons[1].contained_in_preset': true,
+      'weapons.weapons[2].name': 'KLWE_MassDriver_S2', 'weapons.weapons[2].is_powered': situation === 'fight', 'weapons.weapons[2].contained_in_preset': true,
+      'weapons.countermeasures[0].type': 'DECOY', 'weapons.countermeasures[0].amount': situation === 'fight' ? 6 : 12,
+      'weapons.countermeasures[1].type': 'NOISE', 'weapons.countermeasures[1].amount': situation === 'fight' ? 3 : 8,
+      'vehicle.state.annunciators.wpn': 'NOMINAL', 'vehicle.state.annunciators.pwr': 'NOMINAL',
+      ...(situation === 'fight' ? { 'vehicle.state.annunciators.misl': 'MAJOR_FLASHING', 'vehicle.state.annunciators.shld': 'MINOR_ON' } : {}),
+      ...(landingNow ? { 'vehicle.state.annunciators.prox': 'MINOR_ON' } : {}),
+    };
+    // Cruising, the drive lined up on a jump, so the trip module has a trip to show.
+    if (situation === 'cruise') Object.assign(values, {
+      'vehicle.state.quantum_travel.state': 'ALIGNING', 'vehicle.state.quantum_travel.destination.display_name': 'Port Tressler',
+      'vehicle.state.quantum_travel.remaining_distance_m': 18.4e9, 'vehicle.state.quantum_travel.spool_ratio': 0.8,
+    });
+    const reading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values, lit: {}, figures: {} };
+    const sample = {
+      connected: true, inGame: true, gameRunning: true, situation: foot ? 'foot' : situation === 'fight' ? 'combat' : 'flight',
+      ship: facts.name, shipFacts: facts, seat: { where: foot ? 'on-foot' : 'ship', warnings: [], attention: [] },
+      sessionStarted: new Date(now - 47 * 60000).toISOString(),
+      gameSays: { place: foot ? ['Stanton', 'microTech', 'New Babbage'] : ['Stanton', 'Hurston', 'Lorville'], law: foot ? 'microTech' : 'Hurston Dynamics', armistice: foot, crimeStat: 0,
+        contract: { title: 'Deliver 12 SCU of medical supplies', giver: 'Covalex', objective: 'Drop off the cargo at HDMS-Edmond', done: 1, total: 3, endsAt: new Date(now + 64 * 60000).toISOString() } },
+      environment: foot ? { outside: -38, verdict: 'ok', breathable: true } : null,
+    };
+    const flight = { ...QwMfd.flightIdle(), view: situation === 'fight' ? 'fight' : landingNow ? 'landing' : 'cruise', why: situation === 'fight' ? 'lock' : null, fightAt: situation === 'fight' ? now : null };
+    const live = { enabled: true, status: { combat: { target: situation === 'fight' ? {
+      name: 'Cutlass Black', class: 'DRAK_Cutlass_Black', candidates: [], stance: 'hostile', hull: 'damaged', rangeKm: 1.84, speedMs: 176,
+      em: 9800, ir: 6200, crossSection: 14500, disabled: false } : null } }, power: null };
+    const trail = situation === 'fight' ? [{ km: 2.1, at: now - 3000 }, { km: 1.84, at: now }] : [];
+    return { state: sample, reading, flight, live, trail };
+  }
+
+  return { shape, STRIP_FROM, SQUARE_BELOW, SMALL_BELOW, TALL_BELOW, telemetryNow, sessionClock, shipWords, headline, contract, endsIn, suitLine, motionInput, model, DOING,
+    SITUATIONS, MODULES, DEFAULTS, SQUEEZE, modulesFor, situationOf, selection, isDefault, grid, targetCard, powerCard, example };
 })();
