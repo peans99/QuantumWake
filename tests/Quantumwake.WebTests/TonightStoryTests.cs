@@ -54,6 +54,40 @@ public sealed class TonightStoryTests
         Assert.Contains("Quantum from Port Tressler to Area18 by way of ArcCorp, 5 min from aligning to arriving.", page.Text("__all"));
     }
 
+    /// <summary>
+    /// The hops the logbook names no destination for (1.4.50). Two of them
+    /// were to party members: the game log picked targets 1004158582810 at
+    /// 05:11:43 and 990899243347 at 05:29:55 UTC, both ids of party markers
+    /// streamed in at 04:56:59, and the evening's feed now says them so. The
+    /// one at 05:09:01 had no target picked since the jump before it, and
+    /// nothing anywhere names where any of the three came out in Stanton
+    /// System, so those stay as literal as the record.
+    /// </summary>
+    [Fact]
+    public void A_hop_takes_the_game_logs_name_for_its_target_only_where_the_log_has_one()
+    {
+        var page = Evening();
+
+        Assert.Contains("Quantum from Stanton System with no destination named, out after 3 min still in Stanton System.", page.Text("__all"));
+        Assert.Contains("Quantum from Stanton System for a party member, as the game log names the target, out after 67 s still in Stanton System.", page.Text("__all"));
+        Assert.Contains("Quantum from Crusader for a party member, as the game log names the target, out after 17 s at Comm Array ST2-28.", page.Text("__all"));
+        Assert.Contains("Quantum from ArcCorp for Crusader, out after 6 s in Stanton System.", page.Text("__all"));
+        Assert.Equal("10", page.Text("String(__all.split('Quantum from').length - 1)"));
+    }
+
+    [Fact]
+    public void A_target_the_log_says_only_as_a_number_names_nothing()
+    {
+        // The feed as it was before the party markers were read.
+        var page = Evening(extra: """
+            __feed = __feed.map(function (f) { return f.text === 'Quantum to a party member' ? Object.assign({}, f, { text: 'Quantum to 1004158582810' }) : f; });
+            """);
+
+        Assert.DoesNotContain("1004158582810", page.Text("__all"));
+        Assert.DoesNotContain("as the game log names the target", page.Text("__all"));
+        Assert.Contains("Quantum from Crusader with no destination named, out after 17 s at Comm Array ST2-28.", page.Text("__all"));
+    }
+
     [Fact]
     public void The_missile_and_the_countermeasures_are_one_sentence_joined_by_time_not_by_a_cause()
     {

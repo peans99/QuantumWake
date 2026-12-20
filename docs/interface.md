@@ -373,6 +373,27 @@ the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   streams the last leg is the live one, in the blue of a reading; after, the
   card ends with the log's disconnect and the last place named. Without a
   logbook the lines stay.
+- **Hops the logbook does not name (1.4.50).** A jump with no destination
+  in the logbook takes the game log's name for a target picked after the
+  jump before it ended and before this one began, and says whose name it is
+  ("Quantum from Crusader for a party member, as the game log names the
+  target, out after 17 s at Comm Array ST2-28."). A newly picked target
+  starts a trip of its own rather than joining the one before. A number is
+  never a name. On SC 5.0 every route line names its target by entity id
+  (all 9 targets picked on 2026-12-19 were numbers, against 1,415 named
+  ones in the 358 logs before 5.0), so the only names to be had are the
+  party markers'. His evening's 10 hops, in local time: 6 arrive where the
+  logbook names; 2 have a destination only the game log names, both party
+  members (one came out at Comm Array ST2-28, the other still in Stanton
+  System); 1 (00:09, 3 min) had no target picked since the jump before it,
+  so neither source gives it a destination; and 3 came out where nothing
+  names more than Stanton System (00:07 for Crusader after 6 s, 00:09, and
+  the party member at 00:11). In quantum the logbook's place drops to the
+  bare system and stays there until Crusader at 00:28, and the game log's
+  location lines in between carry only hashes (1041448922 to 1902223495).
+  Those stay as literal as the record. Why the
+  drive came out at 00:07 and 00:11 is not said either: see
+  `docs/untapped-signals.md`, section 12.
 - **Read as a story (1.4.47).** A switch in the card's head, *Legs* and
   *Story*, remembered per browser (`qw-tonight-telling`), legs by default,
   reads the same evening as paragraphs (`tonightProse` in `web/app.js`).

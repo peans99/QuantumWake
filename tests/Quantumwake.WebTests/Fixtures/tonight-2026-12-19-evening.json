@@ -47,9 +47,9 @@
 {"at":"2026-12-20T04:59:58.094+00:00","kind":"ship","text":"Retrieved ANVL Hornet F7CM Mk2","detail":"Pilot's"},
 {"at":"2026-12-20T05:02:02.509+00:00","kind":"ship","text":"Left ANVL Hornet F7CM Mk2","detail":"~12 min"},
 {"at":"2026-12-20T05:07:58.678+00:00","kind":"ship","text":"Left ANVL Hornet F7CM Mk2","detail":"~6 min"},
-{"at":"2026-12-20T05:11:42.06+00:00","kind":"quantum","text":"Quantum to 1004158582810","detail":"Stanton"},
+{"at":"2026-12-20T05:11:42.06+00:00","kind":"quantum","text":"Quantum to a party member","detail":"Stanton"},
 {"at":"2026-12-20T05:28:20.652+00:00","kind":"quantum","text":"Quantum to 991513291448","detail":"Stanton"},
-{"at":"2026-12-20T05:29:54.151+00:00","kind":"quantum","text":"Quantum to 990899243347","detail":"Crusader"},
+{"at":"2026-12-20T05:29:54.151+00:00","kind":"quantum","text":"Quantum to a party member","detail":"Crusader"},
 {"at":"2026-12-20T05:32:33.613+00:00","kind":"quantum","text":"Quantum to 991513407934","detail":"Cellin"},
 {"at":"2026-12-20T05:34:55.786+00:00","kind":"disconnect","text":"Disconnected","detail":"Remote Disconnect - Player requested disconnect"}
 ]

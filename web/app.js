@@ -44454,6 +44454,11 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
   const feedFor = stints.map(() => []);
   for (const f of lines) feedFor[legOf(f.t)].push(f);
   const shipFrom = (x) => (x.cls ? shipNames[x.cls] || tonightRecordName(x.cls) : null);
+  // Targets the game log names (1.4.50). On 5.0 its route lines carry numbers
+  // only ("Quantum to 990528995780"), but a party member's marker is said as
+  // one; a number is never taken for a name.
+  const picks = lines.filter((f) => f.kind === 'quantum' && /^Quantum to ./.test(f.text || '') && !/^Quantum to \d+$/.test(f.text))
+    .map((f) => ({ t: f.t, name: f.text.replace(/^Quantum to /, '') }));
   // A seat the game named no ship for: the log's "Left ..." at the same moment names it.
   const loggedShip = (x) => {
     const left = lines.find((f) => f.kind === 'ship' && /^Left /.test(f.text || '') && Math.abs(f.t - x.to) < 5000);
@@ -44473,23 +44478,32 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
 
     // Jumps: ALIGNING/TRAVELING open one, anything else closes it.
     const trips = [];
-    let trip = null;
+    let trip = null, lastOut = x.from;
     for (const q of x.quantum) {
       const m = /^(ALIGNING|TRAVELING)(?: to (.+))?$/i.exec(q.value || '');
       if (m) {
-        trip ??= { start: q.t, from: placeAt(q.t), dests: [], travel: null };
+        trip ??= { start: q.t, from: placeAt(q.t), dests: [], travel: null, after: lastOut };
         if (m[2] && trip.dests[trip.dests.length - 1] !== m[2]) trip.dests.push(m[2]);
         if (/^TRAVELING/i.test(m[1]) && trip.travel == null) trip.travel = q.t;
         continue;
       }
-      if (trip?.travel != null) trips.push({ ...trip, end: q.t });
+      if (trip?.travel != null) { trips.push({ ...trip, end: q.t }); lastOut = q.t; }
       trip = null;
     }
     if (trip?.travel != null) trips.push({ ...trip, end: x.to, open: true });
+    // A jump the logbook names no destination for takes the game log's name
+    // for a target picked since the last jump ended - only that one, so a
+    // target is never carried onto a jump that was not picked for it.
+    for (const tr of trips) {
+      if (tr.dests.length) continue;
+      const pick = picks.filter((p) => p.t > tr.after && p.t <= tr.start).pop();
+      if (pick) { tr.dests.push(pick.name); tr.picked = pick.name; }
+    }
     const chains = [];
     for (const tr of trips) {
       const c = chains[chains.length - 1];
-      if (c && tr.start - c.end <= STORY_CHAIN) { c.end = tr.end; c.dests.push(...tr.dests.filter((d) => d !== c.dests[c.dests.length - 1])); c.open = tr.open; }
+      // A newly picked target is a new trip, not the next stop of the last one.
+      if (c && tr.start - c.end <= STORY_CHAIN && !tr.picked) { c.end = tr.end; c.dests.push(...tr.dests.filter((d) => d !== c.dests[c.dests.length - 1])); c.open = tr.open; }
       else chains.push({ ...tr, dests: [...tr.dests] });
     }
     for (const c of chains) {
@@ -44506,18 +44520,22 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
       const via = c.dests.slice(0, -1).filter((d) => d !== from);
       const span = storySpan((reached ? reached.t : c.end) - c.start);
       const arrived = !!reached;
-      const words = { from, to: to || tx('no destination named'), via: storyList(via), span, out: storyHere(out) || tx('an unnamed place') };
+      // A target only the game log names is labelled as its name, as a ship's is.
+      const label = to && to === c.picked ? `, ${tx('as the game log names the target')},` : '';
+      const words = { from, to: to || tx('no destination named'), via: storyList(via), span, out: storyHere(out) || tx('an unnamed place'), label };
       const moved = storyHere(out) && storyHere(out) !== from;
-      say(c.start, c.open ? tx('Quantum from {from} towards {to}, still in quantum when the record ends.', words)
+      say(c.start, c.open ? tx(label ? 'Quantum from {from} towards {to}{label} still in quantum when the record ends.' : 'Quantum from {from} towards {to}, still in quantum when the record ends.', words)
         : arrived ? (via.length ? tx('Quantum from {from} to {to} by way of {via}, {span} from aligning to arriving.', words)
           : tx('Quantum from {from} to {to}, {span} from aligning to arriving.', words))
+        : to && label ? tx(moved ? 'Quantum from {from} for {to}{label} out after {span} at {out}.' : 'Quantum from {from} for {to}{label} out after {span} still in {out}.', words)
         : to ? tx('Quantum from {from} for {to}, out after {span} in {out}.', words)
           : moved ? tx('Quantum from {from} with no destination named, out after {span} at {out}.', words)
             : tx('Quantum from {from} with no destination named, out after {span} still in {out}.', { ...words, out: storyHere(out) || from }),
       null,
-      c.open ? tx('You jumped from {from} towards {to} and were still in quantum when the record ends.', words)
+      c.open ? tx('You jumped from {from} towards {to}{label} and were still in quantum when the record ends.', words)
         : arrived ? (via.length ? tx('You jumped from {from} to {to} by way of {via}: {span} from aligning to arriving.', words)
           : tx('You jumped from {from} to {to}: {span} from aligning to arriving.', words))
+        : to && label ? tx(moved ? 'You set off from {from} for {to}{label} and came out of quantum after {span} at {out}.' : 'You set off from {from} for {to}{label} and came out of quantum after {span}, still in {out}.', words)
         : to ? tx('You set off from {from} for {to} and came out of quantum after {span} in {out}.', words)
           : moved ? tx('You jumped from {from} with no destination named and came out after {span} at {out}.', words)
             : tx('You jumped from {from} with no destination named and came out after {span}, still in {out}.', { ...words, out: storyHere(out) || from }));

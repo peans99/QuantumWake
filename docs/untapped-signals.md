@@ -380,6 +380,26 @@ Spirit, and only `VehicleIcon_MISC_Hull_A` and `_C` for the Hulls; the
 place empty. **Do not borrow a sibling's icon**: a Hull A drawn for a Hull B is
 a picture of the wrong ship.
 
+## 12. Why a quantum jump stopped - two answers at once
+
+On 2026-12-19 two of his jumps came out early, at 05:07:09 and 05:11:30 UTC.
+Each left two lines in the same millisecond: `<QT Abort Reason Engage
+Toggle>` ("Engage toggled during QT") and `<QT Replica Abort In Flight>`
+("LastExitReason: Interdiction Jammer Nearby", 5.785 of 213.217 s and
+149.491 of 204.677 s elapsed). The second sounds like a reason, but it is
+named the *last* exit reason, the first line gives a different one, and
+both say `HasAuthority: 0`: the client reporting what it was told. Tonight
+so far does not say a jammer stopped him (1.4.50): that would be a cause
+the record does not stand behind. The elapsed and total seconds are solid
+and could be said ("6 s of a 3 min 33 s jump"), if a use turns up.
+
+What does name a target on 5.0 is a party member's marker: `<CPartyMarkerComponent
+RWES> Streamed in party marker id N`, read since 1.4.50. 686 such lines in
+359 logs; 2 jumps to one, both on that evening. The routing line
+`<Found Obstruction while Routing>` also names a target in words ("from
+Crusader to Party Member", "from Cellin to Seraphim Station") but only when
+something is in the way: 2 of the evening's 9 targets, both already named.
+
 ## A caution
 
 All of these are subject to the same erosion as combat logging. Quantum travel
