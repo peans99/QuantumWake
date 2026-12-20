@@ -679,6 +679,13 @@ category and drawn in the chosen category's colour. The folder's chip
 carries a bar in that colour, its folder key draws in it, and the pilot's
 decks stand with the others of their category.
 
+Since 1.4.49 *Where* offers every deck the folder can open from, not only
+the one on screen (`actionsFolderHosts`): each chip's deck, the app's and his
+own, in chip order, with the deck on screen picked to start with. Your keys
+and On foot are left out, since the Stream Deck has no folder for either, and
+so are a folder that already opens from a deck, the folder itself, and - for
+a folder that holds folders - every deck, since that would put its folders
+two deep.
 
 A tablet wears a suggestion as it wears any layout. Arranged there, the copy
 is kept as *This screen's own*, since a tablet cannot write to the app.

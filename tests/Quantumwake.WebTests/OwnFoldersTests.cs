@@ -143,8 +143,9 @@ public sealed class OwnFoldersTests
         Assert.Equal("gear,qt,atc", page.Text(Cells));
         page.Do(Tap(0) + Band("folder"));
         Assert.False(page.Truth("__dom.node('#actions-folder-form').hidden"));
-        // Inside the deck on screen, or a deck of its own.
-        Assert.Equal(",Flight", page.Text("__dom.node('#actions-folder-where').options.map((o) => o.value).join()"));
+        // A deck of its own, or inside any deck (1.4.49); the deck on screen first picked.
+        Assert.Equal(",Flight,Combat", page.Text("__dom.node('#actions-folder-where').options.map((o) => o.value).join()"));
+        Assert.Equal("Flight", page.Text("__dom.node('#actions-folder-where').value"));
 
         page.Do(Band("look", "combat") + "__dom.node('#actions-folder-name').value = 'Pad'; __dom.node('#actions-folder-where').value = '';" + Band("folder-save"));
         Assert.Equal("Pad|combat|preset/Flight/gear", page.Text("actionsArranging.sections.map((s) => [s.name, s.look, s.keys.join()].join('|')).join()"));
@@ -184,6 +185,32 @@ public sealed class OwnFoldersTests
         page.Do("actionsOpenDeck('Flight');" + Tap(3) + Band("take-off"));
         Assert.Equal(0, page.Count("actionsArranging.sections.length"));
         Assert.True(page.Truth("actionDecks(actionsData).find((d) => d.id === 'Flight').panels.some((p) => p.commands.some((c) => c.id === 'preset/Flight/atc'))"));
+    }
+
+    private const string Where = "__dom.node('#actions-folder-where').options.map((o) => o.value + '=' + o.textContent).join('|')";
+
+    [Fact]
+    public void Where_offers_every_deck_it_can_open_from_not_only_the_one_on_screen()
+    {
+        var page = ActionsPage();
+        page.Do("startActionsArranging(); actionsArranging.columns = 3; renderActions();");
+        page.Do(Band("folder") + "__dom.node('#actions-folder-name').value = 'Pad'; __dom.node('#actions-folder-where').value = '';" + Band("folder-save"));
+        // On Pad's own deck: Pad is offered as a home, and Flight and Combat too.
+        page.Do("actionsOpenDeck('Combat');" + Band("folder"));
+        Assert.Equal("=Its own deck|Pad=Inside Pad|Flight=Inside Flight|Combat=Inside Combat", page.Text(Where));
+        Assert.Equal("Combat", page.Text("__dom.node('#actions-folder-where').value"));
+
+        // Made inside Flight from the Combat deck: it is a key in Flight, not Combat.
+        page.Do("__dom.node('#actions-folder-name').value = 'Pads'; __dom.node('#actions-folder-where').value = 'Flight';" + Band("folder-save"));
+        Assert.Equal("Pads", page.Text("actionsArranging.sections.find((s) => s.parent === 'Flight').name"));
+        Assert.True(page.Truth("actionDecks(actionsData).find((d) => d.id === 'Flight').panels.some((p) => p.commands.some((c) => c.id === 'section:Pads'))"));
+
+        // A folder inside another is no home for a third, and is not offered to itself.
+        page.Do("actionsOpenDeck('section:Pads');" + Band("folder"));
+        Assert.Equal("=Its own deck|Pad=Inside Pad|Flight=Inside Flight|Combat=Inside Combat", page.Text(Where));
+        page.Do(Band("folder-cancel"));
+        page.Do("actionsOpenDeck('section:Pad'); openActionsFolderForm('Pad');");
+        Assert.Equal("=Its own deck|Flight=Inside Flight|Combat=Inside Combat", page.Text(Where));
     }
 
     [Fact]

@@ -46271,14 +46271,30 @@ function renderActionsFolderForm() {
   const before = a.folderForm.where;
   where.textContent = '';
   where.append(new Option(tx('Its own deck'), ''));
-  // One level: a folder opens from a deck of the first rank, never from another folder's folder.
-  const host = deck && !deck.parent && deck.id !== 'mine' && deck.id !== 'foot' && deck.id !== a.folderForm.editingId ? deck : null;
-  if (host) where.append(new Option(tx('Inside {deck}', { deck: host.title.replace(/\s+/g, ' ') }), host.section ? host.section.name : host.id));
-  if (a.folderForm.editing && before && !Array.from(where.querySelectorAll('option')).some((o) => o.value === before)) where.append(new Option(before, before));
-  where.value = before ?? (host ? (host.section ? host.section.name : host.id) : '');
+  // Every deck it can open from (1.4.49), not only the one on screen: picking a
+  // folder's home should not mean leaving the form to go and find it.
+  const hosts = actionsFolderHosts(actionDecks(actionsData), a.folderForm.editing);
+  for (const host of hosts) where.append(new Option(tx('Inside {deck}', { deck: host.title }), host.value));
+  if (a.folderForm.editing && before && !hosts.some((h) => h.value === before)) where.append(new Option(before, before));
+  const here = hosts.find((h) => h.id === deck?.id);
+  where.value = before ?? (here ? here.value : '');
   $('#actions-folder-looks').replaceChildren(sectionPickers(actionsData?.looks || [], actionsData?.categories || [], a.folderForm, 'look'));
   $('#actions-folder-save').textContent = a.folderForm.editing ? tx('Save folder') : tx('Add folder');
   $('#actions-folder-remove').hidden = !a.folderForm.editing;
+}
+
+/**
+ * The decks a folder can open from, in the order their chips stand: every deck
+ * of the first rank, the app's and his own, but Your keys and On foot, which
+ * the Stream Deck has no folder for. One level, as on the deck: not a folder
+ * that opens from another, not the folder itself, and nowhere at all for one
+ * that already holds folders, which would put those two deep.
+ */
+function actionsFolderHosts(decks, editing = null) {
+  const sections = actionsArranging?.sections || [];
+  if (editing && sections.some((s) => s.parent === editing)) return [];
+  return decks.filter((d) => !d.parent && d.id !== 'mine' && d.id !== 'foot' && d.section?.name !== editing)
+    .map((d) => ({ id: d.id, value: d.section ? d.section.name : d.id, title: String(d.title).replace(/\s+/g, ' ') }));
 }
 
 function openActionsFolderForm(editing = null) {
