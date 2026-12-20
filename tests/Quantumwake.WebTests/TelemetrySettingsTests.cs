@@ -113,7 +113,7 @@ public sealed class TelemetrySettingsTests
         Assert.Contains("coupled", now);
         Assert.Contains("612 m/s", now);
         Assert.Contains("96%", now);
-        Assert.Contains("MISL flashing, SHLD", now);
+        Assert.Contains("Missile warning, flashing · Shields caution", now);
         Assert.DoesNotContain("HIT", now);
         Assert.Contains("46 decoys, 5 noise", now);
         Assert.Contains("10,477,490 aUEC", now);

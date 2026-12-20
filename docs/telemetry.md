@@ -1042,6 +1042,16 @@ The stream has no pitch and no terrain ahead; level flight into a hillside is
 not warned of. What a hull can brake at is not sent, so 0.75 g is one pilot's
 evening, not a ship's thrust.
 
+**The seat card in words (1.4.31).** The Now page's older *In the seat*
+card still printed the server's lamp names ("Warning lights: MISL flashing,
+SHLD, WPN"). It now goes through `flightAlerts` like everything else
+(`seatLampAlerts` and `lampSentence` in `web/app.js`): with the frame to hand
+it uses the flight memory, so the steady caution and the two-second hold
+apply; without it (the overlay with no instruments card) the server's
+`warnings` are put back as the lamp states they were read from and said with
+no memory. The overlay strip's lamp item ("MISL") and the Telemetry page's
+Warnings line use the same words.
+
 Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
 shown and forgotten. `TelemetryLogbook` keeps a line for every change of:
 

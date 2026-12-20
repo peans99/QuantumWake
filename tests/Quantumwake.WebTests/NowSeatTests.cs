@@ -23,7 +23,9 @@ public class NowSeatTests
         Assert.Contains("Hydration22%", text);
         Assert.Contains("Nutrition73%", text);
         Assert.Equal("In the seat", page.NodeText("#now-seat-label"));
-        Assert.Equal("Warning lights: PROX, SHLD flashing", page.NodeText("#now-seat-lamps"));
+        // In words, warning before caution, as FLIGHT's band says them (1.4.30).
+        Assert.Equal("Proximity warning · Shields caution, flashing", page.NodeText("#now-seat-lamps"));
+        Assert.True(page.Truth("__dom.node('#now-seat-lamps').classList.contains('warn')"));
         Assert.True(page.Truth("__dom.node('#now-seat').querySelectorAll('.seat-warn').length === 2"));
         Assert.False(page.Truth("__dom.node('#now-status-card [data-status-field=\"seat\"]').hidden"));
     }
@@ -78,5 +80,38 @@ public class NowSeatTests
         // load turned "Wake up at" back on.
         page.Do("localStorage.setItem('qw-now-status-known', JSON.stringify(NOW_STATUS_FIELDS)); readVisibleStatusFields();");
         Assert.False(page.Truth("visibleStatusFields.has('seat') || visibleStatusFields.has('respawn')"));
+    }
+
+    /// <summary>
+    /// The card's lamps follow flightAlerts when the frame is to hand (1.4.30):
+    /// a caution that has stood ten seconds is said quietly, and a warning that
+    /// went out a moment ago is still said, as on FLIGHT and the console.
+    /// </summary>
+    [Fact]
+    public void With_the_frame_the_card_keeps_the_rule_the_rest_share()
+    {
+        var page = new Page();
+        page.Do("""
+            var lamp = (s) => ({ 'vehicle.state.class_name': 'ANVL_Hornet_F7C_Mk2', 'vehicle.state.annunciators.wpn': 'MINOR_ON', 'vehicle.state.annunciators.misl': s });
+            var __read = (s, t) => { instrumentsReading = { enabled: true, link: 'streaming', values: lamp(s) }; stepFlightFocus(instrumentsReading, t);
+              renderNowSeat({ where: 'ship', warnings: [], attention: [] }); return __dom.node('#now-seat-lamps').textContent; };
+            """);
+
+        Assert.Equal("Missile warning, flashing · Weapons caution", page.Text("__read('MAJOR_FLASHING', 1000)"));
+        // The missile went out half a second ago: still a warning (1.4.28).
+        Assert.Equal("Missile warning, flashing · Weapons caution", page.Text("__read('NOMINAL', 1500)"));
+        // Weapons has stood since the first frame: quiet now (1.4.25), and the missile is gone.
+        Assert.Equal("Steady caution: Weapons", page.Text("__read('NOMINAL', 12000)"));
+        Assert.False(page.Truth("__dom.node('#now-seat-lamps').classList.contains('warn')"));
+    }
+
+    [Fact]
+    public void The_strip_names_a_lamp_in_words()
+    {
+        var page = new Page();
+        const string here = "connected:true, inGame:true, location:'Port Tressler', recentEvents:[]";
+
+        Assert.Equal("Missile warning · Hydrogen 42%",
+            page.Text($"overlayStripLines({{ {here}, seat:{{where:'ship',attention:[{{kind:'lamp',text:'MISL',tone:'danger'}},{{kind:'hydrogen',text:'Hydrogen 42%',tone:'warn'}}]}} }}, null, null, null, null).seat.text"));
     }
 }

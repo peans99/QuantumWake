@@ -24413,9 +24413,6 @@ function telemetryLine(state) {
   }
 }
 
-const TELEMETRY_LAMPS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
-const TELEMETRY_LAMP_ORDER = ['MAJOR_FLASHING', 'MAJOR_ON', 'MINOR_FLASHING', 'MINOR_ON'];
-
 /**
  * A few lines of what the game says now, so the switch can be seen working.
  * Only what arrived: proto3 leaves a value out at its default, so a missing
@@ -24437,13 +24434,9 @@ function renderTelemetryNow(state) {
     rows.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
     rows.push([tx('Speed'), `${Math.round(Number(v['vehicle.state.flight.instruments.speed'] || 0))} m/s`]);
     if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) rows.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
-    const lit = TELEMETRY_LAMPS
-      .map((k) => [k, v[`vehicle.state.annunciators.${k}`]])
-      .filter(([, s]) => s && s !== 'NOMINAL' && s !== 'OFF')
-      // The worst first: a flashing missile warning before a steady minor light.
-      .sort((a, b) => TELEMETRY_LAMP_ORDER.indexOf(a[1]) - TELEMETRY_LAMP_ORDER.indexOf(b[1]))
-      .map(([k, s]) => `${k.toUpperCase()}${String(s).includes('FLASHING') ? ` ${tx('flashing')}` : ''}`);
-    rows.push([tx('Warnings'), lit.length ? lit.join(', ') : tx('none')]);
+    // In the same words as the seat card and the console (1.4.30, lampSentence).
+    const alerts = typeof QwMfd !== 'undefined' && QwMfd.flightAlerts ? QwMfd.flightAlerts(v, flightFocus) : null;
+    rows.push([tx('Warnings'), alerts && (alerts.lit.length || alerts.standing.length) ? lampSentence(alerts).text : tx('none')]);
     const decoys = v['weapons.countermeasures[0].type'] === 'DECOY' ? v['weapons.countermeasures[0].amount'] : null;
     const noise = v['weapons.countermeasures[1].type'] === 'NOISE' ? v['weapons.countermeasures[1].amount'] : null;
     if (decoys != null || noise != null) rows.push([tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: decoys ?? 0, noise: noise ?? 0 })]);
@@ -33103,6 +33096,11 @@ function seatAttentionText(a) {
     case 'oxygen': return tx('Oxygen {p}', { p: pct(a.text) });
     case 'hydration': return tx('Hydration {p}', { p: pct(a.text) });
     case 'nutrition': return tx('Nutrition {p}', { p: pct(a.text) });
+    // The server names a lamp as the stream does ("MISL"); said in the page's words (1.4.30).
+    case 'lamp': {
+      const word = typeof QwMfd !== 'undefined' ? QwMfd.LAMP_PLAIN?.[String(a.text).toLowerCase()] : null;
+      return word ? tx(a.tone === 'danger' ? '{lamp} warning' : '{lamp} caution', { lamp: tx(word) }) : a.text;
+    }
     default: return a.text;
   }
 }
@@ -33165,12 +33163,45 @@ function renderNowSeat(seat) {
   }
 
   if (lamps && seat.where === 'ship') {
-    const lit = seat.warnings || [];
-    lamps.textContent = lit.length
-      ? tx('Warning lights: {lamps}', { lamps: lit.map((l) => `${l.name}${l.flashing ? ` ${tx('flashing')}` : ''}`).join(', ') })
-      : tx('No warning lights');
-    lamps.classList.toggle('warn', lit.some((l) => l.level === 'major'));
+    const said = lampSentence(seatLampAlerts(seat, instrumentsReading?.enabled && instrumentsReading.link === 'streaming' ? instrumentsReading.values : null, flightFocus));
+    lamps.textContent = said.text;
+    lamps.classList.toggle('warn', said.tone === 'danger');
   }
+}
+
+/*
+ * The warning lights in words (1.4.30). The "In the seat" card printed the
+ * lamps as the server named them ("MISL flashing, SHLD") while FLIGHT's band,
+ * the cockpit display and the console said them in words and let a steady
+ * caution go quiet. One rule for all of them: QwMfd.flightAlerts, with the
+ * flight memory when the frame is to hand, so the 1.4.25 steady caution and
+ * the 1.4.28 two-second warning hold apply here too.
+ */
+function seatLampAlerts(seat, values = null, flight = null) {
+  if (typeof QwMfd === 'undefined' || !QwMfd.flightAlerts) return null;
+  const sentLamps = values && Object.keys(values).some((k) => k.startsWith('vehicle.state.annunciators.'));
+  if (sentLamps) return QwMfd.flightAlerts(values, flight);
+  // The server's reading when the frame is not to hand (the overlay without
+  // the instruments, a reading not fetched yet): put back as the lamp states
+  // it was read from, so the order and the words are still flightAlerts'.
+  // Without the memory nothing is standing and nothing is held.
+  const back = {};
+  for (const l of seat?.warnings || []) {
+    back[`vehicle.state.annunciators.${String(l.name).toLowerCase()}`] = `${l.level === 'major' ? 'MAJOR' : 'MINOR'}_${l.flashing ? 'FLASHING' : 'ON'}`;
+  }
+  return QwMfd.flightAlerts(back, null);
+}
+
+/** flightAlerts as one line: "Missile warning, flashing · Shields caution", then the steady ones. */
+function lampSentence(alerts) {
+  if (!alerts) return { text: '', tone: null };
+  const word = (id) => tx(QwMfd.LAMP_PLAIN[id] || id);
+  const lit = alerts.lit.map((a) => tx(a.level === 'warning' ? '{lamp} warning' : '{lamp} caution', { lamp: word(a.id) })
+    + (a.flash ? `, ${tx('flashing')}` : ''));
+  const standing = alerts.standing.length ? tx('Steady caution: {lamps}', { lamps: alerts.standing.map((a) => word(a.id)).join(', ') }) : null;
+  const text = [...lit, standing].filter(Boolean).join(' · ') || tx('No warning lights');
+  const tone = alerts.lit.some((a) => a.level === 'warning') ? 'danger' : alerts.lit.length ? 'warn' : null;
+  return { text, tone };
 }
 
 function renderNowShip(shipName, role = null) {
@@ -42917,9 +42948,8 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
       : standing.length ? { text: tx('Steady caution: {lamps}', { lamps: standing.map((a) => tx(a.word)).join(', ') }), tone: null }
       : { text: tx('All systems nominal'), tone: 'ok' };
   } else if (inShip && seat.warnings) {
-    model.nominal = seat.warnings.length
-      ? { text: tx('Warning lights: {lamps}', { lamps: seat.warnings.map((l) => l.name).join(', ') }), tone: seat.warnings.some((l) => l.level === 'major') ? 'danger' : 'warn' }
-      : { text: tx('All systems nominal'), tone: 'ok' };
+    const said = lampSentence(seatLampAlerts(seat));
+    model.nominal = seat.warnings.length ? said : { text: tx('All systems nominal'), tone: 'ok' };
   }
 
   // What the gauges cannot show, said rather than left as a gap.
