@@ -96,6 +96,32 @@ public sealed class TelemetryRecorderTests : IDisposable
     }
 
     [Fact]
+    public void A_recording_is_on_disk_within_a_second_while_it_is_still_open()
+    {
+        // 2026-12-19: the app closed without disposing the recorder and the
+        // last 64 KiB buffer never reached the file. Read here as another
+        // process would, without switching off, which is what flushes.
+        var recorder = new TelemetryRecorder(_dir);
+        recorder.Switch(true);
+        for (var i = 0; i < 3; i++)
+        {
+            var (message, frame) = Frame(100 + i);
+            recorder.Offer(message, frame, T0.AddSeconds(i * 1.5));
+        }
+        var (death, deathFrame) = Frame(103, died: true);
+        recorder.Offer(death, deathFrame, T0.AddSeconds(3.2));
+        var path = Path.Combine(recorder.Folder, recorder.State().File!);
+
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        var read = TelemetryRecording.Read(copy.ToArray());
+
+        Assert.Equal([T0, T0.AddSeconds(1.5), T0.AddSeconds(3), T0.AddSeconds(3.2)], read.Select(e => e.At!.Value));
+        recorder.Switch(false);
+    }
+
+    [Fact]
     public void The_switch_survives_a_restart()
     {
         new TelemetryRecorder(_dir).Switch(true);

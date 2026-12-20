@@ -41,6 +41,19 @@ public sealed class TelemetryRecorder : IDisposable
 {
     public const long MaxBytes = 512L * 1024 * 1024;
 
+    /// <summary>
+    /// The longest a kept frame waits in memory before it is on disk (1.4.27).
+    /// </summary>
+    /// <remarks>
+    /// The stream's 64 KiB buffer used to reach the disk only when it filled.
+    /// The evening of 2026-12-19 ended with the file at exactly 1,523 × 64 KiB
+    /// and its last record cut in half: the app closed without the recorder
+    /// being disposed, and the buffer's tail - about seven seconds of play -
+    /// went with it. A frame carrying an event, a death above all, is written
+    /// at once.
+    /// </remarks>
+    public static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(1);
+
     private readonly string _folder;
     private readonly string _settingsPath;
     private readonly Lock _gate = new();
@@ -49,6 +62,7 @@ public sealed class TelemetryRecorder : IDisposable
     private string? _name;
     private DateTimeOffset? _since;
     private long _frames;
+    private DateTimeOffset _flushedAt;
     private string? _stopped;
     private TelemetryThinning _thinning = new();
 
@@ -103,6 +117,11 @@ public sealed class TelemetryRecorder : IDisposable
                 if (_file is null) Open(at);
                 _file!.Write(TelemetryRecording.Record(at, message.Span));
                 _frames++;
+                if (at - _flushedAt >= FlushEvery || frame.Sections.Any(s => s.StartsWith("events.events", StringComparison.Ordinal)))
+                {
+                    _file.Flush();
+                    _flushedAt = at;
+                }
                 if (_file.Length >= MaxBytes)
                 {
                     _on = false;
@@ -158,6 +177,8 @@ public sealed class TelemetryRecorder : IDisposable
         // Shared for reading: the CLI can replay a recording while it grows.
         _file = new FileStream(Path.Combine(_folder, _name), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 16, FileOptions.WriteThrough);
         _file.Write(TelemetryRecording.Magic);
+        _file.Flush();
+        _flushedAt = at;
         _since = at;
         _frames = 0;
     }
