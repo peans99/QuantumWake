@@ -532,6 +532,38 @@ Two more things the blob holds, both read since 0.11.2 by
   `vehicle-icons\` beside the other caches. 931 of the 1,094 entities name an
   icon; the Clipper, Paladin and the ATLS do not.
 
+  **A borrowed icon is dropped** (1.4.22). A hull whose own icon is not drawn
+  yet points at another hull's. On 5.0 (LIVE `Data.p4k` of 2026-12-19, 1,113
+  vehicle entities, 933 naming an icon, 79 distinct icons) the RSI
+  Constellation Mk V Centaurus names `VehicleIcon_DRAK_Cutlass`, and the Now
+  page drew a Cutlass Black for a pilot flying the Mk V. `GameVehicles.IconNamesThisHull`
+  keeps an icon only when its maker code is the class's (or it has none) and
+  its model word is one of the hull's own: a word of the class or the name,
+  the start of one (`ORIG_890J` for the 890 Jump), the same word with doubled
+  letters dropped (`VehicleIcon_bucaneer`), or the same Origin series
+  (`ORIG_300i` for the 315p). It drops 77 records (71 spaceships, 6 ground
+  vehicles), 36 names, borrowing 12 icons; each then draws the outline, which
+  claims nothing:
+
+  | Icon named | Hulls that borrow it |
+  |---|---|
+  | `AEGS_Gladius` | Vanduul Mauler Destroyer |
+  | `ANVL_Ballista` | HM6 Auxilia, Centurion, Spartan |
+  | `ANVL_Carrack` | Liberator |
+  | `CNOU_HoverQuad` | Mirai Pulse, Pulse LX, Pulse Wikelo |
+  | `DRAK_Caterpillar` | Ironclad (4 records) |
+  | `DRAK_Corsair` | RSI Apollo Medivac, Triage, Triage Wikelo; RSI Hermes |
+  | `DRAK_Cutlass` | RSI Aurora Mk II, Constellation Mk V Centaurus, Skylark |
+  | `DRAK_Cutter` | Drake Command Module |
+  | `KRIG_Merlin` | L-21 Wolf (3), L-22 Alpha Wolf (2), P-72 Archimedes (2) |
+  | `Nova` | Tumbril Storm, Storm AA |
+  | `ORIG_M50` | Drake Marauder, Origin M60, M80, M80 Wikelo |
+  | `RSI_Mantis` | RSI Meteor (3) |
+
+  The rule is by name, so it will drop a hull's own icon if the game ever
+  names one with no word of the hull in it; none of the 856 icons it kept
+  were checked by eye, only by that rule.
+
 ### Paints, and the one painted picture of a ship the files hold (2026-09-11)
 
 The game draws ships live, so the archive has no stock-finish render of most

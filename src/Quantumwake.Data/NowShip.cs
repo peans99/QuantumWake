@@ -9,7 +9,7 @@ namespace Quantumwake.Data;
 /// silhouette for it, and what moves it.
 /// </summary>
 /// <param name="Class">The vehicle record, <c>ANVL_Hornet_F7C_Mk2</c>; what <c>/api/fleet/icons/</c> takes.</param>
-/// <param name="Name">The game files' display name, maker included as the game writes it.</param>
+/// <param name="Name">The game files' display name, maker included as the game writes it; the stream's when the files have none worth showing.</param>
 /// <param name="Maker">The maker's display name, or null when neither source has one.</param>
 /// <param name="MakerFrom">"files" when the game files named the maker, "game" when only the stream did.</param>
 /// <param name="Picture">The files carry a vehicle icon for this hull.</param>
@@ -33,7 +33,15 @@ public sealed record NowShip(string Class, string? Name, string? Maker, string? 
     /// install and name every hull the same way the Reference pages do. 5.0's
     /// stream also carries <c>vehicle.state.manufacturer</c>, "localized", and
     /// it is used only when the files have nothing - a hull newer than the
-    /// files read, or no install to read. Not yet seen in a real 5.0 frame.
+    /// files read, or no install to read.
+    /// </para>
+    /// <para>
+    /// The stream's <c>vehicle.state.name</c> stands in the same way for the
+    /// name: when the files have no hull, or only the record name with spaces
+    /// (GameVehicles' last resort when the text table has no line for it). The
+    /// first real 5.0 evening (2026-12-20) sent both in all 31,799 in-ship
+    /// frames: "RSI Constellation Mk V Centaurus" by "Roberts Space
+    /// Industries", the same words the files give that hull.
     /// </para>
     /// </remarks>
     public static NowShip? Of(
@@ -47,14 +55,17 @@ public sealed record NowShip(string Class, string? Name, string? Maker, string? 
 
         var known = vehicle(cls);
         var streamMaker = frame?.Text("vehicle.state.manufacturer") is { Length: > 0 } m ? m.Trim() : null;
+        var streamName = frame?.Text("vehicle.state.name") is { Length: > 0 } n && !n.StartsWith('@') ? n.Trim() : null;
+        var fileName = known?.Name is { Length: > 0 } named && !named.StartsWith('@')
+            && !string.Equals(named, known.Class.Replace('_', ' '), StringComparison.OrdinalIgnoreCase) ? named : null;
         var fileMaker = known is null ? null : Plain(makerOf(known.Class));
         // Only a resolved hull or a stream that names its maker is worth
         // describing; a log text that matches nothing stays plain text.
-        if (known is null && streamMaker is null) return null;
+        if (known is null && streamMaker is null && streamName is null) return null;
 
         return new NowShip(
             known?.Class ?? cls,
-            known?.Name is { Length: > 0 } name && !name.StartsWith('@') ? name : null,
+            fileName ?? streamName,
             fileMaker ?? streamMaker,
             fileMaker is not null ? "files" : streamMaker is not null ? "game" : null,
             known?.Icon is not null,

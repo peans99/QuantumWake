@@ -8,7 +8,8 @@ namespace Quantumwake.Core.GameData;
 /// <param name="Height">The box's z, metres.</param>
 /// <param name="Icon">
 /// The archive path of the game's own top-down silhouette, or null when the
-/// entity names none. One icon serves a base model and every variant of it.
+/// entity names none or names another hull's (<see cref="GameVehicles.IconNamesThisHull"/>).
+/// One icon serves a base model and every variant of it.
 /// </param>
 public sealed record GameVehicle(
     string Class,
@@ -90,7 +91,8 @@ public static class GameVehicles
                 {
                     if (ui.StructIndex != display) continue;
                     var path = core.StringAt(core.InstanceAt(ui), display, "displayIcon");
-                    if (path is { Length: > 0 } && path.Contains("VehicleIcon_", StringComparison.OrdinalIgnoreCase))
+                    if (path is { Length: > 0 } && path.Contains("VehicleIcon_", StringComparison.OrdinalIgnoreCase)
+                        && IconNamesThisHull(bare, name, P4kArchive.EntryStem(path)))
                         icon = IconFolder + P4kArchive.EntryStem(path) + ".dds";
                     break;
                 }
@@ -103,6 +105,63 @@ public static class GameVehicles
         }
 
         return vehicles;
+    }
+
+    /// <summary>
+    /// Whether an icon the record names is a picture of this hull, and not of
+    /// another one the record borrowed it from.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The game points a new hull at an old hull's icon until its own is drawn.
+    /// On 5.0 the RSI Constellation Mk V Centaurus, the Aurora Mk II and the
+    /// Skylark all name <c>VehicleIcon_DRAK_Cutlass</c>, and the Now page drew a
+    /// Cutlass Black for a pilot flying the Mk V (2026-12-19). A picture of the
+    /// wrong ship is worse than the drawn outline, which claims nothing.
+    /// </para>
+    /// <para>
+    /// The icon is this hull's when it carries the same maker code as the class,
+    /// or none, and its model word is one of the hull's own: a word of the class
+    /// or of its name (<c>ANVL_Pisces</c> for the C8R Pisces), the start of one
+    /// (<c>ORIG_890J</c> for the 890 Jump), the same word with the game's
+    /// doubled letters dropped (its own file is <c>VehicleIcon_bucaneer</c>), or
+    /// the same Origin series (<c>ORIG_300i</c> for the 315p, 325a and 350r).
+    /// Anything else names another hull: a Drake for an RSI ship, the Carrack
+    /// for the Liberator, the Nova for the Storm.
+    /// </para>
+    /// </remarks>
+    public static bool IconNamesThisHull(string vehicleClass, string? name, string iconStem)
+    {
+        var at = iconStem.IndexOf("VehicleIcon_", StringComparison.OrdinalIgnoreCase);
+        var icon = (at >= 0 ? iconStem[(at + "VehicleIcon_".Length)..] : iconStem)
+            .Split('_', StringSplitOptions.RemoveEmptyEntries);
+        var hull = vehicleClass.Split('_', StringSplitOptions.RemoveEmptyEntries);
+        if (icon.Length == 0 || hull.Length == 0) return false;
+
+        var iconMaker = IsMakerCode(icon[0]) && icon.Length > 1 ? icon[0] : null;
+        var hullMaker = IsMakerCode(hull[0]) ? hull[0] : null;
+        if (iconMaker is not null && !string.Equals(iconMaker, hullMaker, StringComparison.OrdinalIgnoreCase)) return false;
+
+        var model = icon[iconMaker is null ? 0 : 1];
+        var words = hull.Skip(hullMaker is null ? 0 : 1)
+            .Concat((name ?? "").Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries));
+        return words.Any(word => word.StartsWith(model, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Squeezed(word), Squeezed(model), StringComparison.OrdinalIgnoreCase)
+            || SameSeries(word, model));
+
+        // RSI, DRAK, ORIG: the record's own three- or four-letter maker prefix.
+        static bool IsMakerCode(string part) => part.Length is 3 or 4 && part.All(char.IsAsciiLetterUpper);
+        static string Squeezed(string word)
+        {
+            var kept = new System.Text.StringBuilder();
+            foreach (var c in word.ToLowerInvariant())
+                if (kept.Length == 0 || kept[^1] != c) kept.Append(c);
+            return kept.ToString();
+        }
+        // Origin numbers a hull and its variants in hundreds: 100i, 125a, 135c.
+        static bool SameSeries(string word, string model) =>
+            model.Length >= 3 && word.Length >= 3 && char.IsAsciiDigit(model[0])
+            && model.Take(3).All(char.IsAsciiDigit) && word.Take(3).All(char.IsAsciiDigit) && word[0] == model[0];
     }
 
     /// <summary>

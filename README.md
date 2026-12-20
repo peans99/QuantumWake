@@ -450,8 +450,9 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.21
+### 1.4.22
 
+- **The ship picture is your ship or a plain outline, never someone else's.** Some new hulls borrow another ship's picture in the game files until their own is drawn: the Constellation Mk V Centaurus, Aurora Mk II and Skylark all point at the Cutlass, so flying a Mk V showed a Cutlass Black. A picture named for a different hull is now dropped and the drawn outline used instead (36 hulls on 5.0, among them the Liberator, Storm, Meteor, M60 and M80). Where the game files name a hull poorly, the name the game sends while you fly is used.
 - **Door keys can be given again.** Star Citizen lists every action it could run, doors included, even while its Game Telemetry Actions option is off, and the app took the list to mean the game would run them: the deck, MFD setup and voice stopped offering those commands a key, so a door button had nothing to press. Now a command counts as run by the game only after the game has actually run one press for the app on this build. Until then the doors are offered a free key, the deck page says you can either give one or turn on Game Telemetry Actions (Options, Comms, FOIP, VR & Head Tracking), and a press the game turns down says the option is probably off. A key given meanwhile can be taken off later from the Pressed by the game card.
 - **Radar altitude no longer fills the screen far from a planet.** Star
   Citizen 5.0 sends a radar altitude all the time, and away from a surface

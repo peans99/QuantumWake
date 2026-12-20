@@ -65,6 +65,29 @@ public sealed class NowShipTests
         Assert.Null(newer?.Name);
     }
 
+    /// <summary>
+    /// The stream's own name for the hull (5.0) stands in where the files
+    /// name it poorly: only the record name with spaces, or not at all. The
+    /// values are the first real evening's.
+    /// </summary>
+    [Fact]
+    public void The_streams_name_stands_in_where_the_files_name_the_hull_poorly()
+    {
+        var frame = F(("vehicle.state.class_name", "RSI_Constellation_Mk5_Centaurus"),
+            ("vehicle.state.name", "RSI Constellation Mk V Centaurus"), ("vehicle.state.manufacturer", "Roberts Space Industries"));
+        var bare = new GameVehicle("RSI_Constellation_Mk5_Centaurus", "RSI Constellation Mk5 Centaurus", 47.5, 82.5, 20.2, null, "Spaceship");
+        var named = bare with { Name = "RSI Constellation Mk V Centaurus (files)" };
+
+        Assert.Equal("RSI Constellation Mk V Centaurus", NowShip.Of(null, frame, _ => bare, _ => "Roberts Space Industries")?.Name);
+        Assert.Equal("RSI Constellation Mk V Centaurus (files)", NowShip.Of(null, frame, _ => named, _ => "Roberts Space Industries")?.Name);
+        // Unknown to the files: the stream's name and maker, and no picture.
+        var unknown = NowShip.Of(null, frame, _ => null, _ => null);
+        Assert.Equal("RSI Constellation Mk V Centaurus", unknown?.Name);
+        Assert.Equal("Roberts Space Industries", unknown?.Maker);
+        Assert.Equal("game", unknown?.MakerFrom);
+        Assert.False(unknown?.Picture);
+    }
+
     [Fact]
     public void No_ship_is_no_ship()
     {
