@@ -122,6 +122,25 @@ public sealed class CombatWatch(ShipSignatureBook book)
     /// <summary>How long a lost panel is still the same lock: a glance away is not a new target.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(6);
 
+    /// <summary>
+    /// How close together two panel reads must be for a lock to be shown
+    /// (1.4.24): the screen is read once a second, so this allows one frame
+    /// between them that missed the panel.
+    /// </summary>
+    /// <remarks>
+    /// Until 1.4.24 a lock was shown from its first read and held for the
+    /// grace, so one misread frame put a target on every page for about ten
+    /// seconds: Target popped up on the MFD, and since 1.4.16 FLIGHT and the
+    /// cockpit display went into the fight view. On 2026-12-19, his first
+    /// evening on 5.0, the MFD's right frame went to Target 38 times and came
+    /// back; 11 of those stays were 10.49 to 10.51 s, the shortest the follow
+    /// rule allows (a lock seen once, the grace, then the page's own six
+    /// seconds), and Nicolas said the target "flickers when we don't target
+    /// anything". <see cref="End"/> already refused to keep a lock read once,
+    /// as more often a misread than a ship; the picture now asks the same.
+    /// </remarks>
+    internal static readonly TimeSpan ConfirmWithin = TimeSpan.FromSeconds(2.5);
+
     /// <summary>How long combat lasts after the last hostile lock was seen.</summary>
     private static readonly TimeSpan CombatFor = TimeSpan.FromSeconds(30);
 
@@ -151,6 +170,9 @@ public sealed class CombatWatch(ShipSignatureBook book)
 
         // For the record of it once it ends.
         public int Reads;
+
+        /// <summary>Read twice close together (<see cref="ConfirmWithin"/>): shown from then on.</summary>
+        public bool Confirmed;
         public double? Closest, Fastest, Worst;
 
         /// <summary>The median of the last three hologram reads, or null before three.</summary>
@@ -210,6 +232,7 @@ public sealed class CombatWatch(ShipSignatureBook book)
         }
 
         var l = _lock;
+        if (l.Reads > 0 && at - l.SeenAt <= ConfirmWithin) l.Confirmed = true;
         l.SeenAt = at;
         l.Reads++;
         l.Em = panel.Em ?? l.Em;
@@ -377,10 +400,10 @@ public sealed class CombatWatch(ShipSignatureBook book)
         : odds.Count >= 2 && odds[0].Chance + odds[1].Chance >= 0.8 ? $"{odds[0].Name} or {odds[1].Name}"
         : null;
 
-    /// <summary>What the page shows at <paramref name="at"/>.</summary>
+    /// <summary>What the page shows at <paramref name="at"/>: a lock only once it is confirmed (1.4.24).</summary>
     public CombatPicture Picture(DateTimeOffset at)
     {
-        var l = _lock is not null && at - _lock.SeenAt <= Grace ? _lock : null;
+        var l = _lock is { Confirmed: true } && at - _lock.SeenAt <= Grace ? _lock : null;
 
         CombatTarget? target = null;
         if (l is not null)

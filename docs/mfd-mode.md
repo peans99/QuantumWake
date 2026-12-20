@@ -736,6 +736,22 @@ target something", Nicolas, 2026-12-19). The warnings are still said and
 still on the strip of whatever page is up. Without screen reading, Follow
 therefore never opens Target.
 
+**A lock is two reads** (1.4.24). "The target flickering when we don't target
+anything still happens quite a bit" (Nicolas, 2026-12-19). That evening the
+right frame went to Target 38 times and came back. Eleven of those stays
+lasted 10.49 to 10.51 s, the shortest the rule allows: one panel read, the
+lock's six-second grace, then Target's own six seconds before going back. The
+screen is read once a second, so a lock seen only once is a single frame, and
+the combat log already refused to keep one ("as often a misread figure as a
+ship"). Now nothing shows a target until two reads at most 2.5 s apart agree
+(`CombatWatch.ConfirmWithin`): Follow, the Target card, the cockpit display
+and FLIGHT's fight view all read the same picture, so all of them wait the
+extra second, and a switch to another ship leaves the card empty for that
+second too. What the reader saw in those frames is not recorded anywhere,
+so the eleven are the floor of what this removes. The other 27 stayed
+longer, 10.9 s to 177 s; eight of them under 12.1 s are probably two or three
+reads, and whether those were misreads too needs a screenshot of one.
+
 **BODY (1.2.122)** is the pilot on the glass, the overlay's You card for the
 MFD. Since 1.2.124 it is not a page of its own but what FLIGHT shows out of
 the seat - "when not flying the flying should become body" (Nicolas,
