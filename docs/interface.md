@@ -589,6 +589,15 @@ suffix (`pc.lan`) is refused too, because a name that merely ends in the
 PC's is one anybody can register. Not tried against a real browser's own
 local-network prompt, which may also stop it.
 
+Reads stay open to any page (it cannot see the answer), with one exception
+since 1.4.53: `/api/models/*` refuses a request a browser marks
+`Sec-Fetch-Site: cross-site` (`OriginGuard.HeavyForAnotherSite`). Those reads
+unpack a hull's meshes, tens of megabytes each, and an `<img>` on any web
+page could start one for every ship in the game while the pilot flew. The
+outline endpoint's `?from=model` is closed the same way and to tablets
+(1.4.52). Left as it was: `OriginGuard` does not compare ports, so a page
+served from another port of localhost can still write.
+
 - **Listening.** *Let devices on this network open Quantum Wake*
   (`POST /api/tablets/network`) is kept in `tablets.json` and binds every
   interface from the next start, the same as `start.ps1 -Lan`; the desktop

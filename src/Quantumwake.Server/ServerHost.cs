@@ -334,8 +334,10 @@ public static partial class ServerHost
             var here = remote is null || IPAddress.IsLoopback(remote);
 
             string? origin = context.Request.Headers.Origin;
+            string? fetchSite = context.Request.Headers["Sec-Fetch-Site"];
 
-            if (!here || OriginGuard.Allows(context.Request.Method, context.Request.Host.Host, origin))
+            if (!OriginGuard.HeavyForAnotherSite(context.Request.Path.Value ?? "/", fetchSite)
+                && (!here || OriginGuard.Allows(context.Request.Method, context.Request.Host.Host, origin)))
             {
                 await next();
                 return;

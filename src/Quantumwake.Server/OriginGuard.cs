@@ -74,6 +74,24 @@ public static class OriginGuard
         || method.Equals("HEAD", StringComparison.OrdinalIgnoreCase)
         || method.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Whether a read is heavy work that a page of another website asked for (1.4.53).
+    /// </summary>
+    /// <remarks>
+    /// Reads with a foreign Origin pass, above, because the page cannot see the
+    /// answer. It can still make the work happen: an <c>&lt;img&gt;</c> pointed
+    /// at <c>/api/models/mesh</c> has this machine unpack a hull's meshes, tens
+    /// of megabytes each onto the disk, while the pilot flies, and a loop over
+    /// the class names does it for every ship in the game. A browser says where
+    /// such a request came from in <c>Sec-Fetch-Site</c>; only the model
+    /// endpoints are refused on it, since nothing else here costs more than a
+    /// lookup and a pilot's own page may well show a ship picture from the API.
+    /// "same-site" is another port of localhost, which is this machine's own.
+    /// </remarks>
+    public static bool HeavyForAnotherSite(string path, string? fetchSite) =>
+        fetchSite is not null && fetchSite.Equals("cross-site", StringComparison.OrdinalIgnoreCase)
+        && path.StartsWith("/api/models/", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>What to tell whoever was refused.</summary>
     public const string Refusal =
         "Quantum Wake only answers its own dashboard. This request said it was "
