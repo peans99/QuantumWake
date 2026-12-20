@@ -1251,6 +1251,27 @@ public static partial class ServerHost
                 ? ArchivePicture(entry, "vehicle-icons")
                 : Results.NotFound());
 
+        // The outline the instruments draw a hull by (1.4.37): its own icon,
+        // else the outline traced from its own model (ModelLibrary.Outline),
+        // else a 404 and the page's drawn fighter. Never another hull's: a
+        // borrowed icon is dropped from the digest (GameVehicles.IconNamesThisHull),
+        // and a model is the shape the game draws that hull with. Both come
+        // nose to the right, white on clear, cropped, so a page masks either
+        // the same way. The header says which one it is. ?from=model skips
+        // the icon, which no page asks for; it is there so a trace can be
+        // checked against the game's own picture of the same hull.
+        app.MapGet("/api/fleet/outline/{vehicleClass}", (string vehicleClass, string? from, LogLibrary lib, ModelLibrary models, HttpContext ctx) =>
+        {
+            if (from != "model" && lib.GameCommodities.Vehicle(vehicleClass)?.Icon is { } entry)
+            {
+                ctx.Response.Headers["X-Outline-From"] = "icon";
+                return ArchivePicture(entry, "vehicle-icons");
+            }
+            if (models.Outline(vehicleClass) is not { } traced) return Results.NotFound();
+            ctx.Response.Headers["X-Outline-From"] = "model";
+            return Results.File(traced, "image/png");
+        });
+
         // The paints the game pictures for a hull, for the pilot to pick from.
         // The app never guesses: which paint a ship wears is not in the logs.
         // A loadout screenshot names it, though - the Liveries row - and that

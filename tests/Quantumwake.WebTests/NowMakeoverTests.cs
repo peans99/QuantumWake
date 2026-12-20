@@ -76,6 +76,25 @@ public sealed class NowMakeoverTests
         Assert.Equal("Flying the Hornet F7C Mk2", page.Text("__head().headline"));
     }
 
+    /// <summary>
+    /// The Constellation Mk V Centaurus has no icon of its own (its record
+    /// names the Cutlass's, dropped since 1.4.22). Its picture is still
+    /// asked for, from the outline route, which traces one from the hull's
+    /// own model (1.4.37); the drawn outline stands in only on a 404. The
+    /// 3D look keys on the same picture, so it is offered for the Mk V too.
+    /// </summary>
+    [Fact]
+    public void A_hull_without_its_own_icon_asks_for_the_outline_traced_from_its_model()
+    {
+        var page = Live();
+        page.Do("nowState = { ...nowState, ship: 'RSI Constellation Mk V Centaurus', shipFacts: { class: 'RSI_Constellation_Mk5_Centaurus', name: 'RSI Constellation Mk V Centaurus', maker: 'Roberts Space Industries', makerFrom: 'files', picture: false, kind: 'Spaceship' } };");
+
+        Assert.Equal("icon", page.Text("__head().picture.kind"));
+        Assert.Equal("RSI_Constellation_Mk5_Centaurus", page.Text("__head().picture.cls"));
+        page.Do("globalThis.__node = nowHullNode(__head().picture, 'test');");
+        Assert.Contains("/api/fleet/outline/RSI_Constellation_Mk5_Centaurus", page.Text("__node.style['--outline']"));
+    }
+
     [Fact]
     public void A_ground_vehicle_is_drawn_not_taken_from_the_files_tiny_side_view()
     {

@@ -126,7 +126,7 @@ public class Mfd50Tests
         Assert.Contains("READLEVEL 75%", text);
         Assert.DoesNotContain("1·62%", text);
         Assert.Contains("warn", panel.Text("[...byId('instrument').querySelectorAll('.face-level')].map(n => n.getAttribute('class')).join('|')"));
-        Assert.Contains("/api/fleet/icons/ANVL_Hornet_F7C_Mk2", panel.Text("byId('instrument').querySelector('image').getAttribute('href')"));
+        Assert.Contains("/api/fleet/outline/ANVL_Hornet_F7C_Mk2", panel.Text("byId('instrument').querySelector('image').getAttribute('href')"));
 
         panel.Do("""
             extra = { ...extra, telemetry: { enabled: true, link: 'streaming', lit: {}, figures: {}, values: {

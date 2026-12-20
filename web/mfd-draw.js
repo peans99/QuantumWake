@@ -317,8 +317,9 @@ window.QwMfdDraw = (() => {
   const SHIELD_AT = { front: 0, right: 90, back: 180, left: 270 };
   const shieldTone = r => (r === null || r === undefined ? '' : r < .25 ? ' danger' : r < .5 ? ' warn' : '');
   /* The hull from above: the game's own outline of this ship where the
-     install has one, tinted through a mask as the Now page does, else the
-     drawn fighter. The files draw every spacecraft nose to the right, so it
+     install has one, else the outline traced from its own 3D model (1.4.37,
+     /api/fleet/outline), tinted through a mask as the Now page does, else
+     the drawn fighter when the install has neither. The files draw every spacecraft nose to the right, so it
      is turned a quarter to lead upward, where the front face is. Shared by
      SHIELDS and FLIGHT (1.4.16), at whatever size each wants: the mask's id
      is new each time, because the dashboard can show two of these at once
@@ -329,7 +330,7 @@ window.QwMfdDraw = (() => {
     const drawn = () => svgPart(svg, 'path', { class: 'hull', transform: k === 1 ? '' : `translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})`,
       d: `M${cx} ${cy - 56}c5 7 8 20 9 34l40 20v11l-38 -5l-4 25l13 9v7l-20 -4l-20 4v-7l13 -9l-4 -25l-38 5v-11l40 -20c1 -14 4 -27 9 -34z` });
     if (!cls) return drawn();
-    const url = `/api/fleet/icons/${encodeURIComponent(cls)}`;
+    const url = `/api/fleet/outline/${encodeURIComponent(cls)}`;
     const id = `qw-shield-hull-${++hullMasks}`;
     const defs = svgPart(svg, 'defs');
     const mask = svgPart(defs, 'mask', { id, 'mask-type': 'alpha', style: 'mask-type: alpha' });

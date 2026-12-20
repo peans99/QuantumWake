@@ -564,6 +564,30 @@ Two more things the blob holds, both read since 0.11.2 by
   names one with no word of the hull in it; none of the 856 icons it kept
   were checked by eye, only by that rule.
 
+  **The outline is then traced from the hull's own model** (1.4.37). The
+  generic fighter was honest but looked nothing like a Constellation, and
+  every one of those hulls has a model the game draws it with, which cannot
+  be another hull's shape. `/api/fleet/outline/<class>` answers with the
+  hull's own icon, else that trace (`HullSilhouette`, header
+  `X-Outline-From: model`), else 404 and the drawn outline. The trace is the
+  3D view's assembly - the packed hull mesh and the stock loadout's visible
+  parts hung on their ports - flattened from above, filled at three samples
+  a pixel each way, pinholes under a four-hundredth of the picture closed,
+  nose to the right and cropped, as an icon is. It is made on the first
+  request for that hull and kept beside the packed meshes under the
+  archive's stamp: 0.4 to 2.6 s the first time on this machine, then a file.
+  All 25 classes of the table above asked for, the Mk V among them, came
+  back traced. Checked by eye against the 3D view's own top-down planform
+  for ten of them (the Mk V, L-21 Wolf, Ironclad, Apollo Medivac,
+  Liberator, M80, Aurora Mk II, Vanduul Mauler, Hermes, Marauder): the same
+  shape, the same way round. Against the game's own icon for eight hulls
+  that have one, scaled to the same box, the trace covers the same pixels
+  for 66 to 93% of their union: the Carrack 93%, Freelancer, Gladius 87%,
+  Avenger Titan, Cutlass Black, Andromeda 83 to 85%, Hornet F7C Mk II 72%
+  (the icon is longer for its span), Corsair 66% (the icon draws one of
+  its weapon arms swung out aft). Ground vehicles still draw the rover:
+  their icons are side views, and the pages never ask.
+
 ### Paints, and the one painted picture of a ship the files hold (2026-09-11)
 
 The game draws ships live, so the archive has no stock-finish render of most

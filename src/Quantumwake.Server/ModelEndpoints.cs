@@ -98,6 +98,61 @@ public sealed class ModelLibrary(GameInstall? install)
         return mesh;
     }
 
+    private readonly ConcurrentDictionary<string, Lazy<byte[]?>> _outlines = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A hull's outline traced from its own model (<see cref="HullSilhouette"/>),
+    /// as a PNG, or null when the install has no model for it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Made here, on the first request, rather than in the page or with the
+    /// game-file digest. The page could render it from the model, as the 3D
+    /// look does, but the outline is drawn on the MFD, the cockpit display
+    /// and the overlay too - tablets, phones, a window beside the game -
+    /// where a hull's 50 MB mesh and a WebGL context to draw a 236-pixel
+    /// shape would cost far more than the shape is worth, and not every one
+    /// has WebGL. The digest is built for every hull at once from the
+    /// DataCore and never opens a model; tracing all 36 hulls without a
+    /// picture would pack every one of their meshes (seconds each, tens of
+    /// megabytes on disk) for the one or two a pilot flies.
+    /// </para>
+    /// <para>
+    /// So it is traced once, for the hull asked about, from the meshes the
+    /// 3D view reads and keeps on disk, and kept beside them under the
+    /// archive's stamp: a patch traces again and the old ones are pruned
+    /// with the meshes. Two pages asking at once share one trace.
+    /// </para>
+    /// </remarks>
+    public byte[]? Outline(string cls)
+    {
+        if (!Available || Catalogue.Find(cls) is not { Vehicle: true } entity) return null;
+        return _outlines.GetOrAdd(entity.Class, _ => new Lazy<byte[]?>(() => TraceOutline(entity))).Value;
+    }
+
+    private byte[]? TraceOutline(ModelEntity entity)
+    {
+        var dir = Path.Combine(AppPaths.ForChannel(install!.RootPath), "models", $"{Stamp}-{ModelMesh.Version}");
+        var file = Path.Combine(dir, $"outline-{HullSilhouette.Version}-{entity.Class}.png");
+        try
+        {
+            if (File.Exists(file)) return File.ReadAllBytes(file);
+        }
+        catch (IOException) { }
+
+        var picture = HullSilhouette.Draw(entity, Catalogue.Find, Mesh, ServerHost.Visible);
+        if (picture is null) return null;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var temp = $"{file}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllBytes(temp, picture.Png);
+            File.Move(temp, file, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return picture.Png;
+    }
+
     private int _pruned;
 
     /// <summary>
@@ -134,7 +189,7 @@ public static partial class ServerHost
         "ToolArm", "SalvageHead", "SalvageModifier", "MiningModifier", "WeaponAttachment", "DockingCollar",
     };
 
-    static bool Visible(string? type, string? geometry) =>
+    internal static bool Visible(string? type, string? geometry) =>
         type?.Split('/')[0] is { } kind && VisibleKinds.Contains(kind)
         || geometry?.Replace('\\', '/').Contains("/exterior/", StringComparison.OrdinalIgnoreCase) == true;
 

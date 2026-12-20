@@ -187,7 +187,7 @@ public class MfdFlightPackedTests
         Assert.Contains("packed cruise", panel.Text("byId('instrument').querySelector('svg').getAttribute('class')"));
         // The weak face is amber on the ring and on its figure.
         Assert.Contains("warn", panel.Text("[...byId('instrument').querySelectorAll('.face-level')].map(n => n.getAttribute('class')).join('|')"));
-        Assert.Contains("/api/fleet/icons/ANVL_Hornet_F7C_Mk2", panel.Text("byId('instrument').querySelector('image').getAttribute('href')"));
+        Assert.Contains("/api/fleet/outline/ANVL_Hornet_F7C_Mk2", panel.Text("byId('instrument').querySelector('image').getAttribute('href')"));
     }
 
     [Fact]

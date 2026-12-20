@@ -132,10 +132,29 @@ drawing one for every display refresh - as the view first did - kept up to
 moving. The view now draws on change only; left still, it draws nothing, which
 leaves the card to the game when both are running.
 
+## The outline traced from a model
+
+A hull whose files carry no picture of its own (36 names on 5.0, the
+Constellation Mk V Centaurus among them, docs/datacore.md) is drawn on the
+Now page, the MFD's FLIGHT and SHIELDS pages and the cockpit display by an
+outline traced from this same model: `HullSilhouette` in
+`Quantumwake.Core/GameData`, served by `/api/fleet/outline/<class>`. It reads
+the packed meshes above, assembles the stock loadout the way `attach` does
+(a port's helper name first, then its own; an empty mount passes its parts
+down; the scene endpoint's rule for which parts show) and fills the
+triangles from above. It is made on the server and kept, not drawn in the
+page: the outline is on tablets, phones and a window beside the game, where
+a 50 MB hull and a WebGL context for a 236-pixel shape would cost more than
+the shape, and the digest never opens a model. Node parents can come after
+their children - the Mk V's `geo_body`, node 0, hangs from node 151 - so
+transforms are resolved by following the parent, not by table order.
+
 ## What is tested
 
 - `Quantumwake.Tests/ModelReadingTests` - the server side: catalogue, packing,
   materials.
+- `Quantumwake.Tests/HullSilhouetteTests` - the traced outline: which way
+  round it comes out, parts on their ports, pinholes against real openings.
 - `Quantumwake.WebTests/ModelViewTests` - the dashboard's side: the makers
   page, search, the hand-off of a Garage build's changed ports and an Armoury
   fit's attachments.

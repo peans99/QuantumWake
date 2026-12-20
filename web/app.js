@@ -43161,7 +43161,10 @@ function nowHeadlineModel(state, model) {
   const picture = onFoot ? { kind: 'figure' }
     // A ground vehicle's icon in the files is a side view a few dozen pixels
     // wide (the Cyclone's is 44 x 19): the drawn rover stands in for it.
-    : ship?.cls && ship.picture && !ship.ground ? { kind: 'icon', cls: ship.cls, ground: false }
+    // A spacecraft is asked for whether the files picture it or not: the
+    // server traces one from its model when they do not (1.4.37), and the
+    // drawn outline stands in on a 404, as it does for a missing icon.
+    : ship?.cls && !ship.ground ? { kind: 'icon', cls: ship.cls, ground: false }
       : { kind: 'outline', ground: Boolean(ship?.ground) };
 
   return {
@@ -43525,8 +43528,10 @@ function nowHullNode(picture, slot) {
   if (picture.kind !== 'icon') {
     drawOutline();
   } else {
-    // The game's own silhouette of the hull, tinted, as the Fleet page draws it.
-    const url = `/api/fleet/icons/${encodeURIComponent(picture.cls)}`;
+    // The game's own silhouette of the hull, tinted, as the Fleet page draws
+    // it, or where the files have none the outline traced from the hull's
+    // own model (1.4.37): never another hull's.
+    const url = `/api/fleet/outline/${encodeURIComponent(picture.cls)}`;
     node.style.setProperty('--outline', `url("${url}")`);
     // A mask cannot say whether the picture came; an Image can, and the
     // outline stands in when it did not.

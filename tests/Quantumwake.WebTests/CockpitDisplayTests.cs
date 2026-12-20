@@ -226,6 +226,28 @@ public sealed class CockpitDisplayTests
         Assert.DoesNotContain("saved.clear", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "display.js")));
     }
 
+    /// <summary>
+    /// The ring's hull is asked for by the outline route, which answers with
+    /// a hull's own icon or one traced from its model (1.4.37), out of the
+    /// cockpit too: a parked Mk V, whose files carry no icon of its own, is
+    /// asked for rather than drawn as the generic fighter.
+    /// </summary>
+    [Fact]
+    public void The_ring_asks_for_the_hulls_own_outline_even_with_no_icon_in_the_files()
+    {
+        var page = Display();
+        page.Do("window.innerWidth = 1920; window.innerHeight = 1080;");
+        page.Load("display.js", "bootDisplay();");
+        page.Do("""
+            qwd.state = { ...nowState, situation: null, seat: null,
+              shipFacts: { class: 'RSI_Constellation_Mk5_Centaurus', name: 'RSI Constellation Mk V Centaurus', maker: 'Roberts Space Industries', makerFrom: 'files', picture: false, kind: 'Spaceship' } };
+            qwd.reading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {}, lit: {}, figures: {} }; qwd.readAt = Date.now();
+            applyShape(); render();
+            """);
+        Assert.Equal("none", page.Text("$d('display').dataset.mode"));
+        Assert.Contains("/api/fleet/outline/RSI_Constellation_Mk5_Centaurus", page.Text("$d('hull').querySelector('image')?.getAttribute('href')"));
+    }
+
     private static Page SettingsWith(string display, string tablets)
     {
         var page = new Page();

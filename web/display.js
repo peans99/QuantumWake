@@ -360,8 +360,9 @@ function draw3d(cls) {
 function drawShip(m) {
   const figure = $d('ship');
   const f = m.fly;
-  // The hull: the game's own outline of this spacecraft, else the drawn one.
-  const cls = m.mode === 'ship' ? f.shields?.ship || null : m.mode === 'none' ? (m.head.ship?.picture && !m.head.ship.ground ? m.head.ship.cls : null) : null;
+  // The hull: the game's own outline of this spacecraft, or one traced from
+  // its model (mfd-draw.js drawShieldHull), else the drawn one.
+  const cls = m.mode === 'ship' ? f.shields?.ship || null : m.mode === 'none' ? (m.head.ship?.cls && !m.head.ship.ground ? m.head.ship.cls : null) : null;
   if (changed('hull', [m.mode, cls])) {
     const svg = $d('hull');
     svg.replaceChildren();
