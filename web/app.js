@@ -44097,6 +44097,8 @@ function initNowLayouts() {
    own record rather than a reading. */
 
 let nowTonightBook = null;
+let nowTonightEvening = null;
+let nowTonightOpen = false;
 let nowMoneyPicture = null;
 let nowRightLoadedAt = 0;
 
@@ -44245,6 +44247,448 @@ function nowTonightModel(state, book, now = Date.now(), keep = 8) {
   return { lines: shown.slice(-keep), more: Math.max(0, shown.length - keep), source, note };
 }
 
+/* ---------- Tonight so far as a story (1.4.38) ----------
+   "Tonight so far" was the logbook's lines, one per change: "Into the
+   Constellation", "On foot", "Quantum to Port Tressler", "Warning: Missile".
+   Nicolas wanted to read the evening, not a log. It is now told in legs - a
+   stop on foot, a flight in one ship, a spell in the menu - each a heading
+   (what, where, how long) and a few sentences of what happened in it.
+
+   Everything said is something written down: the telemetry logbook (ship,
+   seat, places, jumps, lamps, countermeasures, modes, events) and the game
+   log's timeline (money, beds, servers, deaths). Two facts in one sentence
+   are joined by time, never by a cause: a missile warning and the
+   countermeasures fired before it went out are one sentence, and it does not
+   say the one answered the other. A name or a place the game did not send is
+   said as missing, and a stretch the logbook did not see is said as a gap.
+
+   Tuned on the first real 5.0 evening (2026-12-19, 21:19 to 00:34 local,
+   577 logbook lines): 52 seat lines and 15 ship lines became 12 legs. */
+
+const STORY_SAME_FLIGHT = 60 * 1000;   // out of the seat no longer than this, and back into the same ship: one flight
+const STORY_SHORT_RIDE = 2 * 60 * 1000; // a vehicle sat in this briefly, with no jump and nothing happening: a line in the stop around it
+const STORY_CHAIN = 60 * 1000;         // jumps this close together are one trip (the planet, then the city on it)
+const STORY_CAME_OUT = 60 * 1000;      // a place the game names this soon after a jump is where it came out
+const STORY_BOARDING = 3 * 1000;       // countermeasure counts settle this long after boarding; a drop before it is loading, not firing
+const STORY_MOMENT = 30 * 1000;        // warnings this close together are one moment
+
+/* The operator modes worth a sentence; flight, combat and quantum navigation are what flying is. */
+const STORY_MODES = { MINING: 'Mining', SALVAGE: 'Salvaging', SCANNING: 'Scanning', REFUEL: 'Refuelling', TURRET: 'In a turret' };
+
+/* The timeline's kinds the logbook already tells, or that are not part of an evening's story. */
+const STORY_FEED_SKIPPED = new Set(['ship', 'quantum', 'location', 'login', 'prices-read', 'run-step', 'cargo-ready', 'disconnect']);
+
+/** "under a second", "25 s", "6 min", "1 h 05 min". */
+function storySpan(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (ms < 1000) return tx('under a second');
+  if (s < 90) return tx('{s} s', { s });
+  const m = Math.round(s / 60);
+  if (m < 60) return tx('{m} min', { m });
+  return tx('{h} h {m} min', { h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
+}
+
+const storyParts = (value) => (value ? String(value).split('>').map((p) => p.trim()).filter(Boolean) : null);
+const storyHere = (parts) => (parts?.length ? parts[parts.length - 1] : null);
+/* "Comm Array ST2-28, Cellin": the spot and what it is on, as the hierarchy has them. */
+const storyNear = (parts) => (!parts?.length ? null : parts.length > 3 ? `${parts[parts.length - 1]}, ${parts[parts.length - 2]}` : parts[parts.length - 1]);
+function storyCounts(value) {
+  const m = /DECOY (\d+)/.exec(value || ''), n = /NOISE (\d+)/.exec(value || '');
+  return value ? { decoys: m ? Number(m[1]) : null, noise: n ? Number(n[1]) : null } : null;
+}
+function storyList(words) {
+  if (words.length <= 1) return words[0] || '';
+  return `${words.slice(0, -1).join(', ')} ${tx('and')} ${words[words.length - 1]}`;
+}
+const storyClock = (at) => new Date(at).toLocaleTimeString(QW_DATE_LOCALES, { hour: '2-digit', minute: '2-digit', hour12: false });
+
+/**
+ * The evening in legs. `entries` is the logbook in the order it was written
+ * (lines at one instant keep their order), `feed` the game
+ * log's timeline for the session. Pure: `clock` says a time, `live` whether
+ * the game is streaming now, so a test can tell a fixed evening.
+ */
+function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live = false, shipNames = {}, clock = storyClock } = {}) {
+  const book = (entries || []).map((e, i) => ({ ...e, t: Date.parse(e.at), i }))
+    .filter((e) => e.t >= since)
+    .filter((e) => Number.isFinite(e.t))
+    .sort((a, b) => a.t - b.t || a.i - b.i);
+  if (!book.length) return null;
+
+  // Every place the game named, for "from" and "came out at".
+  const places = book.filter((e) => e.topic === 'place').map((e) => ({ t: e.t, parts: storyParts(e.value) }));
+  const placeAt = (t) => { let p = null; for (const x of places) { if (x.t > t) break; p = x.parts; } return p; };
+
+  // ---- one pass: cut the evening where what the pilot is in changes ----
+  const s = { phase: null, cls: null, role: null, where: null, lamps: {} };
+  const keyOf = () => (s.phase === 'menu' ? 'menu' : s.cls ? `ship:${s.cls}` : s.role ? 'ship:?' : 'foot');
+  const stints = [];
+  let cur = null;
+  const open = (t) => {
+    cur = { key: keyOf(), cls: s.cls, from: t, to: t, eva: false, quantum: [], lights: [], counts: null, fired: [], modes: [], events: [], gaps: [] };
+    stints.push(cur);
+  };
+  for (const e of book) {
+    const v = e.value;
+    if (e.topic === 'game' && v) s.phase = /^(front end|loading)/.test(v) ? 'menu' : /^in game/.test(v) ? 'game' : s.phase;
+    else if (e.topic === 'ship') { s.cls = v || null; if (!v) s.lamps = {}; }
+    else if (e.topic === 'seat') {
+      const [where, role] = String(v || '').split(' · ');
+      s.where = v ? where : null;
+      s.role = role || null;
+    }
+    if (!cur || keyOf() !== cur.key) { if (cur) cur.to = e.t; open(e.t); }
+    cur.to = e.t;
+    if (e.topic === 'seat' && s.where === 'EVA') cur.eva = true;
+    else if (e.topic === 'quantum') cur.quantum.push(e);
+    else if (e.topic === 'lights') {
+      // As the logbook's list judges them (logbookWarnings): a missile or hit
+      // warning, or anything flashing, coming on.
+      const lit = logbookLamps(v);
+      const came = Object.keys(lit).filter((k) => logbookLampRank(lit[k]) > logbookLampRank(s.lamps[k]));
+      s.lamps = lit;
+      cur.lights.push({ t: e.t, lit, came, attack: came.some((k) => k === 'misl' || k === 'hit' || logbookLampRank(lit[k]) === 2) });
+    }
+    else if (e.topic === 'mode') cur.modes.push(e);
+    else if (e.topic === 'event' || e.topic === 'contract' || e.topic === 'crime') cur.events.push(e);
+    else if (e.topic === 'stream') cur.gaps.push(e);
+    else if (e.topic === 'countermeasures') {
+      const n = storyCounts(v);
+      const was = cur.counts;
+      // A count that falls in the same ship, once the boarding has settled, was fired.
+      if (n && was && e.t - cur.from > STORY_BOARDING) {
+        const decoys = was.decoys != null && n.decoys != null ? Math.max(0, was.decoys - n.decoys) : 0;
+        const noise = was.noise != null && n.noise != null ? Math.max(0, was.noise - n.noise) : 0;
+        if (decoys || noise) cur.fired.push({ t: e.t, decoys, noise });
+      }
+      cur.counts = n;
+    }
+  }
+  const lastAt = book[book.length - 1].t;
+  // A stint that ended in the frame it began is the order of one frame's
+  // lines, not a stop; the loading screen before the first step into the
+  // world is not a leg either.
+  for (let i = stints.length - 2; i >= 0; i--) if (stints[i].to <= stints[i].from) stints.splice(i, 1);
+  while (stints.length > 1 && stints[0].key === 'menu') stints.shift();
+
+  const isShip = (x) => x?.key.startsWith('ship:');
+  const merge = (a, b) => ({ ...a, to: b.to, eva: a.eva || b.eva,
+    quantum: [...a.quantum, ...b.quantum], lights: [...a.lights, ...b.lights], fired: [...a.fired, ...b.fired],
+    modes: [...a.modes, ...b.modes], events: [...a.events, ...b.events], gaps: [...a.gaps, ...b.gaps],
+    outs: [...(a.outs || []), ...(b.outs || [])], rides: [...(a.rides || []), ...(b.rides || [])] });
+
+  // ---- out of the seat for a moment and back in: still the same flight ----
+  for (let i = 1; i < stints.length - 1; i++) {
+    const [a, gap, b] = [stints[i - 1], stints[i], stints[i + 1]];
+    if (gap.key === 'foot' && isShip(a) && a.key === b.key && gap.to - gap.from <= STORY_SAME_FLIGHT) {
+      const joined = merge(merge(a, gap), b);
+      joined.outs = [...(a.outs || []), { from: gap.from, to: gap.to, eva: gap.eva }, ...(b.outs || [])];
+      stints.splice(i - 1, 3, joined);
+      i -= 1;
+    }
+  }
+
+  // ---- a vehicle sat in briefly, going nowhere: a line in the stop around it ----
+  const quiet = (x) => !x.quantum.some((q) => /^TRAVELING/.test(q.value || '')) && !x.lights.some((l) => l.attack) && !x.fired.length && !x.events.some((ev) => ev.topic !== 'event' || !/SEAT$/.test(ev.value || ''));
+  for (let i = 0; i < stints.length; i++) {
+    const x = stints[i];
+    if (!isShip(x) || x.to - x.from >= STORY_SHORT_RIDE || !quiet(x)) continue;
+    const before = stints[i - 1], after = stints[i + 1];
+    if (before?.key !== 'foot' && after?.key !== 'foot') continue;
+    const ride = { cls: x.cls, from: x.from, to: x.to };
+    if (before?.key === 'foot') {
+      let joined = merge(before, x);
+      joined.rides = [...(before.rides || []), ride];
+      if (after?.key === 'foot') { joined = merge(joined, after); stints.splice(i - 1, 3, joined); } else stints.splice(i - 1, 2, joined);
+      i -= 1;
+    } else {
+      stints.splice(i, 2, merge({ ...x, key: 'foot', cls: null, rides: [ride] }, after));
+    }
+  }
+
+  // ---- the game log's lines, each in the leg it happened in ----
+  const lines = (feed || []).map((f) => ({ ...f, t: Date.parse(f.at) })).filter((f) => f.t >= since && Number.isFinite(f.t)).sort((a, b) => a.t - b.t);
+  const legOf = (t) => { let k = 0; for (let i = 0; i < stints.length; i++) if (stints[i].from <= t) k = i; return k; };
+  const feedFor = stints.map(() => []);
+  for (const f of lines) feedFor[legOf(f.t)].push(f);
+  const shipFrom = (x) => (x.cls ? shipNames[x.cls] || tonightRecordName(x.cls) : null);
+  // A seat the game named no ship for: the log's "Left ..." at the same moment names it.
+  const loggedShip = (x) => {
+    const left = lines.find((f) => f.kind === 'ship' && /^Left /.test(f.text || '') && Math.abs(f.t - x.to) < 5000);
+    return left ? left.text.replace(/^Left /, '') : null;
+  };
+
+  let servers = 0;
+  const legs = stints.map((x, n) => {
+    const said = [];
+    const say = (t, text, tone = null) => { if (text) said.push({ t, text, tone }); };
+    const where = placeAt(x.from + 1), there = placeAt(x.to);
+    const last = n === stints.length - 1;
+    const end = last ? (live ? now : lastAt) : stints[n + 1].from;
+
+    // Jumps: ALIGNING/TRAVELING open one, anything else closes it.
+    const trips = [];
+    let trip = null;
+    for (const q of x.quantum) {
+      const m = /^(ALIGNING|TRAVELING)(?: to (.+))?$/i.exec(q.value || '');
+      if (m) {
+        trip ??= { start: q.t, from: placeAt(q.t), dests: [], travel: null };
+        if (m[2] && trip.dests[trip.dests.length - 1] !== m[2]) trip.dests.push(m[2]);
+        if (/^TRAVELING/i.test(m[1]) && trip.travel == null) trip.travel = q.t;
+        continue;
+      }
+      if (trip?.travel != null) trips.push({ ...trip, end: q.t });
+      trip = null;
+    }
+    if (trip?.travel != null) trips.push({ ...trip, end: x.to, open: true });
+    const chains = [];
+    for (const tr of trips) {
+      const c = chains[chains.length - 1];
+      if (c && tr.start - c.end <= STORY_CHAIN) { c.end = tr.end; c.dests.push(...tr.dests.filter((d) => d !== c.dests[c.dests.length - 1])); c.open = tr.open; }
+      else chains.push({ ...tr, dests: [...tr.dests] });
+    }
+    for (const c of chains) {
+      // How long, from aligning to the game naming the place it was for, or
+      // to leaving quantum when it never does. Quantum alone can be over in
+      // two seconds on a hop to a station: 2026-12-20 03:07:25.7 UTC aligning
+      // for Port Tressler, idle at 03:07:27.2, the station named at 03:08:19.0.
+      // So the figure says what it runs between rather than "in quantum".
+      const to = c.dests[c.dests.length - 1];
+      const soon = places.filter((p) => p.t > c.end && p.t - c.end <= STORY_CAME_OUT);
+      const reached = to ? soon.find((p) => p.parts?.includes(to)) : null;
+      const out = reached?.parts || soon[0]?.parts || placeAt(c.end);
+      const from = storyHere(c.from) || tx('an unnamed place');
+      const via = c.dests.slice(0, -1).filter((d) => d !== from);
+      const span = storySpan((reached ? reached.t : c.end) - c.start);
+      const arrived = !!reached;
+      say(c.start, c.open ? tx('Quantum from {from} towards {to}, still in quantum when the record ends.', { from, to: to || tx('no destination named') })
+        : arrived ? (via.length ? tx('Quantum from {from} to {to} by way of {via}, {span} from aligning to arriving.', { from, to, via: storyList(via), span })
+          : tx('Quantum from {from} to {to}, {span} from aligning to arriving.', { from, to, span }))
+        : to ? tx('Quantum from {from} for {to}, out after {span} in {out}.', { from, to, span, out: storyHere(out) || tx('an unnamed place') })
+          : storyHere(out) && storyHere(out) !== from ? tx('Quantum from {from} with no destination named, out after {span} at {out}.', { from, span, out: storyHere(out) })
+            : tx('Quantum from {from} with no destination named, out after {span} still in {out}.', { from, span, out: storyHere(out) || from }));
+    }
+
+    // Warnings about being shot at, or anything flashing, with what was fired by the time they went out.
+    const moments = [];
+    for (let i = 0; i < x.lights.length; i++) {
+      const l = x.lights[i];
+      if (!l.attack) continue;
+      const lit = l.came.filter((k) => k === 'misl' || k === 'hit' || logbookLampRank(l.lit[k]) === 2);
+      const over = x.lights.slice(i + 1).find((o) => !lit.some((k) => logbookLampRank(o.lit[k]) > 0));
+      const m = moments[moments.length - 1];
+      const until = over ? over.t : x.to;
+      if (m && l.t - m.end <= STORY_MOMENT) { m.end = Math.max(m.end, until); lit.forEach((k) => m.lamps.add(k)); }
+      else moments.push({ start: l.t, end: until, lamps: new Set(lit), open: !over });
+    }
+    const firedWith = new Set();
+    for (const m of moments) {
+      const names = [...m.lamps].map((k) => tx(LOGBOOK_LAMPS[k] || k));
+      const near = storyNear(placeAt(m.start));
+      const shots = x.fired.filter((f) => f.t >= m.start - 2000 && f.t <= m.end + 5000);
+      shots.forEach((f) => firedWith.add(f));
+      const decoys = shots.reduce((a, f) => a + f.decoys, 0), noise = shots.reduce((a, f) => a + f.noise, 0);
+      const fired = [decoys ? txn(decoys, '{count} decoy', '{count} decoys') : null, noise ? txn(noise, '{count} noise', '{count} noise') : null].filter(Boolean);
+      const after = shots.some((f) => f.t > m.end);
+      say(m.start, [
+        tx(names.length > 1 ? '{lamps} warnings at {time}' : '{lamps} warning at {time}', { lamps: storyList(names), time: clock(m.start) })
+          + (near ? ` ${tx('by {place}', { place: near })}` : '')
+          + (m.open ? '' : `, ${tx('for {span}', { span: storySpan(m.end - m.start) })}`),
+        fired.length ? tx(after ? '{fired} fired within a few seconds of it' : '{fired} fired by the time it went out', { fired: storyList(fired) }) : null,
+      ].filter(Boolean).join('; ') + '.', 'warning');
+    }
+    for (const f of x.fired.filter((f) => !firedWith.has(f))) {
+      const fired = [f.decoys ? txn(f.decoys, '{count} decoy', '{count} decoys') : null, f.noise ? txn(f.noise, '{count} noise', '{count} noise') : null].filter(Boolean);
+      say(f.t, tx('Fired {fired}.', { fired: storyList(fired) }));
+    }
+
+    // Modes worth a sentence, for as long as each lasted.
+    const modeSpans = {};
+    x.modes.forEach((m, i) => {
+      if (!STORY_MODES[m.value]) return;
+      const stop = x.modes[i + 1]?.t ?? x.to;
+      modeSpans[m.value] = modeSpans[m.value] || { t: m.t, ms: 0 };
+      modeSpans[m.value].ms += stop - m.t;
+    });
+    for (const [mode, span] of Object.entries(modeSpans)) if (span.ms >= 30000) say(span.t, tx('{doing} for {span}.', { doing: tx(STORY_MODES[mode]), span: storySpan(span.ms) }));
+
+    // The game's events, unless the log says the same thing with more.
+    for (const ev of x.events) {
+      const text = tonightLogbookText(ev, shipNames);
+      const twin = ev.topic === 'event' ? TONIGHT_TWINS[ev.value] : null;
+      if (!text || (twin && lines.some((f) => f.kind === twin && Math.abs(f.t - ev.t) < 60000))) continue;
+      say(ev.t, `${text}.`);
+    }
+
+    // Gaps the logbook says it had.
+    for (const g of x.gaps.filter((g) => g.value === 'off')) {
+      const back = book.find((e) => e.topic === 'stream' && e.value === 'on' && e.t > g.t);
+      say(g.t, back ? tx('No telemetry from {from} to {to}: nothing in the logbook for those {span}.', { from: clock(g.t), to: clock(back.t), span: storySpan(back.t - g.t) })
+        : tx('No telemetry after {from}.', { from: clock(g.t) }), 'gap');
+    }
+
+    // Out of the seat and back, inside one flight.
+    if (x.outs?.length) {
+      const total = x.outs.reduce((a, o) => a + (o.to - o.from), 0);
+      say(x.outs[0].from, tx(x.outs.length > 1 ? 'Out of the seat {count} times, {span} in all{eva}.' : 'Out of the seat once, for {span}{eva}.',
+        { count: x.outs.length, span: storySpan(total), eva: x.outs.some((o) => o.eva) ? tx(', on EVA') : '' }));
+    }
+    // Vehicles sat in on the way.
+    if (x.rides?.length) {
+      const named = x.rides.map((r) => {
+        const game = r.cls ? shipNames[r.cls] || tonightRecordName(r.cls) : null;
+        return { ...r, name: game || loggedShip(r), byLog: !game };
+      });
+      const byName = new Map();
+      for (const r of named) { const k = r.name || ''; byName.set(k, [...(byName.get(k) || []), r]); }
+      const parts = [...byName.entries()].map(([name, rs]) => {
+        const span = storySpan(rs.reduce((a, r) => a + r.to - r.from, 0));
+        const what = !name ? tx('a vehicle the game did not name')
+          : rs[0].byLog ? tx('the {ship}, as the game log names it', { ship: name }) : tx('the {ship}', { ship: name });
+        return rs.length > 1 ? tx('{what} ({count} times, {span} in all)', { what, count: rs.length, span }) : tx('{what} ({span})', { what, span });
+      });
+      say(x.rides[0].from, tx('Sat in {rides}.', { rides: storyList(parts) }));
+    }
+
+    // Money and the rest of the log, grouped by what and where.
+    const money = { out: 0, in: 0 };
+    const groups = new Map();
+    for (const f of feedFor[n]) {
+      if (STORY_FEED_SKIPPED.has(f.kind)) continue;
+      if (f.kind === 'shard') {
+        const region = f.detail || null;
+        servers += 1;
+        say(f.t, servers === 1 ? (region ? tx('Into the game on a {region} server.', { region }) : tx('Into the game.'))
+          : region ? tx('Joined another server, {region}.', { region }) : tx('Joined another server.'));
+        continue;
+      }
+      const amount = tonightAmount(f);
+      if (amount != null) {
+        if (amount < 0) money.out -= amount; else money.in += amount;
+        const shop = String(f.detail || '').split(' · ').slice(1).join(' · ') || null;
+        const key = `${f.kind}|${shop || ''}`;
+        const g = groups.get(key) || { t: f.t, kind: f.kind, shop, items: [], total: 0 };
+        g.items.push(String(f.text || '').replace(/^(Bought|Sold) /, ''));
+        g.total += Math.abs(amount);
+        groups.set(key, g);
+        continue;
+      }
+      say(f.t, `${String(f.text || '').replace(/\.$/, '')}.`);
+    }
+    for (const g of groups.values()) {
+      const amount = `${fmtInt(g.total)} aUEC`;
+      // Two of one thing are "×2", not the name twice; past two kinds a count.
+      const kinds = [...new Set(g.items)];
+      const what = kinds.length <= 2 ? storyList(kinds.map((k) => { const n = g.items.filter((i) => i === k).length; return n > 1 ? `${k} ×${n}` : k; }))
+        : txn(g.items.length, '{count} item', '{count} items');
+      const at = g.shop ? ` ${tx('at {shop}', { shop: g.shop })}` : '';
+      say(g.t, g.kind === 'bought' ? `${tx('Bought {what}', { what })}${at}, ${amount}.`
+        : g.kind === 'sold' ? `${tx('Sold {what}', { what })}${at}, ${amount}.`
+          : g.items.length === 1 ? `${g.items[0].replace(/\.$/, '')}.` : tx('{count} payouts, {amount}.', { count: g.items.length, amount }));
+    }
+
+    // The heading: what, where, how long.
+    let title, route = null, named = null;
+    if (x.key === 'menu') title = tx('Main menu');
+    else if (x.key === 'foot') {
+      title = storyHere(where) ? tx('On foot at {place}', { place: storyHere(where) }) : tx('On foot');
+      if (storyHere(there) && storyHere(there) !== storyHere(where)) say(x.to, tx('Then at {place}.', { place: storyHere(there) }));
+    } else {
+      const ship = shipFrom(x) || loggedShip(x);
+      named = x.cls ? 'game' : ship ? 'log' : null;
+      title = ship || tx('A vehicle the game did not name');
+      const a = storyHere(where), b = storyHere(placeAt(end));
+      route = a && b && a !== b ? `${a} → ${b}` : a ? tx('at {place}', { place: a }) : null;
+      if (named === 'log') say(x.from, tx('The game sent no ship name for this seat; the name is the game log’s.'), 'note');
+    }
+    said.sort((p, q) => p.t - q.t);
+    return {
+      kind: x.key === 'menu' ? 'menu' : x.key === 'foot' ? 'foot' : 'ship',
+      from: x.from, to: end, span: storySpan(end - x.from), title, route, named,
+      now: last && live,
+      said: said.map(({ text, tone }) => ({ text, tone })),
+      money: money.in || money.out ? { in: money.in, out: money.out } : null,
+    };
+  });
+
+  // How it ended, when it has: the log's disconnect, or the record stopping.
+  let ending = null;
+  if (!live) {
+    const bye = [...lines].reverse().find((f) => f.kind === 'disconnect' && f.t >= lastAt - 60000);
+    const last = storyHere(placeAt(lastAt));
+    ending = (bye ? tx('Out of the game at {time}', { time: clock(bye.t) }) : tx('The record ends at {time}', { time: clock(lastAt) }))
+      + (last ? `, ${tx('last at {place}', { place: last })}.` : '.');
+  }
+  const first = book[0].t;
+  const note = Number.isFinite(since) && first - since > 5 * 60 * 1000
+    ? tx('The logbook starts at {time}; before that only the game log was kept.', { time: clock(first) }) : null;
+  return { legs, ending, note };
+}
+
+/* How many legs the card shows before folding the middle away: the first,
+   so the evening has its start, and the last few, so it has its now. */
+const STORY_SHOWN_LAST = 4;
+
+/**
+ * The evening as legs, when the logbook covers the session; null when it
+ * does not, and the card keeps the game log's lines instead. The feed is the
+ * whole session's timeline when the server gave it, else the live feed's 40.
+ */
+function nowStoryModel(state, book, evening, now = Date.now(), clock = storyClock) {
+  const startedAt = state?.sessionStarted ? Date.parse(state.sessionStarted) : NaN;
+  const since = Number.isFinite(startedAt) ? startedAt : now - 12 * 3600 * 1000;
+  // The endpoint answers newest first; the story wants the file's order,
+  // because one frame writes several lines at one instant (getting out is
+  // the ship emptied and the seat on foot) and a sort by time alone would
+  // replay them backwards.
+  const entries = (book?.entries || []).filter((e) => Date.parse(e.at) >= since).reverse();
+  if (!entries.length) return null;
+  const words = nowShipWords(state);
+  if (words?.cls && words.name) nowShipNamesSeen[words.cls] = words.name;
+  const shipNames = { ...(book.ships || {}), ...nowShipNamesSeen };
+  const feed = evening?.entries?.length ? evening.entries : state?.recentEvents || [];
+  const live = !!(instrumentsReading?.enabled && instrumentsReading.link === 'streaming');
+  const told = tonightStory(entries, feed, { since, now, live, shipNames, clock });
+  if (!told?.legs.length) return null;
+  const legs = told.legs.map((leg) => ({ ...leg, time: clock(leg.from) }));
+  const fold = legs.length > STORY_SHOWN_LAST + 2 ? { from: 1, to: legs.length - STORY_SHOWN_LAST } : null;
+  return { ...told, legs, fold };
+}
+
+const STORY_ICONS = { ship: 'ship', foot: 'pin', menu: 'screen' };
+
+function renderNowStory(list, story) {
+  const leg = (l) => {
+    // Prefixed: a bare "foot" or "now" class is taken by other cards' rules.
+    const row = el('li', `now-leg leg-${l.kind}${l.now ? ' leg-now' : ''}`);
+    const head = el('div', 'head');
+    head.append(el('b', 'title', l.title));
+    if (l.route) head.append(el('span', 'route', l.route));
+    head.append(el('span', 'span', l.now ? tx('{span}, now', { span: l.span }) : l.span));
+    if (l.money) {
+      const net = l.money.in - l.money.out;
+      head.append(el('b', net < 0 ? 'amount out' : 'amount in', `${net < 0 ? '−' : '+'}${fmtInt(Math.abs(net))}`));
+    }
+    const said = el('p', 'said');
+    l.said.forEach((x, i) => {
+      if (i) said.append(' ');
+      said.append(el('span', x.tone ? `tone-${x.tone}` : null, x.text));
+    });
+    row.append(el('time', null, l.time), nowIcon(STORY_ICONS[l.kind] || 'dot', 'now-icon'), head);
+    if (l.said.length) row.append(said);
+    return row;
+  };
+  const { legs, fold } = story;
+  if (!fold || nowTonightOpen) { list.replaceChildren(...legs.map(leg)); return; }
+  const hidden = legs.slice(fold.from, fold.to);
+  const more = el('li', 'now-leg-more');
+  const open = el('button', 'now-leg-open', tx('{count} more legs, {from} to {to}', { count: hidden.length, from: hidden[0].time, to: hidden[hidden.length - 1].time }));
+  open.type = 'button';
+  open.addEventListener('click', () => { nowTonightOpen = true; nowRightDrawn = null; renderNowRight(nowState); });
+  more.append(open);
+  list.replaceChildren(...legs.slice(0, fold.from).map(leg), more, ...legs.slice(fold.to).map(leg));
+}
+
 /**
  * Money tonight: the balance, what it earned while the game streamed, and
  * where it came from, in the Ledger's own words and kinds. The period is the
@@ -44295,11 +44739,13 @@ async function loadNowRight(force = false) {
   if (!card) return;
   if (!force && Date.now() - nowRightLoadedAt < 30000) return;
   nowRightLoadedAt = Date.now();
-  const [book, pic] = await Promise.all([
+  const [book, pic, evening] = await Promise.all([
     getJson('/api/telemetry/logbook?days=1').catch(() => null),
     getJson('/api/ledger/money?days=1').catch(() => null),
+    getJson('/api/now/evening').catch(() => null),
   ]);
   nowTonightBook = book;
+  nowTonightEvening = evening;
   nowMoneyPicture = pic;
   renderNowRight(nowState);
 }
@@ -44310,12 +44756,19 @@ function renderNowRight(state) {
   const list = $('#now-tonight-list');
   if (!list) return;
   const tonight = nowTonightModel(state, nowTonightBook);
+  const story = nowStoryModel(state, nowTonightBook, nowTonightEvening);
   const moneyModel = nowMoneyModel(nowCashRead, nowMoneyPicture, nowEarnings);
-  const key = JSON.stringify([tonight, moneyModel]);
+  const key = JSON.stringify([story || tonight, moneyModel, nowTonightOpen]);
   if (key === nowRightDrawn) return;
   nowRightDrawn = key;
 
-  list.replaceChildren(...tonight.lines.map((line) => {
+  const storyList = $('#now-tonight-story');
+  if (storyList) {
+    storyList.hidden = !story;
+    list.hidden = !!story;
+    if (story) renderNowStory(storyList, story);
+  }
+  if (!story) list.replaceChildren(...tonight.lines.map((line) => {
     const row = el('li', `now-tonight-line${line.amount != null ? ' money' : ''}`);
     const when = new Date(line.at);
     row.append(
@@ -44326,9 +44779,10 @@ function renderNowRight(state) {
     return row;
   }));
   const note = $('#now-tonight-note');
-  note.hidden = !tonight.note && !tonight.more;
-  note.textContent = [tonight.more ? txn(tonight.more, '{count} earlier line in the logbook.', '{count} earlier lines in the logbook.') : null, tonight.note].filter(Boolean).join(' ');
-  $('#now-tonight-open').hidden = tonight.source !== 'telemetry';
+  const notes = story ? [story.ending, story.note] : [tonight.more ? txn(tonight.more, '{count} earlier line in the logbook.', '{count} earlier lines in the logbook.') : null, tonight.note];
+  note.hidden = !notes.some(Boolean);
+  note.textContent = notes.filter(Boolean).join(' ');
+  $('#now-tonight-open').hidden = !story && tonight.source !== 'telemetry';
 
   const balance = $('#now-money-balance');
   balance.hidden = !moneyModel.balance;

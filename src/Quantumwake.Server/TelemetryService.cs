@@ -417,16 +417,22 @@ public static class TelemetryEndpoints
 
         // The logbook (1.4.2): what changed over the last days, newest first,
         // with where it is kept and since when.
-        app.MapGet("/api/telemetry/logbook", (TelemetryLogbook logbook, int? days) =>
+        app.MapGet("/api/telemetry/logbook", (TelemetryLogbook logbook, LogLibrary lib, int? days) =>
         {
             var span = Math.Clamp(days ?? 1, 1, 90);
             var entries = logbook.Read(DateTimeOffset.UtcNow.AddDays(-span));
             var (since, bytes) = logbook.Size();
+            var shown = entries.AsEnumerable().Reverse().Take(1000).ToArray();
             return Results.Ok(new
             {
                 days = span,
                 count = entries.Count,
-                entries = entries.AsEnumerable().Reverse().Take(1000).ToArray(),
+                entries = shown,
+                // The logbook keeps the class ("RSI_Constellation_Mk5_Centaurus");
+                // Tonight so far (1.4.38) says the name the Reference pages use.
+                ships = shown.Where(e => e.Topic == "ship" && e.Value is { Length: > 0 }).Select(e => e.Value!).Distinct()
+                    .Select(c => (Class: c, Name: LiveSessionService.ShipName(lib, c))).Where(s => s.Name is not null)
+                    .ToDictionary(s => s.Class, s => s.Name!),
                 folder = logbook.Folder,
                 since,
                 bytes,

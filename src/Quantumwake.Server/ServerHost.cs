@@ -972,6 +972,7 @@ public static partial class ServerHost
         MapChannels(app, install, installPinned);
 
         app.MapGet("/api/now", (LiveSessionService live) => live.Current);
+        app.MapGet("/api/now/evening", (LiveSessionService live) => new { startedAt = live.Current.SessionStarted, entries = live.Evening() });
 
         // The Now page is a briefing, not another report to go hunting through:
         // one request joins the live place to the player's plan, shopping lists,

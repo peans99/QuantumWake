@@ -414,7 +414,8 @@
         <div class="now-panel-body" id="now-panel-body"></div>
       </article>
       <!-- The evening (1.4.12): what the pilot did this session, from the
-           telemetry logbook and the live feed, oldest first. Brass, because
+           telemetry logbook and the live feed, oldest first; told in legs
+           since 1.4.38. Brass, because
            it is the pilot's own record. Drawn by renderNowRight. -->
       <article class="card now-tonight now-own" id="now-tonight-card" data-card="tonight" data-title="Tonight so far">
         <header class="now-own-head">
@@ -423,6 +424,8 @@
           <button type="button" class="now-own-link" id="now-tonight-open" hidden>Open the logbook</button>
         </header>
         <ol class="now-tonight-list" id="now-tonight-list"></ol>
+        <!-- The evening as legs (1.4.38), when the logbook covers it: drawn by renderNowStory. -->
+        <ol class="now-story" id="now-tonight-story" hidden></ol>
         <p class="now-own-note" id="now-tonight-note" hidden></p>
       </article>
       <!-- The money (1.4.12): the balance, the rate while the game streamed,

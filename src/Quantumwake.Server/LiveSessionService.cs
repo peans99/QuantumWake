@@ -942,6 +942,19 @@ public sealed partial class LiveSessionService : BackgroundService
         return cached.Pay;
     }
 
+    /// <summary>
+    /// The whole session's timeline, oldest first and named as the feed names
+    /// it, for Tonight so far (1.4.38). The feed keeps the newest 40 lines;
+    /// on the first real 5.0 evening (2026-12-19) the session had 53, and the
+    /// 13 it dropped ran from 21:19 to 22:36, the first purchase among them.
+    /// </summary>
+    public IReadOnlyList<TimelineEntry> Evening()
+    {
+        SessionSummary summary;
+        lock (_gate) summary = _builder.Build();
+        return [.. summary.Timeline.Select(Named).Select(Plain)];
+    }
+
     private IReadOnlyList<TimelineEntry> Feed() =>
         [.. _recent.Concat(_screenNotes).Concat(_priceNotes).Concat(_runNotes.Values).Concat(_transferNotes)
             .OrderByDescending(entry => entry.At)

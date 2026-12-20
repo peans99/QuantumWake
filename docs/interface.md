@@ -343,6 +343,36 @@ the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   same thing (a death, a completed contract) the log's line is kept, since it
   says more. Without a logbook the feed alone tells it, and the card says
   what telemetry would add. Nothing is ever filled in.
+- **Told as legs (1.4.38).** With the logbook it is no longer a list of
+  lines but the evening in legs (`tonightStory` in `web/app.js`): on foot at
+  a place, a flight in one ship from somewhere to somewhere, a spell in the
+  main menu, each with its time, how long, the money moved in it and a few
+  sentences. On the first real 5.0 evening (2026-12-19, 21:19 to 00:34
+  local) its 577 logbook lines, 52 of them seats and 15 ships, are 12 legs.
+  Out of the seat for a minute or less and back into the same ship is the
+  same flight ("Out of the seat 2 times, 41 s in all, on EVA"); a vehicle
+  sat in for under two minutes, going nowhere, is a line in the stop around
+  it (the Ursa Medivac, the Pulse and the Cyclone at Area18). A trip is one
+  sentence, jumps within a minute of each other one trip, and it times from
+  aligning to the game naming the place it was for, because quantum alone
+  can be over in two seconds (03:07:25.7 UTC aligning for Port Tressler,
+  idle at 03:07:27.2, the station named at 03:08:19.0: "53 s from aligning
+  to arriving"). A missile or hit warning, or anything flashing, is one
+  sentence with the countermeasures fired from two seconds before it to five
+  after it went out, joined by time and never by a cause: "Missile warning
+  at 00:31 by Comm Array ST2-28, Cellin, for 6 s; 2 decoys and 2 noise fired
+  by the time it went out." Money is per shop with its total. A ship the
+  game sent no name for takes the game log's "Left ..." name from within five
+  seconds and says so; a `stream` off/on pair is said as a gap. The feed is
+  the session's whole timeline (`/api/now/evening`), not the live feed's
+  newest 40: that evening had 53 lines, and the 13 the feed dropped ran from
+  21:19 to 22:36, the first purchase among them. Ship names come with the logbook (`ships` on
+  `/api/telemetry/logbook`). Oldest first, because a story told backwards
+  does not read as one; the first leg and the last four are shown and the
+  middle opens in place ("7 more legs, 22:04 to 22:59"). While the game
+  streams the last leg is the live one, in the blue of a reading; after, the
+  card ends with the log's disconnect and the last place named. Without a
+  logbook, and on the overlay, which does not load it, the lines stay.
 - **Money tonight** is the balance (the Ledger's reading: live from the game,
   or a screenshot, or an estimate carried by the log since), the rate while
   the game streamed and where the money came from in the Ledger's own kinds

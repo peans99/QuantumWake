@@ -1001,6 +1001,14 @@ shields 5, weapons 1. Tonight so far keeps only a missile or hit warning, or
 anything flashing, none of which came that evening (`logbookWarnings` in
 `web/app.js`).
 
+**The evening's one missile (1.4.38).** "None that evening" was the first
+day's file. The second, `logbook-2026-12-20.jsonl` (267 lines, the hours
+after midnight UTC of the same session), has one: `misl MAJOR_ON` at
+05:31:31.1 UTC by Comm Array ST2-28, flashing from 05:31:31.6, all lamps out
+at 05:31:37.2. Decoys went 96 to 94 at 05:31:36.5 and noise 10 to 8 at
+05:31:37.2, so both were fired, not only noise. Tonight so far tells it as
+one sentence; see the Now page in `docs/interface.md`.
+
 **A warning held two seconds (1.4.28).** Read whole the next day, the same
 evening's recording (21:19 to 00:34 local, 224,303 frames) has proximity
 lit MAJOR 41 times, a median 0.8 s each, 24 under a second, and 20 of the

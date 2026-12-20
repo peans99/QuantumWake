@@ -9937,6 +9937,34 @@ body:not(.overlay) #view-now .card.now-own { background: #100f0b; border-color: 
 .now-tonight-line .amount { font: 600 13.5px var(--n-face); font-variant-numeric: tabular-nums; }
 .now-tonight-line .amount.in { color: #7ddc9c; }
 .now-tonight-line .amount.out { color: #ff8a73; }
+/* The evening in legs (1.4.38): a time, what it was, and a few sentences of
+   what happened. Brass like the rest of the card; the leg still going is the
+   one thing in it that is live from the game, so it is the blue of a reading. */
+.now-story[hidden] { display: none; }
+.now-story { list-style: none; margin: 0; padding: 0; }
+.now-leg { display: grid; grid-template-columns: 52px 22px minmax(0, 1fr); column-gap: 10px; padding: 10px 0; border-top: 1px solid #241f14; color: #ece4d2; }
+.now-leg:first-child { border-top: 0; }
+.now-leg time { font: 500 13.5px var(--n-face); color: var(--n-own); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.now-leg .now-icon { color: #c9a868; padding-top: 1px; }
+.now-leg .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.now-leg .title { font-weight: 600; font-size: 15px; color: #f1dcae; }
+.now-leg .route { color: #c9b48a; font-size: 14px; }
+.now-leg .span { color: #8f8166; font-size: 13px; }
+.now-leg .amount { margin-left: auto; font: 600 13.5px var(--n-face); font-variant-numeric: tabular-nums; }
+.now-leg .amount.in { color: #7ddc9c; }
+.now-leg .amount.out { color: #ff8a73; }
+.now-leg .said { grid-column: 3; margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: #d8cdb5; overflow-wrap: anywhere; }
+/* The moment the leg is remembered for gets its own line; the rest flows. */
+.now-leg .tone-warning { display: block; margin: 3px 0; color: #ff9f8c; }
+.now-leg .tone-gap, .now-leg .tone-note { color: #8f8166; font-style: italic; }
+.now-leg.leg-now time, .now-leg.leg-now .now-icon, .now-leg.leg-now .span { color: var(--n-live); }
+.now-leg.leg-now { box-shadow: inset 2px 0 0 var(--n-live); padding-left: 8px; margin-left: -8px; }
+.now-leg-more { padding: 4px 0 4px 84px; border-top: 1px solid #241f14; }
+#view-now .now-leg-open {
+  min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; clip-path: none;
+  color: var(--n-own); font: 14px var(--display); letter-spacing: 0; text-transform: none;
+}
+#view-now .now-leg-open:hover { color: #f1dcae; background: none; text-decoration: underline; }
 .now-money-balance .figure { display: flex; align-items: baseline; gap: 8px; }
 .now-money-balance b { font: 600 44px/1 var(--n-face); color: #f6efe0; font-variant-numeric: tabular-nums; }
 .now-money-balance small { color: #a8987a; font-size: 15px; }
