@@ -27,7 +27,13 @@ public class OnceEachTests
         }
 
         var asks = Enumerable.Range(0, 12).Select(n => gate.Get($"hull{n}", () => Work(n))).ToArray();
-        await Task.Delay(100);
+        // Waited for, not slept for: the work starts on the thread pool, and a
+        // busy runner took more than a fixed 100 ms to start the second one. The
+        // first v1.4.61 release build failed here with one running, on timing alone.
+        var until = DateTime.UtcNow.AddSeconds(4);
+        while (Volatile.Read(ref running) < 2 && DateTime.UtcNow < until) await Task.Delay(10);
+        // A moment more, so a third that slipped past the gate would show.
+        await Task.Delay(50);
         Assert.Equal(2, Volatile.Read(ref running));
         go.SetResult();
         var got = await Task.WhenAll(asks);
