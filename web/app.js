@@ -16777,7 +16777,42 @@ async function loadOwnPoints() {
   if (pointsCategory && !pointsAll.some((pin) => (pin.category || 'General') === pointsCategory))
     pointsCategory = null;
 
+  // How to mark without leaving the game (1.4.63), and what the last mark
+  // came to. Optional like the distances: an older server has no answer.
+  try {
+    pointsMark = await getJson('/api/points/mark');
+  } catch {
+    pointsMark = null;
+  }
+
   renderPoints();
+}
+
+/** What /api/points/mark said: whether the app can type, and the last mark; null when unknown. */
+let pointsMark = null;
+
+/**
+ * The one-press way to mark (1.4.63). Said on the page because the deck key
+ * and the phrases are found nowhere else, and the last outcome because the
+ * deck only flashes "marking" - the game copies after the key has answered.
+ */
+function renderPointsMark() {
+  const box = $('#points-mark');
+  if (!box) return;
+  box.textContent = '';
+  box.hidden = !pointsMark;
+  if (!pointsMark) return;
+
+  box.append(el('span', null, pointsMark.canType
+    ? tx('Mark without leaving the game: the Points folder on the Stream Deck, or say “mark here”, “mark mothership”, “how far to mothership”. The app opens chat, types /showlocation and keeps the spot.')
+    : tx('This copy cannot type into the game, so a mark from the deck or by voice waits 30 seconds for you to type /showlocation yourself.')));
+
+  const last = pointsMark.last;
+  if (last) {
+    box.append(el('br'));
+    box.append(el('span', last.ok ? 'muted' : 'muted warn',
+      tx('Last: {message} ({time})', { message: last.message, time: shortTimeOf(last.at) })));
+  }
 }
 
 function pointName(pin) {
@@ -16876,6 +16911,7 @@ function renderPoints() {
 
   renderPointCategories();
   renderPointsFromHere();
+  renderPointsMark();
   list.textContent = '';
 
   const count = $('#points-count');
@@ -16883,7 +16919,7 @@ function renderPoints() {
 
   if (!pointsAll.length) {
     list.append(el('p', 'muted',
-      tx('No points yet. Copy a /showlocation in the game, then pin it from the Log — it lands here with room for a note.')));
+      tx('No points yet. Press Mark Here on the Stream Deck or say “mark here” in the game — or copy a /showlocation yourself and pin it from the Log. It lands here with room for a note.')));
     return;
   }
 

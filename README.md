@@ -450,9 +450,11 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.62
+### 1.4.63
 
-Nothing changes in the app yet. A test that depended on timing, and failed the first 1.4.61 release build on a busy build machine, now waits for what it checks.
+- **Mark where you are in one press.** A new Points folder on the Stream Deck, and new voice commands, save your position without leaving the game. Press *Mark Here*, or say "mark here", and the app opens chat, types `/showlocation`, waits for the game to copy your position and keeps it on the Points page, named after where your logs put you. *Mark Mother*, *Mark Base* and *Mark Meet* ("mark mothership", "mark base", "mark meet point") give the point that name, and marking one again moves it and keeps your note, because a carrier does not stay put. *Mark Mining* and *Mark Wreck* add a new point every time. The copilot says "Marked" once the point is kept, or says that nothing was copied.
+- **How far is it?** *To Mother*, *To Base*, *To Meet* and *Last Mark* ("how far to the mothership", "distance to base", "how far to my last mark") take a fresh `/showlocation` and say the straight-line distance out loud. A point in another system is named as being there rather than given a number, because the coordinates are relative to the system you are in. Distance only for now, no direction.
+- **Before you rely on it.** The app opens chat with your Chat Window Focus key (Enter unless you changed it) and types only while Star Citizen is the window in front. If a menu or the chat is in the way, the game copies nothing and the app says so rather than keeping a wrong point. Where the app cannot type, a press waits 30 seconds for you to type `/showlocation` yourself. Star Citizen's terms forbid macro software; this types one information command for you and nothing in a fight, so whether to use it is your call. A point marked on a planet's surface may drift as the planet turns, which has not been checked yet. Rebuild your profile on the Stream Deck page to get the new keys. Not yet tried against the real game.
 
 ### 1.4.61
 

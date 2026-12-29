@@ -294,8 +294,30 @@ public static class StreamDeckProfiles
             commands.Add(new DeckCommand(LivePrefix + item.Id, StreamDeckLive.FolderOf(item.Id), item.Title, pressed?.Key ?? "", pressed?.Activation ?? "press", null,
                 Preset: true, HoldFor: pressed?.HoldFor ?? 0, TapOrHold: pressed?.TapOrHold ?? false, Action: item.Action, Live: item.Id, Style: item.Style));
         }
+        // Points (1.4.63): the app's own keys, which type /showlocation and keep
+        // or measure the spot. No game key - the press goes to the app.
+        foreach (var mark in VoiceCommands.Marks)
+            commands.Add(new DeckCommand(PointsPrefix + mark.Command.Id, PointsGroup, PointsLabel(mark), "", "press", null,
+                Preset: true, Action: $"{VoiceCommands.AppMap}/{mark.Command.Id}", Since: "1.4.63"));
         return commands;
     }
+
+    /// <summary>The deck folder the marking keys stand in, and the prefix their ids carry (1.4.63).</summary>
+    public const string PointsGroup = "Points", PointsPrefix = "points/";
+
+    /// <summary>A marking key's face: two short lines, as the presets write theirs.</summary>
+    internal static string PointsLabel(MarkCommand mark) => (mark.Measure, mark.Label) switch
+    {
+        (false, null) => "Mark\nHere",
+        (false, "Mothership") => "Mark\nMother",
+        (false, "Meet point") => "Mark\nMeet",
+        (false, "Mining spot") => "Mark\nMining",
+        (false, { } label) => "Mark\n" + label,
+        (true, null) => "Last\nMark",
+        (true, "Mothership") => "To\nMother",
+        (true, "Meet point") => "To\nMeet",
+        (true, { } label) => "To\n" + label,
+    };
 
     /// <summary>
     /// The preset folder a command picked from the whole catalogue joins
@@ -575,13 +597,24 @@ public static class StreamDeckProfiles
         // else answered "key" and the plugin presses its key as it always has.
         // A POST from the plugin's own process carries no Origin, which the
         // guard lets through on loopback, as it does for the lit-key reads.
-        app.MapPost("/api/streamdeck/press", async (DeckPressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
+        app.MapPost("/api/streamdeck/press", async (DeckPressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route, LocationMarker marker) =>
         {
             var id = body.Action ?? "";
             var slash = id.IndexOf('/');
             if (slash <= 0 || slash == id.Length - 1 || id.Length > 200)
                 return Results.BadRequest(new { route = "key", why = "Name one game action, as actionmap/action." });
             var (map, name) = (id[..slash], id[(slash + 1)..]);
+            // The app's own keys (1.4.63) press nothing the game binds: answered
+            // "game" so the plugin presses no key of its own, and the outcome is
+            // said out loud once the game has copied.
+            if (map == VoiceCommands.AppMap)
+            {
+                if (VoiceCommands.Marks.FirstOrDefault(m => m.Command.Id == name) is not { } mark)
+                    return Results.Ok(new { route = "game", why = "This key is from a newer copy of the app.", ok = false, word = "unknown" });
+                return Results.Ok(marker.Start(mark)
+                    ? new { route = "game", why = "Typing /showlocation.", ok = true, word = mark.Measure ? "measuring" : "marking" }
+                    : new { route = "game", why = "Still marking the last one.", ok = false, word = "busy" });
+            }
             var hold = DeckHold(body, VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), map, name));
             if (hold is null)
                 return Results.Ok(new { route = "key", why = "this key waits for your finger, and the game's route cannot" });

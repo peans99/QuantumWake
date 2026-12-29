@@ -410,7 +410,53 @@ public static class VoiceCommands
     public static VoiceCommand? Find(string id) => All.FirstOrDefault(c => c.Id == id);
 
     private static readonly Lazy<(VoiceCommand Command, PhrasePattern Pattern)[]> Compiled =
-        new(() => [.. All.SelectMany(c => c.Phrases.Select(p => (c, PhrasePattern.Parse(p))))]);
+        new(() => [.. All.Concat(Marks.Select(m => m.Command)).SelectMany(c => c.Phrases.Select(p => (c, PhrasePattern.Parse(p))))]);
+
+    /// <summary>The action map the app's own commands carry (1.4.63): nothing in the game is bound to them.</summary>
+    public const string AppMap = "quantumwake";
+
+    private const string Spot = "(here|this|this spot|this place|this location|my location|my position|location|position)";
+    private const string Mothership = "(mothership|mother ship|carrier)";
+    private const string Base = "(base|home|home base|outpost)";
+    private const string MeetPoint = "(meet point|meeting point|rendezvous)";
+
+    private static MarkCommand Mark(string id, string phrase, string[] also, string reply, string? label, string category, bool replace) =>
+        new(new VoiceCommand(id, phrase, also, AppMap, "mark", reply) { Group = "Points" }, label, category, replace, Measure: false);
+
+    private static MarkCommand HowFar(string id, string phrase, string[] also, string? label) =>
+        new(new VoiceCommand(id, phrase, also, AppMap, "measure", "") { Group = "Points" }, label, "", Replace: false, Measure: true);
+
+    /// <summary>
+    /// Marking a spot and asking how far it is (1.4.63). The app's own, not
+    /// the game's: each types <c>/showlocation</c> into chat and reads what the
+    /// game copies, so they live apart from <see cref="All"/>, which the
+    /// spare keys and the deck coverage read as game actions.
+    /// </summary>
+    /// <remarks>
+    /// Names are a short fixed list because the recogniser is told every
+    /// phrase it may hear: a name made up on the spot cannot be listened for.
+    /// A one-of-a-kind place - the mothership, the base, the meet point -
+    /// replaces its last mark when marked again, because the thing it names
+    /// has moved; a mining spot or a wreck adds another, because there are
+    /// many. Anything else is "mark here", renamed on the Points page.
+    /// </remarks>
+    public static readonly IReadOnlyList<MarkCommand> Marks =
+    [
+        Mark("markhere", "mark here", [$"mark {Spot}", $"bookmark {Spot}", "bookmark [it]", "(save|drop) [a] (marker|bookmark|waypoint) [here]"], "Marked", null, "General", replace: false),
+        Mark("markmothership", "mark mothership", [$"mark [the|our|my] {Mothership}"], "Mothership marked", "Mothership", "Meet point", replace: true),
+        Mark("markbase", "mark base", [$"mark [the|our|my] {Base}"], "Base marked", "Base", "General", replace: true),
+        Mark("markmeet", "mark meet point", [$"mark [the|a|our] {MeetPoint}"], "Meet point marked", "Meet point", "Meet point", replace: true),
+        Mark("markmining", "mark mining spot", ["mark [the|this|a] (mining spot|rock|rocks|deposit|ore)"], "Mining spot marked", "Mining spot", "Mining", replace: false),
+        Mark("markwreck", "mark wreck", ["mark [the|this|a] (wreck|wreckage|salvage) [spot]"], "Wreck marked", "Wreck", "Salvage", replace: false),
+        HowFar("farmothership", "how far to mothership", [$"how far [away] [is|to] [the|our|my] {Mothership}", $"distance to [the|our|my] {Mothership}"], "Mothership"),
+        HowFar("farbase", "how far to base", [$"how far [away] [is|to] [the|our|my] {Base}", $"distance to [the|our|my] {Base}"], "Base"),
+        HowFar("farmeet", "how far to meet point", [$"how far [away] [is|to] [the|our] {MeetPoint}", $"distance to [the|our] {MeetPoint}"], "Meet point"),
+        HowFar("farlast", "how far to last mark", ["how far [away] [is|to] [the|my] last (mark|marker|bookmark|point)", "distance to [the|my] last (mark|marker|bookmark|point)"], null),
+    ];
+
+    /// <summary>The mark a heard command is, or null for a game command.</summary>
+    public static MarkCommand? MarkFor(VoiceCommand command) =>
+        command.ActionMap == AppMap ? Marks.FirstOrDefault(m => m.Command.Id == command.Id) : null;
 
     /// <summary>
     /// The command a heard phrase is, or null when it is none of them. A
@@ -439,7 +485,7 @@ public static class VoiceCommands
     /// </summary>
     public static IReadOnlyList<string> Grammar() =>
         [WakePhrase, SleepPhrase, SleepShort, ConfirmPhrase, CancelPhrase,
-            .. All.SelectMany(c => c.Phrases).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => $"[copilot] {p} [please]")];
+            .. All.Concat(Marks.Select(m => m.Command)).SelectMany(c => c.Phrases).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => $"[copilot] {p} [please]")];
 }
 
 /// <summary>
@@ -479,6 +525,16 @@ public sealed record KeyPlan(
 
     public static KeyPlan Not(string why, string shown = "", bool needsKey = false) => new([], 0, 0, shown, false, why, needsKey);
 }
+
+/// <summary>
+/// One of the app's own location commands (1.4.63): mark where the pilot is,
+/// or say how far a mark is.
+/// </summary>
+/// <param name="Label">The name the point is given, or null for "mark here" and "the last mark".</param>
+/// <param name="Category">The Points page category a new mark files under.</param>
+/// <param name="Replace">True when marking again moves the one point by this name rather than adding another.</param>
+/// <param name="Measure">True to say how far the point is rather than mark a new one.</param>
+public sealed record MarkCommand(VoiceCommand Command, string? Label, string Category, bool Replace, bool Measure);
 
 /// <summary>A keyboard key the app proposes for a command that has none, in the profile's own spelling - <c>kb1_rctrl+np_1</c>.</summary>
 public sealed record SpareKey(VoiceCommand Command, string Input, string Shown);

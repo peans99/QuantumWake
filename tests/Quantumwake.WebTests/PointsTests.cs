@@ -341,6 +341,51 @@ public class PointsTests
         Assert.Contains("Log", list);
     }
 
+    /// <summary>
+    /// Mark here (1.4.63) is found from this page, and the last mark's outcome
+    /// is said here too: the deck only flashes "marking", and the game copies
+    /// after the key has answered.
+    /// </summary>
+    [Fact]
+    public void The_page_says_how_to_mark_in_one_press_and_how_the_last_one_went()
+    {
+        var page = new Page();
+        page.Serve("/api/screen/pins", Pins);
+        page.Serve("/api/points/mark", """
+            {"canType":true,"canRead":true,"busy":false,
+             "last":{"at":"2026-09-09T02:20:00Z","ok":false,"message":"/showlocation was typed, but the game copied no location within 4 seconds.","spoken":"No location copied"}}
+            """);
+        page.Do("await loadPoints();");
+        var line = page.NodeText("#points-mark");
+
+        Assert.Contains("Points folder on the Stream Deck", line);
+        Assert.Contains("mark mothership", line);
+        Assert.Contains("Last: /showlocation was typed, but the game copied no location", line);
+        Assert.Equal("muted warn", page.Text("__dom.node('#points-mark').children[2].className"));
+    }
+
+    /// <summary>A copy that cannot type says the deck and voice wait for the pilot instead.</summary>
+    [Fact]
+    public void A_copy_that_cannot_type_says_the_mark_waits_for_you()
+    {
+        var page = new Page();
+        page.Serve("/api/screen/pins", Pins);
+        page.Serve("/api/points/mark", """{"canType":false,"canRead":true,"busy":false,"last":null}""");
+        page.Do("await loadPoints();");
+
+        Assert.Contains("waits 30 seconds for you to type /showlocation yourself", page.NodeText("#points-mark"));
+    }
+
+    /// <summary>An older server has no mark endpoint: the line stays hidden and the page still loads.</summary>
+    [Fact]
+    public void Without_the_mark_endpoint_the_line_stays_hidden()
+    {
+        var page = Loaded();
+
+        Assert.Equal(2, Cards(page));
+        Assert.Equal("true", page.Text("String(__dom.node('#points-mark').hidden)"));
+    }
+
     private const string Shared = """
         [{"at":"2026-09-01T10:00:00Z","label":"Salvage field, Pyro side","category":"Salvage","note":"Three hulls, one intact.",
           "system":"Pyro","systemByPilot":false,"believed":"Ruin Station","x":10,"y":20,"z":30,"gigametres":0.5,

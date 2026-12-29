@@ -237,6 +237,9 @@ public static partial class ServerHost
         if (keyboard is not null) builder.Services.AddSingleton(keyboard);
         builder.Services.AddSingleton<VoiceCommandService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<VoiceCommandService>());
+        // Marking a spot in one press (1.4.63): types /showlocation through the
+        // same keyboard, so the same rule - only while the game is in front.
+        builder.Services.AddSingleton<LocationMarker>();
         // The game's telemetry stream (1.2.71): its own switch, off until turned
         // on, reading only from this machine. docs/telemetry.md.
         builder.Services.AddSingleton<TelemetryStore>();
@@ -4425,6 +4428,26 @@ public static partial class ServerHost
         // about what was read. Newest pinned first, as the store keeps them.
         app.MapGet("/api/screen/pins", (ScreenReadingStore readings) => readings.Pinned());
 
+        // Mark here (1.4.63): what the marker can do on this copy, and what the
+        // last mark came to - the deck and the voice say it out loud, and the
+        // page shows it, since neither waits for the game to copy.
+        app.MapGet("/api/points/mark", (LocationMarker marker) => Results.Ok(new
+        {
+            canType = marker.CanType,
+            canRead = marker.CanRead,
+            busy = marker.Busy,
+            last = marker.Last,
+            marks = VoiceCommands.Marks.Select(m => new { id = m.Command.Id, m.Command.Phrase, m.Label, m.Category, m.Measure, m.Replace }),
+        }));
+        app.MapPost("/api/points/mark", (MarkRequest request, LocationMarker marker) =>
+        {
+            var mark = VoiceCommands.Marks.FirstOrDefault(m => m.Command.Id == (request.Id ?? "markhere"));
+            if (mark is null) return Results.BadRequest(new { trouble = "no such mark" });
+            return marker.Start(mark)
+                ? Results.Ok(new { started = true })
+                : Results.Conflict(new { trouble = "still marking the last one" });
+        });
+
         // Every point measured from wherever the pilot last copied a location -
         // the one question a coordinate answers that a name cannot. An object
         // with a null "from" when nothing has been copied, so the page can say
@@ -7449,6 +7472,9 @@ public sealed record DestinationRequest(string? Place, string? PlaceId);
 
 /// <summary>The clipboard reading a pilot has chosen to keep as a point of interest.</summary>
 public sealed record ClipboardPinRequest(DateTimeOffset At, string? Label = null, string? Category = null);
+
+/// <summary>Which mark to make (1.4.63), by its voice id - <c>markmothership</c>; none is "mark here".</summary>
+public sealed record MarkRequest(string? Id = null);
 
 /// <summary>Which screenshot, and whether it is to be believed.</summary>
 public sealed record ReadingDismissRequest(string Shot, bool Dismissed = true);

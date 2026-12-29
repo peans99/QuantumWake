@@ -34,4 +34,9 @@ public sealed class WindowsClipboardReader(Func<Func<string?>, Task<string?>> on
                 return null;
             }
         });
+
+    /// <summary>Windows counts every copy, from any thread, without opening the clipboard.</summary>
+    public long? ChangeCount() => GetClipboardSequenceNumber();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
 }

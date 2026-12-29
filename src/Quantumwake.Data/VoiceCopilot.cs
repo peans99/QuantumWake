@@ -41,6 +41,13 @@ public interface IGameKeyboard
 
     /// <summary>Whether a key, by the game's name for it, is held down now: push-to-talk on the keyboard.</summary>
     bool IsDown(string key);
+
+    /// <summary>
+    /// Types text into whatever field the game has focused - a chat command,
+    /// never a binding (1.4.63). Same rule as a press: only while Star Citizen
+    /// is in front. A keyboard that cannot type says so.
+    /// </summary>
+    KeyPress Type(string text) => KeyPress.Not("this copy of the app cannot type into the game");
 }
 
 /// <summary>What happened to one press.</summary>

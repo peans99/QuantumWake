@@ -556,6 +556,29 @@ public sealed class ScreenInsightService(
             Refinery: frame.Refinery, Freight: frame.Freight, Clock: frame.Clock);
     }
 
+    /// <summary>
+    /// Keeps a reading, with where the logs put the pilot at the time. The
+    /// reading names no place and no system, so without that it is three
+    /// numbers nobody can place a week later.
+    /// </summary>
+    public ClipboardSighting Keep(ShipPosition position, bool mergeWithLatest = false)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var believed = new LibraryBeliefs(library).Placed(now);
+        var sighting = new ClipboardSighting(
+            now, position.X, position.Y, position.Z, position.GigametresFromCentre,
+            believed?.Name, believed?.System,
+            BelievedBy: believed?.Signal, BelievedAt: believed?.SignalAt);
+        readings.AddClipboard(sighting, mergeWithLatest);
+        // Merged into the one before it when the same spot was copied again;
+        // that one is what is kept, and the one a pin has to name.
+        return readings.Clipboards().FirstOrDefault() ?? sighting;
+    }
+
+    /// <summary>The clipboard's text and its change count, for noticing a fresh copy (1.4.63).</summary>
+    public async Task<(long? Count, string? Text)> ClipboardNowAsync(CancellationToken token = default) =>
+        clipboard is null ? (null, null) : (clipboard.ChangeCount(), await clipboard.ReadTextAsync(token));
+
     /// <summary>Reads the clipboard for a <c>/showlocation</c> reading.</summary>
     public async Task<ClipboardReading> ReadClipboardAsync(bool mergeWithLatest = false, CancellationToken token = default)
     {
@@ -574,20 +597,11 @@ public sealed class ScreenInsightService(
                 "what you copied is not a location - type /showlocation in the game first");
         }
 
-        // Kept, with where the logs put the pilot at the time. The reading
-        // names no place and no system, so without that it is three numbers
-        // nobody can place a week later.
-        var now = DateTimeOffset.UtcNow;
-        var believed = new LibraryBeliefs(library).Placed(now);
-
-        readings.AddClipboard(new ClipboardSighting(
-            now, position.X, position.Y, position.Z, position.GigametresFromCentre,
-            believed?.Name, believed?.System,
-            BelievedBy: believed?.Signal, BelievedAt: believed?.SignalAt), mergeWithLatest);
+        var kept = Keep(position, mergeWithLatest);
 
         // Three at most: the panel is a glance, and the Points page has the rest.
         var nearest = PointDistances
-            .From(position.X, position.Y, position.Z, believed?.System, readings.Pinned())
+            .From(position.X, position.Y, position.Z, kept.System, readings.Pinned())
             .Take(3)
             .Select(NearPoint.Of)
             .ToList();

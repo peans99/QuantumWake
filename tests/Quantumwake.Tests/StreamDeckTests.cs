@@ -517,14 +517,15 @@ public class StreamDeckTests
         var presets = StreamDeckProfiles.Commands(new ControlCatalogue([], []), null).Where(c => c.Preset && c.Group != "Extended" && !StreamDeckProfiles.IsLive(c.Group))
             .Select(c => c with { Key = "n", Problem = null }).ToList();
         var (folders, parent) = StreamDeckProfiles.Tree(presets.Select(c => c.InFolder));
-        Assert.Equal(["Flight", "Combat", "Ship Systems", "Utilities", "Mining", "Salvage", "Ground Vehicle"], folders.Where(f => parent[f] == ""));
+        // Points (1.4.63): the marking keys, last, since they press nothing in the game.
+        Assert.Equal(["Flight", "Combat", "Ship Systems", "Utilities", "Mining", "Salvage", "Ground Vehicle", "Points"], folders.Where(f => parent[f] == ""));
         Assert.Equal(["Power", "Shields", "Doors", "Scan", "Tractor Beam"], folders.Where(f => parent[f] == "Ship Systems"));
         Assert.Equal("Flight", presets.Single(c => c.Id == "preset/Ship & Utilities/quantum").Group);
         Assert.All(presets.Where(c => c.InFolder == "Flight"), c => Assert.DoesNotContain("power", c.Id));
 
         var profile = StreamDeckProfiles.Build("15", presets, null);
         var home = Slots(profile, "Star Citizen");
-        Assert.Equal(7, home.Count);
+        Assert.Equal(8, home.Count);
         var ship = Slots(profile, "Ship Systems");
         Assert.Equal(["Back", "Power\nAll", "Engines", "Shield\nPower", "Weapon\nPower", "Power", "Shields", "Doors", "Scan", "Tractor Beam"],
             Enumerable.Range(0, 10).Select(i => ship[$"{i % 5},{i / 5}"]));

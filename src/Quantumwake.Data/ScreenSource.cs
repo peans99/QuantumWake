@@ -139,6 +139,14 @@ public interface IClipboardReader
 {
     /// <summary>The clipboard as text, or null when it holds none.</summary>
     Task<string?> ReadTextAsync(CancellationToken token = default);
+
+    /// <summary>
+    /// A number that moves every time anything is copied, or null where the
+    /// platform keeps none (1.4.63). Marking a spot the pilot has not moved
+    /// from copies the very same text a second time, and only this tells a
+    /// fresh copy from the old one still sitting there.
+    /// </summary>
+    long? ChangeCount() => null;
 }
 
 /// <summary>

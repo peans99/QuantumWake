@@ -89,6 +89,13 @@ confidence score on the number itself.
 
 ## The line this feature does not cross
 
+**Moved, 1.4.63.** On 2026-12-29 Nicolas decided the app may type
+`/showlocation` for the pilot - a deck key or a phrase - because it is an
+information command with no combat or mechanic advantage; combat stays
+off-limits. No statement from CIG on chat-command macros either way was found.
+How it works is in [stream-deck.md](stream-deck.md#points-marking-where-you-are-1463).
+The reasoning below is kept as it was written.
+
 **The app never sends the command.** Typing `/showlocation` into the game's
 chat is synthesising input, and the ToS names that directly:
 

@@ -32,7 +32,8 @@ public sealed class VoiceCommandService(
     IGameKeyboard? keyboard = null,
     ICalloutVoice? voice = null,
     TelemetryService? telemetry = null,
-    GameRoute? route = null) : BackgroundService
+    GameRoute? route = null,
+    IServiceProvider? services = null) : BackgroundService
 {
     /// <summary>The loop's pace: fast enough that push-to-talk feels held the moment it is.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(50);
@@ -168,6 +169,23 @@ public sealed class VoiceCommandService(
         if (decision.Press is not { } command)
         {
             Record(heard, decision.Outcome, null);
+            return;
+        }
+
+        // Marking a spot is the app's own (1.4.63): it types /showlocation
+        // rather than pressing an action, and says what it found when the game
+        // has copied. Asked for lazily, since the marker reads keys through
+        // this service.
+        if (VoiceCommands.MarkFor(command) is { } mark)
+        {
+            if (services?.GetService<LocationMarker>() is not { } marker)
+            {
+                Record(heard, "This copy of the app cannot mark locations.", command.Id);
+                return;
+            }
+            Record(heard, marker.Start(mark)
+                ? $"{(mark.Measure ? "Measuring" : "Marking")}: typing {LocationMarker.ShowLocation} in chat."
+                : "Still marking the last one; nothing started.", command.Id);
             return;
         }
 

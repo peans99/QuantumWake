@@ -1126,6 +1126,34 @@ Left as found: a key added from the full command list onto an ordinary deck
 while it is already inside one of the pilot's folders can stand in both, and
 *Save choice* still asks its name with the browser's own prompt.
 
+## Points: marking where you are (1.4.63)
+
+A folder of ten keys that press nothing the game binds. Each carries the action
+`quantumwake/<id>` and the press address; `/api/streamdeck/press` sees the
+`quantumwake` map, starts `LocationMarker` and answers `route: "game"` at once,
+so the plugin presses no key of its own and needs no change. The key flashes
+"marking", "measuring" or "busy"; the outcome comes later, out loud and on the
+Points page, because the game copies after the 1.5 s the plugin waits.
+
+| Key | Voice | Does |
+|---|---|---|
+| Mark Here | "mark here" | keeps the spot, named from the logs' belief |
+| Mark Mother / Base / Meet | "mark mothership" … | keeps it by that name; marked again, the old one goes and its note comes along |
+| Mark Mining / Wreck | "mark mining spot" … | adds another each time |
+| To Mother / Base / Meet, Last Mark | "how far to the mothership" … | says the distance from a fresh reading |
+
+A mark presses Chat Window Focus (`focus_on_chat_textinput`, Enter by default on
+5.0 and unbound-by-the-pilot on this install, read 2026-12-29 with `--keys`),
+types `/showlocation` from the game window's own keyboard layout, presses
+Enter, and waits four seconds for a copy. A copy is told from the old one by the
+clipboard's change count, so marking a spot twice without moving still counts.
+Where it cannot type it waits thirty seconds for the pilot to.
+
+Typing a chat command reverses a line [precise-poi.md](precise-poi.md) drew.
+Nicolas's call, 2026-12-29: information only, no combat or mechanic advantage.
+Not yet tried against the real game: the 250 ms between opening chat and
+typing is a guess, not a measurement.
+
 ## Not yet measured
 
 - Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,
