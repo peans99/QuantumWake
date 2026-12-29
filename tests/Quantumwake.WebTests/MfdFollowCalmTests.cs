@@ -39,7 +39,8 @@ public class MfdFollowCalmTests
     {
         var e = Engine();
 
-        Assert.Equal("fight", Eval(e, "QwMfd.followSwitches(null).join()"));
+        // And quantum travel since 1.4.65, which turns the other frame.
+        Assert.Equal("fight,quantum", Eval(e, "QwMfd.followSwitches(null).join()"));
         // Landing: the button lights, the page stays.
         Assert.Null(Eval(e, "step('fly', 'nav', t0)"));
         Assert.Null(Eval(e, "step('fly', 'nav', t0 + 60000)"));
@@ -157,9 +158,9 @@ public class MfdFollowCalmTests
     public void Setup_offers_a_tick_per_reason_with_the_fight_alone_ticked()
     {
         var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-setup.html"));
-        foreach (var reason in new[] { "fight", "landing", "mining", "foot" })
+        foreach (var reason in new[] { "fight", "landing", "mining", "foot", "quantum" })
             Assert.Contains($"""<input type="checkbox" value="{reason}">""", html);
         var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-setup.js"));
-        Assert.Contains("followSwitch: ['fight']", js);
+        Assert.Contains("followSwitch: ['fight', 'quantum']", js);
     }
 }

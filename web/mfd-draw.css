@@ -117,7 +117,7 @@ svg.instruments { fill: none; stroke-linecap: round; stroke-linejoin: round; fon
 .instruments .seg.critical.on { fill: #ff5a4d; stroke: none; }
 .instruments .seg.fix.on, .instruments .seg.pip.on { fill: var(--glow); stroke: none; }
 .instruments.route .track { stroke: #2a5568; stroke-width: 3; }
-.instruments.route .track.quantum { stroke: var(--glow); stroke-dasharray: 10 6; animation: qw-quantum 1s linear infinite; }
+.instruments.quantum .track.quantum, .instruments.route .track.quantum { stroke: var(--glow); stroke-dasharray: 10 6; animation: qw-quantum 1s linear infinite; }
 @keyframes qw-quantum { to { stroke-dashoffset: -16; } }
 .instruments .node { fill: #0d1c22; stroke: #6f9fb3; stroke-width: 1.5; }
 .instruments .node.next { fill: var(--glow); stroke: var(--hot); }
@@ -182,3 +182,12 @@ p.read-line.pips .pip-boxes i { display: inline-block; width: .5em; height: .85e
 p.read-line.pips .pip-boxes i.on { background: var(--hot); border-color: var(--hot); opacity: 1; }
 p.read-line.pips .src { font-size: .8em; }
 p.read-line.pips.stale { opacity: .5; }
+
+/* QUANTUM (1.4.65): the clock is the reading, so it is the largest thing on the glass. */
+.instruments.quantum text.clock { font-size: 72px; font-weight: 700; font-variant-numeric: tabular-nums; fill: var(--hot); }
+.instruments.quantum text.clock.aligning, .instruments.quantum text.clock.idle { font-size: 30px; fill: var(--muted); }
+.instruments.quantum text.clock.arrived { font-size: 34px; fill: #4fd48a; }
+.instruments.quantum text.clock.stopped { font-size: 30px; fill: #ffb054; }
+.instruments.quantum .window.lit { stroke: var(--glow); }
+.instruments.quantum .needle.dim { stroke: #3f6b7d; }
+.instruments.quantum.idle text.mid { fill: var(--muted); }

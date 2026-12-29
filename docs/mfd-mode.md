@@ -166,7 +166,7 @@ buttons, so the level it replaced was never needed to fit them.
 
 | Home button | Menu | Pages |
 | --- | --- | --- |
-| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target |
+| 1 | Live | Ship systems › (Flight, Power, Shields), Stores › (Weapons, Loadout, MSL), Target, Quantum (1.4.65) |
 | 2 | Travel | Navigation, System map, Nearest services, Ship, Local intel |
 | 3 | Operations | Mission, Plan, Event progress |
 | 4 | Resources | Cargo & trade, Ledger, Mining, Earnings |
@@ -1374,6 +1374,48 @@ Live itself scrolled until 1.3.61: with six entries in 1.3.59 and eight in
 under them ran 103 px (six) and 168 px (eight) past a 560 px panel. A menu
 with more than five entries now keeps its legends on one row under their
 short names, with tighter lines, and fits at 560, 480 and 360 px.
+
+### QUANTUM, the jump on the other frame (1.4.65)
+
+"When we enter quantum the MFD would switch to a source to destination window
+on the left, with a bar from source to destination and a more clearly seen
+timer" (Nicolas, 2026-12-29), then "a specific quantum travel page". Live's
+fourth button. Two windows, FROM and TO; the ship on a bar between them at the
+share of the distance covered; the time to go in figures larger than anything
+else on the glass. Lining up shows the spool and calibration instead of the
+bar; the end says ARRIVED and how long the jump took, or STOPPED SHORT.
+
+What the stream gives and what it does not, from his evening of 2026-12-28
+(`telemetry-20261228-223521.qwtel`, 195,637 frames):
+
+- **ETA and distance left come in every frame**: 31,101 changes of
+  `eta_seconds` over the evening, so the clock and the bar move smoothly.
+- **Where the jump began is never sent**, and in flight the pilot's location
+  shrinks to the system: a jump from the Stanton Gateway read "Nyx System"
+  five seconds in. The server keeps it (`TelemetryQuantumLeg`): the place last
+  seen before the drive spooled, or open space when the location named only
+  the system and its star.
+- **A destination can be missing.** The 04:06 jump to the Nyx Gateway came
+  with none; the location on arrival names it, within twenty seconds. Short
+  hops near Nyx I of 20-40 s came unnamed and stay "Not named".
+- **The bar is distance, not time.** The drive is slow at both ends, so time
+  would run ahead of the ship. The whole is the largest distance seen this
+  jump.
+
+Replayed through the tracker, that evening reads as twenty jumps, two given up
+short (04:16 with 138 s still to go, 05:45 twenty-five seconds into a 100 s jump), each with where it
+began.
+
+It turns the frame that does **not** follow the fight - the left on his pair -
+so a lock in flight and the jump never pull at one glass, and with Follow the
+action off it turns nothing. A jump has to be ten seconds or more
+(`QT_SWITCH_FROM`): a two-second hop across a pad would turn the page and back
+before it could be read. It is on out of the box (*Quantum travel* in setup's
+ticks), waits one second, stays eight seconds after arriving
+(`QT_ARRIVED_SHOW`) and then gives the page back; pressing away keeps the
+pilot's page for the rest of the jump, as for any reason. The left column's
+first button is quantum mode (`v_toggle_qdrive_engagement`), pressed as a key,
+because the game's own action list does not cover it.
 
 ## The look
 

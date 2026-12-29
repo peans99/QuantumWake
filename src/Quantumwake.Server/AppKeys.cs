@@ -30,7 +30,7 @@ namespace Quantumwake.Server;
 public static class AppKeys
 {
     /// <summary>
-    /// The game actions the MFD's FLIGHT, POWER, SHIELDS and WEAPONS pages press. The pages are
+    /// The game actions the MFD's FLIGHT, POWER, SHIELDS, WEAPONS and QUANTUM pages press. The pages are
     /// defined in <c>web/mfd-core.js</c>, which the dashboard does not load;
     /// a test holds this list to that file.
     /// </summary>
@@ -64,6 +64,7 @@ public static class AppKeys
         ("spaceship_defensive/v_shield_raise_level_up", "SHIELDS"),
         ("spaceship_defensive/v_shield_raise_level_down", "SHIELDS"),
         ("spaceship_defensive/v_shield_reset_level", "SHIELDS"),
+        ("spaceship_quantum/v_toggle_qdrive_engagement", "QUANTUM"),
     ];
 
     /// <summary>One thing in the app that presses an action: <c>voice</c>, <c>mfd</c> or <c>deck</c>, and how the page names it.</summary>

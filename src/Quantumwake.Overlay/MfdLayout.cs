@@ -156,7 +156,7 @@ internal sealed record MfdLayout
     /// </remarks>
     public string[]? FollowSwitch { get; init; }
 
-    public static readonly string[] FollowReasons = ["fight", "landing", "mining", "foot"];
+    public static readonly string[] FollowReasons = ["fight", "landing", "mining", "foot", "quantum"];
 
     private static string[]? CleanFollowSwitch(string[]? value) => value is null ? null
         : FollowReasons.Where(r => value.Any(v => string.Equals(v?.Trim(), r, StringComparison.OrdinalIgnoreCase))).ToArray();

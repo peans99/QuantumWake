@@ -175,8 +175,8 @@ public class MfdFlightTests
         Assert.Equal(23, e.Evaluate("QwMfd.pageIds.indexOf('power')").AsNumber());
         // Live leads Home since 1.3.62: the menu used in the seat.
         Assert.Equal("combat", e.Evaluate("QwMfd.resolveCommand('menu-1','home')").AsString());
-        // Two submenus and the two pages a fight needs (1.3.64).
-        Assert.Equal("vessel,stores,target", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
+        // Two submenus and the two pages a fight needs (1.3.64), then QUANTUM (1.4.65).
+        Assert.Equal("vessel,stores,target,quantum", e.Evaluate("QwMfd.menuItems('combat').join(',')").AsString());
         Assert.Equal("fly,power,shields", e.Evaluate("QwMfd.menuItems('vessel').join(',')").AsString());
         Assert.Equal(24, e.Evaluate("QwMfd.pageIds.indexOf('shields')").AsNumber());
         // BODY is FLIGHT out of the seat since 1.2.124; a frame left on it opens FLIGHT.

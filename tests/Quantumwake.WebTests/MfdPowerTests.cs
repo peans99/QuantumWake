@@ -162,7 +162,7 @@ public class MfdPowerTests
         Assert.True(e.Evaluate("QwMfd.gameActions.every(([a]) => ('game:' + a).length <= 96)").AsBoolean());
         // Every action the two pages press is a known command.
         Assert.True(e.Evaluate("QwMfd.pageGameActions().every(a => QwMfd.gameActions.some(([g]) => g === a))").AsBoolean());
-        Assert.Equal(28, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
+        Assert.Equal(29, e.Evaluate("QwMfd.pageGameActions().length").AsNumber());
     }
 
     /// <summary>A lamp the game flashes flashes on the MFD too (1.3.59), as on the deck.</summary>

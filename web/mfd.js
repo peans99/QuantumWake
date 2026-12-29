@@ -31,6 +31,10 @@ let follow = 'right', followMemory = QwMfd.followIdle();
    button that leads to their page (followCue) and wait for a press. */
 let followSwitch = QwMfd.followSwitches(null), followCue = null;
 const followsHere = () => follow === panelId;
+/* Quantum travel (1.4.65) turns the frame that does not follow the fight -
+   "the left" on Nicolas's pair - so a lock in flight and the jump never pull
+   at one glass. Follow the action off is off for both. */
+const travelsHere = () => follow !== 'off' && panelId === (follow === 'left' ? 'right' : 'left');
 let bindings = QwMfd.buttons(null);
 /* Body coordinates and the place gazetteer. Fetched once and kept: it is
    reference data that only changes when the game does, and re-pulling 294
@@ -59,7 +63,7 @@ const screenPages = ['target', 'charge'];
 // Mining shows the fracture charge while a rock cracks (1.3.62), so it asks
 // for the screen feed without wearing its badge: it works without one.
 const screenPolled = [...screenPages, 'mine'];
-const telemetryPages = ['fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
+const telemetryPages = ['fly', 'power', 'shields', 'weapons', 'loadout', 'missiles', 'quantum'];
 const showsScreenFeed = () => screen === 'combat' || screenPages.includes(screen);
 // No badge for a feed the build leaves out (1.2.112): it could only ever read OFF.
 const showsTelemetryFeed = () => extra.telemetry?.available !== false && (['combat', 'vessel', 'stores'].includes(screen) || telemetryPages.includes(screen));
@@ -73,7 +77,7 @@ const drawsFeed = key => key === 'live'
   // POWER too (1.3.53): its pips are read off the screen.
   ? showsScreenFeed() || menuShows(screenPolled) || screen === 'power' || screen === 'mine'
   : showsTelemetryFeed() || menuShows(telemetryPages);
-const wantsFeed = key => drawsFeed(key) || followsHere();
+const wantsFeed = key => drawsFeed(key) || followsHere() || (key === 'telemetry' && travelsHere());
 // Set once the feeds start, so a page change can ask straight away rather
 // than show "stale" until the next tick comes round.
 let pollFeeds = () => {};
@@ -334,7 +338,9 @@ function navigate(target, auto = false) {
    frame that follows the action is ever sent to a page by the fight. */
 function followTheAction(now = Date.now(), feeds = currentFeeds(now)) {
   const live = feeds.screenHealth === 'live' ? feeds.live : null;
-  const want = followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null;
+  // The fight first; a jump only where this frame is the travel frame.
+  const want = (followsHere() ? QwMfd.followWant(live, now, feeds.telemetry) : null)
+    || (travelsHere() ? QwMfd.quantumWanted(feeds.telemetry, now) : null);
   const locked = !!(feeds.live?.enabled && feeds.live?.status?.combat?.target);
   const before = followMemory;
   const { memory, go, cue } = QwMfd.followStep(followMemory, {
@@ -1179,7 +1185,7 @@ function drawInstrument(showing, visibleExtra) {
   figure.hidden = !model;
   // FLIGHT and POWER keep their own layout; any other page with a picture
   // leads with it and keeps only its headline under it (QwMfd.readingView).
-  pictured = !!model && !['flight', 'power', 'shields', 'weapons', 'loadout', 'body'].includes(model.kind) && !model.message;
+  pictured = !!model && !['flight', 'power', 'shields', 'weapons', 'loadout', 'body', 'quantum'].includes(model.kind) && !model.message;
   byId('mfd').classList.toggle('pictured', pictured);
   // Buttons on this page the game also reads: said once, with the way out.
   // BODY's switches are blank, so none of them is the game's to mention (1.2.125).
@@ -1231,6 +1237,7 @@ function drawInstrument(showing, visibleExtra) {
     return;
   }
   if (model.kind === 'target') { drawTargetInstruments(figure, model); return; }
+  if (model.kind === 'quantum') { drawQuantumInstruments(figure, model); return; }
   if (model.kind === 'route') { drawRouteInstruments(figure, model); return; }
   if (model.kind === 'cargo') { drawCargoInstruments(figure, model); return; }
   if (model.kind === 'charge') { drawChargeInstruments(figure, model); return; }
@@ -1354,6 +1361,75 @@ function drawRouteInstruments(figure, m) {
   for (let i = 0; i < 3; i++) svgPart(svg, 'rect', { x: 348 + i * 18, y: 92, width: 14, height: 10, class: 'seg' + (i < m.confidence ? ' on fix' : '') });
 }
 const fitLabel = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+/* A name over two lines at a word break, the second cut if it must be. */
+function wrapLabel(text, max) {
+  if (text.length <= max) return [text];
+  const cut = text.lastIndexOf(' ', max);
+  if (cut <= 0) return [fitLabel(text, max)];
+  return [text.slice(0, cut), fitLabel(text.slice(cut + 1), max)];
+}
+
+/* QUANTUM (1.4.65): "a source to destination window with a bar between and
+   a timer you can see" (Nicolas, 2026-12-29). Two windows, the ship on a bar
+   between them where the distance covered puts it, and the clock as the
+   largest thing on the glass. Before a jump the bar is the spool and the
+   calibration; after one, how it ended. */
+function drawQuantumInstruments(figure, m) {
+  const placeName = (name, system) => name || (system ? say('Open space · {system}', { system }) : say('Open space'));
+  const from = m.phase === 'idle' ? m.last?.from : m.from;
+  const to = m.phase === 'idle' ? m.last?.to : m.to;
+  const svg = svgPart(figure, 'svg', { viewBox: `0 0 400 ${m.phase === 'idle' ? 190 : 244}`, class: 'instruments quantum ' + m.phase, role: 'img',
+    'aria-label': [m.phase === 'travelling' ? say('In quantum from {from} to {to}', { from: placeName(m.from, m.system), to: m.to || say('a destination the game did not name') }) : null,
+      m.eta ? say('{t} to go', { t: m.eta }) : null, m.left].filter(Boolean).join(', ') || say('Quantum drive {state}', { state: m.drive }) });
+
+  // The two windows: where the jump began, where it goes.
+  // Two lines for a long name: "People's Service Station Theta" is the
+  // place most jumps in Nyx go, and cut to one line it lost the station.
+  const pane = (x, caption, name, sub, lit) => {
+    svgPart(svg, 'rect', { x, y: 4, width: 172, height: 72, rx: 3, class: 'cell window' + (lit ? ' lit' : '') });
+    svgPart(svg, 'text', { x: x + 10, y: 20, class: 'caption' + (lit ? ' lit' : '') }, caption);
+    const lines = wrapLabel(name, 19);
+    lines.forEach((line, i) => svgPart(svg, 'text', { x: x + 10, y: 40 + i * 17, class: 'mid' }, line));
+    if (sub && lines.length < 2) svgPart(svg, 'text', { x: x + 10, y: 66, class: 'scale' }, fitLabel(sub, 30));
+  };
+  const idle = m.phase === 'idle';
+  pane(0, idle ? say('LAST FROM') : say('FROM'), from === undefined ? '—' : placeName(from, idle ? null : m.system), !idle && m.from && m.system ? m.system : null, false);
+  pane(228, idle ? say('LAST TO') : say('TO'), to || (idle && !m.last ? '—' : say('Not named')), null, !idle);
+  svgPart(svg, 'path', { d: 'M184 40h26M203 33l7 7-7 7', class: 'needle' + (idle ? ' dim' : '') });
+
+  // The bar: the distance covered, the ship where that puts it.
+  const x0 = 14, x1 = 386, y = 112;
+  if (m.phase === 'aligning') {
+    [[say('SPOOL'), m.spool, 100], [say('CAL'), m.calibration, 128]].forEach(([label, p, at]) => {
+      svgPart(svg, 'text', { x: 0, y: at + 4, class: 'caption' }, label);
+      svgPart(svg, 'line', { x1: 60, y1: at, x2: 340, y2: at, class: 'track' });
+      if (p > 0) svgPart(svg, 'line', { x1: 60, y1: at, x2: 60 + 280 * p / 100, y2: at, class: 'arc' });
+      svgPart(svg, 'text', { x: 400, y: at + 5, class: 'mid', 'text-anchor': 'end' }, `${p}%`);
+    });
+  } else if (!idle) {
+    svgPart(svg, 'line', { x1: x0, y1: y, x2: x1, y2: y, class: 'track' + (m.phase === 'travelling' ? ' quantum' : '') });
+    const p = m.progress;
+    if (p != null) {
+      const x = x0 + (x1 - x0) * p;
+      if (p > 0) svgPart(svg, 'line', { x1: x0, y1: y, x2: x, y2: y, class: 'arc' });
+      svgPart(svg, 'path', { d: `M${x + 9} ${y}l-14 -8v16z`, class: 'craft' });
+      if (m.left) svgPart(svg, 'text', { x: Math.min(Math.max(x, 60), 340), y: y - 14, class: 'scale', 'text-anchor': 'middle' }, say('{d} left', { d: m.left }));
+    }
+    svgPart(svg, 'circle', { cx: x0, cy: y, r: 5, class: 'node' });
+    svgPart(svg, 'circle', { cx: x1, cy: y, r: 6, class: 'node next' });
+    if (m.total) svgPart(svg, 'text', { x: x1, y: y + 22, class: 'scale', 'text-anchor': 'end' }, m.total);
+    if (p != null) svgPart(svg, 'text', { x: x0, y: y + 22, class: 'scale' }, `${Math.round(p * 100)}%`);
+  }
+
+  // The clock, as large as the glass allows.
+  const [big, line] = m.phase === 'travelling' ? [m.eta || '—', m.eta ? say('ETA') : say('ETA NOT SENT')]
+    : m.phase === 'aligning' ? [say('ALIGNING'), say('Hold steady on the destination')]
+    : m.phase === 'arrived' ? [say('ARRIVED'), m.took ? say('Jump took {t}', { t: m.took }) : '']
+    : m.phase === 'stopped' ? [say('STOPPED SHORT'), m.took ? say('Out of quantum after {t}', { t: m.took }) : '']
+    : [say('QT {state}', { state: m.drive }), m.last ? say('No jump in progress') : say('No jump yet this session')];
+  svgPart(svg, 'text', { x: 200, y: idle ? 150 : 204, class: 'clock ' + m.phase, 'text-anchor': 'middle' }, big);
+  svgPart(svg, 'text', { x: 200, y: idle ? 176 : 232, class: 'caption' + (m.phase === 'travelling' ? ' lit' : ''), 'text-anchor': 'middle' }, line);
+}
 
 function drawCargoInstruments(figure, m) {
   const svg = svgPart(figure, 'svg', { viewBox: '0 0 400 124', class: 'instruments cargo', role: 'img',

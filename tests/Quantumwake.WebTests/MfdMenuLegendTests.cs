@@ -32,10 +32,11 @@ public class MfdMenuLegendTests
         var panel = new Panel();
         panel.Do("navigate('combat');");
 
-        Assert.Equal(3d, Keys(panel, "keys.length"));
-        Assert.Equal("SHIP,STORES,TARGET", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
+        // QUANTUM joined them in 1.4.65: four still fit the top row of five.
+        Assert.Equal(4d, Keys(panel, "keys.length"));
+        Assert.Equal("SHIP,STORES,TARGET,QUANTUM", Keys(panel, "keys.map(k => k.children.find(c => c.tagName === 'b').textContent).join(',')"));
         Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));
-        Assert.Equal("01,02,03", Keys(panel, "keys.map(k => k.children[0].textContent).join(',')"));
+        Assert.Equal("01,02,03,04", Keys(panel, "keys.map(k => k.children[0].textContent).join(',')"));
 
         panel.Do("navigate('home');");
         Assert.Equal(false, panel.Eval("__dom.node('#menu').className.includes('crowded')"));

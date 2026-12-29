@@ -585,7 +585,7 @@ public class MfdTests
     public void EveryPageIsReachableThroughADeepMenuAndHasAWayBack()
     {
         var e = Engine();
-        Assert.Equal(28, e.Evaluate("QwMfd.pageIds.length").AsNumber());
+        Assert.Equal(29, e.Evaluate("QwMfd.pageIds.length").AsNumber());
         Assert.True(e.Evaluate(
             // The four folded away in 1.3.62 keep their index and lead elsewhere.
             "QwMfd.pageIds.filter(id => !QwMfd.retired(id)).every(id => QwMfd.trail(id)[0] === 'home'"

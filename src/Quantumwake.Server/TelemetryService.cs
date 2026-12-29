@@ -73,6 +73,7 @@ public sealed class TelemetryService : BackgroundService
     private TelemetryFrame? _frame;
     private TrackedContract? _contract;
     private readonly TelemetryDowned _downed = new();
+    private readonly TelemetryQuantumLeg _quantum = new();
     private readonly TelemetryGuns _guns = new();
     private DateTimeOffset? _frameAt;
     private long _frames;
@@ -140,7 +141,7 @@ public sealed class TelemetryService : BackgroundService
             if (!settings.Enabled)
             {
                 Set(TelemetryLink.Off, null);
-                lock (_gate) { _frame = null; _frameAt = null; _downed.Clear(); }
+                lock (_gate) { _frame = null; _frameAt = null; _downed.Clear(); _quantum.Clear(); }
                 await Wait(Timeout.InfiniteTimeSpan, stopping);
                 continue;
             }
@@ -274,6 +275,7 @@ public sealed class TelemetryService : BackgroundService
             _frameAt = now;
             _frames++;
             _downed.See(frame, now);
+            _quantum.See(frame, now);
             if (now - _rateMark.At >= TimeSpan.FromSeconds(1))
             {
                 if (_rateMark.At != default)
@@ -369,6 +371,8 @@ public sealed class TelemetryService : BackgroundService
                 gunNames = _guns.Names(fresh ? _frame : null, itemName),
                 // Down, from the stream's ACTOR_DOWNED event held until it is over (1.2.141).
                 downedAt = fresh ? _downed.Since(now) : null,
+                // The jump in hand or the last one (1.4.65), for QUANTUM: where it began, which the stream never says.
+                quantumLeg = fresh ? _quantum.Now() : null,
                 game = new { running = SafeRunning() },
                 // on: both lines; serves: the one LIVE needs; mentions: anything
                 // to take out (1.2.116). The path is shown, so the pilot knows

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Quantumwake.Core.Telemetry;
+using Quantumwake.Data;
 
 namespace Quantumwake.Server;
 
@@ -84,4 +85,129 @@ public sealed class TelemetryDowned
     public DateTimeOffset? Since(DateTimeOffset now) => _at is { } at && now - at < HoldFor ? at : null;
 
     public void Clear() => _at = null;
+}
+
+/// <summary>
+/// The quantum jump in hand, or the last one (1.4.65), for the MFD's QUANTUM
+/// page: where it started, where it goes, how far it was and how it ended.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The stream says where the drive is going and how far and how long is left,
+/// fifteen times a second, but never where the jump began. Worse, once the
+/// ship is travelling the pilot's location shrinks to the system alone: on
+/// 2026-12-29 a jump from the Stanton Gateway read "Nyx System" five seconds
+/// in. So the start is the place last seen before the drive spooled, held
+/// from then on. A location of the system and its star only is open space,
+/// and is kept as no place rather than as the star.
+/// </para>
+/// <para>
+/// The distance at the start is the largest seen this jump, so a bar drawn
+/// from it starts at nothing however late the first figure arrives. One jump
+/// that evening, to the Nyx Gateway, came with no destination at all; the
+/// place the ship arrives at names it instead, once the location says where.
+/// A jump given up with more than <see cref="TelemetryWatch.ArrivalEtaSeconds"/>
+/// still to go stopped short, as one did at 04:17 with 138 s left.
+/// </para>
+/// </remarks>
+public sealed class TelemetryQuantumLeg
+{
+    /// <summary>How long a drive gone silent mid-jump is believed, before the jump is called over.</summary>
+    public static readonly TimeSpan LostAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>How soon after arriving the location may still name a jump that came unnamed: it took 2.5 s on 2026-12-29.</summary>
+    public static readonly TimeSpan NamedWithin = TimeSpan.FromSeconds(20);
+
+    /// <summary>A jump as the page draws it. Times are this PC's.</summary>
+    public sealed record Leg(
+        string? From, string? System, string? To, DateTimeOffset StartedAt,
+        DateTimeOffset? TravelledAt = null, double? StartMetres = null, double? StartEta = null,
+        DateTimeOffset? EndedAt = null, bool? Arrived = null);
+
+    private string? _place, _system;
+    private Leg? _leg, _before;
+    private double? _lastEta;
+    private DateTimeOffset _heardAt;
+
+    public void See(TelemetryFrame frame, DateTimeOffset now)
+    {
+        var travelling = _leg is { EndedAt: null };
+        if (frame.Sections.Contains("actor.state"))
+            Where(frame, travelling, now);
+
+        var state = frame.Text("vehicle.state.quantum_travel.state");
+        if (state is null)
+        {
+            // A frame without the drive is no news, unless the silence lasts.
+            if (travelling && now - _heardAt > LostAfter)
+            {
+                if (_leg!.TravelledAt is null) _leg = _before;
+                else End(now);
+            }
+            return;
+        }
+        _heardAt = now;
+        var to = frame.Text("vehicle.state.quantum_travel.destination.display_name");
+
+        if (state is "ALIGNING" or "TRAVELING")
+        {
+            if (!travelling)
+            {
+                _before = _leg;
+                _leg = new Leg(_place, _system, to, now);
+                _lastEta = null;
+            }
+            if (to is not null && _leg!.To != to) _leg = _leg with { To = to };
+            if (state != "TRAVELING") return;
+
+            var eta = Number(frame, "vehicle.state.quantum_travel.eta_seconds");
+            var left = Number(frame, "vehicle.state.quantum_travel.remaining_distance_m");
+            _leg = _leg! with
+            {
+                TravelledAt = _leg.TravelledAt ?? now,
+                StartMetres = left > 0 ? Math.Max(_leg.StartMetres ?? 0, left.Value) : _leg.StartMetres,
+                StartEta = eta > 0 ? Math.Max(_leg.StartEta ?? 0, eta.Value) : _leg.StartEta,
+            };
+            if (eta is not null) _lastEta = eta;
+            return;
+        }
+
+        if (!travelling) return;
+        // Lined up and let go without travelling is no jump at all: the
+        // last real one is still the last jump.
+        if (_leg!.TravelledAt is null) { _leg = _before; return; }
+        End(now);
+    }
+
+    /// <summary>The jump in hand, or the last one; null before the first.</summary>
+    public Leg? Now() => _leg;
+
+    public void Clear() { _leg = null; _before = null; _place = null; _system = null; _lastEta = null; }
+
+    private void End(DateTimeOffset now)
+    {
+        _leg = _leg! with { EndedAt = now, Arrived = _lastEta is <= TelemetryWatch.ArrivalEtaSeconds };
+        _lastEta = null;
+    }
+
+    private void Where(TelemetryFrame frame, bool travelling, DateTimeOffset now)
+    {
+        var names = new List<string>();
+        for (var h = 0; frame.Text($"actor.state.location.hierarchy[{h}].display_name") is { Length: > 0 } name; h++)
+            names.Add(name);
+        if (names.Count == 0) return;
+        // Held through the jump: the hierarchy shrinks to the system in flight.
+        if (travelling) return;
+        var system = names[0].EndsWith(" System", StringComparison.Ordinal) ? names[0][..^" System".Length] : names[0];
+        // System and star only: open space.
+        var place = names.Count > 2 ? names[^1] : null;
+        // A jump that came with no destination is named by where it ended,
+        // if the location says so soon after: later, the pilot has moved on.
+        if (_leg is { EndedAt: { } ended, To: null, Arrived: true } && now - ended <= NamedWithin && place is not null && place != _leg.From)
+            _leg = _leg with { To = place };
+        (_place, _system) = (place, system);
+    }
+
+    private static double? Number(TelemetryFrame frame, string path) =>
+        frame.Values.TryGetValue(path, out var v) ? v switch { float f => f, double d => d, _ => null } : null;
 }

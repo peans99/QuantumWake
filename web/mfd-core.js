@@ -92,9 +92,9 @@ window.QwMfd = (() => {
   const OSBS = 20, BUTTONS = 28;
   // Keep these indices stable for displays saved before menu navigation.
   const pageIds = ['nav', 'task', 'act', 'cargo', 'contract', 'status', 'feed', 'crew', 'money', 'list',
-    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
+    'ship', 'here', 'ledger', 'mine', 'map', 'services', 'log', 'server', 'event', 'target', 'calls', 'charge', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles', 'quantum'];
   const pages = ['NAV', 'TASK', 'ACT', 'CARGO', 'CONTRACT', 'STATUS', 'FEED', 'CREW', 'MONEY', 'LIST',
-    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'WEAPONS', 'LOADOUT', 'MISSILES'];
+    'SHIP', 'HERE', 'LEDGER', 'MINE', 'MAP', 'SERVICES', 'LOG', 'SERVER', 'EVENT', 'TARGET', 'CALLS', 'CHARGE', 'FLIGHT', 'POWER', 'SHIELDS', 'WEAPONS', 'LOADOUT', 'MISSILES', 'QUANTUM'];
 
   /* One vocabulary for the display, the setup editor and the stored profile.
      Ids rather than page numbers in the file: a profile saved today still
@@ -132,6 +132,8 @@ window.QwMfd = (() => {
       icon: 'M12 2.5c.9 0 1.4 1.2 1.4 2.6V9l6.6 4v1.8l-6.6-2v3.6l2.1 1.6V20L12 19l-3.5 1v-2l2.1-1.6v-3.6l-6.6 2V13l6.6-4V5.1c0-1.4.5-2.6 1.4-2.6zM5 9.5v3M19 9.5v3' },
     { id: 'missiles', label: 'Page · Missiles', caption: 'MSL', short: 'MSL',
       icon: 'M4 20 15.5 8.5M15.5 8.5l2-5 3 3-5 2zM6.5 17.5l-3-1M6.5 17.5l1 3M10 14l-2.5-.8M10 14l.8 2.5' },
+    { id: 'quantum', label: 'Page · Quantum travel', caption: 'QUANTUM', short: 'QT',
+      icon: 'M3 12h3M18 12h3M6.5 12a1.6 1.6 0 1 0 .1 0M17.5 12a1.6 1.6 0 1 0 .1 0M9 12h6M13 9.5l2.5 2.5-2.5 2.5' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
       icon: 'M12 3a9 9 0 1 0 .1 0M12 7.5v.5M12 11v6' },
     { id: 'feed', label: 'Page · Feed', caption: 'FEED', short: 'FEED',
@@ -227,7 +229,8 @@ window.QwMfd = (() => {
           children: ['fly', 'power', 'shields'] },
         { id: 'stores', title: 'Stores', caption: 'STORES', short: 'STRS', icon: 'weapons', hint: 'Guns, where they sit, and the missiles',
           children: ['weapons', 'loadout', 'missiles'] },
-        'target'] },
+        // QUANTUM (1.4.65): the jump from where it began to where it goes, timed.
+        'target', 'quantum'] },
     // The map, since Live's crosshair beside it would make two of a kind.
     { id: 'flight', title: 'Travel', short: 'TRVL', icon: 'map', hint: 'Where you are, where to go, and what you fly',
       children: ['nav', 'map', 'services', 'ship', 'here'] },
@@ -241,7 +244,7 @@ window.QwMfd = (() => {
   const titles = { home: 'Cockpit', nav: 'Navigation', task: 'Mission', act: 'Plan',
     cargo: 'Cargo & trade', contract: 'Contract', status: 'Session', feed: 'Activity', crew: 'Crew',
     money: 'Earnings', list: 'Shopping', ship: 'Ship', here: 'Local intel', ledger: 'Ledger', mine: 'Mining', map: 'System map', services: 'Nearest services', log: 'Log', event: 'Event progress',
-    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons', loadout: 'Loadout', missiles: 'Missiles' };
+    server: 'Server', target: 'Target', calls: 'Callouts', charge: 'Fracture charge', fly: 'Flight systems', power: 'Power', shields: 'Shields', weapons: 'Weapons', loadout: 'Loadout', missiles: 'Missiles', quantum: 'Quantum travel' };
   const menuNodes = {}, leafParents = {};
   function indexMenu(nodes, parentId = 'home') {
     for (const node of nodes) {
@@ -323,6 +326,8 @@ window.QwMfd = (() => {
     ['spaceship_defensive/v_shield_raise_level_up', 'Shields · raise the top face', 'TOP', 'TOP', 'M4 20h16M12 16V4M6 10l6-6 6 6'],
     ['spaceship_defensive/v_shield_raise_level_down', 'Shields · raise the bottom face', 'BOTTOM', 'BTM', 'M4 4h16M12 8v12M6 14l6 6 6-6'],
     ['spaceship_general/v_toggle_all_doors', 'Ship · open or close all doors', 'DOORS', 'DOOR', 'M4 22V3h16v19M9 22V7l11-4M13 14v3'],
+    // QUANTUM's own button (1.4.65): quantum mode, the step before the jump.
+    ['spaceship_quantum/v_toggle_qdrive_engagement', 'Quantum · quantum mode on or off', 'QT MODE', 'QT', 'M3 12h3M18 12h3M6.5 12a1.6 1.6 0 1 0 .1 0M17.5 12a1.6 1.6 0 1 0 .1 0M9 12h6M13 9.5l2.5 2.5-2.5 2.5'],
     ['spaceship_general/v_toggle_all_doorlocks', 'Ship · lock or unlock all doors', 'LOCKS', 'LOCK', 'M4 10h16v12H4zM8 10V6a4 4 0 0 1 8 0v4'],
     ['spaceship_general/v_open_all_doors', 'Ship · open all doors', 'OPEN', 'OPEN', 'M4 22V3h16v19M9 22V7l11-4'],
     ['spaceship_general/v_close_all_doors', 'Ship · close all doors', 'CLOSE', 'CLSE', 'M4 22V3h16v19M8 12h8'],
@@ -390,6 +395,8 @@ window.QwMfd = (() => {
       g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
     loadout: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
       g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+    // QUANTUM (1.4.65): quantum mode on and off, beside the jump it starts.
+    quantum: [g('spaceship_quantum/v_toggle_qdrive_engagement'), null, null, null, null],
     // Each face on the side it raises, front over back: left and right sit level.
     shields: [g('spaceship_defensive/v_shield_raise_level_forward'), g('spaceship_defensive/v_shield_raise_level_left'),
       g('spaceship_defensive/v_shield_raise_level_back'), null, null],
@@ -877,7 +884,7 @@ window.QwMfd = (() => {
      something the pilot can fix in Settings. A menu has one only when every
      page in it is live (Live, not Resources for its one Fracture charge
      page), and is lit when any of them is. */
-  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', target: 'screen', charge: 'screen' };
+  const feedPages = { fly: 'telemetry', power: 'telemetry', shields: 'telemetry', weapons: 'telemetry', loadout: 'telemetry', missiles: 'telemetry', quantum: 'telemetry', target: 'screen', charge: 'screen' };
   function feedHealth(kind, reading, receivedAt, now) {
     if (!reading) return 'waiting';
     const elapsed = receivedAt == null ? 0 : Math.max(0, now - receivedAt);
@@ -1351,15 +1358,67 @@ window.QwMfd = (() => {
       distance: left > 0 ? distanceText(left) : null,
     };
   }
+  /* QUANTUM (1.4.65): one jump, from where it began to where it goes, with
+     its clock large. The stream gives the drive's state, destination, ETA and
+     distance left fifteen times a second; where the jump began, and how far
+     it was, the server keeps (TelemetryQuantumLeg), because in flight the
+     location shrinks to the system. The bar is the distance covered, not the
+     time: the drive slows at both ends, so time would run ahead of the ship. */
+  const QT_SWITCH_FROM = 10, QT_ARRIVED_SHOW = 8000;
+  const legEnded = (leg, now) => leg?.endedAt ? now - Date.parse(leg.endedAt) : null;
+  function quantumPage(v, leg, now) {
+    const q = 'vehicle.state.quantum_travel.';
+    const state = v[q + 'state'];
+    const live = state === 'ALIGNING' || state === 'TRAVELING';
+    const ended = legEnded(leg, now);
+    const phase = live ? (state === 'ALIGNING' ? 'aligning' : 'travelling')
+      : leg && ended !== null && ended < QT_ARRIVED_SHOW ? (leg.arrived ? 'arrived' : 'stopped') : 'idle';
+    const eta = Number(v[q + 'eta_seconds']), left = Number(v[q + 'remaining_distance_m']);
+    const total = Number(leg?.startMetres);
+    const ours = leg && (live ? !leg.endedAt : phase !== 'idle');
+    const progress = phase === 'travelling' && total > 0 && left >= 0 ? Math.max(0, Math.min(1, 1 - left / total))
+      // Stopped short has no last distance to set against the whole: no bar.
+      : phase === 'arrived' ? 1 : null;
+    return {
+      kind: 'quantum', phase,
+      drive: say(QT_DRIVE[state] || 'OFF'),
+      from: ours ? leg.from || null : null,
+      system: (ours ? leg.system : null) || null,
+      to: (live ? v[q + 'destination.display_name'] : null) || (ours ? leg.to : null) || null,
+      progress,
+      eta: phase === 'travelling' && eta > 0 ? clockText(eta) : null,
+      left: phase === 'travelling' && left > 0 ? distanceText(left) : null,
+      total: ours && total > 0 ? distanceText(total) : null,
+      took: phase === 'arrived' || phase === 'stopped' ? clockText(Math.max(0, (Date.parse(leg.endedAt) - Date.parse(leg.travelledAt || leg.startedAt)) / 1000)) : null,
+      spool: Math.round(Math.max(0, Math.min(1, Number(v[q + 'spool_ratio']) || 0)) * 100),
+      calibration: Math.round(Math.max(0, Math.min(1, Number(v[q + 'calibration_ratio']) || 0)) * 100),
+      // The last jump, for a page opened between jumps.
+      last: phase === 'idle' && leg?.endedAt ? { from: leg.from || null, to: leg.to || null, arrived: !!leg.arrived, at: leg.endedAt } : null,
+    };
+  }
+  /* Follow the action's quantum reason (1.4.65): a jump long enough to read,
+     and its arrival for QT_ARRIVED_SHOW after. A two-second hop across a
+     station's pad would turn the page and back before it could be read. */
+  const quantumWanted = (t, now = Date.now()) => {
+    const v = inShip(t);
+    if (!v) return null;
+    const leg = t.quantumLeg;
+    if (v['vehicle.state.quantum_travel.state'] === 'TRAVELING') {
+      const longest = Math.max(Number(leg?.startEta) || 0, Number(v['vehicle.state.quantum_travel.eta_seconds']) || 0);
+      return longest >= QT_SWITCH_FROM ? 'quantum' : null;
+    }
+    const ended = legEnded(leg, now);
+    return ended !== null && ended < QT_ARRIVED_SHOW && Number(leg.startEta) >= QT_SWITCH_FROM ? 'quantum' : null;
+  };
   // CrimeStat as the stream counts it; proto3 leaves a clean record out.
   const crimeStat = v => Number(v['actor.state.crime_stat']) || 0;
-  function instrument(screen, t, weaponNames = null, flight = null) {
+  function instrument(screen, t, weaponNames = null, flight = null, now = Date.now()) {
     /* SHIELDS (1.2.106) is the ship with its six faces, drawn from what the
        page pressed: the game sends whether the shields have power, never how
        the faces stand. Its buttons work without telemetry, so the picture
        does too, with the shields' power left unsaid. */
     if (screen === 'shields') return shieldsModel(t?.enabled && t.link === 'streaming' ? inShip(t) : null);
-    if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons' && screen !== 'loadout' && screen !== 'missiles') return null;
+    if (screen !== 'fly' && screen !== 'power' && screen !== 'weapons' && screen !== 'loadout' && screen !== 'missiles' && screen !== 'quantum') return null;
     // A build without telemetry (1.2.112) is a page of switches: no
     // instrument to wait for, and no Settings switch to send the pilot to.
     if (t?.available === false) return { message: say('The buttons around this page press these switches in the game.') };
@@ -1372,6 +1431,7 @@ window.QwMfd = (() => {
     const v = inShip(t);
     if (!v) return { message: say('Not in a ship.') };
     const has = k => v[k] !== undefined;
+    if (screen === 'quantum') return quantumPage(v, t.quantumLeg, now);
     if (screen === 'weapons') return weaponsModel(v, weaponNames);
     if (screen === 'loadout' || screen === 'missiles')
       return { ...weaponsModel(v, weaponNames), kind: 'loadout', show: screen === 'missiles' ? 'missiles' : 'guns', ship: String(v['vehicle.state.class_name']) };
@@ -1650,6 +1710,9 @@ window.QwMfd = (() => {
       // The worst lit lamp with the warnings (1.4.16): PROXIMITY used to be one of them.
       case 'flight': return join([m.status, m.tiles?.[0] && `${m.tiles[0].value} m/s`, ...(m.modes || []), ...(m.warnings || []), m.alerts?.lit?.[0]?.name]);
       case 'body': return join([m.status, ...(m.warnings || [])]);
+      case 'quantum': return m.phase === 'travelling' ? join([m.to ? '→ ' + m.to : null, m.eta])
+        : m.phase === 'aligning' ? join([say('ALIGNING'), say('CAL {p}%', { p: m.calibration })])
+        : say('QT {state}', { state: m.drive });
       case 'power': return join([m.hull && say('HULL {value}', { value: m.hull.text }),
         m.off || say('All systems on')]);
       case 'shields': return m.level ? say('SHIELDS {value}', { value: m.level.text })
@@ -1922,10 +1985,15 @@ window.QwMfd = (() => {
     body: { tick: 'foot', arm: 5000, gone: 0, page: 'fly' },
     // Down (1.2.141) is danger, so the fight's tick: it turns the page at once.
     downed: { tick: 'fight', arm: 0, gone: 0, page: 'fly' },
+    // Quantum travel (1.4.65) holds the page through ARRIVED itself
+    // (quantumWanted), so it gives it back the moment it lets go.
+    quantum: { tick: 'quantum', arm: 1000, gone: 0 },
   };
   const reasonPage = want => FOLLOW_REASONS[want]?.page || want;
-  const FOLLOW_TICKS = ['fight', 'landing', 'mining', 'foot'];
-  const FOLLOW_SWITCH_DEFAULT = ['fight'];
+  const FOLLOW_TICKS = ['fight', 'landing', 'mining', 'foot', 'quantum'];
+  // Quantum by default (1.4.65): asked for by name, and it turns the frame
+  // that does not follow the fight, so the two never pull at one glass.
+  const FOLLOW_SWITCH_DEFAULT = ['fight', 'quantum'];
   const followSwitches = list => Array.isArray(list) ? FOLLOW_TICKS.filter(t => list.includes(t)) : FOLLOW_SWITCH_DEFAULT.slice();
 
   /* auto: the page the fight or the rock chose; back: where it came from;
@@ -2011,7 +2079,7 @@ window.QwMfd = (() => {
      window, in the words the ticks use, and the one figure that says a
      setting is wrong - turns the pilot pressed away from within ten seconds.
      Null with nothing kept, so the page shows nothing rather than zeros. */
-  const FOLLOW_WORDS = { fight: 'fight', landing: 'landing', mining: 'mining charge', foot: 'on foot' };
+  const FOLLOW_WORDS = { fight: 'fight', landing: 'landing', mining: 'mining charge', foot: 'on foot', quantum: 'quantum travel' };
   function followRecordText(summary) {
     const reasons = summary?.reasons || [];
     if (!reasons.length) return null;
@@ -2065,7 +2133,7 @@ window.QwMfd = (() => {
      readings stay in sight (1.2.30). A recorded fight with a line every four
      or five seconds kept the full card up from the lock to the kill, so the
      hull, range and speed the Target page exists for were never seen. */
-  const CALLOUT_STRIP_PAGES = ['target', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles'];
+  const CALLOUT_STRIP_PAGES = ['target', 'mine', 'fly', 'power', 'shields', 'weapons', 'loadout', 'missiles', 'quantum'];
   const calloutStrip = screen => CALLOUT_STRIP_PAGES.includes(screen);
 
   const panelRole = panel => panel === 'right'
@@ -2188,7 +2256,7 @@ window.QwMfd = (() => {
       : !briefing ? [['FLIGHT PLAN', say('Loading your tracked plan…')]] : null;
     switch (pageIds[page]) {
       // Drawn as an instrument instead (instrument() above).
-      case 'fly': case 'power': case 'shields': case 'weapons': case 'loadout': case 'missiles': return [];
+      case 'fly': case 'power': case 'shields': case 'weapons': case 'loadout': case 'missiles': case 'quantum': return [];
       /* Where you are going, then where you are. A nav page exists for the
          first of those and it had been sitting third - below the plan, under
          the map, off the bottom of a 480 px panel that left 53 pixels of
@@ -2781,7 +2849,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { quantumWanted, QT_SWITCH_FROM, QT_ARRIVED_SHOW, motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,
