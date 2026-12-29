@@ -10627,3 +10627,12 @@ body.overlay.glance .overlay-strip {
 .telemetry-logbook-list .logbook-stream .value { color: var(--cyan); }
 @media (max-width: 560px) { .telemetry-logbook-list li { grid-template-columns: 1fr; gap: 0; } }
 
+
+/* 1.4.64: belts, estimated spots, and the pilot's own marks on the system map. */
+.map-band { fill: none; stroke: rgba(150, 172, 194, .09); pointer-events: none; }
+.map-band-label { fill: #7796b0; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.map-estimate { fill: none; stroke: #ffab3d; stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; pointer-events: none; }
+.map-point-mark { fill: #ffd166; stroke: #08131b; }
+.map-point-label { fill: #ffd166; }
+.map-fix-mark { fill: none; stroke: #4fd48a; }
+.map-fix-label { fill: #4fd48a; letter-spacing: .08em; }

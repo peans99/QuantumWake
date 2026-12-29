@@ -35004,6 +35004,19 @@ async function loadAtlas() {
   ]);
   atlas = data.nodes || [];
   bodyPositions = data.positions || {};
+  // Where each place itself sits, its belts, and how far out the rest lie
+  // (1.4.64). "places" is null on a dataset fetched before 1.4.64.
+  mapPlaces = data.places ?? null;
+  mapBands = data.bands || {};
+  mapSpread = data.spread || {};
+  // The pilot's own marks and last copied location, drawn where they are.
+  // Optional: the map stands without them.
+  const [points, here] = await Promise.all([
+    getJson('/api/screen/pins').catch(() => []),
+    getJson('/api/screen/pins/nearest').catch(() => null),
+  ]);
+  mapPoints = Array.isArray(points) ? points : [];
+  mapLastFix = here?.from || null;
   mapServicesByPlace.clear();
   for (const place of servicePlaces)
     mapServicesByPlace.set(place.placeId, place.services || []);
@@ -35022,6 +35035,140 @@ async function loadAtlas() {
 
 /** Real body coordinates per system, when the community dataset supplies them. */
 let bodyPositions = {};
+
+/** Per system, place name → {x, y} where the starmap puts it at one spot (1.4.64); null on an older dataset. */
+let mapPlaces = null;
+/** Per system, its asteroid belts as {name, inner, outer} in metres from the star. */
+let mapBands = {};
+/** Per system, place name → [nearest, farthest] from the star, for places with no one spot. */
+let mapSpread = {};
+/** The pilot's Points, and where they last copied a location. */
+let mapPoints = [];
+let mapLastFix = null;
+
+const byName = (table, name) => {
+  if (!table || !name) return null;
+  const key = Object.keys(table).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key ? table[key] : null;
+};
+
+/**
+ * How far a system's disc reaches, in metres: its farthest body or belt
+ * (1.4.64). Planets alone set it before, and Nyx's Keeger Belt at 48 Gm lies
+ * far beyond its one planet. Places do not set it: Pyro's jump point sits so
+ * far out that scaling to it squeezed every planet against the star.
+ */
+function systemReach(system) {
+  const key = system.toLowerCase();
+  return Math.max(1,
+    ...Object.values(bodyPositions[key] || {}).map((b) => Math.hypot(b.x, b.y)),
+    ...(mapBands[key] || []).map((b) => b.outer));
+}
+
+/** How far past the disc's edge something is drawn before it is held at the edge instead. */
+const EDGE = 1.12;
+
+/**
+ * A real coordinate on a system's disc, by the same rule the bodies are laid
+ * out with. Anything farther out than the disc is held just past its edge on
+ * its true bearing, and says so: `beyond` is its true distance in metres.
+ */
+function realPoint(system, centre, x, y) {
+  const orbit = centre.orbit * (isDetailed() ? 1.6 : 1);
+  const metres = Math.hypot(x, y);
+  const raw = metres / systemReach(system);
+  const fraction = Math.min(raw, EDGE);
+  const radius = orbit * (mapMode() === 'system' ? fraction : 0.3 + 0.7 * Math.sqrt(fraction));
+  const angle = Math.atan2(y, x);
+  return { x: centre.x + Math.cos(angle) * radius, y: centre.y + Math.sin(angle) * radius, radius, beyond: raw > EDGE ? metres : null };
+}
+
+/**
+ * A stable bearing for a place whose spot is not known, from its name, so it
+ * does not jump between draws and two of a family do not stack.
+ */
+function nameAngle(name) {
+  // FNV-1a, then mixed: names that differ only in their last digit - "QV
+  // Extraction Station 006" and "...029" - must land far apart, and a plain
+  // rolling hash put all five within a degree.
+  let h = 0x811c9dc5;
+  for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return ((h >>> 0) % 3600) / 3600 * Math.PI * 2;
+}
+
+/**
+ * A belt as a band round its star (1.4.64). Drawn at least a few units wide:
+ * the Glaciem Ring is five thousand kilometres across at fifteen gigametres,
+ * which on a whole-system disc is a hairline.
+ */
+function drawBand(layer, system, centre, band) {
+  const inner = realPoint(system, centre, band.inner, 0).radius;
+  const outer = realPoint(system, centre, band.outer, 0).radius;
+  const width = Math.max(10, outer - inner);
+  const r = (inner + outer) / 2;
+  layer.append(svgEl('circle', { cx: centre.x, cy: centre.y, r, class: 'map-band', 'stroke-width': width }));
+  if (!band.name) return;
+  const at = -Math.PI * 0.62;
+  const size = labelSize(1.05);
+  const label = svgEl('text', {
+    x: centre.x + Math.cos(at) * (r + width / 2 + size), y: centre.y + Math.sin(at) * (r + width / 2 + size),
+    'text-anchor': 'middle', class: 'map-label map-band-label', style: `font-size:${size}px`,
+  });
+  label.textContent = band.name;
+  layer.append(label);
+}
+
+/**
+ * The pilot's Points and their last /showlocation, at their exact place
+ * (1.4.64). Their coordinates are the game's own, star at the origin, so they
+ * go where the starmap's places go. A point with no system cannot be placed -
+ * the same numbers mean different spots in each system - and is left off.
+ */
+function drawPointsOnMap(map, only = null) {
+  const zoom = view.w / HOME_VIEW.w;
+  for (const [system, centre] of Object.entries(SYSTEM_LAYOUT)) {
+    // One system on screen: another's points would land on top of it, since
+    // every system's coordinates start from its own star.
+    if (only && system !== only) continue;
+    const same = (s) => s && s.toLowerCase() === system.toLowerCase();
+    for (const pin of mapPoints.filter((p) => same(p.system))) {
+      const at = realPoint(system, centre, pin.x, pin.y);
+      const size = 5.5 * zoom;
+      const group = svgEl('g', { class: 'map-point' });
+      group.append(svgEl('rect', {
+        x: at.x - size, y: at.y - size, width: size * 2, height: size * 2,
+        transform: `rotate(45 ${at.x} ${at.y})`, class: 'map-point-mark', 'stroke-width': zoom,
+      }));
+      const label = svgEl('text', {
+        x: at.x + size + 5 * zoom, y: at.y + size * 0.4, class: 'map-label map-point-label', style: `font-size:${labelSize(0.85)}px`,
+      });
+      label.textContent = pin.label || tx('Point');
+      group.append(label);
+      const title = svgEl('title');
+      title.textContent = [pin.label, pin.category, pin.note].filter(Boolean).join(' · ');
+      group.append(title);
+      map.append(group);
+    }
+    if (mapLastFix && same(mapLastFix.system)) {
+      const at = realPoint(system, centre, mapLastFix.x, mapLastFix.y);
+      const arm = 9 * zoom;
+      const group = svgEl('g', { class: 'map-point map-fix' });
+      group.append(svgEl('path', {
+        d: `M${at.x - arm} ${at.y}H${at.x + arm}M${at.x} ${at.y - arm}V${at.y + arm}`, class: 'map-fix-mark', 'stroke-width': 1.4 * zoom,
+      }));
+      group.append(svgEl('circle', { cx: at.x, cy: at.y, r: arm * 0.55, class: 'map-fix-mark', 'stroke-width': zoom }));
+      const label = svgEl('text', {
+        x: at.x + arm + 4 * zoom, y: at.y - arm, class: 'map-label map-fix-label', style: `font-size:${labelSize(0.8)}px`,
+      });
+      label.textContent = tx('LAST /SHOWLOCATION · {time}', { time: shortTimeOf(mapLastFix.at) });
+      group.append(label);
+      map.append(group);
+    }
+  }
+}
 
 /**
  * Where each of a system's bodies sits on its disc.
@@ -35056,17 +35203,22 @@ function bodyLayout(system, present, centre, sizeOf) {
   if (!present.some((name) => lookup(name))) {
     present.forEach((bodyName, index) => {
       const angle = (index / Math.max(1, present.length)) * Math.PI * 2 - Math.PI / 2;
+      // With place positions (1.4.64) what is left here has none: kept off the
+      // disc, below and to the right, so it is not read as sitting in a belt.
+      const parked = mapPlaces ? Math.PI / 3 + index * (Math.PI / 2.5) : angle;
+      const out = mapPlaces ? orbit * 1.45 : orbit;
       placements.set(bodyName, {
-        x: centre.x + Math.cos(angle) * orbit,
-        y: centre.y + Math.sin(angle) * orbit,
-        angle, positioned: false,
+        angle: parked,
+        x: centre.x + Math.cos(parked) * out,
+        y: centre.y + Math.sin(parked) * out,
+        positioned: false,
         from: { x: centre.x, y: centre.y },
       });
     });
     return placements;
   }
 
-  const maxR = Math.max(1, ...Object.values(real).map((b) => Math.hypot(b.x, b.y)));
+  const maxR = systemReach(system);
 
   // Bodies within 6% of the system's radius of each other are one group: a
   // planet and its moons. First member in orbit order is the planet.
@@ -35083,6 +35235,18 @@ function bodyLayout(system, present, centre, sizeOf) {
     }
 
     groups.push({ members: [bodyName], pos });
+  }
+
+  // Uncharted bodies start in the widest empty arc between the charted ones
+  // (1.4.64): a fixed bearing put Stanton's heap on top of microTech.
+  const charted = groups.filter((g) => g.pos).map((g) => Math.atan2(g.pos.y, g.pos.x)).sort((a, b) => a - b);
+  let parkFrom = Math.PI / 3;
+  if (mapPlaces && charted.length > 1) {
+    let widest = -1;
+    charted.forEach((a, i) => {
+      const next = i + 1 < charted.length ? charted[i + 1] : charted[0] + Math.PI * 2;
+      if (next - a > widest) { widest = next - a; parkFrom = a + widest / 2; }
+    });
   }
 
   for (const group of groups) {
@@ -35102,9 +35266,12 @@ function bodyLayout(system, present, centre, sizeOf) {
     } else {
       // No coordinates for this body — park it on the outer ring, stepping
       // around so uncharted bodies do not stack on one another.
-      angle = Math.PI / 3 + (orphanIndex++) * (Math.PI / 2.5);
-      gx = centre.x + Math.cos(angle) * orbit * 1.1;
-      gy = centre.y + Math.sin(angle) * orbit * 1.1;
+      angle = parkFrom + (orphanIndex++) * (Math.PI / 2.5);
+      // Past the outermost orbit, so the heap is not read as sitting on a
+      // planet: in Stanton it landed on microTech's own cluster.
+      const out = orbit * (mapPlaces ? 1.3 : 1.1);
+      gx = centre.x + Math.cos(angle) * out;
+      gy = centre.y + Math.sin(angle) * out;
     }
 
     group.members.forEach((bodyName, index) => {
@@ -39205,6 +39372,16 @@ function showMapTip(location) {
   tip.append(el('span', null, location.visits > 0
     ? txn(location.visits, '{count} visit', '{count} visits')
     : tx('never visited')));
+  if (location.beyond) {
+    tip.append(el('span', 'muted', tx('Drawn at the edge of the map: it is {gm} Gm from {star}, past the last planet.',
+      { gm: (location.beyond.metres / 1e9).toFixed(1), star: location.beyond.star })));
+  }
+  if (location.estimate) {
+    const [near, far] = location.estimate.range.map((m) => (m / 1e9).toFixed(1));
+    tip.append(el('span', 'muted warn', near === far
+      ? tx('Position estimated: {near} Gm from {star}; the game data does not say where on that circle.', { near, star: location.estimate.star })
+      : tx('Position estimated: between {near} and {far} Gm from {star}; the game data does not say which.', { near, far, star: location.estimate.star })));
+  }
 
   // In shaded commodity mode, the number behind this node's colour.
   const shade = nodeShade.get(location.rawId);
@@ -39848,7 +40025,10 @@ function drawMap() {
     else if (mapServiceFilter)
       count.textContent = txn(locations.length, '{count} {filter} location shown', '{count} {filter} locations shown', { filter: serviceWord });
     else if (mapMode() === 'system')
-      count.textContent = tx('{count} shown in {system} · {seen} of {total} visited', { count: locations.length, system: selectedSystem, seen, total: atlas.length });
+      count.textContent = tx('{count} shown in {system} · {seen} of {total} visited', { count: locations.length, system: selectedSystem, seen, total: atlas.length })
+        // A dataset from before 1.4.64 has no place positions, and the
+        // stations with no planet stay in one heap until it is refreshed.
+        + (mapPlaces ? '' : ` · ${tx('refresh the community data in Settings to place stations where they are')}`);
     else count.textContent = tx('{count} shown · {seen} of {total} visited', { count: locations.length, seen, total: atlas.length });
   }
 
@@ -40003,6 +40183,31 @@ function drawMap() {
     if (system === 'other') continue;
 
     const centre = SYSTEM_LAYOUT[system];
+
+    // A place on no body the map can position - Nyx's stations, a gateway, a
+    // belt's outposts - goes where the starmap puts it (1.4.64), or in the
+    // range it gives when it names no one spot, rather than in a heap with
+    // every other such place. Sites on a planet stay with the planet.
+    const loose = [];
+    if (mapPlaces) {
+      const bodyKnown = (name) => {
+        const pos = byName(bodyPositions[system.toLowerCase()], name);
+        return Boolean(pos && (pos.x || pos.y));
+      };
+      for (const bodyName of [...bodies.keys()]) {
+        if (bodyName !== '—' && bodyKnown(bodyName)) continue;
+        const kept = [];
+        for (const site of bodies.get(bodyName)) {
+          const at = byName(mapPlaces[system.toLowerCase()], site.name);
+          const range = at ? null : byName(mapSpread[system.toLowerCase()], site.name);
+          if (at || range) loose.push({ site, at, range }); else kept.push(site);
+        }
+        if (kept.length) bodies.set(bodyName, kept); else bodies.delete(bodyName);
+      }
+    }
+
+    for (const band of mapBands[system.toLowerCase()] || []) drawBand(bodyLayer, system, centre, band);
+
     const order = SYSTEMS[system] || [];
     const present = [...bodies.keys()].sort((a, b) => {
       const ia = order.indexOf(a);
@@ -40033,10 +40238,13 @@ function drawMap() {
       const bx = place.x;
       const by = place.y;
 
-      map.append(svgEl('line', {
-        x1: place.from.x, y1: place.from.y, x2: bx, y2: by,
-        stroke: 'rgba(150,172,194,.13)', 'stroke-width': '1',
-      }));
+      // No spoke to the heap of places with no position: it has no bearing.
+      if (!(bodyName === '—' && mapPlaces)) {
+        map.append(svgEl('line', {
+          x1: place.from.x, y1: place.from.y, x2: bx, y2: by,
+          stroke: 'rgba(150,172,194,.13)', 'stroke-width': '1',
+        }));
+      }
 
       const sites = bodies.get(bodyName);
       const reach = clusterRadius(sites.length);
@@ -40056,7 +40264,7 @@ function drawMap() {
         'text-anchor': 'middle', class: 'map-label',
         style: `fill:${!place.positioned && mapMode() === 'system' ? '#ffab3d' : '#7796b0'};font-size:${bodyLabelSize}px;letter-spacing:.14em;text-transform:uppercase`,
       });
-      bodyLabel.textContent = bodyName === '—' ? ''
+      bodyLabel.textContent = bodyName === '—' ? (mapPlaces ? tx('position unknown') : '')
         : `${bodyName}${!place.positioned && mapMode() === 'system' ? ` · ${tx('position unavailable')}` : ''}`;
       map.append(bodyLabel);
 
@@ -40138,6 +40346,20 @@ function drawMap() {
         drawNode(map, spot.x, spot.y, site, radiusFor(site.visits), { x: bx, y: by }, nearest / 2);
       });
     });
+
+    for (const { site, at, range } of loose) {
+      const middle = range ? (range[0] + range[1]) / 2 : 0;
+      const bearing = range ? nameAngle(site.name) : 0;
+      const point = at ? realPoint(system, centre, at.x, at.y)
+        : realPoint(system, centre, Math.cos(bearing) * middle, Math.sin(bearing) * middle);
+      const radius = radiusFor(site.visits);
+      // An estimate wears a dashed ring and says so in its tip.
+      if (range) map.append(svgEl('circle', { cx: point.x, cy: point.y, r: radius + 4, class: 'map-estimate' }));
+      const noted = range || point.beyond
+        ? { ...site, estimate: range ? { range, star: system } : null, beyond: point.beyond ? { metres: point.beyond, star: system } : null }
+        : site;
+      drawNode(map, point.x, point.y, noted, radius);
+    }
   }
 
   // Anything the resolver could not place: shown below the systems, never
@@ -40159,6 +40381,7 @@ function drawMap() {
   drawLegend(locations);
   applyView();
   drawHere();
+  drawPointsOnMap(map, mapMode() === 'system' ? selectedSystem || null : null);
   drawTravel();
   drawTripPath();
   fitToHighlights(term || null);

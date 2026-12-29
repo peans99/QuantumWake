@@ -72,6 +72,30 @@ public sealed record ShipSlot(
 public sealed record BodyPosition(double X, double Y);
 
 /// <summary>
+/// Where a place in space sits, star at the origin, in metres (1.4.64): a
+/// station, a gateway, a beacon - anything the starmap names once, at one spot.
+/// </summary>
+public sealed record PlacePosition(double X, double Y, double Z);
+
+/// <summary>
+/// An asteroid ring or belt round a star (1.4.64), as radii in metres from it.
+/// </summary>
+/// <param name="Name">The starmap's own name for it - Glaciem Ring - or null when none is placed inside it.</param>
+public sealed record AsteroidBand(string? Name, double Inner, double Outer);
+
+/// <summary>Per system, the places the starmap puts at one spot each, and its belts (1.4.64).</summary>
+/// <param name="Spread">
+/// Names - and families, a name without its last word - to how far from the
+/// star their entries lie, nearest and farthest, in metres. The starmap has
+/// forty "QV Extraction Station" and nothing to tell which is 006, but all
+/// forty are between 18.7 and 37.1 Gm from Nyx: that much is known.
+/// </param>
+public sealed record PlacesDigest(
+    Dictionary<string, Dictionary<string, PlacePosition>> Places,
+    Dictionary<string, List<AsteroidBand>> Bands,
+    Dictionary<string, Dictionary<string, double[]>>? Spread = null);
+
+/// <summary>
 /// One resource spawning at one named location: the game's own deposit tables.
 /// </summary>
 /// <param name="Resource">The material or thing ("Quartz", "Amiant Pod", a derelict hull).</param>
@@ -189,6 +213,7 @@ public sealed partial class CommunityData
     private Dictionary<string, List<ShipSlot>> _shipSlots = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, ItemInfo> _items = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, Dictionary<string, BodyPosition>> _positions = new(StringComparer.OrdinalIgnoreCase);
+    private PlacesDigest? _places;
     private Dictionary<string, string> _manufacturers = new(StringComparer.OrdinalIgnoreCase);
     private List<ResourceSpawn> _resourceSpawns = [];
     private List<BlueprintInfo> _blueprints = [];
@@ -207,6 +232,7 @@ public sealed partial class CommunityData
     private string SlotsDigestPath => Path.Combine(_directory, "digest-ship-slots.json");
     private string ItemsDigestPath => Path.Combine(_directory, "digest-items.json");
     private string PositionsDigestPath => Path.Combine(_directory, "digest-positions.json");
+    private string PlacesDigestPath => Path.Combine(_directory, "digest-places.json");
     private string ManufacturersDigestPath => Path.Combine(_directory, "digest-manufacturers.json");
     private string ResourceSpawnsDigestPath => Path.Combine(_directory, "digest-resource-spawns.json");
     private string BlueprintsDigestPath => Path.Combine(_directory, "digest-blueprints.json");
@@ -334,6 +360,13 @@ public sealed partial class CommunityData
     public IReadOnlyDictionary<string, ItemInfo> Items => _items;
 
     /// <summary>Real body positions for a system, body name (lower) to coordinates. Empty when unknown.</summary>
+    /// <summary>
+    /// Where the starmap puts a system's places, and its belts (1.4.64); null
+    /// on a cache fetched before 1.4.64, which the map says rather than
+    /// drawing a system with its stations in a heap.
+    /// </summary>
+    public PlacesDigest? Places => _places;
+
     public IReadOnlyDictionary<string, BodyPosition> BodyPositions(string system) =>
         _positions.TryGetValue(system, out var bodies)
             ? bodies
@@ -368,6 +401,7 @@ public sealed partial class CommunityData
         var slots = DigestShipSlots(shipsJson);
         var items = DigestItems(fpsItemsJson, shipItemsJson);
         var positions = DigestPositions(starmapJson);
+        var places = DigestPlaces(starmapJson, starmapInfoJson);
         var manufacturers = DigestManufacturers(manufacturersJson);
         var spawns = DigestResourceSpawns(resourcesJson, resourceLocationsJson);
         var blueprints = DigestBlueprints(blueprintsJson);
@@ -381,6 +415,7 @@ public sealed partial class CommunityData
         File.WriteAllText(SlotsDigestPath, JsonSerializer.Serialize(slots));
         File.WriteAllText(ItemsDigestPath, JsonSerializer.Serialize(items));
         File.WriteAllText(PositionsDigestPath, JsonSerializer.Serialize(positions));
+        File.WriteAllText(PlacesDigestPath, JsonSerializer.Serialize(places));
         File.WriteAllText(ManufacturersDigestPath, JsonSerializer.Serialize(manufacturers));
         File.WriteAllText(ResourceSpawnsDigestPath, JsonSerializer.Serialize(spawns));
         File.WriteAllText(BlueprintsDigestPath, JsonSerializer.Serialize(blueprints));
@@ -400,6 +435,7 @@ public sealed partial class CommunityData
         _shipSlots = slots;
         _items = items;
         _positions = positions;
+        _places = places;
         _manufacturers = manufacturers;
         _resourceSpawns = spawns;
         _blueprints = blueprints;
@@ -463,6 +499,7 @@ public sealed partial class CommunityData
         _resourceSpawns = [];
         _blueprints = [];
         _placeLore = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        _places = null;
         FetchedAt = null;
         Dump = null;
         HasIndustrialPorts = false;
@@ -494,6 +531,10 @@ public sealed partial class CommunityData
                 _positions = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, BodyPosition>>>(
                         File.ReadAllText(PositionsDigestPath))
                     ?? new Dictionary<string, Dictionary<string, BodyPosition>>(StringComparer.OrdinalIgnoreCase);
+
+            // 1.4.64: older caches have no places file, and Places is null.
+            if (File.Exists(PlacesDigestPath))
+                _places = JsonSerializer.Deserialize<PlacesDigest>(File.ReadAllText(PlacesDigestPath));
 
             if (File.Exists(ManufacturersDigestPath))
                 _manufacturers = JsonSerializer.Deserialize<Dictionary<string, string>>(
@@ -1191,6 +1232,177 @@ public sealed partial class CommunityData
 
         return result;
     }
+
+    /// <summary>Further apart than this, two entries of one name are two places, and the name places neither.</summary>
+    private const double SamePlaceMetres = 10_000;
+
+    /// <summary>A gap wider than this between asteroids from the star starts another belt.</summary>
+    private const double BeltGapMetres = 1e9;
+
+    /// <summary>
+    /// A belt needs this many asteroids to be one: Nyx has 135 at 15 Gm and 210
+    /// at 48 Gm, and between them nothing closer than four to the gigametre
+    /// (counted in the starmap of 2026-12-27).
+    /// </summary>
+    private const int BeltAtLeast = 30;
+
+    /// <summary>
+    /// Per system, every place the starmap puts at one spot, and the asteroid
+    /// belts round the star (1.4.64).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The map drew a system from its planets and moons alone, and placed every
+    /// station by the body it was near. Nyx has one planet and nothing on it:
+    /// 53 of its 60 places belong to no body, and they were drawn as one heap.
+    /// Here each named place keeps its own coordinates instead.
+    /// </para>
+    /// <para>
+    /// A name the starmap uses at several spots - forty "QV Extraction
+    /// Station", thirty-nine "Asteroid Cluster" - names none of them, and is
+    /// left out rather than pinned to whichever came first.
+    /// </para>
+    /// <para>
+    /// Belts come two ways. A star's own <c>AsteroidRing</c> gives Stanton's
+    /// radii directly. Nyx has no such record, so its two belts are read from
+    /// where its asteroids actually are: runs of at least
+    /// <see cref="BeltAtLeast"/> with no gap over a gigametre, from the 5th to
+    /// the 95th percentile, so a stray rock does not widen the band.
+    /// </para>
+    /// </remarks>
+    public static PlacesDigest DigestPlaces(string starmapJson, string? starmapInfoJson)
+    {
+        var places = new Dictionary<string, Dictionary<string, PlacePosition>>(StringComparer.OrdinalIgnoreCase);
+        var bands = new Dictionary<string, List<AsteroidBand>>(StringComparer.OrdinalIgnoreCase);
+
+        using var doc = JsonDocument.Parse(starmapJson);
+        if (!doc.RootElement.TryGetProperty("entities", out var entities) || entities.ValueKind != JsonValueKind.Array)
+            return new PlacesDigest(places, bands);
+
+        var stars = new Dictionary<string, (string System, string Uuid)>(StringComparer.OrdinalIgnoreCase);
+        var seen = new Dictionary<(string System, string Name), List<PlacePosition>>();
+        var rocks = new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
+        var radiiOf = new Dictionary<(string System, string Name), List<double>>();
+
+        foreach (var entry in entities.EnumerateArray())
+            if (Str(entry, "type") == "Star" && Str(entry, "system") is { } system && Str(entry, "uuid") is { } uuid)
+                stars[uuid] = (system, uuid);
+
+        foreach (var entry in entities.EnumerateArray())
+        {
+            var type = Str(entry, "type");
+            var system = Str(entry, "system");
+            var name = Str(entry, "name");
+            var x = Num(entry, "x");
+            var y = Num(entry, "y");
+            var z = Num(entry, "z") ?? 0;
+            if (type is null || system is null || name is null || x is null || y is null) continue;
+            if (type is "Star" or "Planet" or "Moon" or "unknown") continue;
+
+            var position = new PlacePosition(x.Value, y.Value, z);
+            if (!seen.TryGetValue((system, name), out var list)) seen[(system, name)] = list = [];
+            list.Add(position);
+            var from = Math.Sqrt(x.Value * x.Value + y.Value * y.Value);
+            foreach (var key in new[] { name, Family(name) }.OfType<string>().Distinct())
+            {
+                if (!radiiOf.TryGetValue((system, key), out var all)) radiiOf[(system, key)] = all = [];
+                all.Add(from);
+            }
+
+            if (type.StartsWith("Asteroid", StringComparison.Ordinal) && Str(entry, "parent_uuid") is { } parent && stars.ContainsKey(parent))
+            {
+                var radius = Math.Sqrt(x.Value * x.Value + y.Value * y.Value);
+                if (!rocks.TryGetValue(system, out var radii)) rocks[system] = radii = [];
+                radii.Add(radius);
+            }
+        }
+
+        foreach (var ((system, name), list) in seen)
+        {
+            var first = list[0];
+            if (list.Any(p => Math.Sqrt(Math.Pow(p.X - first.X, 2) + Math.Pow(p.Y - first.Y, 2) + Math.Pow(p.Z - first.Z, 2)) > SamePlaceMetres))
+                continue;
+            if (!places.TryGetValue(system, out var inSystem))
+                places[system] = inSystem = new Dictionary<string, PlacePosition>(StringComparer.OrdinalIgnoreCase);
+            inSystem[name] = first;
+        }
+
+        foreach (var (system, radii) in rocks)
+        {
+            radii.Sort();
+            var run = new List<double>();
+            void Close()
+            {
+                if (run.Count >= BeltAtLeast)
+                {
+                    var inner = run[(int)(run.Count * 0.05)];
+                    var outer = run[(int)Math.Min(run.Count - 1, run.Count * 0.95)];
+                    if (!bands.TryGetValue(system, out var list)) bands[system] = list = [];
+                    list.Add(new AsteroidBand(BandName(system, inner, outer), inner, outer));
+                }
+                run.Clear();
+            }
+            foreach (var radius in radii)
+            {
+                if (run.Count > 0 && radius - run[^1] > BeltGapMetres) Close();
+                run.Add(radius);
+            }
+            Close();
+        }
+
+        // A star's own ring, where the starmap gives one: Stanton's.
+        if (starmapInfoJson is not null)
+        {
+            using var info = JsonDocument.Parse(starmapInfoJson);
+            if (info.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in info.RootElement.EnumerateArray())
+                {
+                    if (!stars.TryGetValue(Str(entry, "UUID") ?? "", out var star)) continue;
+                    if (!entry.TryGetProperty("AsteroidRing", out var ring) || ring.ValueKind != JsonValueKind.Object) continue;
+                    if (Num(ring, "InnerRadius") is not { } inner || Num(ring, "OuterRadius") is not { } outer || outer <= inner) continue;
+                    if (!bands.TryGetValue(star.System, out var list)) bands[star.System] = list = [];
+                    if (list.Any(b => b.Inner < outer && inner < b.Outer)) continue;
+                    list.Add(new AsteroidBand(BandName(star.System, inner, outer), inner, outer));
+                }
+            }
+        }
+
+        foreach (var list in bands.Values) list.Sort((a, b) => a.Inner.CompareTo(b.Inner));
+
+        var spread = new Dictionary<string, Dictionary<string, double[]>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ((system, name), radii) in radiiOf)
+        {
+            // A name placed at one spot is in Places already; a spread is for
+            // the names and families that are not.
+            if (places.TryGetValue(system, out var exact) && exact.ContainsKey(name)) continue;
+            if (!spread.TryGetValue(system, out var names)) spread[system] = names = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+            names[name] = [radii.Min(), radii.Max()];
+        }
+
+        return new PlacesDigest(places, bands, spread);
+
+        // The belt's own name, from what is placed inside it: "Glaciem Ring
+        // Mission Location" names the Glaciem Ring. The commonest wins.
+        string? BandName(string system, double inner, double outer) => radiiOf
+            .Where(e => e.Key.System == system && e.Value.Any(r => r >= inner - BeltGapMetres && r <= outer + BeltGapMetres))
+            .Select(e => BeltWords().Match(e.Key.Name))
+            .Where(m => m.Success)
+            .GroupBy(m => m.Groups[1].Value)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.Key)
+            .FirstOrDefault();
+    }
+
+    /// <summary>A place name without its last word - "QV Breaker Station" for "QV Breaker Station BRK-204" - or null for one word.</summary>
+    public static string? Family(string name)
+    {
+        var space = name.TrimEnd().LastIndexOf(' ');
+        return space > 0 ? name[..space] : null;
+    }
+
+    [GeneratedRegex(@"^(.+? (?:Ring|Belt|Halo))\b")]
+    private static partial Regex BeltWords();
 
     // Both guard the kind first: TryGetProperty throws on anything but an
     // object, and a nested lookup that came back empty is not an object.

@@ -5991,7 +5991,45 @@ public static partial class ServerHost
 
             // The atlas carries unvisited places too, so the map can show the whole
             // system and let the player filter down to where they have actually been.
-            return Results.Ok(new { nodes = lib.Atlas(), destinations = stats.Destinations, positions });
+            var atlas = lib.Atlas();
+
+            // Where each place itself sits, for the ones the starmap names at one
+            // spot (1.4.64) - only those the atlas has, which is all the map can
+            // draw - and the belts. Null "places" on a cache from before 1.4.64,
+            // so the map can ask for a refresh rather than draw the old heap
+            // without a word.
+            var digest = lib.Community.Places;
+            object? places = null;
+            object? bands = null;
+            object? spread = null;
+            if (digest is not null)
+            {
+                places = atlas
+                    .Where(n => n.System is { Length: > 0 } && n.Name is { Length: > 0 })
+                    .Select(n => (System: n.System!.ToLowerInvariant(), n.Name))
+                    .Distinct()
+                    .Select(n => (n.System, n.Name, At: digest.Places
+                        .FirstOrDefault(p => string.Equals(p.Key, n.System, StringComparison.OrdinalIgnoreCase)).Value?
+                        .FirstOrDefault(p => string.Equals(p.Key, n.Name, StringComparison.OrdinalIgnoreCase)).Value))
+                    .Where(n => n.At is not null)
+                    .GroupBy(n => n.System)
+                    .ToDictionary(g => g.Key, g => g.DistinctBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(n => n.Name, n => new { x = n.At!.X, y = n.At.Y }));
+                bands = digest.Bands.ToDictionary(b => b.Key.ToLowerInvariant(), b => b.Value);
+
+                // The rest, where the starmap says how far out they are but not
+                // where: by the name, by its family, or by the belt the resolver
+                // put them in. The map draws these in that range and says the
+                // spot is estimated.
+                spread = atlas
+                    .Where(n => n.System is { Length: > 0 } && n.Name is { Length: > 0 })
+                    .Select(n => (System: n.System!.ToLowerInvariant(), n.Name, Band: MapBands.Of(digest, n)))
+                    .Where(n => n.Band is not null)
+                    .GroupBy(n => n.System)
+                    .ToDictionary(g => g.Key, g => g.DistinctBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(n => n.Name, n => n.Band!));
+            }
+
+            return Results.Ok(new { nodes = atlas, destinations = stats.Destinations, positions, places, bands, spread });
         });
 
         // Warm the cache in the background so first paint is not blocked by a cold
@@ -7472,6 +7510,30 @@ public sealed record DestinationRequest(string? Place, string? PlaceId);
 
 /// <summary>The clipboard reading a pilot has chosen to keep as a point of interest.</summary>
 public sealed record ClipboardPinRequest(DateTimeOffset At, string? Label = null, string? Category = null);
+
+/// <summary>The map's estimates for places the starmap does not put at one spot (1.4.64).</summary>
+internal static class MapBands
+{
+    /// <summary>
+    /// How far from the star a place lies, nearest and farthest, in metres:
+    /// from every starmap entry of its name, else of its family, else the belt
+    /// the resolver put it in ("Glaciem Ring"). Null when nothing says.
+    /// </summary>
+    public static double[]? Of(PlacesDigest digest, PlaceTotal place)
+    {
+        if (place.System is not { Length: > 0 } system) return null;
+        var names = digest.Spread?.FirstOrDefault(d => string.Equals(d.Key, system, StringComparison.OrdinalIgnoreCase)).Value;
+        if (names is not null)
+        {
+            var key = names.Keys.FirstOrDefault(k => string.Equals(k, place.Name, StringComparison.OrdinalIgnoreCase))
+                ?? (CommunityData.Family(place.Name) is { } family ? names.Keys.FirstOrDefault(k => string.Equals(k, family, StringComparison.OrdinalIgnoreCase)) : null);
+            if (key is not null) return names[key];
+        }
+        var band = digest.Bands.FirstOrDefault(b => string.Equals(b.Key, system, StringComparison.OrdinalIgnoreCase)).Value?
+            .FirstOrDefault(b => b.Name is { } name && (string.Equals(name, place.Body, StringComparison.OrdinalIgnoreCase) || string.Equals(name, place.Name, StringComparison.OrdinalIgnoreCase)));
+        return band is null ? null : [band.Inner, band.Outer];
+    }
+}
 
 /// <summary>Which mark to make (1.4.63), by its voice id - <c>markmothership</c>; none is "mark here".</summary>
 public sealed record MarkRequest(string? Id = null);

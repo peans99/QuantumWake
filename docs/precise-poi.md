@@ -36,6 +36,28 @@ Enough to lay out a system map. Nothing finer. **No stations, no Lagrange
 points, no jump points, no belts, no wrecks, no caves, no bunkers** — every
 place worth marking precisely is absent by construction.
 
+**Since 1.4.64 that is no longer the whole of it.** The starmap that file comes
+from also places stations, outposts and belts, and `digest-places.json` keeps
+them: against this install's data, 66 places in Stanton, 60 in Pyro and 25 in
+Nyx, where only Nyx I had a centre before. Coordinates there are absolute, star
+at the origin: Everus Harbor sits 1.1 Mm from Hurston, both 12.85 Gm out. Three
+findings shaped it.
+
+- **A name used at many spots names none of them.** Forty "QV Extraction
+  Station" entries and thirty-nine "Asteroid Cluster" share their names, so the
+  digest keeps only the range they span from the star (18.7–37.1 Gm for the
+  extraction stations, between the two belts) and the map draws a visited one
+  inside it, marked as an estimate.
+- **Nyx has no ring record, so its belts come from its rocks.** 135 asteroid
+  fields at 15 Gm and 210 at 48 Gm, the star their parent: the Glaciem Ring and
+  the Keeger Belt, named from places inside them ("Glaciem Ring Mission
+  Location"). Stanton's ring, 19.0–20.5 Gm, comes from its star's own
+  `AsteroidRing`.
+- **What it still cannot place**, in this install's Nyx: the five jump points to
+  systems not yet open, People's Service Station Omicron and its clinic, and
+  "Nyx Gateway", which the resolver files under Nyx although the starmap has it
+  in Pyro and Stanton.
+
 ---
 
 ## The evidence: one real reading
