@@ -1417,6 +1417,17 @@ pilot's page for the rest of the jump, as for any reason. The left column's
 first button is quantum mode (`v_toggle_qdrive_engagement`), pressed as a key,
 because the game's own action list does not cover it.
 
+### FINISH, the whole plan from the glass (1.4.67)
+
+"Plan in the MFD don't allow us to close all plan" (Nicolas, 2026-12-29). DONE
+ticks one line at a time; ending the plan needed the dashboard's Finish. PLAN's
+fourth right button is now FINISH: one press asks *Finish the whole plan?*, a
+second ends it through the same `/api/trips/{id}/finish` the dashboard uses,
+and any other button stands it down. It is armed against the plan's id, so a
+plan swapped between the two presses re-arms rather than ending the new one.
+Itinerary's Resume brings a finished plan back. Dimmed with no plan tracked
+and off the PLAN page.
+
 ## The look
 
 The placement editor loads `app.css`, the dashboard's own stylesheet, and adds

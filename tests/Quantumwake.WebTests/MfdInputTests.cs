@@ -130,6 +130,56 @@ public class MfdInputTests
         Assert.Single(panel.Writes());
     }
 
+    /// <summary>
+    /// FINISH (1.4.67): "plan in the mfd dont allow us to close all plan"
+    /// (Nicolas, 2026-12-29). The whole plan, as the dashboard's Finish, on the
+    /// fourth right button under DONE - armed by one press, written by the next.
+    /// </summary>
+    [Fact]
+    public void FinishOnPlanArmsFirstThenEndsTheWholePlan()
+    {
+        var panel = new Panel(Plan);
+        panel.Do("navigate('act');");
+        panel.Do("__fetch.routes['/api/trips/t1/finish'] = { id: 't1' };");
+
+        panel.Press(9);
+        Assert.Empty(panel.Writes());
+        Assert.Equal("armed", panel.StripState);
+        Assert.Contains("Finish the whole plan?", panel.Strip);
+
+        panel.Press(9);
+        Assert.Equal(["POST /api/trips/t1/finish"], panel.Writes());
+        Assert.Contains("Plan finished", panel.Strip);
+    }
+
+    [Fact]
+    public void AnotherButtonCancelsAnArmedFinish()
+    {
+        var panel = new Panel(Plan);
+        panel.Do("navigate('act');");
+        panel.Press(9);
+        Assert.Equal("armed", panel.StripState);
+
+        // DONE after FINISH stands FINISH down; it does not finish the plan.
+        panel.Press(8);
+        panel.Press(9);
+        Assert.DoesNotContain("POST /api/trips/t1/finish", panel.Writes());
+    }
+
+    [Fact]
+    public void FinishDoesNothingWithNoPlanOrOffThePlanPage()
+    {
+        var none = new Panel("{ stops: [] }");
+        none.Do("navigate('act');");
+        none.Press(9).Press(9);
+        Assert.Empty(none.Writes());
+
+        var nav = new Panel(Plan);
+        nav.Do("navigate('nav');");
+        nav.Press(9).Press(9);
+        Assert.Empty(nav.Writes());
+    }
+
     [Fact]
     public void WithNoPlanTrackedDoneSaysSoAndWritesNothing()
     {

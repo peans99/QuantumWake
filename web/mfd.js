@@ -104,6 +104,9 @@ let radarFocus = 0, radarPlan = null;
    so the line under the cursor when DONE was armed may not be the line under it
    when DONE is pressed again. */
 let armedTask = null, confirming = false, saved = '';
+/* The plan FINISH was armed against (1.4.67), by id: a plan swapped under the
+   pilot between the two presses re-arms rather than ending the new one. */
+let finishArmed = null;
 /* Below this the edge captions have room for about six characters and the map
    is taking space the readings need. Measured, not guessed. */
 let compact = false;
@@ -606,7 +609,7 @@ function render() {
      answer, so it is measured here and handed to the rule rather than guessed
      at from a row count. Outside the redraw, because an unchanged page still
      needs its face marked after a page change. */
-  drawAction(QwMfd.actionLine(showing, { briefing, selected, armed, saved }));
+  drawAction(QwMfd.actionLine(showing, { briefing, selected, armed, saved, finishing: !!finishArmed }));
   updateScrollHint();
   const idle = idleNow(overflows(scroller()));
   for (const number of osbs)
@@ -1045,19 +1048,19 @@ function drawMap(visible, view, big) {
    on the next render that has something else to say, so a message about a press
    never outlives the press. */
 let notice = '';
-function note(text) { notice = text; drawAction(QwMfd.actionLine(screen, { briefing, selected, armed, saved })); }
+function note(text) { notice = text; drawAction(QwMfd.actionLine(screen, { briefing, selected, armed, saved, finishing: !!finishArmed })); }
 /* One rule for what is idle, asked by the face when it dims a button and by the
    input before it acts on one. */
 function idleNow(scrollable) {
-  return [...QwMfd.dormant(screen, { tasks: QwMfd.tasks(briefing).length, scrollable,
+  return [...QwMfd.dormant(screen, { tasks: QwMfd.tasks(briefing).length, plan: !!briefing?.tripId && !briefingUnavailable, scrollable,
       paged: QwMfd.pageStep(screen, { extra, offset }, 1) !== null && QwMfd.pageLabel(screen, { extra, offset }) !== null }),
     ...(!hasDetails ? ['details'] : []), ...(screen === 'home' ? ['back'] : []),
-    ...(briefingUnavailable || confirming ? ['confirm'] : [])];
+    ...(briefingUnavailable || confirming ? ['confirm', 'plan-finish'] : [])];
 }
 function isIdle(commandId) {
   return idleNow(overflows(scroller())).includes(commandId);
 }
-function standDown() { armed = false; armedTask = null; lastRows = ''; }
+function standDown() { armed = false; armedTask = null; finishArmed = null; lastRows = ''; }
 
 /* Game actions from a page (1.2.80). The server resolves the key and presses
    it only while Star Citizen is in front. A button the game reads for itself
@@ -1803,9 +1806,10 @@ function press(number) {
   if (screen === 'fly' && action.game && QwMfd.flyIsBody(currentFeeds().telemetry)) return;
   // Anything but DONE stands a live confirmation down. A pilot reaching for
   // another page must not leave one armed behind them.
-  if (!action.confirm && armed) standDown();
+  if ((armed && !action.confirm) || (finishArmed && !action.finish)) standDown();
   if (action.game) { pressGame(action.game, number); return; }
   if (action.confirm) { confirmSelected(); return; }
+  if (action.finish) { finishPlan(); return; }
   if (action.menu) { action.menu === 'back' ? back() : navigate(action.menu); return; }
   if (action.mission) { navigate(action.mission); return; }
   if (action.pois) { navigate('log'); return; }
@@ -1892,6 +1896,30 @@ async function confirmSelected() {
   } catch {
     note(say('Not saved. Check the dashboard.'));
     saved = say('Not saved: {task}', { task: marking });
+  } finally { confirming = false; lastRows = ''; render(); }
+}
+/* FINISH (1.4.67): the whole plan at once, as the dashboard's Finish -
+   "plan in the mfd dont allow us to close all plan" (Nicolas, 2026-12-29).
+   Armed by one press and done by the second, like DONE, because it ends
+   every line left; Itinerary's Resume brings the plan back. */
+async function finishPlan() {
+  if (confirming || screen !== 'act' || briefingUnavailable) return;
+  const tripId = briefing?.tripId;
+  if (!tripId) { note(say('No plan to finish')); render(); return; }
+  if (finishArmed !== tripId) { standDown(); finishArmed = tripId; saved = ''; lastRows = ''; render(); return; }
+  standDown();
+  confirming = true;
+  render();
+  try {
+    const response = await fetch(`/api/trips/${encodeURIComponent(tripId)}/finish`,
+      { method: 'POST', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error('Not saved');
+    saved = say('Plan finished. Itinerary can resume it.');
+    selected = 0;
+    await refreshBriefing();
+  } catch {
+    note(say('Not saved. Check the dashboard.'));
+    saved = say('The plan was not finished.');
   } finally { confirming = false; lastRows = ''; render(); }
 }
 /* Where this frame's captions sit, from the host: the panel's own insets in

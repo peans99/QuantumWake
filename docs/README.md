@@ -16,6 +16,7 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [interface.md](interface.md) | The dashboard's layout rules from the 0.20.24 consistency pass: one page header (the menu group over the menu's own word), explanations folded under About this page except a floor, cyan only for what can be clicked, and one detail view per kind of thing. |
 | [phase-1-core.md](phase-1-core.md) | Build log: the Core parser, what it verified, and the quirks it uncovered. |
 | [phases-2-5.md](phases-2-5.md) | Build log: server, dashboard, map, overlay, and the dormant combat parser. |
+| [live-map.md](live-map.md) | The Map page live (1.4.67): the ship on the jump line, the in-quantum card, the place you are at, and what it does not pretend. |
 | [mfd-mode.md](mfd-mode.md) | Cougar MFD HUD: pages, paired-display setup, USB profile, the screen-reading summaries it can use and verification. |
 | [mfd-in-game-checklist.md](mfd-in-game-checklist.md) | One evening's checklist for the MFD's telemetry pages in a real game, and the recording script that goes with it (1.2.141). |
 | [screen-insight.md](screen-insight.md) | Reading the screen: saved screenshots, the clipboard and, since 1.1, the game's screen live - local OCR, what is kept, what is checked against logs, the record of fights (1.2.21) and rocks worked (1.2.23), what the reader keeps missing (1.2.24), and what it deliberately cannot claim. |

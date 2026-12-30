@@ -695,25 +695,28 @@ public class MfdTests
 
     /// <summary>
     /// A frame that lights a button doing nothing has to be learned; one that
-    /// dims it can be read. Only Up, Down and Done are ever in doubt.
+    /// dims it can be read. Only Up, Down, Done and Finish (1.4.67) are ever in doubt.
     /// </summary>
     [Fact]
-    public void OnlyTheThreeContextualButtonsEverGoDormant()
+    public void OnlyTheFourContextualButtonsEverGoDormant()
     {
         var e = Engine();
         string Idle(string page, string ctx = "{}") =>
             e.Evaluate($"JSON.stringify(QwMfd.dormant('{page}',{ctx}))").AsString();
 
-        // A page that fits, with no cursor: nothing to move, nothing to confirm.
-        Assert.Equal("[\"up\",\"down\",\"confirm\"]", Idle("nav"));
+        // A page that fits, with no cursor: nothing to move, nothing to confirm or finish.
+        Assert.Equal("[\"up\",\"down\",\"confirm\",\"plan-finish\"]", Idle("nav"));
 
         // Long enough to scroll, so up and down wake - but Done still cannot act.
-        Assert.Equal("[\"confirm\"]", Idle("feed", "{scrollable:true}"));
+        Assert.Equal("[\"confirm\",\"plan-finish\"]", Idle("feed", "{scrollable:true,plan:true}"));
 
         // Act with work on it: Done is live, and a cursor needs two to move between.
-        Assert.Equal("[\"up\",\"down\"]", Idle("act", "{tasks:1}"));
-        Assert.Equal("[]", Idle("act", "{tasks:3}"));
-        Assert.Equal("[\"up\",\"down\",\"confirm\"]", Idle("act", "{tasks:0}"));
+        Assert.Equal("[\"up\",\"down\"]", Idle("act", "{tasks:1,plan:true}"));
+        Assert.Equal("[]", Idle("act", "{tasks:3,plan:true}"));
+        // Every line ticked: nothing for Done, but the plan can still be finished.
+        Assert.Equal("[\"up\",\"down\",\"confirm\"]", Idle("act", "{tasks:0,plan:true}"));
+        // No plan tracked: Finish has nothing to end.
+        Assert.Equal("[\"up\",\"down\",\"confirm\",\"plan-finish\"]", Idle("act", "{tasks:0}"));
 
         // A page button is never dimmed: a way out that vanishes is worse than
         // a redundant one.

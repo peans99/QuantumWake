@@ -1835,6 +1835,71 @@ body:has(#view-map.active)::before { opacity: .2; }
   .map-plan-primary { justify-self: start; }
 }
 
+/* The live map (1.4.67): the ship on the jump line, a card with the clock or
+   the place you are at, and a frame with corner marks like the cockpit
+   display's, so the map reads as an instrument rather than a picture. */
+#view-map .map-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  pointer-events: none;
+  --corner: #6fd6f25c;
+  background:
+    linear-gradient(var(--corner), var(--corner)) top left / 22px 1px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) top left / 1px 22px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) top right / 22px 1px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) top right / 1px 22px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) bottom left / 22px 1px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) bottom left / 1px 22px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) bottom right / 22px 1px no-repeat,
+    linear-gradient(var(--corner), var(--corner)) bottom right / 1px 22px no-repeat;
+}
+.map-travel .travel-done { stroke: var(--cyan-hot, #7fe4ff); opacity: .95; }
+.map-travel .travel-craft { fill: var(--cyan-hot, #7fe4ff); stroke: #07131b; }
+.map-travel .travel-you { fill: var(--cyan-hot, #7fe4ff); letter-spacing: .22em; }
+
+.map-live {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 6;
+  width: 270px;
+  max-width: calc(100% - 36px);
+  box-sizing: border-box;
+  padding: 12px 15px 13px;
+  background: linear-gradient(160deg, rgba(10, 20, 32, .95), rgba(6, 12, 20, .93));
+  border: 1px solid var(--rule-hot);
+  border-left: 2px solid var(--cyan);
+  box-shadow: 0 10px 28px #0007;
+  font-size: 12px;
+}
+.map-live[hidden] { display: none; }
+.map-live-kicker { font: 600 10px var(--display); letter-spacing: .2em; text-transform: uppercase; color: var(--cyan); }
+.map-live.arrived { border-left-color: var(--green); }
+.map-live.arrived .map-live-kicker { color: var(--green); }
+.map-live.stopped { border-left-color: var(--amber); }
+.map-live.stopped .map-live-kicker { color: var(--amber); }
+.map-live-title { margin: 3px 22px 2px 0; font: 600 17px/1.25 var(--display); color: var(--text); }
+.map-live-sub, .map-live-from { color: var(--muted); font-size: 11px; }
+.map-live-clock { margin: 6px 0 5px; font: 600 40px/1 var(--mono); color: var(--cyan-hot); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.map-live.aligning .map-live-clock { font-size: 22px; color: var(--text); }
+.map-live.arrived .map-live-clock, .map-live.stopped .map-live-clock { font-size: 16px; color: var(--muted); }
+.map-live-bar { position: relative; height: 5px; margin: 2px 0 7px; overflow: hidden; background: #ffffff14; }
+.map-live-bar .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #2a9fc4, var(--cyan-hot)); box-shadow: 0 0 8px var(--cyan); transition: width .45s linear; }
+.map-live.arrived .map-live-bar .fill { background: var(--green); box-shadow: none; }
+.map-live-figures { margin-bottom: 6px; font: 11px var(--mono); color: #a7b9ca; }
+.map-live-note { margin-top: 7px; color: var(--amber); font-size: 11px; }
+.map-live-services { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 2px; }
+.map-live-amenities { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; font-size: 10.5px; }
+.map-live-amenities[hidden] { display: none; }
+.map-live-amenities .amenity { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 3px; color: var(--dim); }
+.map-live-actions { display: flex; gap: 8px; margin-top: 11px; }
+.map-live-source { margin-top: 9px; color: var(--dim); font-size: 10px; }
+@media (max-width: 760px) {
+  .map-live { top: 10px; right: 10px; width: 230px; }
+  .map-live-clock { font-size: 30px; }
+}
+
 /* ---------- fleet ---------- */
 
 /* Height override: this borrows .map-wrap for the frame styling, but the

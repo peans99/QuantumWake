@@ -471,6 +471,12 @@ function showView(name) {
   // fragment with Market still on screen.
   if (name !== 'commodity') openCommodityName = null;
 
+  // The live card shows the place at once and asks the stream on the next tick.
+  if (name === 'map') {
+    mapLiveAt = 0;
+    renderMapLive();
+  }
+
   // The text overlay reads the game folder and rebuilds its plan, so it is read
   // on entry rather than cached: StarStrings may have been installed since, and
   // the plan is layered on whatever is actually there.
@@ -35510,6 +35516,7 @@ function setHere(rawId) {
     drawHere();
 
   updateHereControl();
+  if (changed) renderMapLive();
 
   // Follow mode: the map pans itself as the player moves, so a second monitor
   // shows the journey without being touched.
@@ -35547,13 +35554,16 @@ function drawTravel() {
   const map = $('#starmap');
   map.querySelectorAll('.map-travel').forEach((n) => n.remove());
 
-  const from = hereId && nodeAt.get(hereId);
-  const to = travelId && nodeAt.get(travelId);
+  const ends = travelEnds();
+  drawnTravelKey = `${ends.from}|${ends.to}`;
+  travelGeometry = null;
+  const from = ends.from && nodeAt.get(ends.from);
+  const to = ends.to && nodeAt.get(ends.to);
 
   // Either end can be a place the map cannot draw - an unmapped outpost, or a
   // destination in a system this atlas has no layout for. A half-drawn vector
   // pointing at nothing would be worse than none.
-  if (!from || !to) return;
+  if (!from || !to || from === to) return;
 
   const zoom = view.w / HOME_VIEW.w;
   const group = svgEl('g', { class: 'map-travel' });
@@ -35593,7 +35603,51 @@ function drawTravel() {
   }));
 
   group.append(target);
+
+  /* The ship on the line (1.4.67): the share of the distance covered, from
+     the telemetry the MFD's QUANTUM page reads, so the map shows the jump
+     happening rather than only where it goes. The covered part is solid. */
+  const done = svgEl('line', {
+    x1: from.x, y1: from.y, x2: from.x, y2: from.y,
+    class: 'travel-done', 'stroke-width': 2.4 * zoom, filter: 'url(#glow)',
+  });
+  group.append(done);
+  const ship = svgEl('g', { class: 'travel-ship' });
+  const angle = Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+  ship.append(svgEl('path', {
+    d: `M ${9 * zoom} 0 L ${-6 * zoom} ${-6 * zoom} L ${-2.5 * zoom} 0 L ${-6 * zoom} ${6 * zoom} Z`,
+    class: 'travel-craft', transform: `rotate(${angle.toFixed(1)})`, 'stroke-width': zoom,
+  }));
+  const tag = svgEl('text', {
+    x: 0, y: -12 * zoom, 'text-anchor': 'middle',
+    class: 'map-label travel-you', style: `font-size:${labelSize(0.8)}px`,
+  });
+  tag.textContent = 'YOU';
+  ship.append(tag);
+  group.append(ship);
   map.append(group);
+  travelGeometry = { from, to, done, ship };
+  placeTravelShip();
+}
+
+/** Moves the ship along the drawn line without rebuilding it, so the dashes keep marching. */
+function placeTravelShip() {
+  const geometry = travelGeometry;
+  if (!geometry) return;
+  const jump = mapLiveModel;
+  const share = !jump ? null
+    : jump.phase === 'aligning' ? 0
+      : jump.phase === 'travelling' || jump.phase === 'arrived' ? jump.progress
+        : null;
+  const shown = typeof share === 'number';
+  geometry.ship.setAttribute('visibility', shown ? 'visible' : 'hidden');
+  geometry.done.setAttribute('visibility', shown ? 'visible' : 'hidden');
+  if (!shown) return;
+  const x = geometry.from.x + (geometry.to.x - geometry.from.x) * share;
+  const y = geometry.from.y + (geometry.to.y - geometry.from.y) * share;
+  geometry.ship.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+  geometry.done.setAttribute('x2', x.toFixed(2));
+  geometry.done.setAttribute('y2', y.toFixed(2));
 }
 
 // The jump map has deliberately no place nodes. It can still locate the player
@@ -35692,6 +35746,267 @@ function drawHere() {
   group.append(label);
 
   map.append(group);
+}
+
+/* ---------- the live map (1.4.67) ----------
+ *
+ * "We need to fill our feature gap on look and feel" (Nicolas, 2026-12-29,
+ * against a companion app whose map follows the ship). The map already knew
+ * where you were and where a jump was going, from the log; the stream says
+ * how far along the jump is, fifteen times a second. So while the Map is up
+ * it reads the same /api/telemetry the MFD reads - twice a second in a jump,
+ * every two seconds otherwise - and draws two things the log never could:
+ * the ship moving along the jump line, and a card with the clock. Between
+ * jumps the same card is the place you are at, with what it offers.
+ */
+let mapLiveReading = null;
+let mapLiveAt = 0;
+let mapLiveBusy = false;
+/** The QUANTUM page's model of the jump in hand, or null between jumps. */
+let mapLiveModel = null;
+/** What the card shows, so a repeat of the same reading updates figures instead of rebuilding buttons under the pointer. */
+let mapLiveShownKey = '';
+/** A card closed by the pilot stays closed until it has something else to say. */
+let mapLiveDismissed = '';
+let mapLiveParts = null;
+let drawnTravelKey = '';
+let travelGeometry = null;
+
+/**
+ * The atlas place the stream names, by its display name. The stream sends
+ * names, the map keys by id; a name the atlas does not know is null, never a
+ * guess at the nearest spelling.
+ */
+function atlasPlaceNamed(name, system = null) {
+  if (!name) return null;
+  const key = String(name).trim().toLowerCase();
+  const hits = atlas.filter((location) => (location.name || '').toLowerCase() === key);
+  return hits.find((location) => !system || location.system === system) || hits[0] || null;
+}
+
+/** Where the jump line runs: the live jump's two places when the atlas knows them, else the log's. */
+function travelEnds() {
+  const jump = mapLiveModel;
+  if (jump && (jump.phase === 'aligning' || jump.phase === 'travelling' || jump.phase === 'arrived')) {
+    return {
+      from: atlasPlaceNamed(jump.from, jump.system)?.rawId || hereId,
+      to: atlasPlaceNamed(jump.to, jump.system)?.rawId || travelId,
+    };
+  }
+  return { from: hereId, to: travelId };
+}
+
+function mapLiveWanted() {
+  return shownView === 'map' && !isOverlay && typeof QwMfd !== 'undefined'
+    && telemetryOffered() && document.visibilityState !== 'hidden';
+}
+
+async function refreshMapLive(now = Date.now()) {
+  if (mapLiveBusy) return;
+  if (!mapLiveWanted()) {
+    if (mapLiveReading) {
+      mapLiveReading = null;
+      renderMapLive(now);
+    }
+    return;
+  }
+  const jumping = mapLiveModel && mapLiveModel.phase !== 'idle';
+  if (!jumping && now - mapLiveAt < 2000) return;
+  mapLiveBusy = true;
+  try {
+    mapLiveReading = await getJson('/api/telemetry');
+  } catch {
+    mapLiveReading = null;
+  } finally {
+    mapLiveBusy = false;
+    mapLiveAt = Date.now();
+  }
+  renderMapLive();
+}
+
+/** The jump as the QUANTUM page sees it, or null: no live stream, not in a ship, or nothing to show. */
+function mapLiveJump(reading, readAt, now = Date.now()) {
+  if (!reading || typeof QwMfd === 'undefined') return null;
+  if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
+  const model = QwMfd.instrument('quantum', reading, null, null, now);
+  return model?.kind === 'quantum' && model.phase !== 'idle' ? model : null;
+}
+
+const MAP_LIVE_KICKER = {
+  aligning: 'Aligning for',
+  travelling: 'In quantum to',
+  arrived: 'Arrived at',
+  stopped: 'Dropped out short of',
+};
+
+function mapLiveClose() {
+  const close = el('button', 'map-info-close', '×');
+  close.type = 'button';
+  close.title = tx('Hide this card until it has something new');
+  close.setAttribute('aria-label', tx('Close'));
+  close.addEventListener('click', () => {
+    mapLiveDismissed = mapLiveShownKey;
+    renderMapLive();
+  });
+  return close;
+}
+
+function mapLiveJumpCard(host, jump) {
+  host.append(mapLiveClose());
+  host.append(el('div', 'map-live-kicker', tx(MAP_LIVE_KICKER[jump.phase])));
+  host.append(el('div', 'map-live-title', jump.to || tx('Destination not sent')));
+  const clock = el('div', 'map-live-clock');
+  const bar = el('div', 'map-live-bar');
+  const fill = el('span', 'fill');
+  bar.append(fill);
+  const figures = el('div', 'map-live-figures');
+  host.append(clock);
+  host.append(bar);
+  host.append(figures);
+  // Open space is said as such: the game names only the system there.
+  const from = jump.from || (jump.system ? tx('open space · {system}', { system: jump.system }) : tx('somewhere not recorded'));
+  host.append(el('div', 'map-live-from', tx('From {place}', { place: from })));
+  const note = el('div', 'map-live-note');
+  note.hidden = true;
+  host.append(note);
+  mapLiveParts = { clock, fill, figures, note, noteKey: '' };
+}
+
+/**
+ * Why no line is drawn, when none is: asked on every reading rather than once,
+ * because the atlas can land after the card - and a destination in another
+ * system is on the map, only not on the one showing.
+ */
+function updateMapLiveNote(jump) {
+  const { note } = mapLiveParts;
+  const place = atlasPlaceNamed(jump.to, jump.system);
+  const elsewhere = place && mapMode() === 'system' && place.system && place.system !== mapSystem() ? place.system : null;
+  const key = !jump.to ? '' : !place ? 'unknown' : elsewhere ? `system|${elsewhere}` : '';
+  if (key === mapLiveParts.noteKey) return;
+  mapLiveParts.noteKey = key;
+  note.textContent = '';
+  note.hidden = !key;
+  if (!key) return;
+  if (!place) {
+    note.textContent = tx('Not on this map, so no line is drawn to it.');
+    return;
+  }
+  note.append(el('span', '', tx('In {system}.', { system: elsewhere }) + ' '));
+  const show = el('button', 'ghost tiny', tx('Show {system}', { system: elsewhere }));
+  show.type = 'button';
+  show.addEventListener('click', () => showMapSystem(elsewhere));
+  note.append(show);
+}
+
+/** Puts one system on the map, as the system picker would. */
+function showMapSystem(system) {
+  if (!system || !SYSTEM_COLOURS[system]) return;
+  $('#map-mode').value = 'system';
+  $('#map-system').value = system;
+  syncMapModeControls();
+  try {
+    localStorage.setItem(MAP_MODE_KEY, 'system');
+    localStorage.setItem(MAP_SYSTEM_KEY, system);
+  } catch { /* private mode */ }
+  drawMap();
+}
+
+function updateMapLiveJump(jump) {
+  if (!mapLiveParts) return;
+  const { clock, fill, figures } = mapLiveParts;
+  clock.textContent = jump.phase === 'travelling' ? jump.eta || '—'
+    : jump.phase === 'aligning' ? tx('CAL {n}%', { n: jump.calibration })
+      : jump.took ? tx('Jump took {t}', { t: jump.took }) : '';
+  const share = jump.phase === 'aligning' ? jump.calibration / 100 : jump.progress;
+  fill.style.width = typeof share === 'number' ? `${Math.round(share * 1000) / 10}%` : '0%';
+  figures.textContent = jump.phase === 'travelling'
+    ? [jump.left && tx('{d} left', { d: jump.left }), jump.total && tx('of {d}', { d: jump.total })].filter(Boolean).join(' ')
+    : jump.phase === 'aligning' ? tx('Spool {n}% · hold on the destination', { n: jump.spool })
+      : jump.phase === 'stopped' ? tx('The drive stopped before the destination.')
+        : jump.total || '';
+  updateMapLiveNote(jump);
+}
+
+function mapLiveHereCard(host, here) {
+  host.append(mapLiveClose());
+  host.append(el('div', 'map-live-kicker', tx('You are at')));
+  host.append(el('div', 'map-live-title', here.name));
+  const where = [here.body && here.body !== here.name ? here.body : null, here.system].filter(Boolean).join(' · ');
+  if (where) host.append(el('div', 'map-live-sub', where));
+
+  const chips = el('div', 'map-live-services');
+  for (const service of servicesAt(here)) {
+    if (!SERVICE_META[service]) continue;
+    const chip = el('button', 'map-service-chip');
+    chip.type = 'button';
+    chip.title = tx('Filter the map to {service}', { service: serviceLabel(service).toLowerCase() });
+    chip.append(mapServiceIcon(service));
+    chip.append(el('span', 'service-text', serviceLabel(service)));
+    chip.addEventListener('click', () => selectMapService(service));
+    chips.append(chip);
+  }
+  if (chips.children.length) host.append(chips);
+
+  // What the game's own star map lists, from the same cache the place card uses.
+  const amenities = el('div', 'map-live-amenities');
+  amenities.hidden = true;
+  host.append(amenities);
+  const key = `here|${here.rawId}`;
+  if (!loreCache.has(here.name)) {
+    loreCache.set(here.name,
+      getJson(`/api/map/lore?name=${encodeURIComponent(here.name)}`).catch(() => null));
+  }
+  loreCache.get(here.name).then((found) => {
+    if (!found?.amenities?.length || mapLiveShownKey !== key) return;
+    for (const amenity of found.amenities.slice(0, 12)) amenities.append(el('span', 'amenity', amenity));
+    amenities.hidden = false;
+  }).catch(() => {});
+
+  const actions = el('div', 'map-live-actions');
+  const centre = el('button', 'ghost tiny', tx('Centre'));
+  centre.type = 'button';
+  centre.addEventListener('click', () => focusHere());
+  const details = el('button', 'ghost tiny', tx('Details'));
+  details.type = 'button';
+  details.addEventListener('click', () => showMapInfo(here).catch(() => {}));
+  actions.append(centre);
+  actions.append(details);
+  host.append(actions);
+  // The log names the place; it is the last one named, not a radar fix.
+  host.append(el('div', 'map-live-source', tx('The last place the game named for you')));
+}
+
+/** The jump line's ship and the card, from the latest reading. Cheap when nothing changed. */
+function renderMapLive(now = Date.now()) {
+  mapLiveModel = mapLiveJump(mapLiveReading, mapLiveAt, now);
+  const ends = travelEnds();
+  if ($('#starmap')) {
+    if (`${ends.from}|${ends.to}` !== drawnTravelKey) drawTravel();
+    else placeTravelShip();
+  }
+
+  const host = $('#map-live');
+  if (!host) return;
+  const jump = mapLiveModel;
+  const here = jump ? null : currentMapLocation();
+  const key = jump ? `jump|${jump.phase}|${jump.from}|${jump.to}` : here ? `here|${here.rawId}` : '';
+  if (!key || key === mapLiveDismissed) {
+    host.hidden = true;
+    host.textContent = '';
+    mapLiveShownKey = '';
+    mapLiveParts = null;
+    return;
+  }
+  if (key !== mapLiveShownKey) {
+    host.textContent = '';
+    host.className = jump ? `map-live jump ${jump.phase}` : 'map-live here';
+    mapLiveParts = null;
+    mapLiveShownKey = key;
+    if (jump) mapLiveJumpCard(host, jump);
+    else mapLiveHereCard(host, here);
+  }
+  if (jump) updateMapLiveJump(jump);
+  host.hidden = false;
 }
 
 /** Wheel zoom, drag pan, and the toolbar. Wired once. */
@@ -48654,6 +48969,8 @@ async function boot() {
   // The Instruments card: asked as often as the MFD asks, and only while a
   // ship is streaming and the card can be seen (1.2.113).
   setInterval(() => refreshInstruments().catch(() => {}), 500);
+  // The Map's live layer (1.4.67): paced inside, twice a second only in a jump.
+  setInterval(() => refreshMapLive().catch(() => {}), 500);
   // Read once at start, so a build without telemetry (1.2.112) drops it from
   // Now and Settings before the pilot can reach either.
   loadTelemetry().catch(() => { /* taken as offered until it answers */ });

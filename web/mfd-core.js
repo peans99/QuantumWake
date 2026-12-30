@@ -182,7 +182,9 @@ window.QwMfd = (() => {
     { id: 'bright-down', label: 'Screen dimmer · one level', caption: 'DIM', short: 'DIM',
       icon: 'M12 8.5a3.5 3.5 0 1 0 .1 0M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2' },
     { id: 'confirm', label: 'Confirm the selected task', caption: 'DONE', short: 'DONE',
-      icon: 'M4 12.5l5.5 5.5L20 6' }
+      icon: 'M4 12.5l5.5 5.5L20 6' },
+    { id: 'plan-finish', label: 'Plan · finish the whole plan', caption: 'FINISH', short: 'FIN',
+      icon: 'M6 21V3.5M6 4h12l-2.5 4 2.5 4H6' }
   ];
 
   /* The shipped profile, on the official clockwise numbering: top 1-5, right
@@ -402,6 +404,10 @@ window.QwMfd = (() => {
       g('spaceship_defensive/v_shield_raise_level_back'), null, null],
   };
   const pageRights = {
+    /* PLAN (1.4.67): FINISH under DONE ends the whole plan, as the
+       dashboard's Finish does - "plan in the mfd dont allow us to close all
+       plan" (Nicolas, 2026-12-29). DONE and DETAILS keep their slots. */
+    act: [null, null, null, 'plan-finish', null],
     fly: [g('spaceship_movement/v_toggle_landing_system'), g('spaceship_movement/v_vtol_toggle'), g('lights_controller/v_lights'),
       g('spaceship_movement/v_ifcs_vector_decoupling_toggle'), null],
     power: [g('spaceship_power/v_power_toggle_thrusters'), g('spaceship_power/v_power_toggle_shields'), g('spaceship_power/v_power_toggle_weapons'),
@@ -546,6 +552,7 @@ window.QwMfd = (() => {
     const tasks = context?.tasks || 0;
     if (!(context?.scrollable || context?.paged || (pageId === 'act' && tasks > 1))) idle.push('up', 'down');
     if (!(pageId === 'act' && tasks > 0)) idle.push('confirm');
+    if (!(pageId === 'act' && context?.plan)) idle.push('plan-finish');
     return idle;
   }
 
@@ -678,7 +685,7 @@ window.QwMfd = (() => {
       'map-pois': { pois: true }, 'map-here': { radarHere: true },
       'mission-map': { mission: 'map' }, 'mission-done': { mission: 'act' },
       'mission-contract': { mission: 'task' }, 'mission-list': { mission: 'act' },
-      confirm: { confirm: true } })[id] || null;
+      confirm: { confirm: true }, 'plan-finish': { finish: true } })[id] || null;
   }
   function action(button, stored) {
     if (!Number.isInteger(button) || button < 1 || button > BUTTONS) return null;
@@ -2797,6 +2804,9 @@ window.QwMfd = (() => {
 
   function actionLine(pageId, view) {
     if (pageId !== 'act') return null;
+    if (view?.finishing)
+      return { state: 'armed', text: say('Finish the whole plan?'),
+        note: say('FINISH again ends it; Itinerary can resume it. Any other button cancels.') };
     if (view?.saved) return { state: 'saved', text: view.saved };
     const list = tasks(view?.briefing);
     if (!list.length) return null;
