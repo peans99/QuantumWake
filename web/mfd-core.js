@@ -133,7 +133,7 @@ window.QwMfd = (() => {
     { id: 'missiles', label: 'Page · Missiles', caption: 'MSL', short: 'MSL',
       icon: 'M4 20 15.5 8.5M15.5 8.5l2-5 3 3-5 2zM6.5 17.5l-3-1M6.5 17.5l1 3M10 14l-2.5-.8M10 14l.8 2.5' },
     { id: 'quantum', label: 'Page · Quantum travel', caption: 'QUANTUM', short: 'QT',
-      icon: 'M3 12h3M18 12h3M6.5 12a1.6 1.6 0 1 0 .1 0M17.5 12a1.6 1.6 0 1 0 .1 0M9 12h6M13 9.5l2.5 2.5-2.5 2.5' },
+      icon: 'M4 10a2 2 0 1 0 .1 0M18.5 7.5a4.5 4.5 0 1 0 .1 0M18.5 10.5a1.5 1.5 0 1 0 .1 0M7 12h6.5M10.5 9l3 3-3 3' },
     { id: 'status', label: 'Page · Status', caption: 'STATUS', short: 'STAT',
       icon: 'M12 3a9 9 0 1 0 .1 0M12 7.5v.5M12 11v6' },
     { id: 'feed', label: 'Page · Feed', caption: 'FEED', short: 'FEED',
@@ -327,7 +327,7 @@ window.QwMfd = (() => {
     ['spaceship_defensive/v_shield_raise_level_down', 'Shields · raise the bottom face', 'BOTTOM', 'BTM', 'M4 4h16M12 8v12M6 14l6 6 6-6'],
     ['spaceship_general/v_toggle_all_doors', 'Ship · open or close all doors', 'DOORS', 'DOOR', 'M4 22V3h16v19M9 22V7l11-4M13 14v3'],
     // QUANTUM's own button (1.4.65): quantum mode, the step before the jump.
-    ['spaceship_quantum/v_toggle_qdrive_engagement', 'Quantum · quantum mode on or off', 'QT MODE', 'QT', 'M3 12h3M18 12h3M6.5 12a1.6 1.6 0 1 0 .1 0M17.5 12a1.6 1.6 0 1 0 .1 0M9 12h6M13 9.5l2.5 2.5-2.5 2.5'],
+    ['spaceship_quantum/v_toggle_qdrive_engagement', 'Quantum · quantum mode on or off', 'QT MODE', 'QT', 'M4 10a2 2 0 1 0 .1 0M18.5 7.5a4.5 4.5 0 1 0 .1 0M18.5 10.5a1.5 1.5 0 1 0 .1 0M7 12h6.5M10.5 9l3 3-3 3'],
     ['spaceship_general/v_toggle_all_doorlocks', 'Ship · lock or unlock all doors', 'LOCKS', 'LOCK', 'M4 10h16v12H4zM8 10V6a4 4 0 0 1 8 0v4'],
     ['spaceship_general/v_open_all_doors', 'Ship · open all doors', 'OPEN', 'OPEN', 'M4 22V3h16v19M9 22V7l11-4'],
     ['spaceship_general/v_close_all_doors', 'Ship · close all doors', 'CLOSE', 'CLSE', 'M4 22V3h16v19M8 12h8'],
