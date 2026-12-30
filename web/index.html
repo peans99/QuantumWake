@@ -872,6 +872,10 @@
           <option value="network">Jump network</option>
         </select>
         <select id="map-system" class="select" title="System to draw with relative body positions"></select>
+        <div class="seg" id="map-dim" role="group" aria-label="Flat or 3D map">
+          <button type="button" data-dim="flat" class="active" title="The flat map, laid out to be read">Flat</button>
+          <button type="button" data-dim="3d" title="The system in three dimensions, at its true distances, with places where they are on each planet">3D</button>
+        </div>
         <span class="map-search-box">
           <input type="search" id="map-search" aria-label="Find a place or commodity" placeholder="Find a place or commodity…" autocomplete="off">
           <div class="map-results" id="map-results" hidden></div>
@@ -953,10 +957,12 @@
 
     <div class="map-wrap">
       <svg id="starmap" preserveAspectRatio="xMidYMid meet"></svg>
+      <!-- The 3D map (1.4.68), drawn by map3d.js the first time it is asked for. -->
+      <div class="map3d" id="map3d" hidden role="img" aria-label="The system in three dimensions"></div>
       <div class="map-tip" id="map-tip" hidden></div>
       <!-- The live card (1.4.67): a jump with its clock, or the place you are at. -->
       <aside class="map-live" id="map-live" hidden aria-live="polite"></aside>
-      <div class="map-hint muted">Scroll or +/− to zoom · drag to pan · click a place for details · double-click for its trade</div>
+      <div class="map-hint muted" id="map-hint">Scroll or +/− to zoom · drag to pan · click a place for details · double-click for its trade</div>
 
       <aside class="cargo-panel" id="cargo-panel" hidden>
         <button class="map-info-close" id="cargo-close" aria-label="Close">×</button>

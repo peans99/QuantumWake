@@ -1858,6 +1858,15 @@ body:has(#view-map.active)::before { opacity: .2; }
 .map-travel .travel-craft { fill: var(--cyan-hot, #7fe4ff); stroke: #07131b; }
 .map-travel .travel-you { fill: var(--cyan-hot, #7fe4ff); letter-spacing: .22em; }
 
+/* The 3D map (1.4.68): WebGL below, its marks and names on a canvas above. */
+.map3d { position: absolute; inset: 0; }
+.map3d[hidden] { display: none; }
+.map3d canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+.map3d .map3d-over { pointer-events: none; }
+.map-wrap.in-3d #starmap { display: none; }
+/* The frame's grid reads as a floor behind a turning globe. */
+#view-map .map-wrap.in-3d::before { display: none; }
+
 .map-live {
   position: absolute;
   top: 18px;

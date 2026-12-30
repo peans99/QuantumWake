@@ -17,6 +17,7 @@ Compiled 2026-08-20 against a real install: **SC 4.9.188.23497**, handle `nekron
 | [phase-1-core.md](phase-1-core.md) | Build log: the Core parser, what it verified, and the quirks it uncovered. |
 | [phases-2-5.md](phases-2-5.md) | Build log: server, dashboard, map, overlay, and the dormant combat parser. |
 | [live-map.md](live-map.md) | The Map page live (1.4.67): the ship on the jump line, the in-quantum card, the place you are at, and what it does not pretend. |
+| [map-3d.md](map-3d.md) | The Map page in 3D (1.4.68): what the starmap says about height (planets at zero, the Nyx gateway 20.2 Gm up) and about spots on a planet, the 311 Stanton places only it names, and why the two maps are mirror images. |
 | [mfd-mode.md](mfd-mode.md) | Cougar MFD HUD: pages, paired-display setup, USB profile, the screen-reading summaries it can use and verification. |
 | [mfd-in-game-checklist.md](mfd-in-game-checklist.md) | One evening's checklist for the MFD's telemetry pages in a real game, and the recording script that goes with it (1.2.141). |
 | [screen-insight.md](screen-insight.md) | Reading the screen: saved screenshots, the clipboard and, since 1.1, the game's screen live - local OCR, what is kept, what is checked against logs, the record of fights (1.2.21) and rocks worked (1.2.23), what the reader keeps missing (1.2.24), and what it deliberately cannot claim. |

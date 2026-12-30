@@ -44,7 +44,8 @@ public sealed class Viewer
         Run(ThreeStub, "three-stub.js");
 
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "viewer3d.js"));
-        _engine.Modules.Add("viewer3d", WithoutVendorImports(source));
+        _engine.Modules.Add("viewer3d", WithoutVendorImports(source, "viewer3d.js",
+            "parseMesh, parseDds, interiorSub, turntableDistance, openModel, closeModel, MOUNT_STAGE"));
 
         try
         {
@@ -69,7 +70,7 @@ public sealed class Viewer
     /// Everything else the module names at import time is a class it only
     /// constructs when a model opens, which never happens here.
     /// </remarks>
-    private const string ThreeStub = """
+    internal const string ThreeStub = """
         globalThis.__THREE = {
           RGBA_S3TC_DXT1_Format: 33777,
           RGBA_S3TC_DXT3_Format: 33778,
@@ -102,7 +103,7 @@ public sealed class Viewer
     /// harness, so a new dependency is noticed rather than quietly resolved
     /// against a file the test output does not carry.
     /// </remarks>
-    private static string WithoutVendorImports(string source)
+    internal static string WithoutVendorImports(string source, string file, string exports)
     {
         var lines = source.Split('\n');
 
@@ -116,14 +117,14 @@ public sealed class Viewer
 
             lines[i] = star.Success ? $"const {star.Groups[1].Value} = globalThis.__THREE;"
                 : named.Success ? $"const {{{named.Groups[1].Value}}} = globalThis.__THREE;"
-                : throw new InvalidOperationException($"viewer3d.js has an import the harness does not know: {line}");
+                : throw new InvalidOperationException($"{file} has an import the harness does not know: {line}");
         }
 
         // A module's namespace is only reachable from another module, so the
         // module itself hands its exports to the page: `export` stays as it
         // is, and a line at the end collects them.
         return string.Join('\n', lines)
-            + "\nglobalThis.__viewerModule = { parseMesh, parseDds, interiorSub, turntableDistance, openModel, closeModel, MOUNT_STAGE };\n";
+            + $"\nglobalThis.__viewerModule = {{ {exports} }};\n";
     }
 
     private void Run(string source, string what)

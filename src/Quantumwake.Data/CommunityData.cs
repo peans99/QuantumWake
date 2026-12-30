@@ -69,13 +69,23 @@ public sealed record ShipSlot(
     string? FittedUuid);
 
 /// <summary>A body's real position within its system, star at the origin.</summary>
-public sealed record BodyPosition(double X, double Y);
+/// <param name="Radius">
+/// How big it is, in metres from its centre, for the globe the 3D map draws
+/// (1.4.68). Null on a dataset fetched before that, or when the starmap gives
+/// no size.
+/// </param>
+public sealed record BodyPosition(double X, double Y, double? Radius = null);
 
 /// <summary>
 /// Where a place in space sits, star at the origin, in metres (1.4.64): a
 /// station, a gateway, a beacon - anything the starmap names once, at one spot.
 /// </summary>
-public sealed record PlacePosition(double X, double Y, double Z);
+/// <param name="Type">
+/// The starmap's own word for it - Outpost, Manmade - and only when the game
+/// shows the place and lets a pilot jump to it (1.4.68). Null for one it hides,
+/// and on a dataset fetched before that.
+/// </param>
+public sealed record PlacePosition(double X, double Y, double Z, string? Type = null);
 
 /// <summary>
 /// An asteroid ring or belt round a star (1.4.64), as radii in metres from it.
@@ -400,7 +410,7 @@ public sealed partial class CommunityData
         var ships = DigestShips(shipsJson);
         var slots = DigestShipSlots(shipsJson);
         var items = DigestItems(fpsItemsJson, shipItemsJson);
-        var positions = DigestPositions(starmapJson);
+        var positions = DigestPositions(starmapJson, starmapInfoJson);
         var places = DigestPlaces(starmapJson, starmapInfoJson);
         var manufacturers = DigestManufacturers(manufacturersJson);
         var spawns = DigestResourceSpawns(resourcesJson, resourceLocationsJson);
@@ -1199,9 +1209,27 @@ public sealed partial class CommunityData
     /// origin. Entities repeat and most types are noise; planets and moons are
     /// what the map lays out.
     /// </summary>
-    public static Dictionary<string, Dictionary<string, BodyPosition>> DigestPositions(string starmapJson)
+    /// <remarks>
+    /// The size comes from the other starmap file, joined on the id. Its
+    /// <c>Size</c> is a radius in metres: measured against the starmap of
+    /// 2026-12-30, the places on Hurston lie at a median 1.0010 of it from the
+    /// planet's centre, and on 25 of the 27 bodies with places the median is
+    /// within half a percent. The other two are Ignis at 1.007 and Crusader at
+    /// 1.011, whose places float above it.
+    /// </remarks>
+    public static Dictionary<string, Dictionary<string, BodyPosition>> DigestPositions(string starmapJson, string? starmapInfoJson = null)
     {
         var result = new Dictionary<string, Dictionary<string, BodyPosition>>(StringComparer.OrdinalIgnoreCase);
+        var radii = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+
+        if (starmapInfoJson is not null)
+        {
+            using var info = JsonDocument.Parse(starmapInfoJson);
+            if (info.RootElement.ValueKind == JsonValueKind.Array)
+                foreach (var entry in info.RootElement.EnumerateArray())
+                    if (Str(entry, "UUID") is { } id && Num(entry, "Size") is { } size && size > 0)
+                        radii[id] = size;
+        }
 
         using var doc = JsonDocument.Parse(starmapJson);
 
@@ -1227,7 +1255,8 @@ public sealed partial class CommunityData
                 result[system] = bodies = new Dictionary<string, BodyPosition>(StringComparer.OrdinalIgnoreCase);
 
             // Entities repeat; the coordinates agree, so first wins.
-            bodies.TryAdd(name, new BodyPosition(x.Value, y.Value));
+            bodies.TryAdd(name, new BodyPosition(x.Value, y.Value,
+                Str(entry, "uuid") is { } uuid && radii.TryGetValue(uuid, out var radius) ? radius : null));
         }
 
         return result;
@@ -1299,7 +1328,8 @@ public sealed partial class CommunityData
             if (type is null || system is null || name is null || x is null || y is null) continue;
             if (type is "Star" or "Planet" or "Moon" or "unknown") continue;
 
-            var position = new PlacePosition(x.Value, y.Value, z);
+            var open = Flag(entry, "qt_valid") && !Flag(entry, "hidden");
+            var position = new PlacePosition(x.Value, y.Value, z, open ? type : null);
             if (!seen.TryGetValue((system, name), out var list)) seen[(system, name)] = list = [];
             list.Add(position);
             var from = Math.Sqrt(x.Value * x.Value + y.Value * y.Value);
@@ -1381,6 +1411,9 @@ public sealed partial class CommunityData
         }
 
         return new PlacesDigest(places, bands, spread);
+
+        static bool Flag(JsonElement entry, string name) =>
+            entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
         // The belt's own name, from what is placed inside it: "Glaciem Ring
         // Mission Location" names the Glaciem Ring. The commonest wins.

@@ -138,7 +138,7 @@ outside request to draw them.
 | [Microsoft.ML.OnnxRuntime](https://onnxruntime.ai) | Microsoft | Runs the text-recognition models where Windows OCR is not available: Linux, and a Windows machine with no English language pack | MIT |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) | Mono Project, .NET Foundation | Decoding, cropping and scaling screenshots for that reader; `System.Drawing` has been Windows-only since .NET 6 | MIT |
 | [Jint](https://github.com/sebastienros/jint) | Sebastien Ros and contributors | Runs `web/app.js` under test | BSD-2-Clause |
-| [three.js](https://threejs.org) r170 | three.js authors | Draws the 3D view: WebGL, orbit controls, image lighting, ambient occlusion. Vendored in `web/vendor/three/` with one local fix, described in the README there | MIT |
+| [three.js](https://threejs.org) r170 | three.js authors | Draws the 3D view and the 3D map: WebGL, orbit controls, image lighting, ambient occlusion. Vendored in `web/vendor/three/` with one local fix, described in the README there | MIT |
 
 ### Text-recognition models
 

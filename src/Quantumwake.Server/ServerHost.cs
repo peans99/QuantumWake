@@ -6002,19 +6002,33 @@ public static partial class ServerHost
             object? places = null;
             object? bands = null;
             object? spread = null;
+            object? landmarks = null;
             if (digest is not null)
             {
+                // What the starmap shows that neither the logs nor the gazetteer
+                // name (1.4.68): 311 places in Stanton, its three gateways and
+                // most outposts among them. For the 3D map alone, which has
+                // somewhere to put them.
+                var known = atlas
+                    .Where(n => n.System is { Length: > 0 } && n.Name is { Length: > 0 })
+                    .Select(n => $"{n.System}|{n.Name.Replace(" ", "")}")
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                landmarks = digest.Places.ToDictionary(s => s.Key.ToLowerInvariant(), s => s.Value
+                    .Where(p => p.Value.Type is not null && !known.Contains($"{s.Key}|{p.Key.Replace(" ", "")}"))
+                    .Select(p => new { name = p.Key, type = p.Value.Type, x = p.Value.X, y = p.Value.Y, z = p.Value.Z })
+                    .ToList());
+
                 places = atlas
                     .Where(n => n.System is { Length: > 0 } && n.Name is { Length: > 0 })
                     .Select(n => (System: n.System!.ToLowerInvariant(), n.Name))
                     .Distinct()
                     .Select(n => (n.System, n.Name, At: digest.Places
                         .FirstOrDefault(p => string.Equals(p.Key, n.System, StringComparison.OrdinalIgnoreCase)).Value?
-                        .FirstOrDefault(p => string.Equals(p.Key, n.Name, StringComparison.OrdinalIgnoreCase)).Value))
+                        .FirstOrDefault(p => SamePlaceName(p.Key, n.Name)).Value))
                     .Where(n => n.At is not null)
                     .GroupBy(n => n.System)
                     .ToDictionary(g => g.Key, g => g.DistinctBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
-                        .ToDictionary(n => n.Name, n => new { x = n.At!.X, y = n.At.Y }));
+                        .ToDictionary(n => n.Name, n => new { x = n.At!.X, y = n.At.Y, z = n.At.Z }));
                 bands = digest.Bands.ToDictionary(b => b.Key.ToLowerInvariant(), b => b.Value);
 
                 // The rest, where the starmap says how far out they are but not
@@ -6029,7 +6043,7 @@ public static partial class ServerHost
                     .ToDictionary(g => g.Key, g => g.DistinctBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(n => n.Name, n => n.Band!));
             }
 
-            return Results.Ok(new { nodes = atlas, destinations = stats.Destinations, positions, places, bands, spread });
+            return Results.Ok(new { nodes = atlas, destinations = stats.Destinations, positions, places, bands, spread, landmarks });
         });
 
         // Warm the cache in the background so first paint is not blocked by a cold
@@ -6114,6 +6128,15 @@ public static partial class ServerHost
             "Quantum Wake by nekron - http://{Host}:{Port}", lan ? "0.0.0.0" : "127.0.0.1", port);
         return app;
     }
+
+    /// <summary>
+    /// One name for one place, whatever the spaces: the logs say "GrimHEX" and
+    /// the starmap says "Grim HEX", which left it the one large station with
+    /// no spot on the 3D map (1.4.68).
+    /// </summary>
+    private static bool SamePlaceName(string starmap, string logged) =>
+        string.Equals(starmap, logged, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(starmap.Replace(" ", ""), logged.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
 /// The wipe as the page reads it: names rather than a flags number, and the

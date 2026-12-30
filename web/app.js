@@ -475,6 +475,8 @@ function showView(name) {
   if (name === 'map') {
     mapLiveAt = 0;
     renderMapLive();
+    // Drawn while another page was up, so nothing was loaded for it yet.
+    if (map3dWanted() && map3dScene && !map3dView) startMap3d();
   }
 
   // The text overlay reads the game folder and rebuilds its plan, so it is read
@@ -35015,6 +35017,7 @@ async function loadAtlas() {
   mapPlaces = data.places ?? null;
   mapBands = data.bands || {};
   mapSpread = data.spread || {};
+  mapLandmarks = data.landmarks || {};
   // The pilot's own marks and last copied location, drawn where they are.
   // Optional: the map stands without them.
   const [points, here] = await Promise.all([
@@ -35048,6 +35051,8 @@ let mapPlaces = null;
 let mapBands = {};
 /** Per system, place name → [nearest, farthest] from the star, for places with no one spot. */
 let mapSpread = {};
+/** Per system, the places the starmap shows that nothing else here names (1.4.68); the 3D map draws them. */
+let mapLandmarks = {};
 /** The pilot's Points, and where they last copied a location. */
 let mapPoints = [];
 let mapLastFix = null;
@@ -35424,6 +35429,13 @@ function animateViewTo(target, ms = 420) {
  * showing the whole system.
  */
 function centreOn(rawId, zoom = true) {
+  if (map3dWanted()) {
+    if (!map3dView) { map3dPending = rawId; return true; }
+    const spot = map3dScene?.spots.get(rawId);
+    if (spot) map3dView.focus(spot);
+    return Boolean(spot);
+  }
+
   const point = nodeAt.get(rawId);
   if (!point) return false;
 
@@ -35448,10 +35460,17 @@ function fitToHighlights(term) {
   const hadTerm = Boolean(lastFitTerm);
   lastFitTerm = term;
 
+  if (map3dOn()) {
+    if (term) map3dView.frame(map3dLitSpots());
+    else if (hadTerm) map3dView.home();
+    return;
+  }
+
   if (!term || !highlightIds || highlightIds.size === 0) {
     if (hadTerm && !term) animateViewTo(HOME_VIEW);
     return;
   }
+
 
   let minX = Infinity;
   let minY = Infinity;
@@ -35551,6 +35570,7 @@ function setTravel(rawId) {
  * it gets a marching dashed vector and a ring waiting at the far end.
  */
 function drawTravel() {
+  touchMap3d();
   const map = $('#starmap');
   map.querySelectorAll('.map-travel').forEach((n) => n.remove());
 
@@ -35632,6 +35652,7 @@ function drawTravel() {
 
 /** Moves the ship along the drawn line without rebuilding it, so the dashes keep marching. */
 function placeTravelShip() {
+  touchMap3d();
   const geometry = travelGeometry;
   if (!geometry) return;
   const jump = mapLiveModel;
@@ -35685,6 +35706,7 @@ function drawNetworkHere(map) {
 }
 
 function drawHere() {
+  touchMap3d();
   const map = $('#starmap');
   map.querySelectorAll('.map-here').forEach((n) => n.remove());
 
@@ -36009,8 +36031,293 @@ function renderMapLive(now = Date.now()) {
   host.hidden = false;
 }
 
+/* ---------- the map in 3D (1.4.68) ----------
+ *
+ * "I would like an alternate 3d map version for the web version" (Nicolas,
+ * 2026-12-30). The same map - the same places, filters, search and colours -
+ * drawn by map3d.js at its true distances and sizes. The flat map stays the
+ * default and keeps being built underneath, so the counts, the legend and the
+ * cargo panel have one source whichever is showing.
+ *
+ * What 3D adds is on the ground. The starmap puts every planet, moon and belt
+ * at a height of exactly zero, so a system is a disc from any angle; but it
+ * gives each outpost its spot on its planet, which a flat map can only fan out
+ * in a ring. See docs/map-3d.md.
+ */
+const MAP_DIM_KEY = 'qw-map-dim';
+let mapDim = 'flat';
+try { mapDim = localStorage.getItem(MAP_DIM_KEY) === '3d' ? '3d' : 'flat'; } catch { /* private mode */ }
+let map3dView = null;
+let map3dLoading = null;
+let map3dScene = null;
+/** A place asked for before the module had loaded. */
+let map3dPending = null;
+
+/** Muted tints that tell the planets apart; the starmap gives no colours, so these are ours. */
+const BODY_TINTS = {
+  hurston: '#c2a06c', crusader: '#d9ab8a', arccorp: '#b98068', microtech: '#a9c9dc',
+  'pyro i': '#a88672', monox: '#b98f62', bloom: '#93ab82', 'pyro iv': '#a3978c', 'pyro v': '#93b591', terminus: '#9aa5b5',
+  'nyx i': '#94a1c6',
+};
+
+/** 3D is for one system in the browser: the jump network has no coordinates, and the overlay sits on the game's own GPU. */
+const map3dWanted = () => mapDim === '3d' && !isOverlay && mapMode() === 'system' && Boolean(mapSystem());
+const map3dOn = () => map3dWanted() && Boolean(map3dView);
+
+function loadMap3d() {
+  if (window.QWMap3D) return Promise.resolve(window.QWMap3D);
+  map3dLoading ??= new Promise((resolve, reject) => {
+    window.addEventListener('qwmap3d-ready', () => resolve(window.QWMap3D), { once: true });
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'map3d.js';
+    script.onerror = () => {
+      map3dLoading = null;
+      script.remove();
+      reject(new Error(tx('The 3D map did not load.')));
+    };
+    document.head.append(script);
+  });
+  return map3dLoading;
+}
+
+/** The starmap's words for a place, as the map's kinds. */
+const landmarkKind = (type) => (type.startsWith('Outpost') ? 'Outpost' : type.startsWith('Manmade') ? 'Station'
+  : type.startsWith('Asteroid') ? 'Asteroid' : type === 'LandingZone' ? 'City' : 'Unknown');
+
+const lowerKeys = (table) => new Map(Object.entries(table || {}).map(([name, value]) => [name.toLowerCase(), value]));
+
+/**
+ * What the 3D map draws: the bodies, the belts, and every place the starmap
+ * gives a spot or a range. The rest are counted rather than put somewhere.
+ */
+function map3dModel(locations, system = mapSystem()) {
+  const key = system.toLowerCase();
+  const reach = systemReach(system);
+  const bodies = [...lowerKeys(bodyPositions[key])]
+    .filter(([, at]) => at.x || at.y)
+    .map(([lower, at]) => ({
+      lower,
+      name: Object.keys(bodyPositions[key]).find((name) => name.toLowerCase() === lower),
+      x: at.x, y: at.y, z: 0, radius: at.radius || null, sites: [], system,
+    }))
+    .sort((a, b) => (b.radius || 0) - (a.radius || 0));
+  // A smaller body close to a larger one is drawn as its moon.
+  bodies.forEach((body, i) => {
+    const parent = bodies.slice(0, i).find((other) => !other.moon && Math.hypot(other.x - body.x, other.y - body.y) < reach * 0.02);
+    body.moon = Boolean(parent);
+    body.colour = BODY_TINTS[body.lower] || BODY_TINTS[parent?.lower] || '#9fb0c0';
+  });
+
+  const bodyNamed = new Map(bodies.map((body) => [body.lower, body]));
+  const exact = lowerKeys(mapPlaces?.[key]);
+  const ranges = lowerKeys(mapSpread[key]);
+  const spots = new Map();
+  const places = [];
+  let unplaced = 0;
+  for (const location of locations) {
+    const name = (location.name || '').toLowerCase();
+    const body = bodyNamed.get((location.body || '').toLowerCase());
+    body?.sites.push(location);
+    if (bodyNamed.has(name)) { spots.set(location.rawId, { ...at3d(bodyNamed.get(name)), exact: true }); continue; }
+
+    let at = exact.get(name);
+    // A range is only for a place in open space. Pyro has thirty "Derelict
+    // Outpost" on known planets, and one range put them all on one spot between them.
+    const range = at || body ? null : ranges.get(name);
+    if (range) {
+      const middle = (range[0] + range[1]) / 2;
+      const bearing = nameAngle(location.name);
+      at = { x: Math.cos(bearing) * middle, y: Math.sin(bearing) * middle, z: 0 };
+    }
+    if (!at) {
+      // Known to be on a body, not where on it: good enough for "you are
+      // here" and a jump's far end, which then name the body.
+      if (body) spots.set(location.rawId, { ...at3d(body), exact: false, body: body.name });
+      unplaced++;
+      continue;
+    }
+    const spot = at3d(at);
+    spots.set(location.rawId, { ...spot, exact: true });
+
+    const been = location.visits > 0;
+    const lit = highlightIds?.has(location.rawId) ?? false;
+    const shade = lit ? nodeShade.get(location.rawId) : null;
+    places.push({
+      id: location.rawId, name: location.name, ...spot, location,
+      size: 6.5 + Math.min(2.5, Math.sqrt(location.visits || 0) * 0.5),
+      colour: shade?.colour ?? (shadeScale ? NO_TRADE : MAP_KIND_COLOURS[location.kind] || MAP_KIND_COLOURS.Unknown),
+      shape: KIND_SHAPES[location.kind] ?? PLAIN_MARK,
+      solid: been || Boolean(shade), lit, shade: shade?.colour ?? null,
+      estimate: range ? { range, star: system } : null,
+      priority: (lit ? 1e7 : 0) + (location.visits || 0) * 10 + (['City', 'Station', 'RestStop', 'JumpPoint'].includes(location.kind) ? 5 : 0),
+    });
+  }
+
+  // The rest of the starmap. Nothing is known of these but a name and a spot,
+  // so a filter that asks about visits, services or work leaves them out.
+  const term = ($('#map-search')?.value || '').trim().toLowerCase();
+  const byTheName = term && !mapAmenityFilter && !commoditySites(term);
+  const asked = mapServiceFilter || mapFocusFilter || (!term && $('#map-visited-only')?.checked);
+  const landmarks = asked ? [] : (mapLandmarks[key] || []).map((place) => ({ ...place, lit: Boolean(byTheName) && place.name.toLowerCase().includes(term) }));
+  const searching = Boolean(highlightIds) || landmarks.some((place) => place.lit);
+  for (const place of places) place.dim = searching && !place.lit;
+  for (const place of landmarks) {
+    const kind = landmarkKind(place.type);
+    places.push({
+      id: `starmap:${place.name}`, name: place.name, ...at3d(place),
+      location: { rawId: `starmap:${place.name}`, name: place.name, kind, system, visits: 0, starmapOnly: true },
+      size: 6, colour: shadeScale ? NO_TRADE : MAP_KIND_COLOURS[kind], shape: KIND_SHAPES[kind] ?? PLAIN_MARK,
+      solid: false, lit: place.lit, dim: searching && !place.lit, shade: null, estimate: null,
+      priority: (place.lit ? 1e7 : 0) + (kind === 'Station' ? 3 : 0),
+    });
+  }
+
+  return {
+    system, reach, bodies, places, unplaced, spots, landmarks: landmarks.length, bands: mapBands[key] || [],
+    colour: SYSTEM_COLOURS[system] || '#9fb8ff', density: mapLabelDensity(),
+    words: {
+      lit: (n) => tx('{n} lit', { n }),
+      far: (n) => tx('{n} lit on the far side', { n }),
+    },
+  };
+}
+
+const at3d = (p) => ({ x: p.x, y: p.y, z: p.z || 0 });
+
+/** What moves on the 3D map, by the flat map's own rules for each. */
+function map3dLive() {
+  const { spots, system } = map3dScene;
+  const same = (s) => s && s.toLowerCase() === system.toLowerCase();
+  const ends = travelEnds();
+  const from = spots.get(ends.from);
+  const to = spots.get(ends.to);
+  const jump = mapLiveModel;
+  const share = jump?.phase === 'aligning' ? 0
+    : jump?.phase === 'travelling' || jump?.phase === 'arrived' ? jump.progress : null;
+  const trip = tracked();
+  const next = trip && nextStop(trip);
+  const here = spots.get(hereId);
+  const points = mapPoints.filter((p) => same(p.system)).map((p) => ({ ...at3d(p), label: p.label || tx('Point') }));
+  if (mapLastFix && same(mapLastFix.system))
+    points.push({ ...at3d(mapLastFix), fix: true, label: tx('LAST /SHOWLOCATION · {time}', { time: shortTimeOf(mapLastFix.at) }) });
+  return {
+    here: here && { ...here, label: here.exact ? tx('YOU ARE HERE') : tx('YOU · somewhere on {body}', { body: here.body }) },
+    travel: from && to && from !== to ? { from, to, share } : null,
+    stops: (trip?.stops || []).map((stop, index) => ({ ...spots.get(stop.placeId), number: index + 1, done: stop.done, next: stop === next }))
+      .filter((stop) => typeof stop.x === 'number'),
+    points,
+  };
+}
+
+let map3dLiveQueued = false;
+/** Several of these arrive together at the end of a draw; the 3D map hears of them once. */
+function touchMap3d() {
+  if (!map3dOn() || !map3dScene || map3dLiveQueued) return;
+  map3dLiveQueued = true;
+  queueMicrotask(() => {
+    map3dLiveQueued = false;
+    if (map3dOn() && map3dScene) map3dView.live(map3dLive());
+  });
+}
+
+/** Brings the 3D map in line with what the flat one was just drawn from. */
+function syncMap3d(locations) {
+  const wanted = map3dWanted();
+  const host = $('#map3d');
+  if (!host) return;
+  $('#map-dim').hidden = isOverlay || mapMode() !== 'system';
+  host.hidden = !wanted;
+  $('#view-map .map-wrap').classList.toggle('in-3d', wanted);
+  for (const button of $$('#map-dim button')) {
+    button.classList.toggle('active', button.dataset.dim === mapDim);
+    button.setAttribute('aria-pressed', String(button.dataset.dim === mapDim));
+  }
+  $('#map-hint').textContent = wanted
+    ? tx('Drag to turn · scroll to zoom to the pointer · right-drag to pan · click a planet to go there, a place for details')
+    : tx('Scroll or +/− to zoom · drag to pan · click a place for details · double-click for its trade');
+
+  if (!wanted) {
+    map3dView?.dispose();
+    map3dView = null;
+    map3dScene = null;
+    return;
+  }
+
+  map3dScene = map3dModel(locations);
+  const note = $('#map-mode-note');
+  if (note) note.textContent = map3dNote(map3dScene);
+  // The count was made from the atlas, which these are not in.
+  const found = map3dScene.places.filter((place) => place.lit && place.location.starmapOnly).length;
+  if (found) $('#map-count').textContent = txn(locations.filter((l) => highlightIds?.has(l.rawId)).length + found, '{count} place lit', '{count} places lit');
+  if (map3dView) {
+    map3dView.update(map3dScene);
+    touchMap3d();
+    return;
+  }
+  // The atlas is drawn once at start-up, with another page showing: three.js
+  // waits until the Map is.
+  if (shownView === 'map') startMap3d();
+}
+
+function map3dNote(scene) {
+  const parts = [tx('{system} at its true distances and sizes. Planets turn in the game, so places are right for each other on their globe, not for which side faces the star.', { system: scene.system })];
+  if (!mapPlaces || scene.bodies.some((body) => !body.radius))
+    parts.push(tx('Refresh the community data in Settings to draw planets at their size with their places on them.'));
+  if (scene.landmarks)
+    parts.push(txn(scene.landmarks, '{count} more place comes from the game’s star map alone, with no record of yours.', '{count} more places come from the game’s star map alone, with no record of yours.'));
+  if (mapPlaces && scene.unplaced)
+    parts.push(txn(scene.unplaced, '{count} place has no exact spot in the game data and is only on the flat map.', '{count} places have no exact spot in the game data and are only on the flat map.'));
+  return parts.join(' ');
+}
+
+function startMap3d() {
+  loadMap3d().then((module) => {
+    if (map3dView || !map3dWanted() || !map3dScene || shownView !== 'map') return;
+    map3dView = module.mount($('#map3d'), {
+      place: (item, held) => {
+        showMapTip({ ...item.location, estimate: item.estimate, height: item.z, with: held.map((other) => other.name).filter(Boolean) });
+      },
+      body: (body) => showBodyTip(body.name, body.system, body.sites),
+      move: moveMapTip,
+      leave: hideMapTip,
+      // Nothing is known of a starmap-only place but where it is, so it is
+      // shown up close rather than given an empty card.
+      open: (item) => (item.location.starmapOnly ? map3dView.focus(item) : showMapInfo(item.location)),
+      story: (item) => { if (!item.location.starmapOnly) showStation(item.location.rawId, item.location.name); },
+      empty: closeEntity,
+    });
+    map3dView.update(map3dScene);
+    touchMap3d();
+    const pending = map3dPending;
+    map3dPending = null;
+    if (pending) centreOn(pending);
+    else map3dView.frame(map3dLitSpots());
+  }).catch((e) => {
+    // No WebGL, or the file did not come: the flat map is still there.
+    toast('warn', tx('The 3D map needs WebGL, which this browser did not give. Showing the flat map.'));
+    console.error('map 3d', e);
+    setMapDim('flat', false);
+  });
+}
+
+/** Every lit place, a planet standing in for one whose spot on it is not known. */
+const map3dLitSpots = () => (map3dScene ? [
+  ...[...(highlightIds || [])].map((id) => map3dScene.spots.get(id)).filter(Boolean),
+  ...map3dScene.places.filter((place) => place.lit && place.location.starmapOnly),
+] : []);
+
+function setMapDim(dim, keep = true) {
+  mapDim = dim === '3d' ? '3d' : 'flat';
+  if (keep) try { localStorage.setItem(MAP_DIM_KEY, mapDim); } catch { /* private mode */ }
+  syncMapModeControls();
+  drawMap();
+}
+
 /** Wheel zoom, drag pan, and the toolbar. Wired once. */
 function initMap() {
+  for (const button of $$('#map-dim button'))
+    button.addEventListener('click', () => setMapDim(button.dataset.dim));
   for (const button of $$('#map-service-filter [data-service]')) {
     if (button.dataset.service) button.prepend(mapServiceIcon(button.dataset.service));
   }
@@ -36093,7 +36400,10 @@ function initMap() {
   map.addEventListener('pointerup', endDrag);
   map.addEventListener('pointercancel', endDrag);
 
-  $('#map-reset').addEventListener('click', () => animateViewTo(HOME_VIEW));
+  $('#map-reset').addEventListener('click', () => {
+    if (map3dOn()) map3dView.home();
+    else animateViewTo(HOME_VIEW);
+  });
 
   $('#map-here').addEventListener('click', focusHere);
   $('#map-visited-only').addEventListener('change', () => drawMap());
@@ -36185,6 +36495,11 @@ function initMap() {
 
     if (e.key === '+' || e.key === '=' || e.key === '-') {
       const factor = e.key === '-' ? 1.25 : 1 / 1.25;
+      if (map3dOn()) {
+        map3dView.zoom(factor);
+        e.preventDefault();
+        return;
+      }
       const w = Math.min(HOME_VIEW.w * 1.6, Math.max(HOME_VIEW.w * 0.05, view.w * factor));
       const h = w * (HOME_VIEW.h / HOME_VIEW.w);
       view.x += (view.w - w) / 2;
@@ -38923,6 +39238,7 @@ $('#kit-prepare-close')?.addEventListener('click', closeKitPrepare);
  * plan is never silently short of a stop.
  */
 function drawTripPath() {
+  touchMap3d();
   const map = $('#starmap');
   if (!map) return;
 
@@ -39684,12 +40000,26 @@ function showMapTip(location) {
   tip.textContent = '';
   tip.append(el('strong', null, location.name));
   tip.append(el('span', 'muted', placeKindWord(location.kind)));
-  tip.append(el('span', null, location.visits > 0
-    ? txn(location.visits, '{count} visit', '{count} visits')
-    : tx('never visited')));
+  // The logs may know a starmap-only place by another name, so it is not called unvisited.
+  tip.append(el('span', null, location.starmapOnly ? tx('from the game’s star map; no record of yours under this name')
+    : location.visits > 0 ? txn(location.visits, '{count} visit', '{count} visits')
+      : tx('never visited')));
   if (location.beyond) {
     tip.append(el('span', 'muted', tx('Drawn at the edge of the map: it is {gm} Gm from {star}, past the last planet.',
       { gm: (location.beyond.metres / 1e9).toFixed(1), star: location.beyond.star })));
+  }
+  // The 3D map's own two facts (1.4.68): what the flat map cannot show, and
+  // the places too close together to have a mark each.
+  if (Math.abs(location.height || 0) > 1e8) {
+    tip.append(el('span', 'muted', tx(location.height > 0
+      ? '{gm} Gm above the plane the planets lie in' : '{gm} Gm below the plane the planets lie in',
+      { gm: (Math.abs(location.height) / 1e9).toFixed(1) })));
+  }
+  if (location.with?.length) {
+    const named = location.with.slice(0, 4).join(', ');
+    tip.append(el('span', 'muted', location.with.length > 4
+      ? tx('With {places} and {n} more — zoom in to part them', { places: named, n: location.with.length - 4 })
+      : tx('With {places}', { places: named })));
   }
   if (location.estimate) {
     const [near, far] = location.estimate.range.map((m) => (m / 1e9).toFixed(1));
@@ -40357,6 +40687,8 @@ function drawMap() {
   glow.append(merge);
   defs.append(glow);
   map.append(defs);
+
+  syncMap3d(locations);
 
   if (mapMode() === 'network') {
     drawJumpNetwork(map, allLocations);

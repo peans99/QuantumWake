@@ -151,4 +151,48 @@ public class MapPlacesDigestTests
         Assert.Empty(digest.Places);
         Assert.Empty(digest.Bands);
     }
+
+    // ---- what the 3D map needs (1.4.68) ----
+
+    private const string Small = """
+        {"entities":[
+          {"type":"Planet","system":"stanton","name":"Hurston","uuid":"a","x":12850457093.0,"y":0,"z":0},
+          {"type":"Moon","system":"stanton","name":"Ita","uuid":"b","x":12830000000.0,"y":114900000.0,"z":0},
+          {"type":"Manmade","system":"stanton","name":"Nyx Gateway","uuid":"c","hidden":false,"qt_valid":true,"x":-62300000000.0,"y":23500000000.0,"z":20198400000.0},
+          {"type":"Outpost","system":"stanton","name":"Onyx Facility S4C10","uuid":"d","hidden":true,"qt_valid":true,"x":1,"y":2,"z":3},
+          {"type":"LagrangePoint","system":"stanton","name":"CRU L3","uuid":"e","hidden":false,"qt_valid":false,"x":4,"y":5,"z":6}
+        ]}
+        """;
+
+    [Fact]
+    public void A_body_carries_its_radius_when_the_starmap_gives_one()
+    {
+        var bodies = CommunityData.DigestPositions(Small, """[{"UUID":"a","Size":1000000},{"UUID":"b","Size":0}]""")["stanton"];
+
+        Assert.Equal(1_000_000, bodies["Hurston"].Radius);
+        Assert.Null(bodies["Ita"].Radius);
+        Assert.Null(CommunityData.DigestPositions(Small)["stanton"]["Hurston"].Radius);
+    }
+
+    [Fact]
+    public void A_place_keeps_its_height_and_its_type_only_when_the_game_shows_it()
+    {
+        var places = CommunityData.DigestPlaces(Small, null).Places["stanton"];
+
+        Assert.Equal(20198400000.0, places["Nyx Gateway"].Z);
+        Assert.Equal("Manmade", places["Nyx Gateway"].Type);
+        // Hidden in the game, or nowhere a pilot can jump: kept, never offered.
+        Assert.Null(places["Onyx Facility S4C10"].Type);
+        Assert.Null(places["CRU L3"].Type);
+    }
+
+    [Fact]
+    public void A_dataset_kept_from_before_the_radius_still_reads()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<BodyPosition>("""{"X":1,"Y":2}""");
+        var place = System.Text.Json.JsonSerializer.Deserialize<PlacePosition>("""{"X":1,"Y":2,"Z":3}""");
+
+        Assert.Null(old!.Radius);
+        Assert.Null(place!.Type);
+    }
 }
