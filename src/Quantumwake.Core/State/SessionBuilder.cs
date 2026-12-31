@@ -130,6 +130,14 @@ public sealed class SessionBuilder
     /// <summary>Index of a jump whose destination was a category, awaiting arrival.</summary>
     private int? _pendingGenericJump;
 
+    /// <summary>
+    /// How soon after its route a numbered target may be named by the first
+    /// place seen. In the logs that still named their targets, that place was
+    /// the target 359 times in 402 within this; on 2026-12-30 one 31 minutes
+    /// later was three jumps on.
+    /// </summary>
+    private static readonly TimeSpan NumberedJumpNamedWithin = TimeSpan.FromMinutes(15);
+
     private DateTimeOffset? _firstSeen;
     private DateTimeOffset _lastSeen;
     private string? _handle;
@@ -635,7 +643,7 @@ public sealed class SessionBuilder
             }
         }
 
-        ResolveGenericJump(location);
+        ResolveGenericJump(at, location);
 
         // Collapse consecutive repeats: inventory is opened many times per stop.
         if (_locations.Count > 0 && _locations[^1].RawId == location.RawId)
@@ -654,7 +662,7 @@ public sealed class SessionBuilder
     /// Rewrites a jump whose destination was a category to the place actually
     /// reached, so "Rest Stop" becomes "microTech LEO Rest Stop".
     /// </summary>
-    private void ResolveGenericJump(ResolvedLocation arrival)
+    private void ResolveGenericJump(DateTimeOffset at, ResolvedLocation arrival)
     {
         if (_pendingGenericJump is not { } index || index >= _jumps.Count)
             return;
@@ -664,6 +672,11 @@ public sealed class SessionBuilder
         // Arriving back where the jump started means we never went anywhere.
         var jump = _jumps[index];
         if (jump.FromId == arrival.RawId)
+            return;
+
+        // A number says nothing about the kind of place, so only a prompt
+        // arrival may name it.
+        if (LocationResolver.IsNumbered(jump.ToId) && at - jump.At > NumberedJumpNamedWithin)
             return;
 
         _jumps[index] = jump with { ToId = arrival.RawId, ToName = arrival.DisplayName };
@@ -693,7 +706,9 @@ public sealed class SessionBuilder
 
         // "ObjectContainer_RestStop" and friends name a category, not a place.
         // Remember the jump so the actual arrival can replace it.
-        _pendingGenericJump = LocationResolver.IsAmbiguous(destination.RawId)
+        // Not a party member's marker, though: that is a person, not a place.
+        var toMember = _partyMarkers.Contains(destination.RawId);
+        _pendingGenericJump = LocationResolver.IsAmbiguous(destination.RawId) && !toMember
             ? _jumps.Count - 1
             : null;
 
@@ -701,8 +716,9 @@ public sealed class SessionBuilder
         // jump itself keeps the id: it is a person's position, not a place, and
         // the place beliefs read jumps. The marker streams in when the party
         // forms, well before a jump to it (14 minutes on 2026-12-19), so a
-        // marker seen only after its jump is left as the number it was.
-        var said = _partyMarkers.Contains(destination.RawId) ? "a party member" : destination.DisplayName;
+        // marker seen only after its jump is an unnamed one like any other.
+        var said = toMember ? "a party member"
+            : LocationResolver.IsNumbered(destination.RawId) ? "an unnamed destination" : destination.DisplayName;
         Timeline(at, "quantum", $"Quantum to {said}", origin?.DisplayName);
     }
 

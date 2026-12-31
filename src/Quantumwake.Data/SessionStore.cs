@@ -244,7 +244,9 @@ public sealed class SessionStore : IDisposable
     //     member" - instead of the marker's entity id. SC 5.0 names every
     //     route target by number; the marker's own line is the only one that
     //     says what two of the nine targets on 2026-12-19 were.
-    private const int PayloadVersion = 21;
+    // 22: a jump to a numbered target is named by the place reached soon after,
+    //     or said to be unnamed. A stored summary has the bare number.
+    private const int PayloadVersion = 22;
 
 
     /// <summary>

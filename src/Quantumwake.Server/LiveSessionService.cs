@@ -842,6 +842,10 @@ public sealed partial class LiveSessionService : BackgroundService
             _visitsBefore = (shard, placedAt, _library.ShardVisitsBefore(shard, summary) + earlierThisSession);
         }
 
+        var travel = TelemetryQuantumLeg.Travel(
+            location.IsTravelling, location.TravellingTo?.DisplayName, location.TravellingTo?.RawId, location.AsOf,
+            driveSaid: frame?.Text("vehicle.state.quantum_travel.state") is not null, _telemetry?.QuantumLeg());
+
         return new NowState
         {
             Shard = shard,
@@ -862,9 +866,9 @@ public sealed partial class LiveSessionService : BackgroundService
             LocationSystem = location.Current?.System,
             LocationId = location.Current?.RawId,
             Confidence = location.Confidence.ToString(),
-            Travelling = location.IsTravelling,
-            TravellingTo = location.TravellingTo?.DisplayName,
-            TravellingToId = location.TravellingTo?.RawId,
+            Travelling = travel.Travelling,
+            TravellingTo = travel.To,
+            TravellingToId = travel.ToId,
             Ship = game?.Name ?? _builder.CurrentShip ?? _currentShip ?? summary.PrimaryShip,
             ShipFromGame = game is not null,
             ShipRole = game?.Role,

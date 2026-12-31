@@ -1680,7 +1680,7 @@ function renderNow(state) {
   const closed = gameClosed(state);
   const travel = $('#now-travel');
   travel.hidden = !state.travelling || closed;
-  if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || '';
+  if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || tx('Destination not identified');
 
   renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
   renderNowEnvironment(state.environment);
@@ -45673,7 +45673,7 @@ function tonightStory(entries, feed, { since = -Infinity, now = Date.now(), live
   // member is the target the jump was made for, and with only the named ones
   // listed that jump was told as "for a party member".
   const picks = lines.filter((f) => f.kind === 'quantum' && /^Quantum to ./.test(f.text || ''))
-    .map((f) => ({ t: f.t, name: /^Quantum to \d+$/.test(f.text) ? null : f.text.replace(/^Quantum to /, '') }));
+    .map((f) => ({ t: f.t, name: /^Quantum to (\d+|an unnamed destination)$/.test(f.text) ? null : f.text.replace(/^Quantum to /, '') }));
   // A seat the game named no ship for: the log's "Left ..." at the same moment names it.
   const loggedShip = (x) => {
     const left = lines.find((f) => f.kind === 'ship' && /^Left /.test(f.text || '') && Math.abs(f.t - x.to) < 5000);

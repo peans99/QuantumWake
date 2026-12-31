@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using Quantumwake.Core.Locations;
 using Quantumwake.Core.Telemetry;
 using Quantumwake.Data;
 
@@ -181,6 +182,26 @@ public sealed class TelemetryQuantumLeg
 
     /// <summary>The jump in hand, or the last one; null before the first.</summary>
     public Leg? Now() => _leg;
+
+    /// <summary>
+    /// Whether the pilot is in a jump and where to (1.4.73): the drive's own
+    /// word over the log's. The log only knows a route was picked, and holds
+    /// that until an inventory is opened, so the page said "in quantum" to
+    /// somebody parked at the station; and it gives the target as a number.
+    /// </summary>
+    /// <param name="routeAt">When the log's route was picked; an arrival before it ends nothing.</param>
+    /// <param name="driveSaid">The current frame has the drive's state, so no jump in hand means no jump.</param>
+    public static (bool Travelling, string? To, string? ToId) Travel(
+        bool logTravelling, string? logTo, string? logToId, DateTimeOffset? routeAt, bool driveSaid, Leg? leg)
+    {
+        if (LocationResolver.IsNumbered(logToId)) (logTo, logToId) = (null, null);
+        // The leg's name is this hop's, which on a route of several is not
+        // the log's destination, so the log's id does not go with it.
+        if (leg is { EndedAt: null })
+            return leg.To is null || leg.To == logTo ? (true, logTo, logToId) : (true, leg.To, null);
+        var arrived = leg is { Arrived: true, EndedAt: { } ended } && (routeAt is null || ended > routeAt);
+        return !logTravelling || driveSaid || arrived ? (false, null, null) : (true, logTo, logToId);
+    }
 
     public void Clear() { _leg = null; _before = null; _place = null; _system = null; _lastEta = null; }
 

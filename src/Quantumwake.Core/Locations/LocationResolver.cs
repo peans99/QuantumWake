@@ -64,8 +64,19 @@ public static partial class LocationResolver
             || NavPointRegex.IsMatch(rawId)
             || MissionBeaconRegex.IsMatch(rawId)
             || MarkerRegex.IsMatch(rawId)
+            || IsNumbered(rawId)
             || OutpostClusterRegex.IsMatch(rawId);
     }
+
+    /// <summary>What a numbered target is called until something names it.</summary>
+    public const string UnnamedTarget = "Unnamed destination";
+
+    /// <summary>
+    /// A bare entity number. Since build 13468618 the log gives every quantum
+    /// target this way - 48 of 48, against none of 885 before it - and the
+    /// numbers are dealt anew, so one learned tonight names nothing tomorrow.
+    /// </summary>
+    public static bool IsNumbered(string? rawId) => rawId is { Length: >= 9 } && rawId.All(char.IsAsciiDigit);
 
     /// <summary>Resolves an id, caching the result.</summary>
     public static ResolvedLocation Resolve(string rawId)
@@ -78,6 +89,10 @@ public static partial class LocationResolver
 
     private static ResolvedLocation ResolveUncached(string rawId)
     {
+        // The number is no gap for a rule to fill, and nobody can read it.
+        if (IsNumbered(rawId))
+            return new ResolvedLocation(rawId, UnnamedTarget, null, null, LocationKind.Unknown, false);
+
         // Strip decorations that wrap otherwise-normal ids.
         var id = rawId;
         if (id.EndsWith(".socpak", StringComparison.OrdinalIgnoreCase))

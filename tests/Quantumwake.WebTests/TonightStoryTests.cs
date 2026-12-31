@@ -93,11 +93,13 @@ public sealed class TonightStoryTests
     /// named picks listed, a station picked after a party member left the
     /// party member as the newest name, and the jump was told as his.
     /// </summary>
-    [Fact]
-    public void A_target_picked_after_a_party_member_takes_the_jump_from_him()
+    [Theory]
+    [InlineData("990528995780")]
+    [InlineData("an unnamed destination")] // the server's words since 1.4.73
+    public void A_target_picked_after_a_party_member_takes_the_jump_from_him(string said)
     {
-        var page = Evening(extra: """
-            __feed = __feed.concat([{ at: '2026-12-20T05:11:42.56+00:00', kind: 'quantum', text: 'Quantum to 990528995780', detail: 'Stanton' }]);
+        var page = Evening(extra: $$"""
+            __feed = __feed.concat([{ at: '2026-12-20T05:11:42.56+00:00', kind: 'quantum', text: 'Quantum to {{said}}', detail: 'Stanton' }]);
             """);
 
         // Unnamed, it is no longer a trip of its own: it joins the unnamed hop three minutes before it.

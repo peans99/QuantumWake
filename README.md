@@ -450,8 +450,10 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.72
+### 1.4.73
 
+- **Places instead of numbers.** Star Citizen 5.0's log gives quantum destinations as bare numbers such as `990872376970`, and the app showed them. The Now page takes the name from the game's telemetry when that is on, and otherwise says the destination is not identified. Past jumps take the name of the place you reached within 15 minutes, or are called unnamed, and the numbers are gone from your list of destinations. The first start after this update reads your logs again to do it.
+- **"In quantum" ends when you arrive.** It stayed until you opened an inventory at the destination. With telemetry on it now follows the quantum drive.
 - **AI assistants know blueprints.** An assistant connected to the app can now list every crafting blueprint by category - armour, personal weapons, ship weapons, ship components, mining and more - and narrow them by kind, size, material, whether you hold it, or whether a contract is known to pay it. It can also open one blueprint for its recipe, craft time, shop price and the contracts that pay it. If *Contracts, reputation and events* is closed in Settings, what you hold is left out.
 - **Blueprints marked yours by mistake.** A blueprint with a similar name could be shown as yours: receiving the HeatSink cooler also marked the INK shield, and a coloured armour piece also marked the plain one. Each one you receive now counts for itself only.
 - **Less memory held.** After a game patch the app redraws ship outlines from the game's models, and it kept the memory that took for as long as it ran. It now gives it back about a minute after the work is done.

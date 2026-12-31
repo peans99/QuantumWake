@@ -48,7 +48,7 @@ public class PartyMarkerJumpTests
     }
 
     [Fact]
-    public void A_jump_to_a_party_members_marker_says_so_and_another_number_stays_a_number()
+    public void A_jump_to_a_party_members_marker_says_so_and_another_number_is_unnamed()
     {
         var session = Build(
             Marker,
@@ -56,7 +56,7 @@ public class PartyMarkerJumpTests
             Route("2026-12-20T05:28:20.652Z", "Stanton", "991513291448"));
 
         var jumps = session.Timeline.Where(t => t.Kind == "quantum").Select(t => t.Text).ToList();
-        Assert.Equal(["Quantum to a party member", "Quantum to 991513291448"], jumps);
+        Assert.Equal(["Quantum to a party member", "Quantum to an unnamed destination"], jumps);
         // The jump keeps the id: a person's position is not a place to believe in.
         Assert.Equal("1004158582810", session.Jumps[0].ToId);
     }
@@ -68,6 +68,6 @@ public class PartyMarkerJumpTests
             Route("2026-12-20T05:11:42.060Z", "Stanton", "1004158582810"),
             Marker.Replace("04:56:59.756", "05:20:00.000"));
 
-        Assert.Equal("Quantum to 1004158582810", session.Timeline.Single(t => t.Kind == "quantum").Text);
+        Assert.Equal("Quantum to an unnamed destination", session.Timeline.Single(t => t.Kind == "quantum").Text);
     }
 }

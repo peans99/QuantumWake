@@ -127,6 +127,13 @@ public sealed class TelemetryService : BackgroundService
             return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _contract : null;
     }
 
+    /// <summary>The jump in hand or the last one; null without a fresh frame.</summary>
+    public TelemetryQuantumLeg.Leg? QuantumLeg()
+    {
+        lock (_gate)
+            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _quantum.Now() : null;
+    }
+
     public TelemetryFrame? Fresh()
     {
         lock (_gate)

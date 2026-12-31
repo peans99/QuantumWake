@@ -2832,6 +2832,8 @@ public sealed class LogLibrary : IDisposable
 
         var destinations = sessions
             .SelectMany(s => s.Jumps)
+            // A number never named is not a place, and means another one next session.
+            .Where(j => !LocationResolver.IsNumbered(j.ToId))
             .GroupBy(j => j.ToId, StringComparer.Ordinal)
             .Select(g => new PlaceTotal(g.Key, g.First().ToName, null, null, "Destination", g.Count()))
             .OrderByDescending(d => d.Visits)
