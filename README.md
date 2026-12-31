@@ -450,8 +450,11 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.76
+### 1.4.77
 
+- **Your balance comes from the game, not the screen.** With game telemetry on, the balance is no longer read off mobiGlas, kiosks or refineries: the game's exact figure is used. Kiosk prices and refinery orders are read as before, and the Screen log says when a balance was left to the game, so a missing figure does not look like a failed reading. Checked against one pilot's history first: 27 balances read off the screen while telemetry was running, all 27 equal to the game's figure.
+- **No false "money moved" after a session.** If telemetry stops, screen reading of the balance takes over again, and its first figure is checked against the last one the game gave, not against an old screenshot.
+- **The map screen is not compared with the log's guess while the game names the place.** Coordinates are still kept.
 - **Open space is called open space.** With game telemetry on, flying between places showed the system twice, as in "Stanton System / Stanton System". It now reads "Open space" with the system beside it, on Now, the top line, the overlay, the cockpit display, the MFD and the Stream Deck's Location key. Now, the cockpit display and the MFD's Nav page add the last place your game log named, marked as last known. The map keeps its marker at that place and labels it *Last known place* instead of *You are here*.
 - **Boost warns at 20% everywhere.** The Stream Deck's live Boost key turned amber at 40% and red at 20%, while the MFD and the deck's own Boost command key warned at 20%. The live key now turns amber at 20% and red at 10%. The Stream Deck plugin is 1.2.12.0, which only corrects that key's description.
 - **The overlay's hydrogen turns red when it is low.** It went red at 25%, before anything else called it low. It still appears in amber at 50%, and now turns red at 20%, when "Hydrogen low" is said.

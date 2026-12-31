@@ -50,7 +50,7 @@ public sealed class TelemetryWalletService(
     {
         var frame = telemetry.Fresh();
         var play = Quantumwake.Core.Telemetry.GamePhase.Of(frame)?.CountsAsPlay ?? true;
-        if (frame?.Long("actor.state.uec_balance") is { } balance) return wallet.Note(at, balance, play);
+        if (frame?.Long(StreamCover.BalancePath) is { } balance) return wallet.Note(at, balance, play);
         if (!play) wallet.OutOfPlay();
         return false;
     }

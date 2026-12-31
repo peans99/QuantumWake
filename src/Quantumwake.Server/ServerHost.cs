@@ -191,7 +191,9 @@ public static partial class ServerHost
                 sp.GetRequiredService<LogLibrary>(),
                 sp.GetRequiredService<ScreenReadingStore>(),
                 screen, clipboard,
-                () => panelOnnx.Ready ? panelOnnx : null));
+                () => panelOnnx.Ready ? panelOnnx : null,
+                sp.GetRequiredService<TelemetryService>().Fresh,
+                sp.GetRequiredService<TelemetryWalletStore>()));
 
         // Reads each screenshot as it lands, while the pilot has asked for that.
         // Idle otherwise: it checks the setting, not the folder.

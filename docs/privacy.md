@@ -51,7 +51,9 @@ send nothing about you.
   per rock, and since 1.1.21 the Fleet Manager, the map, a loadout, a
   commodity kiosk, a refinery and the Contracts and Rep apps, one reading per
   screen while it stays up, in the same reading log screenshots go to, and
-  since 1.1.22 your balance from the bar of any other mobiGlas screen. Item
+  since 1.1.22 your balance from the bar of any other mobiGlas screen -
+  not while the game's telemetry is giving it, when no balance is taken off
+  any screen. Item
   tooltips and screens the app cannot read are not kept. The ship you have
   targeted is read only if you also said yes to **Identify the ship you
   target** (1.2.47), asked at start beside reading and a switch of its own
@@ -140,7 +142,9 @@ send nothing about you.
   own words, such as "chat" or "no text", so you can see on the Log page
   what the reader keeps missing; still no text from the screen. It also
   notes when the mining readers start or stop and why, with the mode the
-  game's telemetry gives ("COMBAT", "MINING") when that is on.
+  game's telemetry gives ("COMBAT", "MINING") when that is on, and when the
+  balance and the map check are left to the telemetry - that it had them,
+  never the figure or the place.
 - **The record of rocks worked**, while live reading is on (1.2.23):
   `rocks\<date>.jsonl` in the data folder - for each mining charge window,
   when it opened and closed, how long the charge sat in it, how often it

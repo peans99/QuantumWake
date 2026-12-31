@@ -98,6 +98,29 @@ public sealed class TelemetryWalletStore
         }
     }
 
+    /// <summary>
+    /// The balance as of a moment, for a figure read off a screen then to be
+    /// checked against; null when the game had given none yet.
+    /// </summary>
+    /// <remarks>
+    /// Dated by when it was last known to hold, not by when it changed. A log
+    /// line can land a second after the balance it explains, so a baseline
+    /// dated at the change would count that line a second time.
+    /// </remarks>
+    public WalletBaseline? Before(DateTimeOffset moment)
+    {
+        lock (_gate)
+        {
+            var i = _points.FindLastIndex(p => p.At < moment);
+            if (i < 0) return null;
+            var point = _points[i];
+            var held = i == _points.Count - 1 ? _seenAt ?? point.At
+                : _spans.LastOrDefault(s => s.From <= point.At && s.To >= point.At)?.To ?? point.At;
+            if (held > moment) held = moment;
+            return new WalletBaseline(held > point.At ? held : point.At, point.Balance, FromGame: true);
+        }
+    }
+
     /// <summary>Takes one reading; returns true when it was a change and was kept.</summary>
     /// <param name="play">
     /// False while the game says it is in the main menu, loading or in Arena

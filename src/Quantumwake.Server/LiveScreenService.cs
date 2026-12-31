@@ -810,9 +810,10 @@ public sealed class LiveScreenService(
         // ---- the whole frame ----
         ScreenSighting sighting;
         IReadOnlyList<ScreenTextLine> lines;
+        StreamCover cover;
         try
         {
-            (sighting, lines) = await insight.ReadLiveFrameAsync(frame, $"live-{at:yyyyMMdd-HHmmss}", at, token);
+            (sighting, lines, cover) = await insight.ReadLiveFrameAsync(frame, $"live-{at:yyyyMMdd-HHmmss}", at, token);
         }
         catch (ScreenEngineUnavailableException e)
         {
@@ -820,6 +821,11 @@ public sealed class LiveScreenService(
             _log.Waiting(e.Message);
             return;
         }
+
+        // A mobiGlas app with no reader is kept for its balance alone, so with
+        // the game giving that it leaves the screen log. This says why.
+        _log.Gate("Balance", !cover.Balance, cover.Balance ? "the stream carries it" : "no balance in the stream");
+        _log.Gate("Map check", !cover.Place, cover.Place ? "the stream names the place" : "no place in the stream");
 
         // Every kiosk frame goes to the price book, kept or not: the screen
         // log below keeps one reading per kiosk visit, and the rows a pilot

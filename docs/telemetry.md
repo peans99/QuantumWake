@@ -777,6 +777,10 @@ keeping only the changes, up to 5,000, plus when it was last seen at all.
   is known.
 - A balance of exactly 0 never arrives (proto3 leaves zeros out), so it is
   not recorded.
+- **The screen is not read for a balance** while a fresh frame holds one; it is
+  again from the first look without. The first figure it then reads is checked
+  against the game's last one ([screen-insight.md](screen-insight.md), *What
+  stands down for the stream*).
 
 The first check this is for: on 2026-11-29 telemetry read 10,477,490 while
 the morning's screen reading was 10,500,376, with no log line between. That

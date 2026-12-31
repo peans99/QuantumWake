@@ -37,7 +37,8 @@ namespace Quantumwake.Data;
 /// The rock scan stays with <see cref="LiveRocks"/>. A mobiGlas app this app
 /// has no reader for is kept only for the balance in its bar, as one wallet
 /// reading (1.1.22); without a balance it would be the same unreadable line
-/// every two seconds, and is not kept.
+/// every two seconds, and is not kept. That includes every one seen while the
+/// game's telemetry gives the balance (<see cref="StreamCover"/>).
 /// </para>
 /// </remarks>
 public sealed class LiveScreens

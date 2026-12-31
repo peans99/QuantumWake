@@ -786,8 +786,9 @@ and the debrief's note says the yield is not there and why.
 
 ### What stands down for the stream
 
-With the game's telemetry on, two readers leave the screen alone. Tested on
-built frames and a stepped loop; neither has run against the live game.
+With the game's telemetry on, three readers leave the screen alone and one
+check is not made. Tested on built frames and a stepped loop; none of it has
+run against the live game.
 
 **The missile band.** While a frame under two seconds old has a ship and a
 MISL light that is NOMINAL or lit, the band is not read: not on the seconds
@@ -826,6 +827,38 @@ Each change of rule is a `gate` line in `live\frames-*.csv`, for instance
 `read: the hull; the stream says COMBAT, not yet trusted in this ship`. After
 a real mining evening those lines, beside the `Fracture` ones, say whether the
 mode can be trusted alone.
+
+**The balance.** While a fresh frame holds `actor.state.uec_balance`, no
+balance is taken off the mobiGlas bar, a kiosk or a refinery, and the bar's
+sheared second look (two to six patch reads) is not taken. A kiosk's rows and
+prices, a refinery's lots and everything else on those screens are read as
+before. The reading says `not read off the screen: the game's telemetry was
+giving the balance`, and a mobiGlas app kept only for its balance is not kept.
+A frame without the field - the main menu, most of a loading screen, a wallet
+at exactly zero - leaves the reader on (`StreamCover`).
+
+What it costs, from Nicolas's log on 2026-12-31: 112 of the 300 kept readings
+hold a balance, 33 of them from after telemetry was first on. 27 of those were
+taken inside a stretch the game was streaming, and all 27 are the game's
+figure to the aUEC.
+
+*The money check* asks what moved without a line in the log. While the stream
+has the balance the Ledger's list answers it from every change of the game's
+own figure (`WalletMoves`), so the screen's check says it was left to the game.
+The first figure read after the stream stops is checked against the last one
+the game gave, when that is newer than the last screen one. Against the screen
+one it would report again, in one sum, everything the list had already shown.
+
+**The map's check on the log.** While the game names a place, by the rule every
+surface shows it by (`NowWhere`), the footer is not set against the log's guess,
+which nobody is being shown. The place, the coordinates, the distance and the
+contracts line are read, kept and checked as before. In the same log 18 map
+readings hold that check: 2 agreed, 16 could not be made, none disagreed.
+
+Both are about a picture just taken, 30 s at most. One read out of the archive
+is about its own evening and is read and checked in full.
+
+Their `gate` lines in the frame log are `Balance` and `Map check`.
 
 ### The frames nothing placed (1.2.24)
 

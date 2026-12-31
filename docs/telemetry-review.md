@@ -19,8 +19,10 @@ table and in the suggested order.
   appears 5 times).
 - **Telemetry has been on and used for weeks.** `telemetry-wallet.json`
   holds 240 balance changes from 2026-12-01 02:45 to 2026-12-19 03:18 UTC.
-  In the same data folder, none of the 275 kept screen readings is a wallet
-  reading: in practice the balance already comes from the game.
+  This review first said none of the 275 kept screen readings was a wallet
+  reading. That was wrong: a balance is kept inside the reading of the screen
+  it was on. Counted on 2026-12-31, 112 of 300 held one; the 27 taken while the
+  game was streaming all matched its figure to the aUEC.
 - **No 5.0 frame had been recorded** when this was written. One evening
   has been since (the app's recorder, 2026-12-20, 132,775 frames;
   docs/telemetry.md): location, operator mode and quantum travel came in
@@ -54,9 +56,9 @@ covers what it reads, the reader itself can go.
 | Topic | Today | Telemetry (5.0) | Recommendation |
 |---|---|---|---|
 | Ship you are in | Telemetry first, log fallback (`LiveSessionService.cs:844`) | `vehicle.state.class_name` | **Done.** Nothing to retire: the log's ship list is history. |
-| Wallet | Telemetry when newer (`WalletStanding.cs:48`); OCR readers of mobiGlas, kiosk and refinery balances (~400 lines) | `actor.state.uec_balance`, seen working, 240 changes | **Stop reading balances off the screen while a frame is fresh.** Keep `WalletSecondLook`'s shared helpers: Mining, Freight and the cargo clock use them (`MiningSecondLook.cs:53`). |
+| Wallet | Telemetry while a fresh frame has the balance; without one, the OCR readers of the mobiGlas, kiosk and refinery balances | `actor.state.uec_balance`, seen working | **Done.** No balance is taken off a screen while a fresh frame has one, and the first read after it is checked against the game's last figure (docs/screen-insight.md, *What stands down for the stream*). The readers stay as the fallback, so nothing was deleted. `WalletSecondLook`'s helpers also serve Mining, Freight and the cargo clock. |
 | Crime stat | — | `actor.state.crime_stat` | Telemetry only already. |
-| Location (live) | Log state machine with confidence (`LocationStateMachine.cs`, `LocationResolver.cs`, ~1,300 lines) plus the map screen's footer as a cross-check | `actor.state.location`: hierarchy of names, jurisdiction, armistice zone | **Done, decided once on the server since 1.4.74** (`NowWhere`): every surface shows the stream's location when fresh, with no confidence label, else the log's with its confidence. The log keeps building history and place ids, and the briefing, trade advice and flight plan still go by it. The map reader stays for coordinates only. *Open:* whether the hierarchy's ids join the resolver's place ids; the map matches by name. |
+| Location (live) | Log state machine with confidence (`LocationStateMachine.cs`, `LocationResolver.cs`, ~1,300 lines) plus the map screen's footer as a cross-check | `actor.state.location`: hierarchy of names, jurisdiction, armistice zone | **Done, decided once on the server since 1.4.74** (`NowWhere`): every surface shows the stream's location when fresh, with no confidence label, else the log's with its confidence. The log keeps building history and place ids, and the briefing, trade advice and flight plan still go by it. The map reader stays: the coordinates have no twin, and its footer is set against the log's guess only while the game names no place. *Open:* whether the hierarchy's ids join the resolver's place ids; the map matches by name. |
 | Armistice, jurisdiction | A guess by system (`TerminalPlaces.SecurityOfSystem`) | `armistice_zone`, `jurisdiction` | **New on the console**, replacing the by-system guess live. |
 | Hostile territory | The screen's banner (`HudWatch.SeeWhole`) | none | **Keep the reader.** This review first said it could go once armistice was seen. It cannot: the stream says when a pilot is in armistice, not when they are in hostile territory. |
 | Quantum travel (live) | Log route and target lines (~110 lines) | state, destination, ETA, remaining distance | **Now's "travelling to" from the stream**, the log for jump history and origin. |
@@ -85,8 +87,8 @@ CIG has switched telemetry off in PTU builds before (docs/telemetry.md,
 *Builds without it*). Every switch above keeps the log or screen path
 for when no fresh frame exists, so a build without the stream degrades to
 today's behaviour rather than going dark. The two exceptions proposed,
-the flight-HUD reader and the screen balance, are retired only *while a
-frame is fresh*, so they degrade the same way. Retiring any path outright,
+the flight-HUD reader (not done) and the screen balance (done), are retired
+only *while a frame is fresh*, so they degrade the same way. Retiring any path outright,
 fallback included, is a further step this review does not recommend yet.
 
 ## Making telemetry the suggested setup
@@ -127,8 +129,9 @@ beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
    stream (the biggest visible gain: no confidence guessing while it runs).
    **Done**: shown since 1.4.4, one resolved answer for every surface since
    1.4.74.
-3. Mining gate on operator mode (done, see the table); flight-HUD and screen-balance readers stand
-   down while a frame is fresh (the maintenance and OCR saving).
+3. Mining gate on operator mode and the screen-balance readers standing down
+   while a frame is fresh (both done, see the table); the flight-HUD reader
+   the same way (open). The saving is OCR; the fallback code all stays.
 4. Live deaths and downs from events.
 5. The tracked contract's objective and countdown on the console.
 6. Whichever onboarding option is chosen above.

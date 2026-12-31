@@ -46,7 +46,8 @@ public sealed record ScreenCheck(string Subject, string Claim, string Belief, st
 
 /// <summary>The last wallet figure read, for the next one to be checked against.</summary>
 /// <param name="Shot">The screenshot it came off, so the Ledger can say where its figure is from.</param>
-public sealed record WalletBaseline(DateTimeOffset At, long Balance, string? Shot = null);
+/// <param name="FromGame">The game's telemetry gave it, and <paramref name="At"/> is when it last did.</param>
+public sealed record WalletBaseline(DateTimeOffset At, long Balance, string? Shot = null, bool FromGame = false);
 
 /// <summary>
 /// Compares what a frame said with what the logs had led the app to believe.
@@ -71,13 +72,14 @@ public static class ScreenChecks
         ScreenFrame frame,
         DateTimeOffset shotAt,
         IScreenBeliefs beliefs,
-        WalletBaseline? lastWallet)
+        WalletBaseline? lastWallet,
+        bool placeFromGame = false)
     {
         var checks = new List<ScreenCheck>();
 
         if (frame.Map is { } map)
         {
-            checks.Add(Place(map, shotAt, beliefs));
+            checks.Add(placeFromGame ? PlaceLeft(map) : Place(map, shotAt, beliefs));
 
             if (map.AcceptedContracts is { } any)
                 checks.Add(ContractsOnMap(any, shotAt, beliefs));
@@ -104,15 +106,26 @@ public static class ScreenChecks
         return checks;
     }
 
+    private const string WhereSubject = "Where you were";
+
+    private static string Footer(MapReading map) => map.PlaceRead is { Length: > 0 } place
+        ? map.SystemRead is { Length: > 0 } system ? $"{system} > {place}" : place
+        : "(the footer named no place)";
+
+    /// <summary>
+    /// The footer while the game names the place itself. The check asks whether
+    /// the log's guess was right, and nobody was being shown the guess. Said
+    /// rather than left out, or the map would look like a screen whose check broke.
+    /// </summary>
+    private static ScreenCheck PlaceLeft(MapReading map) =>
+        new(WhereSubject, Footer(map), "not compared", "unchecked",
+            "the game's telemetry was naming the place, so the logs' guess was not in use");
+
     /// <summary>The map footer against the location inference at that second.</summary>
     private static ScreenCheck Place(MapReading map, DateTimeOffset at, IScreenBeliefs beliefs)
     {
-        const string subject = "Where you were";
-
-        var claim = map.PlaceRead is { Length: > 0 } place
-            ? map.SystemRead is { Length: > 0 } system ? $"{system} > {place}" : place
-            : "(the footer named no place)";
-
+        const string subject = WhereSubject;
+        var claim = Footer(map);
         var believed = beliefs.WhereAt(at);
 
         if (believed is null)
@@ -362,10 +375,20 @@ public static class ScreenChecks
     /// money that moved without leaving a line in the log: insurance claims,
     /// hangar fees, a trade the parser missed. That number is the one the
     /// Ledger has never been able to show.
+    /// <para>
+    /// While the game's telemetry gives the balance there is no figure here to
+    /// check: <see cref="WalletMoves"/> sets every change of the game's own
+    /// figure against the ledger, which is this question asked exactly and
+    /// continuously. The first figure off a screen after the stream stops is
+    /// checked against the last one the game gave.
+    /// </para>
     /// </remarks>
     private static ScreenCheck Wallet(WalletReading wallet, DateTimeOffset at, IScreenBeliefs beliefs, WalletBaseline? last)
     {
         const string subject = "Wallet";
+
+        if (wallet.Balance is null && wallet.Trouble == StreamCover.BalanceLeft)
+            return new ScreenCheck(subject, "(left to the game)", "the logs never carry a balance", "unchecked", wallet.Trouble);
 
         if (wallet.Balance is not { } balance)
             return new ScreenCheck(subject, "(did not read)", "the logs never carry a balance", "unchecked", wallet.Trouble);
@@ -389,6 +412,6 @@ public static class ScreenChecks
             return new ScreenCheck(subject, claim, $"{expected:N0} aUEC from the ledger", "agrees");
 
         return new ScreenCheck(subject, claim, $"{expected:N0} aUEC from the ledger", "differs",
-            $"{Math.Abs(drift):N0} aUEC {(drift > 0 ? "arrived" : "left")} without a line in the log since {last.At.ToLocalTime():d MMM HH:mm}");
+            $"{Math.Abs(drift):N0} aUEC {(drift > 0 ? "arrived" : "left")} without a line in the log since {(last.FromGame ? "the game's telemetry last gave the balance, " : "")}{last.At.ToLocalTime():d MMM HH:mm}");
     }
 }

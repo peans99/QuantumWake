@@ -1,3 +1,5 @@
+using Quantumwake.Core.Telemetry;
+
 namespace Quantumwake.Data;
 
 /// <summary>What one scan of a screenshot found.</summary>
@@ -63,12 +65,16 @@ public sealed record ClipboardReading(
 /// <see cref="IScreenReader"/>.
 /// </para>
 /// </remarks>
+/// <param name="stream">The game's telemetry frame while it is fresh, else null; see <see cref="StreamCover"/>.</param>
+/// <param name="gameWallet">The balances the telemetry gave, for the first one read off a screen after it to be checked against.</param>
 public sealed class ScreenInsightService(
     LogLibrary library,
     ScreenReadingStore readings,
     IScreenReader? reader = null,
     IClipboardReader? clipboard = null,
-    Func<IScreenReader?>? panelReader = null)
+    Func<IScreenReader?>? panelReader = null,
+    Func<TelemetryFrame?>? stream = null,
+    TelemetryWalletStore? gameWallet = null)
 {
     public bool CanReadScreenshots => reader is not null;
 
@@ -279,7 +285,7 @@ public sealed class ScreenInsightService(
     public async Task<ScreenSighting> ReadShotAsync(string path, CancellationToken token = default)
     {
         var info = new FileInfo(path);
-        var (sighting, read, _) = await ReadFrameAsync(path, info.Name, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero), token);
+        var (sighting, read, _, _) = await ReadFrameAsync(path, info.Name, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero), token);
 
         // A frame the engine could not open is not kept: the watcher gives a
         // file the game is still writing another look before it settles that.
@@ -301,13 +307,14 @@ public sealed class ScreenInsightService(
     /// <summary>
     /// <see cref="ReadLiveAsync"/> with the engine's lines kept, for the
     /// readers that need to know where a thing sat rather than what it said -
-    /// the target panel is found by its words and then read again up close.
+    /// the target panel is found by its words and then read again up close -
+    /// and with what was left to the game's telemetry, for the frame log.
     /// </summary>
-    public async Task<(ScreenSighting Sighting, IReadOnlyList<ScreenTextLine> Lines)> ReadLiveFrameAsync(
+    public async Task<(ScreenSighting Sighting, IReadOnlyList<ScreenTextLine> Lines, StreamCover Cover)> ReadLiveFrameAsync(
         string path, string shot, DateTimeOffset shotAt, CancellationToken token = default)
     {
-        var (sighting, _, lines) = await ReadFrameAsync(path, shot, shotAt, token);
-        return (sighting, lines);
+        var (sighting, _, lines, cover) = await ReadFrameAsync(path, shot, shotAt, token);
+        return (sighting, lines, cover);
     }
 
     /// <summary>The hulls by cross-section, rebuilt when the dataset under it changes.</summary>
@@ -450,10 +457,14 @@ public sealed class ScreenInsightService(
             : TargetLook.ReadAsync(panelReader?.Invoke() ?? reader, path, whole, known, width, height, token);
 
     /// <summary>A frame read through every second look; <c>Read</c> is false when the engine never got to it.</summary>
-    private async Task<(ScreenSighting Sighting, bool Read, IReadOnlyList<ScreenTextLine> Lines)> ReadFrameAsync(string path, string shot, DateTimeOffset shotAt, CancellationToken token)
+    private async Task<(ScreenSighting Sighting, bool Read, IReadOnlyList<ScreenTextLine> Lines, StreamCover Cover)> ReadFrameAsync(string path, string shot, DateTimeOffset shotAt, CancellationToken token)
     {
+        // Asked once, before the read: a stream that comes or goes while the
+        // engine works must not leave the second look and the check disagreeing.
+        var cover = StreamCover.Of(stream?.Invoke(), shotAt, DateTimeOffset.UtcNow);
+
         if (reader is null)
-            return (Nothing(shot, shotAt, "this copy cannot read screenshots - the overlay does that"), false, []);
+            return (Nothing(shot, shotAt, "this copy cannot read screenshots - the overlay does that"), false, [], cover);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         IReadOnlyList<ScreenTextLine> lines;
@@ -466,7 +477,7 @@ public sealed class ScreenInsightService(
         {
             // A half-written file is the likely one: the game is still saving
             // the shot the pilot took a moment ago.
-            return (Nothing(shot, shotAt, $"could not read that screenshot ({e.GetType().Name})"), false, []);
+            return (Nothing(shot, shotAt, $"could not read that screenshot ({e.GetType().Name})"), false, [], cover);
         }
 
         // The whole read's lines are in the engine's straightened copy of a
@@ -477,9 +488,11 @@ public sealed class ScreenInsightService(
 
         // The balance is the one line the engine drops from a whole frame
         // that it will read from a sheared crop; see WalletSecondLook. Only
-        // ever runs when the bar is on the frame and the figure is not.
-        lines = await WalletSecondLook.TakeAsync(lines,
-            (patch, treatment, t) => straight.ReadAsync(path, patch, treatment, t), token);
+        // ever runs when the bar is on the frame and the figure is not - and
+        // not at all while the game itself is giving the balance.
+        if (!cover.Balance)
+            lines = await WalletSecondLook.TakeAsync(lines,
+                (patch, treatment, t) => straight.ReadAsync(path, patch, treatment, t), token);
 
         // The scan panel loses most of its figures in the whole read; see
         // MiningSecondLook. Only runs when the whole read already made the
@@ -509,23 +522,24 @@ public sealed class ScreenInsightService(
 
         watch.Stop();
 
-        return (Understand(shot, shotAt, lines, watch.ElapsedMilliseconds, scan, bars), true, lines);
+        return (Understand(shot, shotAt, lines, watch.ElapsedMilliseconds, scan, bars, cover), true, lines, cover);
     }
 
     /// <summary>Everything after the engine, with nothing written: what a frame's lines mean.</summary>
     public ScreenSighting Understand(
         string shot, DateTimeOffset shotAt, IReadOnlyList<ScreenTextLine> lines, long tookMs,
-        MiningScanReading? settledScan = null, IReadOnlyList<RepRankCard>? repBars = null)
+        MiningScanReading? settledScan = null, IReadOnlyList<RepRankCard>? repBars = null, StreamCover? cover = null)
     {
         var items = library.Items();
         var ships = ShipNames(items);
 
-        var frame = ScreenFrames.Read(lines, items, ships, CommodityNames(), settledScan);
+        cover ??= StreamCover.None;
+        var frame = cover.Leave(ScreenFrames.Read(lines, items, ships, CommodityNames(), settledScan));
 
         if (frame.Reputation is { } rep && repBars is { Count: > 0 })
             frame = frame with { Reputation = rep.WithBars(repBars) };
         var beliefs = new LibraryBeliefs(library);
-        var checks = ScreenChecks.Check(frame, shotAt, beliefs, readings.LastWallet(before: shotAt));
+        var checks = ScreenChecks.Check(frame, shotAt, beliefs, Baseline(shotAt), placeFromGame: cover.Place);
 
         // The fittings check knows which parts are stock; say so on each part
         // as well as in the verdict, because the fleet page shows them one by one.
@@ -554,6 +568,23 @@ public sealed class ScreenInsightService(
             checks, item, loadout, frame.Map, frame.Wallet, frame.Lines, tookMs,
             frame.Contracts, frame.Fleet, frame.Reputation, frame.Kiosk, Mining: frame.Mining,
             Refinery: frame.Refinery, Freight: frame.Freight, Clock: frame.Clock);
+    }
+
+    /// <summary>
+    /// The newest balance known before a moment, off a screen or from the game.
+    /// </summary>
+    /// <remarks>
+    /// Without the game's, the first figure read after the stream stopped was
+    /// set against the last screen one, from before the stream took over, and
+    /// everything the log missed in between was blamed on "since" then - moves
+    /// the Ledger had already listed one by one. A tie goes to the game: its
+    /// figure is exact and a screen's is read.
+    /// </remarks>
+    private WalletBaseline? Baseline(DateTimeOffset before)
+    {
+        var screen = readings.LastWallet(before);
+        var game = gameWallet?.Before(before);
+        return game is not null && (screen is null || game.At >= screen.At) ? game : screen;
     }
 
     /// <summary>
