@@ -138,7 +138,9 @@ send nothing about you.
   screen - one file a day, a week of them kept. Since 1.2.24 a screen the
   app could not read is noted with a shape from a fixed list of the app's
   own words, such as "chat" or "no text", so you can see on the Log page
-  what the reader keeps missing; still no text from the screen.
+  what the reader keeps missing; still no text from the screen. It also
+  notes when the mining readers start or stop and why, with the mode the
+  game's telemetry gives ("COMBAT", "MINING") when that is on.
 - **The record of rocks worked**, while live reading is on (1.2.23):
   `rocks\<date>.jsonl` in the data folder - for each mining charge window,
   when it opened and closed, how long the charge sat in it, how often it

@@ -23,11 +23,13 @@ namespace Quantumwake.Data;
 /// out of a max of 1.
 /// </para>
 /// <para>
-/// A stale or missing frame says nothing and changes nothing; a different ship
+/// A stale or missing frame says nothing, and changes nothing but the missile
+/// light, which counts as dark without one; a different ship
 /// starts its own hydrogen count, so a fresh ship at 15% still gets its call.
 /// </para>
 /// </remarks>
-public sealed class TelemetryWatch
+/// <param name="missiles">What the screen reader has shown of a missile, so one it called is not called again; see <see cref="MissileWarnings"/>.</param>
+public sealed class TelemetryWatch(MissileWarnings? missiles = null)
 {
     public const string HitKind = "hit";
     public const string FuelKind = "fuel";
@@ -250,6 +252,9 @@ public sealed class TelemetryWatch
     {
         if (frame is null)
         {
+            // Dark, or a light still lit as the stream stopped would stay said
+            // and the first missile after it would go uncalled.
+            _missile.See(false, at, []);
             // A dive that began before the stream went quiet is not the one after it.
             _terrainFrom = null;
             _terrainProven = false;
@@ -273,9 +278,12 @@ public sealed class TelemetryWatch
             _terrainProven = false;
         }
 
+        var missile = ship is not null && Lit(frame.Text(MissileLight));
+        var called = missile && missiles?.OnStream(at) == true;
+        _missile.See(missile, at, said, called);
+
         if (ship is not null)
         {
-            _missile.See(Lit(frame.Text("vehicle.state.annunciators.misl")), at, said);
             _hit.See(Lit(frame.Text("vehicle.state.annunciators.hit")), at, said);
 
             // Held before it counts: one reading inside is as likely a radar blip as a dive,
@@ -485,6 +493,21 @@ public sealed class TelemetryWatch
         return [];
     }
 
+    private const string MissileLight = "vehicle.state.annunciators.misl";
+
+    /// <summary>
+    /// Whether this frame can be relied on for an incoming missile, so the
+    /// screen need not be read for one: a ship, and its MISL light working.
+    /// </summary>
+    /// <remarks>
+    /// A light that is OFF, missing or at a level this build does not know is
+    /// not one that would warn. The cooling light read OFF for the whole of the
+    /// 2026-12-19 evening, so OFF is not only a ship without power.
+    /// </remarks>
+    public static bool CarriesMissile(TelemetryFrame? frame) =>
+        frame?.Text("vehicle.state.name") is not null
+        && frame.Text(MissileLight) is { } light && (light == "NOMINAL" || Lit(light));
+
     /// <summary>Any lit level, steady or flashing, minor or major.</summary>
     public static bool Lit(string? state) => state is not null && state.StartsWith("MINOR", StringComparison.Ordinal)
         || state is not null && state.StartsWith("MAJOR", StringComparison.Ordinal);
@@ -559,14 +582,15 @@ public sealed class TelemetryWatch
         private bool _said;
         private DateTimeOffset? _darkSince;
 
-        public void See(bool lit, DateTimeOffset at, List<CombatCallout> said)
+        /// <param name="called">Someone else has said it: taken as said, in silence.</param>
+        public void See(bool lit, DateTimeOffset at, List<CombatCallout> said, bool called = false)
         {
             if (lit)
             {
                 _darkSince = null;
                 if (_said) return;
                 _said = true;
-                said.Add(new CombatCallout(at, kind, text));
+                if (!called) said.Add(new CombatCallout(at, kind, text));
                 return;
             }
 

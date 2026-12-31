@@ -165,6 +165,9 @@ public static partial class HudText
 /// </summary>
 public sealed class HudWatch
 {
+    /// <summary>Shared with the telemetry's watch, so a missile the game's own MISL light called is not called again off the screen.</summary>
+    public MissileWarnings Missiles { get; } = new();
+
     /// <summary>Gone this long, a missile warning that comes back is another missile.</summary>
     public static readonly TimeSpan MissileRearm = TimeSpan.FromSeconds(3);
 
@@ -215,9 +218,10 @@ public sealed class HudWatch
         if (showing)
         {
             _missileAt = at;
+            var called = Missiles.OnScreen(at);
             if (_missileUp) return [];
             _missileUp = true;
-            return [new CombatCallout(at, "missile", "Missile inbound")];
+            return called ? [] : [new CombatCallout(at, "missile", "Missile inbound")];
         }
 
         if (_missileUp && _missileAt is { } seen && at - seen >= MissileRearm) _missileUp = false;

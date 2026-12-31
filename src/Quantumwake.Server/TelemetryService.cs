@@ -294,7 +294,8 @@ public sealed class TelemetryService : BackgroundService
         }
     }
 
-    private void Set(TelemetryLink link, string? message)
+    // Internal for the same tests as Take.
+    internal void Set(TelemetryLink link, string? message)
     {
         lock (_gate)
         {

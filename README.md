@@ -450,8 +450,11 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.74
+### 1.4.75
 
+- **Less screen reading in a fight.** With game telemetry on, the screen is no longer read for an incoming missile: the game's own warning light does it. The callout, the callout list and the fight record all still get the missile. If telemetry drops out mid-fight the screen reader takes over again within 2 seconds, and the same missile is not called twice.
+- **The mining bar is looked for only when you could be mining.** It was searched for every other second in any ship. If the game reports mining mode, mining callouts turn on in any ship, and on foot if the game reports it there, which has not been seen yet. No real stream has shown mining mode so far, so in a mining ship another mode switches the search off only after that ship has reported mining once. Without telemetry, missile warnings and mining callouts work as before.
+- **Power pips in a fight.** With telemetry on and nothing locked, the MFD's power pips refresh every 2 seconds in a fight instead of every second, because the extra looks at the screen for a missile are gone.
 - **One place, the same everywhere.** With game telemetry on, the status card on Now could still show the log's last place with "low confidence" under a header naming the right one. Now, its status card, the top line, the overlay, the cockpit display, the map and the MFD's location rows show one answer: the game's place while telemetry is coming in, otherwise the log's guess with its confidence. In open space that is the system you are in, not the station you left. Without telemetry nothing changes.
 - **The game is not called closed while it is sending.** Now goes by the game's own telemetry before it goes by the log, as the cockpit display already did.
 - **Readings go stale together.** A live Stream Deck key turns STALE 2 seconds after the game stops sending, when the MFD, Now and the cockpit display let the same reading go. It used to wait 5. Power pips still wait 5 seconds, because they are read off the screen.

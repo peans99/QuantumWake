@@ -381,6 +381,8 @@ public sealed class TelemetryMock : IAsyncDisposable
         <button data-set='{"vehicle.state.lights_enabled":false}'>Lights off</button>
         <button data-set='{"vehicle.state.annunciators.misl":"MAJOR_FLASHING"}'>Missile warning</button>
         <button data-set='{"vehicle.state.annunciators.hit":"MAJOR_ON"}'>Taking hits</button>
+        <button data-set='{"actor.state.operator_mode":"COMBAT"}'>Mode: combat</button>
+        <button data-set='{"actor.state.operator_mode":"MINING"}'>Mode: mining</button>
         <button data-set='{"vehicle.state.flight.instruments.hydrogen_fuel":0.08}'>Hydrogen 8%</button>
         <button data-set='{"actor.vitals.oxygen.current":0.12}'>Oxygen 12%</button>
         <button data-post="/event?type=ACTOR_DOWNED">Event: downed</button>

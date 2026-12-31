@@ -229,9 +229,13 @@ public sealed class LiveScreenService(
     private DateTimeOffset _powerTried;
 
     private readonly MiningWatch _mining = new();
+    private readonly MiningGate _mines = new();
     private readonly HudWatch _hud = new();
     private int _frameHeight;
     private long _tick;
+
+    /// <summary>Shared with the telemetry callouts, so a missile is called once whichever of the two sees it.</summary>
+    public MissileWarnings Missiles => _hud.Missiles;
 
     /// <summary>Whether this copy can read the screen live at all.</summary>
     public bool Available => capture is not null && insight.CanReadScreenshots;
@@ -472,20 +476,46 @@ public sealed class LiveScreenService(
             // powering up, said in peace as often as not.
             if (what is "Combat" or "HUD" && callout.Kind != "online" && settings.Current.KeepFights)
                 _fights.Add(callout);
-            if (settings.Current.Speaks(callout.Kind) && !TelemetrySays(callout.Kind)) voice?.Say(callout.Text);
+            if (settings.Current.Speaks(callout.Kind)) voice?.Say(callout.Text);
         }
     }
 
     /// <summary>
-    /// Whether game telemetry already says this one (1.2.74): while a ship is
-    /// in the stream, its MISL light is the game's own word on a missile, so
-    /// the screen's reading of the warning band stays quiet rather than say it
-    /// a second time half a second later. It is still kept for the page.
+    /// Whether the stream is watching for missiles now, so the screen is not
+    /// read for one: a fresh frame whose MISL light works. Asked again on every
+    /// tick, so the band is read from the first tick after the stream goes.
     /// </summary>
-    private bool TelemetrySays(string kind) =>
-        kind == TelemetryWatch.MissileKind && telemetry?.Fresh()?.Sections.Contains("vehicle.state") == true;
+    private bool MissileFromStream(DateTimeOffset at)
+    {
+        if (!TelemetryWatch.CarriesMissile(telemetry?.Fresh())) return false;
 
-    /// <summary>Whether a fight is on: the territory banner lately, or a hostile lock.</summary>
+        // The screen's own watch would otherwise keep a warning it last saw
+        // before the stream took over, and stay quiet at the next one it reads.
+        lock (_gate) _hud.SeeMissile(false, at);
+        return true;
+    }
+
+    /// <summary>
+    /// A callout the telemetry made, kept where the screen's own were: a
+    /// missile goes in the page's list and the fight record, which would have
+    /// lost it when the screen stopped being read for one.
+    /// </summary>
+    /// <remarks>
+    /// Only while live reading is on. The list and the record are that
+    /// reading's, and a pilot who said no to it is not to find a fight written
+    /// down. The other telemetry callouts never went in either.
+    /// </remarks>
+    public void FromStream(CombatCallout callout)
+    {
+        if (callout.Kind != TelemetryWatch.MissileKind || !settings.Current.Enabled || !Available) return;
+        lock (_gate)
+        {
+            _combat ??= new CombatWatch(insight.SignatureBook());
+            _combat.Note(callout);
+        }
+        if (settings.Current.KeepFights) _fights.Add(callout);
+    }
+
     /// <summary>
     /// A fight under way - a hostile locked in the last half minute - when a
     /// new fracture bar is not taken up. Narrower than <see cref="InAFight"/>,
@@ -496,6 +526,7 @@ public sealed class LiveScreenService(
         lock (_gate) return _combat?.Picture(at).Combat == true;
     }
 
+    /// <summary>Whether a fight is on: the territory banner lately, or a hostile lock.</summary>
     private bool InAFight(DateTimeOffset at)
     {
         if (_hud.Hostile(at)) return true;
@@ -511,13 +542,15 @@ public sealed class LiveScreenService(
         Speak(said, "HUD", keep: true);
     }
 
-    /// <summary>A whole frame's HUD text: the missile warning, the territory banner, a mission's health.</summary>
+    /// <summary>A whole frame's HUD text: the missile warning when the stream carries none, the territory banner, a mission's health.</summary>
     private void Hud(IReadOnlyList<ScreenTextLine> lines, int width, int height, DateTimeOffset at)
     {
+        // The banner and the health have no twin in the stream and are read either way.
+        var streamed = MissileFromStream(at);
         IReadOnlyList<CombatCallout> missile, whole;
         lock (_gate)
         {
-            missile = _hud.SeeMissile(HudText.Missile(lines, width, height), at);
+            missile = streamed ? [] : _hud.SeeMissile(HudText.Missile(lines, width, height), at);
             whole = _hud.SeeWhole(HudText.HostileTerritory(lines, width, height), HudText.Health(lines, width, height), at,
                 HudText.FlightHud(lines));
         }
@@ -586,8 +619,6 @@ public sealed class LiveScreenService(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                _tick++;
-
                 StandBack(settings.Current.Enabled);
 
                 if (!settings.Current.Enabled)
@@ -611,21 +642,7 @@ public sealed class LiveScreenService(
                     continue;
                 }
 
-                // Out of a fight or a fracture, the pace it always had: a frame
-                // every two seconds. In a fight with nothing locked, the
-                // missile band on the seconds between - the warning was up
-                // about two seconds at a time on the recording, and a
-                // whole-frame read every other second misses half of those.
-                if (_panel is null && _bar is null && _tick % 2 != 0)
-                {
-                    // Not while the last whole frame was a terminal or an
-                    // app: the band would be read on that screen's own text.
-                    if (!_notFlight && InAFight(DateTimeOffset.UtcNow)) await Tick(frame, stoppingToken, bandOnly: true);
-                    Record();
-                    continue;
-                }
-
-                await Tick(frame, stoppingToken);
+                await Step(frame, stoppingToken);
                 Record();
             }
         }
@@ -639,6 +656,30 @@ public sealed class LiveScreenService(
             Forget(frame);
             Forget(PowerFlat);
         }
+    }
+
+    /// <summary>One second of the loop: a whole look, the missile band alone, or nothing. Internal so a test can take the seconds itself.</summary>
+    internal async Task Step(string frame, CancellationToken token)
+    {
+        _tick++;
+
+        // Out of a fight or a fracture, the pace it always had: a frame
+        // every two seconds. In a fight with nothing locked, the
+        // missile band on the seconds between - the warning was up
+        // about two seconds at a time on the recording, and a
+        // whole-frame read every other second misses half of those.
+        // With the stream watching for missiles those seconds have nothing
+        // to look for, and no frame is copied.
+        if (_panel is null && _bar is null && _tick % 2 != 0)
+        {
+            // Not while the last whole frame was a terminal or an
+            // app: the band would be read on that screen's own text.
+            var now = DateTimeOffset.UtcNow;
+            if (!_notFlight && InAFight(now) && !MissileFromStream(now)) await Tick(frame, token, bandOnly: true);
+            return;
+        }
+
+        await Tick(frame, token);
     }
 
     private async Task Tick(string frame, CancellationToken token, bool bandOnly = false)
@@ -698,8 +739,14 @@ public sealed class LiveScreenService(
         var charging = System.Diagnostics.Stopwatch.StartNew();
         ChargeReading? charge = null;
         // Not looked for at all while the last whole frame was a terminal or
-        // an app: the bars found there are the screen's own (1.2.41).
-        if (!_notFlight)
+        // an app: the bars found there are the screen's own (1.2.41). Nor where
+        // a bar found would not be taken up - a bar already followed is the
+        // exception, since only finding it gone ends its window. Stray bars
+        // lose nothing by it: only one taken up is ever pictured.
+        var mayStart = MayStart(at);
+        bool following;
+        lock (_gate) following = _mining.Active;
+        if (!_notFlight && (mayStart || following))
         {
             charge = _bar is { } bar
                 ? await insight.ReadChargeAsync(frame, ChargeWindow.Around(bar), taken.Height, token)
@@ -713,12 +760,12 @@ public sealed class LiveScreenService(
         // A tick that reads the whole frame waits for it before the watch
         // hears of a bar: the frame may say the bar is a terminal's.
         var whole = _tick % WholeEvery == 0;
-        if (!whole) Fracture(charge, at, mayStart: !Fighting(at) && MayMine());
+        if (!whole) Fracture(charge, at, mayStart);
 
         // ---- the missile band, on the ticks that do not read the whole frame ----
         // A whole-frame read sees the warning in its own lines; the ticks
         // between read only a patch, so the band is read up close beside it.
-        if (_tick % WholeEvery != 0 && (_panel is not null || (charge is not null && InAFight(at))))
+        if (_tick % WholeEvery != 0 && (_panel is not null || (charge is not null && InAFight(at))) && !MissileFromStream(at))
             await Missile(frame, taken.Width, taken.Height, at, token);
 
         if (charge is not null && _panel is null && _tick % WholeEvery != 0)
@@ -814,7 +861,7 @@ public sealed class LiveScreenService(
         }
         else if (whole)
         {
-            Fracture(charge, at, mayStart: !Fighting(at) && MayMine());
+            Fracture(charge, at, mayStart);
         }
         _notFlight = !flight;
 
@@ -854,7 +901,7 @@ public sealed class LiveScreenService(
         // The radar's signature readout, when nothing faster is going on: a
         // ping is read while the pilot sweeps across contacts, and a fight or
         // a fracture has the loop's attention.
-        if (target is null && charge is null && sighting.Kind == ScreenKind.Unknown)
+        if (target is null && charge is null && sighting.Kind == ScreenKind.Unknown && MayPing())
         {
             var ping = await insight.ReadPingAsync(frame, taken.Width, taken.Height, token);
             IReadOnlyList<CombatCallout> pinged;
@@ -938,6 +985,27 @@ public sealed class LiveScreenService(
     }
 
     /// <summary>
+    /// Whether a fracture bar may be looked for and taken up: no fight, and
+    /// <see cref="MiningGate"/> says so. Which rule decided goes in the frame
+    /// log, so the first real mining evening shows whether the game's mode can
+    /// be trusted on its own.
+    /// </summary>
+    private bool MayStart(DateTimeOffset at)
+    {
+        var gate = _mines.Fracture(telemetry?.Fresh(), MayMine());
+        _log.Gate("Fracture", gate.Read, gate.Why);
+        return gate.Read && !Fighting(at);
+    }
+
+    /// <summary>Whether the radar's ping figure is worth a read; see <see cref="MiningGate.Ping"/>.</summary>
+    private bool MayPing()
+    {
+        var gate = _mines.Ping(telemetry?.Fresh());
+        _log.Gate("Ping", gate.Read, gate.Why);
+        return gate.Read;
+    }
+
+    /// <summary>
     /// Whether the game's logs put the pilot in something that carries a
     /// mining head (1.2.60), so a fracture bar can be taken up at all.
     /// </summary>
@@ -952,7 +1020,8 @@ public sealed class LiveScreenService(
     /// ROC do, the Golem OX, the Pisces and the Super Hornet do not.
     /// </para>
     /// <para>
-    /// On foot is no, which costs hand mining with a multi-tool its callouts.
+    /// On foot is no, which costs hand mining with a multi-tool its callouts
+    /// unless the stream says MINING (<see cref="MiningGate"/>).
     /// A hull the reference does not know - one newer than the data, or no
     /// data at all - is yes, so a new mining ship is not silenced by it; the
     /// window rules in MiningWatch still stand between it and a false call.

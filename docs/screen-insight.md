@@ -604,7 +604,8 @@ whole by the Windows engine as the live loop reads them. `--hud <frames>
   missle lock warning") is outside the band. The band is read on every tick
   that does not read the whole frame - with a panel held, or with the
   territory banner seen in the last 90 s - and the whole frame's own lines
-  count too.
+  count too. None of it while the game's telemetry carries the missile; see
+  *What stands down for the stream*.
 - **HOSTILE TERRITORY** sits at about 1600,120 and was read on 107 of the 137
   frames; gaps of a few frames are the engine, so it is said again only after
   90 s unseen.
@@ -758,7 +759,8 @@ arm is not marked changeable, so the Garage's loadout is asked too. On this
 install that gives yes for the Prospector, MOLE, Golem, ROC, ROC-DS, ATLS
 GEO and Hyun, no for the Pisces, Golem OX, Hornet, Fortune and Ironclad,
 and unknown for the Hermes and Arrastra, which are newer than the data and
-are let through. On foot is no, at the cost of hand mining's callouts.
+are let through. On foot is no, at the cost of hand mining's callouts,
+unless the game's telemetry says MINING.
 
 **Catching the box (1.2.58).** A switch on the Log page, off by default,
 pictures it: `StrayBarCatcher` cuts two PNGs from the frame a bar is taken
@@ -781,6 +783,49 @@ nothing to share the yield out by. On this install it is also moot for now -
 of the 239 readings kept between 8 Sep and 10 Nov 2026, none is a rock scan
 and none a refinery terminal - so the scan join is tested on built readings
 and the debrief's note says the yield is not there and why.
+
+### What stands down for the stream
+
+With the game's telemetry on, two readers leave the screen alone. Tested on
+built frames and a stepped loop; neither has run against the live game.
+
+**The missile band.** While a frame under two seconds old has a ship and a
+MISL light that is NOMINAL or lit, the band is not read: not on the seconds
+between whole frames in a fight, when no frame is copied either, not beside a
+target panel (77 ms each), and the whole frame's lines are not searched for
+it. The stream's missile is noted on the page and in the fight record where
+the screen's was. The first tick without such a frame reads the screen again,
+and a missile the stream had within 5 s is not called a second time. The
+territory banner and mission health have no twin in the stream and are read
+as before. The power screen's pips, read on every copied frame, come every
+two seconds rather than every one in a fight with nothing locked.
+
+**The mining reads.** The search for the fracture bar (about 22 ms) used to
+run on every full tick and only its result was thrown away. It now runs only
+where a bar would be taken up, or while one is being followed. `MiningGate`
+decides:
+
+| Stream | Hull can mine, or unknown | Hull cannot, or on foot |
+| --- | --- | --- |
+| None fresh, or no mode, INACTIVE, an unknown number | read | not read |
+| MINING | read | read |
+| Any other mode, ship has not said MINING yet | read | not read |
+| Any other mode, ship has said MINING since the app started | not read | not read |
+
+The third row is there because MINING has never been seen in a real stream.
+The one evening recorded sent COMBAT in 18,572 frames and QUANTUM_NAVIGATION
+in 14,061, so COMBAT is what plain flying says and may be what mining says
+too. Nor is it known what the mode says on foot.
+
+The radar's ping figure is read in any ship without a stream. With one, the
+modes TURRET, MISSILE, QUANTUM_NAVIGATION, REFUEL and SALVAGE stop it once the
+ship has said SCANNING or MINING; FLIGHT and COMBAT never do, because the ping
+has its own key (`v_invoke_ping`, in the radar map) and needs no scanning mode.
+
+Each change of rule is a `gate` line in `live\frames-*.csv`, for instance
+`read: the hull; the stream says COMBAT, not yet trusted in this ship`. After
+a real mining evening those lines, beside the `Fracture` ones, say whether the
+mode can be trusted alone.
 
 ### The frames nothing placed (1.2.24)
 

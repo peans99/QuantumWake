@@ -564,8 +564,12 @@ row in Settings → Callouts.
 - **The voice needs no screen reading.** With telemetry on, the voice switch
   can be turned on while reading the screen is off. Then these four are the
   only callouts said.
-- **"Missile inbound" is not said twice.** While a ship is in the stream, the
-  screen reader's missile callout is kept for the page but not spoken.
+- **"Missile inbound" is not said twice.** While a fresh frame carries a
+  working MISL light, the screen is not read for a missile at all, and with
+  live reading on the stream's goes to the page and the fight record in its
+  place. When one takes over from the other mid-missile, the second stays
+  quiet if the first had it within 5 s (`MissileWarnings`). A MISL light that
+  is OFF or missing leaves the screen reader on.
 - **The clips are recorded.** "Taking hits", "Hydrogen low" and "Oxygen low"
   were added to the af_bella pack by `make-pack.mjs` with an empty names list,
   so only those three were recorded: 0.81, 0.94 and 0.90 s, beside "Missile

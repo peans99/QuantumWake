@@ -57,12 +57,13 @@ covers what it reads, the reader itself can go.
 | Wallet | Telemetry when newer (`WalletStanding.cs:48`); OCR readers of mobiGlas, kiosk and refinery balances (~400 lines) | `actor.state.uec_balance`, seen working, 240 changes | **Stop reading balances off the screen while a frame is fresh.** Keep `WalletSecondLook`'s shared helpers: Mining, Freight and the cargo clock use them (`MiningSecondLook.cs:53`). |
 | Crime stat | — | `actor.state.crime_stat` | Telemetry only already. |
 | Location (live) | Log state machine with confidence (`LocationStateMachine.cs`, `LocationResolver.cs`, ~1,300 lines) plus the map screen's footer as a cross-check | `actor.state.location`: hierarchy of names, jurisdiction, armistice zone | **Done, decided once on the server since 1.4.74** (`NowWhere`): every surface shows the stream's location when fresh, with no confidence label, else the log's with its confidence. The log keeps building history and place ids, and the briefing, trade advice and flight plan still go by it. The map reader stays for coordinates only. *Open:* whether the hierarchy's ids join the resolver's place ids; the map matches by name. |
-| Armistice, jurisdiction | A guess by system (`TerminalPlaces.SecurityOfSystem`) and the screen's hostile-territory banner | `armistice_zone`, `jurisdiction` | **New on the console**, replacing the by-system guess live. The banner reader can go once armistice is seen. |
+| Armistice, jurisdiction | A guess by system (`TerminalPlaces.SecurityOfSystem`) | `armistice_zone`, `jurisdiction` | **New on the console**, replacing the by-system guess live. |
+| Hostile territory | The screen's banner (`HudWatch.SeeWhole`) | none | **Keep the reader.** This review first said it could go once armistice was seen. It cannot: the stream says when a pilot is in armistice, not when they are in hostile territory. |
 | Quantum travel (live) | Log route and target lines (~110 lines) | state, destination, ETA, remaining distance | **Now's "travelling to" from the stream**, the log for jump history and origin. |
 | Deaths, downs, respawns (live) | Inferred from corpse item-recovery bursts (`SessionBuilder.cs:1209`); the downed page from telemetry already | `ACTOR_DEAD`, `ACTOR_DOWNED`, `ACTOR_RESPAWN`, `ACTOR_SPAWN` | **Count live deaths from the events**, the log for history and for "woke up at", since the respawn event names no place. *Waits on:* one death seen in a stream. |
 | In a cockpit | Screen: the flight HUD text (`HudWatch.cs:59`) | `actor.state.locomotion`, `seat_name`, `vehicle` | **Retire the flight-HUD reader while a frame is fresh.** |
-| Incoming missile | Screen reader, already silent while a ship is in the stream (`LiveScreenService.cs:482`) | MISL annunciator | Already telemetry first. Could be retired outright if telemetry became required; it is not. |
-| Activity: mining, salvage, scanning | Mining gate by hull (`LiveScreenService.MayMine`); Follow Me reads the stream already | `actor.state.operator_mode` | **Gate mining reads on `MINING` when fresh**, the hull rule without a stream. Saves OCR passes while a Prospector sits in a hangar. |
+| Incoming missile | Telemetry while a fresh frame carries a working MISL light; the screen's band without one | MISL annunciator | **Done.** Until this change only the voice stood down: the band was still copied and read every second of a fight. Now it is not read at all, and the stream's missile goes to the page and the fight record as well (docs/screen-insight.md, *What stands down for the stream*). One real missile has been seen in a stream. |
+| Activity: mining, salvage, scanning | `MiningGate`: `MINING` turns the mining reads on, the hull rule decides otherwise; Follow Me reads the stream already | `actor.state.operator_mode` | **Done, short of trusting it alone.** No real stream has held `MINING`, `SALVAGE` or `SCANNING` yet, so another mode turns the reads off only in a ship that has already said `MINING` since the app started. The frame log says which rule decided. |
 | Tracked contract | Log contracts and objectives; Contracts app OCR (~440 lines) | One tracked contract: title, giver, current objective, progress, end time | **Keep both.** Telemetry has one contract, not the list, the rewards, the legs or the outcomes. Use it to *add* the current objective and countdown to the console. |
 | Handle | Login line in the log (~15 lines) | `actor.state.player_name` | **Leave as is.** The log also carries the GEID and per-session history; switching saves nothing. |
 
@@ -126,7 +127,7 @@ beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
    stream (the biggest visible gain: no confidence guessing while it runs).
    **Done**: shown since 1.4.4, one resolved answer for every surface since
    1.4.74.
-3. Mining gate on operator mode; flight-HUD and screen-balance readers stand
+3. Mining gate on operator mode (done, see the table); flight-HUD and screen-balance readers stand
    down while a frame is fresh (the maintenance and OCR saving).
 4. Live deaths and downs from events.
 5. The tracked contract's objective and countdown on the console.

@@ -65,6 +65,23 @@ public sealed class LiveFrameLog(string folder, Func<DateTimeOffset>? clock = nu
     }
 
     /// <summary>
+    /// A reader started or stopped by a rule, and which rule; written only when
+    /// that changes. Not a frame, so the tally passes over it.
+    /// </summary>
+    public void Gate(string reader, bool reads, string why)
+    {
+        lock (_gate)
+        {
+            var now = (reads ? "read: " : "not read: ") + why;
+            if (_gates.TryGetValue(reader, out var was) && was == now) return;
+            _gates[reader] = now;
+            Write("gate", reader, 0, 0, 0, 0, null, now);
+        }
+    }
+
+    private readonly Dictionary<string, string> _gates = [];
+
+    /// <summary>
     /// Reading was switched off. A line only when it had been going: a pilot
     /// who said no never gets a file at all.
     /// </summary>
@@ -75,6 +92,7 @@ public sealed class LiveFrameLog(string folder, Func<DateTimeOffset>? clock = nu
             if (!_active) return;
             _active = false;
             _lastWhy = null;
+            _gates.Clear();
             Write("off", "", 0, 0, 0, 0, null, null);
         }
     }
