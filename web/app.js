@@ -1522,22 +1522,14 @@ function renderFlightTelemetry(state) {
   applyFlightAtmosphere(state);
 }
 
-/* The ambient colour and hull outline follow facts the dashboard already has.
- * The vocabulary stays intentionally broad: a rare hull is still a ship, not
- * a missing silhouette, and systems outside the known set keep the cyan base. */
+/* The ambient colour follows a fact the dashboard already has; systems outside
+ * the known set keep the cyan base. */
 function applyFlightAtmosphere(state) {
   const system = (state.where?.system || '').toLowerCase();
   document.body.dataset.systemTone = system.includes('pyro') ? 'ember'
     : system.includes('nyx') ? 'violet'
       : system.includes('terra') ? 'blue'
         : 'cyan';
-
-  const ship = (state.ship || '').toLowerCase();
-  document.body.dataset.shipProfile = /hornet|gladius|arrow|sab(re|er)|scorpius|lightning/.test(ship) ? 'fighter'
-    : /mole|prospector|reclaimer|vulture|expanse/.test(ship) ? 'industrial'
-      : /caterpillar|hull|freelancer|max|raft|taurus|starlancer/.test(ship) ? 'hauler'
-        : /carrack|aquila|terr(a|apin)|400i|600i|odyssey/.test(ship) ? 'explorer'
-          : 'ship';
 }
 
 /* This session's deaths and downs and who said so, for the three places that
@@ -24199,6 +24191,127 @@ function showTelemetryOffer() {
   if (group) group.hidden = !offered;
   const where = $('#live-ask-telemetry-where');
   if (where) where.hidden = !offered;
+  // Its group leads Settings, so without it the numbers would start at two.
+  $$('#view-settings .settings-group:not([hidden]) .settings-group-index').forEach((n, i) => { n.textContent = String(i + 1).padStart(2, '0'); });
+}
+
+/* ---------- what is missing, said once ----------
+   Telemetry off, set up but silent, and a build without it each used to be
+   worded where they were noticed: a line under the console, another on the
+   Telemetry page, a card that hid itself without a word. This is the one
+   answer they all show now, and `act` is the one thing that would change it. */
+
+/**
+ * Why no readings come, or null while they do. Null too before the app has
+ * answered: not knowing yet is no reason to tell a pilot something is missing.
+ */
+function telemetryGap(reading = telemetryState, state = nowState) {
+  if (!reading || (!gameClosed(state) && state?.seat)) return null;
+  if (reading.available === false) {
+    return { kind: 'build', act: null, text: tx('This build of Quantum Wake does not read the game’s telemetry, so Now shows what the logs record.'), short: null };
+  }
+  const cfg = reading.userCfg;
+  const lines = cfg?.found && cfg.on === false;
+  if (!reading.enabled) {
+    return { kind: 'off', act: 'setup',
+      text: tx('Game telemetry is off, so there is no speed, shields, fuel or warning lights here, no quantum arrival time, and your place is what the logs suggest.'),
+      how: lines ? tx('Setting it up turns it on in Quantum Wake and adds two lines to Star Citizen’s user.cfg, which the game reads when it next starts.') : tx('Setting it up turns it on in Quantum Wake.'),
+      short: tx('Game telemetry is off: no speed, shields or fuel here.') };
+  }
+  switch (reading.link) {
+    case 'streaming':
+      return null;
+    case 'quiet':
+    case 'stalled':
+      return { kind: 'quiet', act: null, text: tx('Connected to the game’s telemetry. Readings appear once you are in the world.'), short: null };
+    case 'unauthenticated':
+      return { kind: 'passphrase', act: 'settings', text: tx('Star Citizen refused the telemetry passphrase, so there are no readings. Settings says where to find the right one.'),
+        short: tx('The game refused the telemetry passphrase.') };
+    // Tried again every few seconds: between tries it is the same silence.
+    case 'connecting':
+    case 'not-listening':
+      if (lines) {
+        return { kind: 'lines', act: 'setup', text: tx('Game telemetry is on in Quantum Wake, but Star Citizen is not set to send it, so there are no readings.'),
+          how: tx('Setting it up adds two lines to Star Citizen’s user.cfg, which the game reads when it next starts.'),
+          short: tx('Star Citizen is not set to send telemetry.') };
+      }
+      if (reading.game?.running) {
+        return { kind: 'restart', act: null, text: tx('Star Citizen is running but not sending telemetry. It reads its user.cfg only when it starts, so restart it if telemetry was set up while it ran.'),
+          how: tx('Still nothing after a restart: this version of the game may have telemetry switched off, as some test versions have.'),
+          short: tx('The game is not sending telemetry. Restart it if you just set it up.') };
+      }
+      return { kind: 'waiting', act: null, text: tx('Game telemetry is set up. Speed, shields, fuel and the rest appear when Star Citizen runs.'), short: null };
+    default:
+      return { kind: 'trouble', act: 'settings', text: tx('The game’s telemetry could not be read, so there are no readings. Settings says why.'), short: tx('The game’s telemetry could not be read.') };
+  }
+}
+
+/** The app's switch and the game's lines, in one press. Answers with the state after it; throws when either did not take. */
+async function setUpTelemetry(from = telemetryState) {
+  const post = async (path, body) => {
+    const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    if (!response.ok) throw new Error(`${path} ${response.status}`);
+    return response.json();
+  };
+  let state = from;
+  if (!state?.enabled) state = await post('/api/telemetry', { enabled: true });
+  if (state?.userCfg?.found && state.userCfg.on === false) state = await post('/api/telemetry/user-cfg');
+  takeTelemetry(state);
+  return state;
+}
+
+/** Opens Settings with one group unfolded and in view. */
+function openSettingsGroup(id) {
+  showView('settings');
+  const group = $(id);
+  if (!group) return;
+  group.open = true;
+  group.scrollIntoView?.({ block: 'start' });
+}
+
+/** The gap in words with the button that closes it, wherever it is shown. Empty and hidden when there is none. */
+function drawTelemetryGap(box, gap, { dismiss = false } = {}) {
+  if (!box) return;
+  const key = gap ? JSON.stringify([gap, dismiss, isOverlay]) : '';
+  if (box.dataset.gap === key) return;
+  box.dataset.gap = key;
+  box.hidden = !gap;
+  box.replaceChildren();
+  if (!gap) return;
+  const words = el('span', 'telemetry-gap-words', isOverlay && gap.short ? gap.short : gap.text);
+  if (gap.how && !isOverlay) words.append(el('small', null, gap.how));
+  box.append(words);
+  // Not over the game: the button changes a file of the game's, and the widget
+  // has no room to say so. The dashboard has.
+  if (gap.act && !isOverlay) {
+    const act = el('button', 'ghost tiny', gap.act === 'setup' ? tx('Set it up') : tx('Open Settings'));
+    act.type = 'button';
+    act.addEventListener('click', async () => {
+      if (gap.act === 'settings') { openSettingsGroup('#settings-telemetry-group'); return; }
+      act.disabled = true;
+      try {
+        await setUpTelemetry();
+      } catch {
+        words.textContent = tx('That did not work. Settings, Game telemetry has the same switch and buttons.');
+        act.disabled = false;
+      }
+    });
+    box.append(act);
+  }
+  if (dismiss) {
+    const away = el('button', 'ghost tiny', isOverlay ? '×' : tx('Don’t show this'));
+    away.type = 'button';
+    away.setAttribute('aria-label', tx('Don’t show this'));
+    away.addEventListener('click', () => dismissTelemetryLine().catch(() => {}));
+    box.append(away);
+  }
+}
+
+/** Kept by the app, so a no said here is a no in the overlay and on the tablet too. */
+async function dismissTelemetryLine() {
+  const response = await fetch('/api/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineDismissed: true }) }).catch(() => null);
+  if (!response?.ok) return;
+  takeTelemetry(await response.json());
 }
 
 /* ---------- one reading of the game's telemetry for the page ----------
@@ -43361,14 +43474,15 @@ function stepFlightFocus(reading, now = Date.now()) {
  * How often Now wants the frame. In a ship the panel moves, so twice a
  * second as the MFD does. Out of it the body's readings come with the live
  * snapshot and only the balance is read from the frame, so slower does.
- * Nothing streaming, nothing asked.
+ * With nothing streaming it is asked now and then, for the line that says why.
  */
 function nowTelemetryPace() {
   const where = nowState?.seat?.where;
-  if (typeof QwMfdDraw === 'undefined' || !$('#now-console') || !where) return null;
+  if (typeof QwMfdDraw === 'undefined' || !$('#now-console')) return null;
   if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => ['console', 'gauges', 'perf', 'readings'].includes(c))) return null;
   // The overlay asks off the Now view too: a landing brings it back there.
   if (!isOverlay && shownView !== 'now') return null;
+  if (!where) return telemetryState?.enabled ? 5000 : 30000;
   return where === 'ship' || nowReadingsOpen() ? 500 : 2000;
 }
 followTelemetry(nowTelemetryPace, () => renderNowTelemetry());
@@ -43512,7 +43626,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     nominal: null,
     air: null,
     contract: nowContractModel(s, now),
-    note: null,
+    gap: null,
     closed,
   };
 
@@ -43695,12 +43809,9 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     model.nominal = seat.warnings.length ? said : { text: tx('All systems nominal'), tone: 'ok' };
   }
 
-  // What the gauges cannot show, said rather than left as a gap.
-  if (!closed && s.inGame && !live && !seat) {
-    model.note = !telemetryOffered() ? tx('This build of the game sends no telemetry, so the page shows what the logs record.')
-      : telemetryState?.enabled === false ? tx('Turn on game telemetry in Settings for speed, shields, fuel and the warning lights.')
-        : tx('Waiting for the game’s telemetry: speed, shields and fuel appear as it streams.');
-  }
+  // Why the gauges are not there, said rather than left as a gap.
+  const gap = telemetryGap(telemetryState, s);
+  if (gap) model.gap = { ...gap, away: Boolean(telemetryState?.lineDismissed) };
   return model;
 }
 
@@ -44333,7 +44444,7 @@ function nowPanelModel(model, head) {
       gauges: ['nutrition', 'hydration'].flatMap((id) => nowGauges(byId.get(id))),
       foot: model.air ? { text: model.air.text, tone: model.air.tone, detail: model.air.detail, lamps: [] } : null,
       picture: head.picture,
-      note: model.note,
+      note: model.gap?.away ? model.gap.short || model.gap.text : null,
     };
   }
   const ship = head.ship;
@@ -44352,7 +44463,8 @@ function nowPanelModel(model, head) {
     foot: model.nominal || model.lamps.length ? { text: model.nominal?.text || '', tone: model.nominal?.tone || null, detail: null, lamps: model.lamps } : null,
     motion: model.closed ? null : model.motion,
     picture: head.picture,
-    note: model.closed ? tx('The game is closed: this is the last ship, not a reading.') : model.note,
+    // With the standing line put away the panel still says why it is bare.
+    note: model.closed ? tx('The game is closed: this is the last ship, not a reading.') : model.gap?.away ? model.gap.short || model.gap.text : null,
   };
 }
 
@@ -44602,9 +44714,10 @@ function renderNowConsole(now = Date.now()) {
     $('#now-cash-pill-value').textContent = cash ? `${cash.value} aUEC${cash.note === tx('ESTIMATE') ? ` (${tx('estimate')})` : ''}` : '';
   }
 
-  const note = $('#console-note');
-  note.hidden = !model.note;
-  note.textContent = model.note || '';
+  // The standing line. Put away, it stays away; a gap that needs nothing from
+  // the pilot is not worth the widget's room.
+  const gap = model.gap?.away || (isOverlay && !model.gap?.short) ? null : model.gap;
+  drawTelemetryGap($('#console-note'), gap, { dismiss: gap?.kind !== 'build' });
 
   renderNowContract(model.contract);
   for (const group of nowGaugeGroups(model)) renderNowGaugeCard(group);
@@ -46118,7 +46231,7 @@ function renderNowReadings(now = Date.now()) {
   const model = nowReadingsModel(nowState, telemetryReading, telemetryReadAt, now);
   const perfHint = !isOverlay && hiddenNowCards.has('perf');
   // Two frames a second of the same readings are not two redraws.
-  const key = JSON.stringify([model, perfHint]);
+  const key = JSON.stringify([model, perfHint, telemetryGap()?.kind, telemetryState?.lineDismissed]);
   if (key === nowReadingsDrawn) return;
   nowReadingsDrawn = key;
 
@@ -46138,6 +46251,8 @@ function renderNowReadings(now = Date.now()) {
   if (model.guns) QwMfdDraw.drawWeaponInstruments(guns, model.guns);
   list($('#now-readings-session'), model.session);
   $('#now-readings-perf').hidden = !perfHint;
+  // In the widget the standing line is right above, so it is said here only once that is put away.
+  drawTelemetryGap($('#now-readings-off'), model.live || (isOverlay && !telemetryState?.lineDismissed) ? null : telemetryGap());
 }
 
 /** The ship's lines, from what the frame carried; empty out of a ship. */
@@ -46330,14 +46445,17 @@ function renderNowPerf() {
   if (!list || !off) return;
   const v = QwMfd.liveValues(telemetryReading, telemetryReadAt) || {};
   const rows = telemetryPerfRows(v);
+  // With no readings at all, that is the reason; the debug setting comes after it.
+  const gap = rows?.length ? null : telemetryGap();
   // It is asked every frame; the game refreshes these once a second.
-  const key = JSON.stringify(rows);
+  const key = JSON.stringify([rows, gap?.kind]);
   if (key === nowPerfDrawn) return;
   nowPerfDrawn = key;
   list.hidden = !rows?.length;
   list.replaceChildren(...(rows || []).flatMap(([k, value]) => [el('dt', null, k), el('dd', null, value)]));
-  off.hidden = Boolean(rows?.length);
-  off.textContent = rows?.length ? '' : TELEMETRY_PERF_OFF();
+  off.hidden = Boolean(rows?.length || gap);
+  off.textContent = off.hidden ? '' : TELEMETRY_PERF_OFF();
+  drawTelemetryGap($('#now-perf-gap'), gap);
 }
 
 /* ---------- the Actions page (1.3.76) ----------
@@ -48436,6 +48554,8 @@ $('#settings-callouts')?.addEventListener('click', (event) => {
   fetch(`/api/live/voice/test?kind=${encodeURIComponent(kind)}`, { method: 'POST' }).catch(() => { /* only a sample */ });
 });
 
+$('#live-voice-go')?.addEventListener('click', (event) => { event.preventDefault?.(); openSettingsGroup('#settings-callouts-group'); });
+
 $('#live-enabled')?.addEventListener('change', (event) => {
   postLiveAnswer(event.target.checked).catch(() => {
     event.target.checked = !event.target.checked;
@@ -49904,17 +50024,7 @@ function renderDeckLamps() {
 async function setUpDeckLamps() {
   const button = $('#deck-lamps-fix'); button.disabled = true;
   try {
-    if (!deckTelemetry?.enabled) {
-      const response = await fetch('/api/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
-      if (!response.ok) throw new Error('telemetry ' + response.status);
-      deckTelemetry = await response.json();
-    }
-    if (deckTelemetry?.userCfg?.found && deckTelemetry.userCfg.on === false) {
-      const response = await fetch('/api/telemetry/user-cfg', { method: 'POST' });
-      if (!response.ok) throw new Error('user.cfg ' + response.status);
-      deckTelemetry = await response.json();
-    }
-    telemetryState = deckTelemetry;
+    deckTelemetry = await setUpTelemetry(deckTelemetry);
     renderDeckLamps();
   } catch {
     $('#deck-lamps-state').textContent = tx('That did not work. Settings, Game telemetry has the same switch and buttons.');

@@ -333,7 +333,9 @@
         <label class="now-pill now-layout-pill"><span>Layout:</span> <select id="now-layout-pick" aria-label="Layout"></select> <em class="muted" id="now-layout-worn" hidden></em></label>
         <button type="button" class="now-pill now-layout-edit" id="now-layout-edit" aria-pressed="false" aria-controls="now-layout-editor">Edit layout</button>
       </div>
-      <p class="console-note" id="console-note" hidden></p>
+      <!-- Why there are no readings, and the button that changes it
+           (drawTelemetryGap). Stands until telemetry arrives or is put away. -->
+      <div class="telemetry-gap" id="console-note" role="status" hidden></div>
     </section>
     <!-- Editing the layout (1.4.13): the cards get a frame with a handle,
          up and down buttons and Hide; "Add a card" opens under the grid. -->
@@ -461,6 +463,7 @@
             <b>All readings</b>
             <span class="now-readings-what">The ship&rsquo;s switches, each gun, you and the air, and this session</span>
           </summary>
+          <div class="telemetry-gap" id="now-readings-off" hidden></div>
           <div class="now-readings-body">
             <section id="now-readings-ship-part" hidden>
               <h3>Ship</h3>
@@ -496,6 +499,7 @@
         <header class="now-card-head"><span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 12l4-4M12 7v1M7 12h1M16 12h1"></path></svg></span><span>Performance</span></header>
         <dl class="telemetry-now now-perf-list" id="now-perf-list"></dl>
         <p class="now-own-note" id="now-perf-off" hidden></p>
+        <div class="telemetry-gap" id="now-perf-gap" hidden></div>
       </article>
 
       <!-- The readings as round gauges, grouped by type (1.4.11). A reading
@@ -5032,9 +5036,79 @@
       </div>
     </div>
 
-    <details class="settings-group">
+    <!-- The game's own telemetry stream (1.2.71): off until turned on, and
+         read only from this PC. Drawn by renderTelemetry. -->
+    <details class="settings-group" id="settings-telemetry-group">
       <summary>
         <span class="settings-group-index">01</span>
+        <span class="settings-group-copy"><strong>Game telemetry</strong><span>What Star Citizen itself tells programs on this PC: your place, your ship, your body and your balance. Recommended.</span></span>
+      </summary>
+      <div class="settings-group-content">
+    <div class="option-block" id="settings-telemetry">
+      <div class="option-head">
+        <h3>Telemetry stream</h3>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="telemetry-enabled">
+        <span>
+          Read the game&rsquo;s telemetry
+          <em class="muted">The game can tell programs on this PC, about 16 times a second, where you are and whose law holds there, your quantum jump, and the state of your ship and suit: speed, gear, flight modes, warning lights, shields, hull, fuel, guns, countermeasures, vitals and your aUEC balance. Quantum Wake listens, on this PC. It asks the game to do something only if you allow game actions below and then press a key or say a command yourself. It does not say what you have targeted, what is in your hold, or your coordinates. Off until you turn it on.</em>
+        </span>
+      </label>
+      <div class="telemetry-cfg" id="telemetry-cfg" hidden>
+        <p class="muted" id="telemetry-cfg-state"></p>
+        <div class="mcp-line">
+          <code id="telemetry-cfg-line"></code>
+          <button type="button" class="ghost tiny" id="telemetry-cfg-add" hidden>Add the lines</button>
+          <button type="button" class="ghost tiny" id="telemetry-cfg-remove" hidden>Take them out</button>
+        </div>
+        <p class="muted" id="telemetry-cfg-path"></p>
+      </div>
+      <!-- Star Citizen 5.0's passphrase (1.3.34): read from the game's
+           profile, or pasted here when it cannot be. -->
+      <div class="telemetry-pass" id="telemetry-pass" hidden>
+        <p class="muted" id="telemetry-pass-state"></p>
+        <div class="mcp-line" id="telemetry-pass-paste">
+          <input type="password" id="telemetry-pass-input" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Paste the game&rsquo;s Game Telemetry Passphrase" aria-label="Game Telemetry Passphrase">
+          <button type="button" class="ghost tiny" id="telemetry-pass-save">Use this one</button>
+          <button type="button" class="ghost tiny" id="telemetry-pass-forget" hidden>Forget it</button>
+        </div>
+      </div>
+      <!-- Star Citizen 5.0's game actions (1.3.52): the game runs an action
+           for us without a key bound. Its own permission, in the game and in
+           user.cfg. docs/plan-streamdeck.md, S1. -->
+      <div class="telemetry-actions" id="telemetry-actions" hidden>
+        <p class="muted" id="telemetry-actions-state"></p>
+        <div class="mcp-line">
+          <code id="telemetry-actions-line"></code>
+          <button type="button" class="ghost tiny" id="telemetry-actions-add" hidden>Add the line</button>
+          <button type="button" class="ghost tiny" id="telemetry-actions-read">Ask the game for its list</button>
+        </div>
+        <p class="muted" id="telemetry-actions-list" aria-live="polite"></p>
+      </div>
+      <p class="muted" id="telemetry-state" aria-live="polite"></p>
+      <dl class="telemetry-now" id="telemetry-now" hidden></dl>
+      <!-- Recording the stream (1.3.81): an evening kept in a file, so what
+           5.0 sends can be read before anything is built on it.
+           docs/telemetry-review.md. Drawn by renderTelemetryRecording. -->
+      <div class="telemetry-record" id="telemetry-record">
+        <label class="toggle">
+          <input type="checkbox" id="telemetry-record-on">
+          <span>
+            Record the stream to a file
+            <em class="muted">Keeps what the game sends while you play, with the time of each change, in a folder on this PC: every change of state, light, name and event, and the gauges once a second. About 5 MB an hour. It holds your location, balance and handle, and nothing leaves this PC unless you send the file. Stops by itself at 512 MB.</em>
+          </span>
+        </label>
+        <p class="muted" id="telemetry-record-state" aria-live="polite"></p>
+        <ul class="telemetry-record-files" id="telemetry-record-files"></ul>
+      </div>
+    </div>
+      </div>
+    </details>
+
+    <details class="settings-group">
+      <summary>
+        <span class="settings-group-index">02</span>
         <span class="settings-group-copy"><strong>Data sources</strong><span>Game files, optional references, and live price feeds.</span></span>
       </summary>
       <div class="settings-group-content">
@@ -5165,7 +5239,7 @@
 
     <details class="settings-group">
       <summary>
-        <span class="settings-group-index">02</span>
+        <span class="settings-group-index">03</span>
         <span class="settings-group-copy"><strong>Account care</strong><span>Diagnostics, private backups, and files you choose to share.</span></span>
       </summary>
       <div class="settings-group-content">
@@ -5338,7 +5412,7 @@
          and most of what the voice says is read there. -->
     <details class="settings-group" id="settings-callouts-group">
       <summary>
-        <span class="settings-group-index">03</span>
+        <span class="settings-group-index">04</span>
         <span class="settings-group-copy"><strong>Voice &amp; callouts</strong><span>Switch the voice on, each sound it can make, and the commands it listens for.</span></span>
       </summary>
       <div class="settings-group-content">
@@ -5392,7 +5466,7 @@
 
     <details class="settings-group">
       <summary>
-        <span class="settings-group-index">04</span>
+        <span class="settings-group-index">05</span>
         <span class="settings-group-copy"><strong>Log maintenance</strong><span>Re-read history, and see what was read from where.</span></span>
       </summary>
       <div class="settings-group-content">
@@ -5446,7 +5520,7 @@
          a second yes under the first. Drawn by renderMcp. -->
     <details class="settings-group" id="settings-mcp-group">
       <summary>
-        <span class="settings-group-index">05</span>
+        <span class="settings-group-index">06</span>
         <span class="settings-group-copy"><strong>AI assistants</strong><span>Let Claude, Codex or another MCP client ask about your play, and make plans if you allow it.</span></span>
       </summary>
       <div class="settings-group-content">
@@ -5506,76 +5580,6 @@
       <div class="mcp-calls" id="mcp-calls" hidden>
         <h4>Last asked</h4>
         <ul id="mcp-call-list"></ul>
-      </div>
-    </div>
-      </div>
-    </details>
-
-    <!-- The game's own telemetry stream (1.2.71): off until turned on, and
-         read only from this PC. Drawn by renderTelemetry. -->
-    <details class="settings-group" id="settings-telemetry-group">
-      <summary>
-        <span class="settings-group-index">06</span>
-        <span class="settings-group-copy"><strong>Game telemetry</strong><span>Read the ship and suit state Star Citizen itself sends to programs on this PC.</span></span>
-      </summary>
-      <div class="settings-group-content">
-    <div class="option-block" id="settings-telemetry">
-      <div class="option-head">
-        <h3>Telemetry stream</h3>
-      </div>
-      <label class="toggle">
-        <input type="checkbox" id="telemetry-enabled">
-        <span>
-          Read the game&rsquo;s telemetry
-          <em class="muted">The game can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. Quantum Wake listens, on this PC. It asks the game to do something only if you allow game actions below and then press a key or say a command yourself. It has no position, no target and no cargo. Off until you turn it on.</em>
-        </span>
-      </label>
-      <div class="telemetry-cfg" id="telemetry-cfg" hidden>
-        <p class="muted" id="telemetry-cfg-state"></p>
-        <div class="mcp-line">
-          <code id="telemetry-cfg-line"></code>
-          <button type="button" class="ghost tiny" id="telemetry-cfg-add" hidden>Add the lines</button>
-          <button type="button" class="ghost tiny" id="telemetry-cfg-remove" hidden>Take them out</button>
-        </div>
-        <p class="muted" id="telemetry-cfg-path"></p>
-      </div>
-      <!-- Star Citizen 5.0's passphrase (1.3.34): read from the game's
-           profile, or pasted here when it cannot be. -->
-      <div class="telemetry-pass" id="telemetry-pass" hidden>
-        <p class="muted" id="telemetry-pass-state"></p>
-        <div class="mcp-line" id="telemetry-pass-paste">
-          <input type="password" id="telemetry-pass-input" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Paste the game&rsquo;s Game Telemetry Passphrase" aria-label="Game Telemetry Passphrase">
-          <button type="button" class="ghost tiny" id="telemetry-pass-save">Use this one</button>
-          <button type="button" class="ghost tiny" id="telemetry-pass-forget" hidden>Forget it</button>
-        </div>
-      </div>
-      <!-- Star Citizen 5.0's game actions (1.3.52): the game runs an action
-           for us without a key bound. Its own permission, in the game and in
-           user.cfg. docs/plan-streamdeck.md, S1. -->
-      <div class="telemetry-actions" id="telemetry-actions" hidden>
-        <p class="muted" id="telemetry-actions-state"></p>
-        <div class="mcp-line">
-          <code id="telemetry-actions-line"></code>
-          <button type="button" class="ghost tiny" id="telemetry-actions-add" hidden>Add the line</button>
-          <button type="button" class="ghost tiny" id="telemetry-actions-read">Ask the game for its list</button>
-        </div>
-        <p class="muted" id="telemetry-actions-list" aria-live="polite"></p>
-      </div>
-      <p class="muted" id="telemetry-state" aria-live="polite"></p>
-      <dl class="telemetry-now" id="telemetry-now" hidden></dl>
-      <!-- Recording the stream (1.3.81): an evening kept in a file, so what
-           5.0 sends can be read before anything is built on it.
-           docs/telemetry-review.md. Drawn by renderTelemetryRecording. -->
-      <div class="telemetry-record" id="telemetry-record">
-        <label class="toggle">
-          <input type="checkbox" id="telemetry-record-on">
-          <span>
-            Record the stream to a file
-            <em class="muted">Keeps what the game sends while you play, with the time of each change, in a folder on this PC: every change of state, light, name and event, and the gauges once a second. About 5 MB an hour. It holds your location, balance and handle, and nothing leaves this PC unless you send the file. Stops by itself at 512 MB.</em>
-          </span>
-        </label>
-        <p class="muted" id="telemetry-record-state" aria-live="polite"></p>
-        <ul class="telemetry-record-files" id="telemetry-record-files"></ul>
       </div>
     </div>
       </div>
@@ -5995,10 +5999,20 @@
         </div>
       </div>
       <p>Quantum Wake can do more while you play. Each of these is off unless you tick it, and each can be changed later on its own.</p>
+      <div id="live-ask-telemetry-row">
+        <label class="setup-feed">
+          <input type="checkbox" id="live-ask-telemetry">
+          <div><b>Read the game&rsquo;s telemetry</b> <i class="setup-tag">Recommended</i><span>Star Citizen can tell programs on this PC how things stand, about 16 times a second. With it, Quantum Wake shows where you are and whose law holds there, your quantum destination and arrival time, the ship you are in with its speed, fuel, shields, hull and warning lights, and your balance to the aUEC. The MFD pages and the cockpit display fill from it, Stream Deck keys light up with the ship, and callouts can warn you. Without it there is only what the game writes in its logs: your place is an estimate, and those readings are missing.</span><span>This only reads, and what it reads stays on this PC. Letting Quantum Wake run actions in the game, such as the landing gear when you press a key or say a command, is a separate option you turn on in Star Citizen (Game Telemetry Actions).</span></div>
+        </label>
+        <label class="setup-feed" id="live-ask-cfg-row">
+          <input type="checkbox" id="live-ask-cfg">
+          <div><b>Add the lines the game needs to user.cfg</b><span>The game sends it only when its <code>user.cfg</code> has <code>grpc.client.server.enabled = 1</code>, and Star Citizen 5.0 also wants <code>server.game.telemetry.enabled = 1</code>. Both are added and a copy of the file as it was is kept beside it; the game picks them up at its next start. Settings, Game telemetry can take them out again.</span></div>
+        </label>
+      </div>
       <div id="live-ask-reading">
         <label class="setup-feed">
           <input type="checkbox" id="live-ask-read">
-          <div><b>Read the game&rsquo;s screen</b><span>The mining scan panel, the fracture charge and radar pings, mission messages and the screens you open: they land in the app without a screenshot.</span></div>
+          <div><b>Read the game&rsquo;s screen</b><span>The mining scan panel, the fracture charge and radar pings, mission messages and the screens you open: they land in the app without a screenshot. While telemetry is on, your balance and missile warnings come from the game instead and are not read off the screen.</span></div>
         </label>
         <label class="setup-feed" id="live-ask-targets-row">
           <input type="checkbox" id="live-ask-targets">
@@ -6014,19 +6028,9 @@
       </div>
       <label class="setup-feed" id="live-ask-voice-row">
         <input type="checkbox" id="live-ask-voice">
-        <div><b>Listen for voice commands</b><span>Say &ldquo;Quantum Wake copilot on&rdquo;, then a command such as &ldquo;gear down&rdquo;, and the app presses that key in the game for you. Windows&rsquo; own speech recogniser listens on this PC with no network; nothing is recorded or kept. Choose which commands, and push-to-talk, in Settings.</span></div>
+        <div><b>Listen for voice commands</b><span>Say &ldquo;Quantum Wake copilot on&rdquo;, then a command such as &ldquo;gear down&rdquo;, and the app does it in the game: through the game itself where you have allowed that, by pressing your key otherwise. Windows&rsquo; own speech recogniser listens on this PC with no network; nothing is recorded or kept. Choose which commands, and push-to-talk, in Settings.</span></div>
       </label>
-      <div id="live-ask-telemetry-row">
-        <label class="setup-feed">
-          <input type="checkbox" id="live-ask-telemetry">
-          <div><b>Read the game&rsquo;s telemetry</b><span>Star Citizen can tell programs on this PC the state of your ship and suit about 16 times a second: gear, flight modes, warning lights, fuel, guns, countermeasures, vitals and your aUEC balance. It lights the MFD&rsquo;s FLIGHT and POWER pages and lets &ldquo;gear down&rdquo; check the gear first. Quantum Wake only listens, on this PC, and sends nothing to the game.</span></div>
-        </label>
-        <label class="setup-feed" id="live-ask-cfg-row">
-          <input type="checkbox" id="live-ask-cfg">
-          <div><b>Add the lines the game needs to user.cfg</b><span>The game sends it only when its <code>user.cfg</code> has <code>grpc.client.server.enabled = 1</code>, and Star Citizen 5.0 also wants <code>server.game.telemetry.enabled = 1</code>. Both are added and a copy of the file as it was is kept beside it; the game picks them up at its next start. Settings, Game telemetry can take them out again.</span></div>
-        </label>
-      </div>
-      <p class="muted">Change any of these at any time in Settings: Voice &amp; callouts<span id="live-ask-telemetry-where">, and Game telemetry</span>.</p>
+      <p class="muted">Change any of these at any time in Settings: <span id="live-ask-telemetry-where">Game telemetry, and </span>Voice &amp; callouts.</p>
       <div class="setup-actions">
         <button id="live-ask-yes" class="primary">Save my choices</button>
         <button id="live-ask-no" class="ghost">Leave them all off</button>

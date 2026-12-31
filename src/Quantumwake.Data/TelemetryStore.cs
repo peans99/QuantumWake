@@ -12,7 +12,12 @@ namespace Quantumwake.Data;
 /// from the game's profile instead, which is the usual case. Kept in plain
 /// text, as the game keeps it in its own profile on the same PC.
 /// </param>
-public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = null, bool Asked = false, string? Passphrase = null)
+/// <param name="LineDismissed">
+/// The pilot put away the line on Now that says what is missing without
+/// telemetry. Kept here and not in a browser because the overlay is a browser
+/// of its own: a no said on the dashboard would be asked again over the game.
+/// </param>
+public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = null, bool Asked = false, string? Passphrase = null, bool LineDismissed = false)
 {
     public string Address => Endpoint ?? TelemetrySchema.DefaultEndpoint;
 
@@ -22,6 +27,20 @@ public sealed record TelemetrySettings(bool Enabled = false, string? Endpoint = 
     /// Never asked of a pilot who already turned it on.
     /// </summary>
     public bool NeedsAsking => !Asked && !Enabled;
+
+    /// <summary>
+    /// The settings after an answer from a page: to the switch, from the start
+    /// question or from Settings, or to the line on Now that says what is
+    /// missing. Any answer to the switch means the question was answered. One
+    /// that moves it brings the line back: a no while it was off is not a no
+    /// to hearing why nothing arrives once it is on.
+    /// </summary>
+    public TelemetrySettings Answered(bool? enabled, bool? lineDismissed) => this with
+    {
+        Enabled = enabled ?? Enabled,
+        Asked = Asked || enabled is not null,
+        LineDismissed = enabled is { } on && on != Enabled ? false : lineDismissed ?? LineDismissed,
+    };
 }
 
 /// <summary>

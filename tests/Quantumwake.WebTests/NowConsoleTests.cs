@@ -74,20 +74,6 @@ public sealed class NowConsoleTests
     }
 
     [Fact]
-    public void Nothing_streaming_says_why_rather_than_showing_zeros()
-    {
-        var page = new Page();
-        page.Do($"telemetryState = {{ available: true, enabled: false }}; nowState = {{ {Here} }};");
-        Assert.Contains("Turn on game telemetry in Settings", page.Text("nowConsoleModel(nowState).note"));
-
-        page.Do("telemetryState = { available: false };");
-        Assert.Contains("sends no telemetry", page.Text("nowConsoleModel(nowState).note"));
-
-        page.Do("telemetryState = { available: true, enabled: true };");
-        Assert.Contains("Waiting for the game", page.Text("nowConsoleModel(nowState).note"));
-    }
-
-    [Fact]
     public void A_stale_frame_is_no_reading()
     {
         var page = Live();

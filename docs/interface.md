@@ -164,9 +164,10 @@ What a tile may show:
   is marked as the log's, and deaths and downs carry the word *inferred*, as
   the old status card's note did.
 
-When nothing streams, the console says why in a line under the tiles: the
-build sends no telemetry, telemetry is off in Settings, or the stream has
-not started.
+When nothing streams, the console says why in a line under the headline, with
+*Set it up* where that would help and *Don't show this*, which is kept for
+every window. One wording per state, shared by every card that would have
+drawn a reading: [telemetry.md](telemetry.md#in-the-app).
 
 **Three more fields as chips (1.4.8)**, from the SDK review of fields no
 reader used. Each shows only when the game sends it, so on 4.10 and the

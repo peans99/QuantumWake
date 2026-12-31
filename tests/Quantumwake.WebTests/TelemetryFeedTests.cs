@@ -48,6 +48,9 @@ public sealed class TelemetryFeedTests
     {
         var page = Now("{ where: 'on-foot' }");
         Assert.Equal(2000, page.Number("telemetryPace()"));
+        // Nothing streaming: now and then, for the line that says why.
+        Assert.Equal(5000, page.Number("(nowState = {}, telemetryPace())"));
+        Assert.Equal(30000, page.Number("(telemetryState = { available: true, enabled: false }, telemetryPace())"));
         page.Do("telemetryState = { available: false }; await refreshNowTelemetry(); telemetryAskedAt = 0; await tickTelemetry(10000);");
         Assert.Equal(0, Asked(page));
     }

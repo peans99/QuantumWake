@@ -520,14 +520,48 @@ for every page, the deck's Location key and the quantum leg:
 - In a jump the place is still open space; the destination has its own line,
   and leads on the top line, the strip and the MFD's Nav page.
 
-**Asked once at start (1.2.94).** The start question that offers screen
-reading and voice offers telemetry too, off unless ticked, with "Add the line
-the game needs to user.cfg" under it, ticked with it and shown only when the
-file is found and lacks the line. On a new install the setup wizard reloads
-the page when it is done and the question comes then. Any answer, there or
-in Settings, sets `Asked` in `telemetry.json`; a pilot who already turned it
-on is never asked. The switch alone was in Settings only, and on 2026-11-29
-his running copy had it off, so the MFD pages had nothing to show all night.
+**Asked once at start (1.2.94), first in the list since the console became its page.** The start
+question that offers screen reading and voice offers telemetry above them,
+marked *Recommended* and still off unless ticked, with "Add the lines the game
+needs to user.cfg" under it, ticked with it and shown only when the file is
+found and lacks a line. It says what the stream gives now, what is missing
+without it, and that this only reads: running actions is Star Citizen's own
+*Game Telemetry Actions* option (below). Until then it stood third, sold the
+MFD's FLIGHT and POWER pages, and said the app sends nothing to the game, which
+stopped being true for a pilot with game actions on in 1.3.54. On a new install
+the setup wizard reloads the page when it is done and the question comes then.
+Any answer, there or in Settings, sets `Asked` in `telemetry.json`; a pilot who
+already turned it on is never asked. The switch alone was in Settings only, and
+on 2026-11-29 his running copy had it off, so the MFD pages had nothing to show
+all night. In Settings, *Game telemetry* is the first group; it was the last.
+
+**What is missing, said once.** While no readings come, Now has a line under
+its headline saying why (`telemetryGap` in `web/app.js`), with the button that
+would change it. All readings and the Performance card show the same words.
+
+| State | The line | Button |
+| --- | --- | --- |
+| Off in the app | Game telemetry is off, so there is no speed, shields, fuel or warning lights here, no quantum arrival time, and your place is what the logs suggest. | Set it up |
+| On, `user.cfg` lacks a line, nothing listening | Game telemetry is on in Quantum Wake, but Star Citizen is not set to send it, so there are no readings. | Set it up |
+| On, game running, nothing listening | Star Citizen is running but not sending telemetry. It reads its user.cfg only when it starts, so restart it if telemetry was set up while it ran. And that this version of the game may have it switched off. | |
+| On, game not running | Game telemetry is set up. Speed, shields, fuel and the rest appear when Star Citizen runs. | |
+| Connected, nothing sent | Connected to the game's telemetry. Readings appear once you are in the world. | |
+| Passphrase refused, or a fault | Which of the two. | Open Settings |
+| Streaming | Nothing. | |
+
+- *Set it up* is the Stream Deck page's one press (`setUpTelemetry`): the app's
+  switch, then the lines. The line says beside it that two lines go into Star
+  Citizen's `user.cfg`, where they are missing.
+- *Don't show this* puts the line away until the switch is next moved
+  (`LineDismissed` in `telemetry.json`). It is kept by the app rather than in
+  the browser because the overlay is a browser of its own, and a no on the
+  dashboard would be asked again over the game. The ship panel then says it in
+  a few words, and All readings, when opened, still has the button.
+- The overlay shows a short form, only for what the pilot could change, and no
+  *Set it up*: the button changes a file of the game's, and the widget has no
+  room to say so.
+- Whether the game's build has the service at all cannot be told from outside
+  while nothing listens, so it is offered as a possibility and never stated.
 
 **Add the lines** appends what is missing of `grpc.client.server.enabled = 1`
 and `server.game.telemetry.enabled = 1` to the install's `user.cfg`, only when
@@ -554,7 +588,8 @@ telemetry* decides whether the exported keys carry the state address at all
 (`lamps` in the export; false builds keys that never ask). It starts at the
 app's switch and is kept with the deck choice. Ticked while the switch is off
 or the file lacks the LIVE line, it says which, and *Set it up* turns the
-switch on and adds the lines in one press; nothing changes before it.
+switch on and adds the lines in one press; nothing changes before it. Now has
+the same button.
 
 ## Callouts (1.2.74)
 

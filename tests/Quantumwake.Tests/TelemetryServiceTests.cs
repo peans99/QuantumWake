@@ -392,6 +392,35 @@ public class TelemetrySettingsTests
         Assert.Null(TelemetryStore.CleanPassphrase("   "));
     }
 
+    /// <summary>
+    /// "Don't show this" on the line that says telemetry is off holds for as
+    /// long as it is off, in every window; turning it on asks for it again.
+    /// </summary>
+    [Fact]
+    public void A_dismissed_line_stays_away_until_the_switch_moves()
+    {
+        var dir = Directory.CreateTempSubdirectory("qw-line").FullName;
+        try
+        {
+            new TelemetryStore(dir).Change(s => s.Answered(null, true));
+            var kept = new TelemetryStore(dir).Current;
+            Assert.True(kept.LineDismissed);
+            Assert.False(kept.Asked); // the start question is another question
+
+            // A no to the switch while it is off already changes nothing.
+            Assert.True(kept.Answered(false, null).LineDismissed);
+            Assert.True(kept.Answered(null, null).LineDismissed);
+            var on = kept.Answered(true, null);
+            Assert.True(on.Enabled && on.Asked);
+            Assert.False(on.LineDismissed);
+            Assert.False((on with { LineDismissed = true }).Answered(false, null).LineDismissed);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void It_starts_off_and_survives_a_restart()
     {

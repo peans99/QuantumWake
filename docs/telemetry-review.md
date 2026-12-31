@@ -93,18 +93,23 @@ fallback included, is a further step this review does not recommend yet.
 
 ## Making telemetry the suggested setup
 
-Today the first-use question offers it off unless ticked, beside screen
-reading and voice (docs/telemetry.md, *Asked once at start*). Options, for
-Nicolas to choose:
+**Chosen and built: recommended, first, and a standing line. Not ticked by
+default.** The three options were:
 
 - **Mark it recommended** in the first-use question and say what is missing
-  without it (live location, quantum ETA, the MFD, lamps, cash).
+  without it. *Done.* It is also the first thing asked and the first group in
+  Settings; it was third and last.
 - **Tick it by default** there, still a choice the pilot sees and can untick.
+  *Not done.* Each feed staying its own opt-in is an earlier rule, this one
+  bends it, and nobody has decided to.
 - **A standing line on Now and the console** while it is off, with *Set it
-  up* (the deck page already has that button).
+  up*. *Done*, for on-but-silent as well as off, and it can be put away for
+  good. What it says in each state is in docs/telemetry.md, *Asked once at
+  start*.
 
-Each feed staying its own opt-in is an earlier rule; ticking by default
-bends it, the other two do not.
+Now is also the only page for it: *Flight → Telemetry* and the cards that drew
+the same readings were folded into the console and its *All readings*
+(docs/telemetry.md, *On the page*).
 
 ## What to check in game
 
@@ -136,4 +141,4 @@ beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
 4. Live deaths and downs from events. **Done**, set against the log's rather
    than instead of them.
 5. The tracked contract's objective and countdown on the console.
-6. Whichever onboarding option is chosen above.
+6. Whichever onboarding option is chosen above. **Done**, see there.

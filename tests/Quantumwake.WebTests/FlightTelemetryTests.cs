@@ -27,7 +27,6 @@ public class FlightTelemetryTests
         Assert.Equal("Live", page.NodeText("#telemetry-link"));
         Assert.Equal("live", page.Text("__dom.node('#flight-telemetry').dataset.link"));
         Assert.Equal("cyan", page.Text("document.body.dataset.systemTone"));
-        Assert.Equal("fighter", page.Text("document.body.dataset.shipProfile"));
     }
 
     [Fact]

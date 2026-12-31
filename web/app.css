@@ -300,11 +300,6 @@ body.overlay .card::before { width: 22px; height: 1px; left: 8px; }
 body.overlay .now-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
 body.overlay .card.hero, body.overlay .card.span2 { grid-column: span 2; }
 
-body.overlay .hero-value { font-size: 17px; line-height: 1.15; }
-body.overlay .hero-sub { font-size: 10px; margin-top: 2px; }
-body.overlay .confidence { margin-top: 6px; font-size: 8.5px; }
-body.overlay .travel { margin-top: 7px; padding-top: 6px; font-size: 11.5px; }
-
 body.overlay .value { font-size: 13px; }
 body.overlay .sub { font-size: 9.5px; margin-top: 2px; }
 body.overlay .card-label { margin-bottom: 4px; font-size: 8px; letter-spacing: .18em; }
@@ -834,48 +829,6 @@ body.overlay .data-source { padding: 1px 3px; font-size: 7px; }
 .value { font-size: 21px; font-weight: 500; color: var(--text); }
 .sub { color: var(--muted); font-size: 12px; margin-top: 5px; }
 .note { color: var(--dim); font-size: 10.5px; margin-top: 11px; line-height: 1.55; }
-
-.hero-value {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.12;
-  color: var(--cyan-hot);
-  text-shadow: 0 0 22px rgba(53, 200, 240, .3);
-}
-.hero-sub { color: var(--muted); font-size: 13px; margin-top: 5px; letter-spacing: .06em; }
-
-.confidence {
-  margin-top: 11px;
-  font-size: 10px;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-.confidence::before {
-  content: "";
-  display: inline-block;
-  width: 5px; height: 5px;
-  margin-right: 8px;
-  transform: rotate(45deg);
-  background: var(--dim);
-  vertical-align: middle;
-}
-/* The game named the place: not a guess, so it wears the surest colour. */
-.confidence.game::before,
-.confidence.high::before { background: var(--green); box-shadow: 0 0 7px var(--green); }
-.confidence.medium::before { background: var(--amber); box-shadow: 0 0 7px var(--amber); }
-.confidence.low::before { background: var(--red); box-shadow: 0 0 7px var(--red); }
-
-.travel {
-  margin-top: 13px;
-  padding-top: 11px;
-  border-top: 1px solid var(--rule);
-  color: var(--cyan);
-  font-size: 14px;
-  letter-spacing: .05em;
-}
-.travel-arrow { display: inline-block; animation: slide 1.4s ease-in-out infinite; margin-right: 4px; }
-@keyframes slide { 0%,100% { transform: translateX(0); opacity: .6; } 50% { transform: translateX(5px); opacity: 1; } }
 
 .statline {
   display: flex;
@@ -3893,8 +3846,9 @@ body.overlay .checklist-attachments, body.overlay .checklist-due { display: none
 .setup-feed[hidden] { display: none; }
 .setup-feed input { margin-top: 3px; accent-color: var(--cyan); }
 .setup-feed b { font-size: 12px; }
+.setup-tag { margin-left: 6px; padding: 1px 7px; border: 1px solid var(--cyan-deep); border-radius: 999px; color: var(--cyan-hot); font-size: 10.5px; font-style: normal; }
 .setup-feed .cost { color: var(--dim); font-size: 10px; letter-spacing: .08em; }
-.setup-feed span { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.setup-feed span { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 
 .ship-rental { margin-top: 3px; font-size: 11px; }
 
@@ -7713,28 +7667,6 @@ body:not(.overlay) .data-source.community-data::before { content: "✦"; }
 body:not(.overlay) .data-source.uex-prices::before { content: "◇"; }
 body:not(.overlay) .data-source-qualifier::before { content: "·"; }
 
-/* A quiet wireframe gives the large status surface a flight-deck reference
-   without asking the pilot to read another decoration. */
-@media (min-width: 1100px) {
-  body:not(.overlay) #view-now .now-status-card::after {
-    content: "";
-    position: absolute;
-    right: 30px;
-    bottom: 16px;
-    width: 170px;
-    height: 78px;
-    pointer-events: none;
-    opacity: .26;
-    border: 1px solid rgba(53, 200, 240, .55);
-    clip-path: polygon(50% 0, 62% 36%, 100% 72%, 64% 73%, 50% 100%, 36% 73%, 0 72%, 38% 36%);
-    background: linear-gradient(90deg, transparent 49.5%, rgba(53, 200, 240, .55) 50%, transparent 50.5%);
-  }
-  body:not(.overlay)[data-ship-profile="hauler"] #view-now .now-status-card::after { clip-path: polygon(5% 38%, 30% 25%, 70% 25%, 95% 38%, 82% 72%, 18% 72%); }
-  body:not(.overlay)[data-ship-profile="industrial"] #view-now .now-status-card::after { clip-path: polygon(22% 10%, 78% 10%, 100% 50%, 78% 90%, 22% 90%, 0 50%); }
-  body:not(.overlay)[data-ship-profile="explorer"] #view-now .now-status-card::after { clip-path: polygon(50% 0, 70% 30%, 100% 51%, 70% 70%, 50% 100%, 30% 70%, 0 51%, 30% 30%); }
-  body:not(.overlay)[data-ship-profile="ship"] #view-now .now-status-card::after { clip-path: polygon(50% 2%, 72% 35%, 92% 67%, 61% 72%, 50% 98%, 39% 72%, 8% 67%, 28% 35%); }
-}
-
 /* New log entries are a momentary signal, not a permanent animation. */
 .feed li.fresh { border-left-color: var(--cyan); animation: feed-arrival 1.35s ease-out both; }
 @keyframes feed-arrival { 0% { background: rgba(53, 200, 240, .18); box-shadow: inset 20px 0 18px -22px var(--cyan); } 100% { background: transparent; box-shadow: none; } }
@@ -8030,8 +7962,7 @@ body:not(.overlay) .now-focus.now-closed {
 body:not(.overlay) .now-closed .now-focus-mark { color: var(--own); }
 #now-closed-detail { margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
 body.overlay #now-closed { display: none !important; }
-/* The cards below are a record now: the live accents quieten. */
-body:not(.overlay) #view-now.game-closed .confidence { opacity: .6; }
+
 
 /* Sessions: the debrief cards are your record. */
 #view-sessions .sessions-brief-card .economy-kicker,
@@ -9380,7 +9311,7 @@ body:not(.overlay) #view-now #now-focus[data-urgency="attention"] .now-focus-mar
 /* The dashboard has a .caption of its own, hidden in the overlay: the
    pictures' captions are SVG text and must not go with it. */
 .now-readings svg.instruments text { display: inline; }
-.now-readings-hurt { margin-top: 12px; font-size: 13px; }
+.now-readings-hurt { max-width: 420px; margin-top: 12px; font-size: 13px; }
 .now-readings-hurt .note { margin-top: 5px; font-size: 11.5px; line-height: 1.4; }
 .now-readings-note { margin: 14px 0 0; color: var(--n-muted); font-size: 12.5px; }
 .now-readings .now-env { margin-top: 10px; font-size: 12.5px; }
@@ -9645,7 +9576,7 @@ body.overlay .now-console.layout-off { display: none; }
 .console-quantum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: fit-content; padding: 6px 12px; border: 1px solid rgba(53, 200, 240, .55); border-radius: 999px; background: rgba(53, 200, 240, .07); color: var(--n-ink); font-size: 13px; }
 .console-quantum b { font: 700 11px var(--n-face); letter-spacing: .16em; color: var(--n-live); }
 .console-quantum em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--n-muted); }
-.console-quantum[hidden], .console-states[hidden], .console-note[hidden] { display: none; }
+.console-quantum[hidden], .console-states[hidden] { display: none; }
 .now-pills { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .now-pill {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--n-line-hot);
@@ -9657,7 +9588,12 @@ body.overlay .now-console.layout-off { display: none; }
 .now-follow:has(input:checked) { border-color: var(--n-live); background: #0d1a26; }
 .now-follow input { width: 18px; height: 18px; margin: 0; accent-color: var(--n-live); }
 .now-follow em { font-style: normal; margin-left: 4px; }
-.console-note { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border: 1px dashed var(--n-line-hot); border-radius: 8px; color: var(--n-muted); font-size: 13px; }
+/* Why there are no readings, on the console and wherever else they would be. */
+.telemetry-gap { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 10px 14px; border: 1px dashed var(--n-line-hot); border-radius: 8px; color: var(--n-ink); font-size: 13px; line-height: 1.45; }
+.telemetry-gap[hidden] { display: none; }
+.telemetry-gap-words { flex: 1 1 320px; min-width: 0; }
+.telemetry-gap-words small { display: block; color: var(--n-muted); font-size: 12px; }
+.now-readings .telemetry-gap { margin-top: 14px; }
 
 /* The grid: twelve columns on a wide screen, so the panel can take three
    fifths and the evening and the money the rest, and a gauge card a third. */
@@ -10195,7 +10131,8 @@ body.overlay .now-pill { min-height: 0; padding: 2px 8px; font-size: 10px; }
 body.overlay .now-follow input { width: 13px; height: 13px; }
 body.overlay .console-chip { font-size: 8.5px; padding: 2px 5px; }
 body.overlay .console-quantum { font-size: 11px; padding: 3px 8px; }
-body.overlay .console-note { font-size: 10px; padding: 5px 7px; }
+body.overlay .telemetry-gap { flex-wrap: nowrap; gap: 6px; padding: 4px 7px; font-size: 10px; }
+body.overlay .telemetry-gap-words { flex-basis: 0; }
 body.overlay .now-grid > :is(.now-contract, .now-gauges, .now-lamps) { grid-column: span 2; }
 /* The console's parts lead the widget, as its tiles did. */
 body.overlay .now-grid > :is(.now-contract, .now-gauges, .now-lamps) { order: -1; }

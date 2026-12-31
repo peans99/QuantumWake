@@ -392,7 +392,7 @@ public class StreamDeckPageTests
         // One way in: the General group that led here, and its Back button, are gone.
         Assert.DoesNotContain("settings-streamdeck", markup);
         Assert.DoesNotContain("deck-back", markup);
-        Assert.Contains("settings-group-index\">04</span>\n        <span class=\"settings-group-copy\"><strong>Log maintenance", markup);
+        Assert.Contains("settings-group-index\">05</span>\n        <span class=\"settings-group-copy\"><strong>Log maintenance", markup);
         // No special case left in the router: as a menu tab it routes and
         // lights like Controls. The stub has no menu to walk, so this is read
         // from the source; NavigationTests holds every tab to its section.

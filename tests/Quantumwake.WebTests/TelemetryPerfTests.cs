@@ -1,7 +1,7 @@
 namespace Quantumwake.WebTests;
 
 /// <summary>
-/// The Telemetry page's Performance card (1.4.7): the game's own debug
+/// The Performance card (1.4.7): the game's own debug
 /// figures when it sends them, and how to turn them on when it does not.
 /// </summary>
 public sealed class TelemetryPerfTests

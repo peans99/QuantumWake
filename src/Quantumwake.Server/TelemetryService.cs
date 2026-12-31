@@ -393,6 +393,7 @@ public sealed class TelemetryService : BackgroundService
                 enabled = settings.Enabled,
                 // The start question: only where there is a game to read it from.
                 ask = _store.Available && settings.NeedsAsking && _install is not null,
+                lineDismissed = settings.LineDismissed,
                 endpoint = settings.Address,
                 defaultEndpoint = settings.Endpoint is null,
                 link = Name(_link),
@@ -458,7 +459,7 @@ public sealed class TelemetryService : BackgroundService
 }
 
 /// <param name="Passphrase">A passphrase to send instead of the game's profile's; "" forgets it.</param>
-public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null, string? Passphrase = null);
+public sealed record TelemetrySettingsBody(bool? Enabled = null, string? Endpoint = null, string? Passphrase = null, bool? LineDismissed = null);
 
 public static class TelemetryEndpoints
 {
@@ -535,14 +536,10 @@ public static class TelemetryEndpoints
             if (body.Passphrase is { } typed && typed.Trim().Length > 0 && TelemetryStore.CleanPassphrase(typed) is null)
                 return Results.BadRequest(new { error = $"The game's passphrase is 1 to {TelemetryPassphrase.MaxLength} characters and does not start or end with '-'." });
 
-            store.Change(s => s with
+            store.Change(s => s.Answered(body.Enabled, body.LineDismissed) with
             {
-                Enabled = body.Enabled ?? s.Enabled,
                 Endpoint = body.Endpoint is null ? s.Endpoint : body.Endpoint,
                 Passphrase = body.Passphrase is null ? s.Passphrase : body.Passphrase,
-                // Any answer to the switch, from the question or from Settings,
-                // means the question has been answered.
-                Asked = s.Asked || body.Enabled is not null,
             });
             return Results.Ok(service.Describe());
         });
