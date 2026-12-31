@@ -10,6 +10,7 @@
         Background="#0A121C"
         Topmost="True"
         ShowInTaskbar="False"
+        ShowActivated="False"
         ResizeMode="CanResize">
 
     <Window.Resources>

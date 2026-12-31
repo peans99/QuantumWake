@@ -132,7 +132,8 @@ data never reorders the menu. Back walks the full parent path, Home goes to root
 
 The goal form, the card show/hide controls and anything needing typed input stay
 on the dashboard. The panels are click-through - there is no pointer, and there
-never will be.
+never will be. Up to 1.4.85 that was only meant: Windows still gave a click on
+a frame to the frame (docs/plan-display.md, *The solid window's pin*).
 
 Both frames start at Home and remember their last screen independently. Fleet
 catalogues, market browsing, historical tables and settings stay on the

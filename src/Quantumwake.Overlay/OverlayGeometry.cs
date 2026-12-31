@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace Quantumwake.Overlay;
 
 /// <summary>
-/// Remembers where the overlay was left, so a resize survives a restart.
+/// Remembers how the overlay was left - where, how big, strip or widget, and
+/// whether it was pinned - so all of it survives a restart.
 /// </summary>
 /// <remarks>
 /// Stored beside the session cache in local app data. Nothing is written to the
@@ -17,22 +18,31 @@ internal sealed record OverlayGeometry(
     double Height,
     bool Glance = false,
     double? ExpandedWidth = null,
-    double? ExpandedHeight = null)
+    double? ExpandedHeight = null,
+    bool Pinned = false)
 {
+    /// <summary>The strip's floor, which the window goes down to as well.</summary>
+    public const double StripMinHeight = 36;
+
     private static string Path_ =>
         System.IO.Path.Combine(Quantumwake.Core.AppPaths.Root, "overlay.json");
 
-    public static OverlayGeometry? Load()
+    public static OverlayGeometry? Load(string? path = null)
     {
         try
         {
-            if (!File.Exists(Path_))
+            path ??= Path_;
+            if (!File.Exists(path))
                 return null;
 
-            var geometry = JsonSerializer.Deserialize<OverlayGeometry>(File.ReadAllText(Path_));
+            var geometry = JsonSerializer.Deserialize<OverlayGeometry>(File.ReadAllText(path));
 
             // Guard against a corrupt or stale file leaving the window invisible.
-            if (geometry is null || geometry.Width < 200 || geometry.Height < 140)
+            // A strip is two or three lines and well under the widget's floor;
+            // held to that floor it was thrown away at every restart, and its
+            // place with it.
+            if (geometry is null || geometry.Width < 200
+                || geometry.Height < (geometry.Glance ? StripMinHeight : 140))
                 return null;
 
             return geometry;
@@ -43,12 +53,13 @@ internal sealed record OverlayGeometry(
         }
     }
 
-    public void Save()
+    public void Save(string? path = null)
     {
         try
         {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path_)!);
-            File.WriteAllText(Path_, JsonSerializer.Serialize(this));
+            path ??= Path_;
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(this));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -60,22 +71,15 @@ internal sealed record OverlayGeometry(
     /// True when the window would land on a screen that still exists. Monitors
     /// get unplugged, and a remembered position on a missing one is invisible.
     /// </summary>
-    public bool IsOnScreen() => Reachable(Left, Top, Width);
-
-    /// <summary>The same test for any window: the cockpit display's too.</summary>
-    public static bool Reachable(double left, double top, double width)
+    /// <remarks>The desktop is handed in, so this file needs no WPF and can be tested.</remarks>
+    public bool IsOnScreen(double left, double top, double width, double height)
     {
-        var virtualLeft = System.Windows.SystemParameters.VirtualScreenLeft;
-        var virtualTop = System.Windows.SystemParameters.VirtualScreenTop;
-        var virtualRight = virtualLeft + System.Windows.SystemParameters.VirtualScreenWidth;
-        var virtualBottom = virtualTop + System.Windows.SystemParameters.VirtualScreenHeight;
-
         // Require a reasonable slice of the title area to be reachable.
         const double margin = 80;
 
-        return left + margin < virtualRight
-            && left + width - margin > virtualLeft
-            && top + margin < virtualBottom
-            && top + 30 > virtualTop;
+        return Left + margin < left + width
+            && Left + Width - margin > left
+            && Top + margin < top + height
+            && Top + 30 > top;
     }
 }

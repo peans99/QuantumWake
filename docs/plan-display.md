@@ -799,9 +799,12 @@ WPF puts it back while the window is pinned
 at 90%, the same five points gave the window beneath, and the gauges at 45%
 showed the map behind them with both still drawing.
 
-**The overlay and the MFD frames set the same bits the same way** and were
-not touched. The MFD frames have no mouse near them; whether a pinned
-overlay lets clicks through is worth one look.
+**The overlay and the MFD frames set the same bits the same way**, and had
+the same fault: a pinned overlay on 1.4.83 read `0x80001A8`, an MFD frame
+`0x80000A8`, and `WindowFromPoint` gave each of them rather than the window
+beneath. Both take the same subclass now. The order matters with it: a window
+that has just become layered is not drawn until it has an alpha, so the alpha
+is set after the click-through.
 
 ### What it costs
 

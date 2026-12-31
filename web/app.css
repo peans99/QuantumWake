@@ -135,6 +135,8 @@ body.overlay .context-rail { display: none; }
    Everything still renders - it is the same markup - just condensed. */
 body.overlay { background: transparent; font-size: 11.5px; }
 body.overlay::before { background: repeating-linear-gradient(0deg, rgba(53,200,240,.03) 0 1px, transparent 1px 3px); }
+/* Pinned, clicks and the wheel go to the game: a bar nobody can take hold of. */
+html.overlay-pinned, html.overlay-pinned * { scrollbar-width: none; }
 body.overlay main { padding: 4px 7px 7px; max-width: none; }
 
 /* Prose and filter controls are page-only. */

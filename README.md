@@ -219,7 +219,7 @@ QuantumWake.exe --path "D:\...\StarCitizen\LIVE"
 <details>
 <summary>Overlay keys</summary>
 
-`Ctrl+Alt+O` shows or hides it. Its pin button makes it click-through;
+`Ctrl+Alt+O` pins it or takes it back. Pinned, it is click-through;
 `Ctrl+Alt+←/→` changes page, `Ctrl+Alt+F` expands it and `Ctrl+Alt+C` shrinks
 it to a two- or three-line strip. `Ctrl+Alt+W` hides the cockpit widgets
 and brings them back.
@@ -451,8 +451,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.85
+### 1.4.86
 
+- **Fixed: a pinned overlay lets clicks through to the game,** and the game shows through it a little, as was always intended. Pinned, it took the clicks and was fully opaque. The MFD frames let clicks through as well.
+- **The overlay stays pinned** when you hide it and bring it back, and after a restart. A strip comes back as a strip, where you left it; it used to come back as the full window in the default corner.
+- **After a lock or a landing the overlay goes back to where it was scrolled,** unless you scrolled it yourself. Pinned, it no longer shows a scrollbar it cannot use.
+- **Showing the overlay no longer takes the keyboard from the game,** and its hotkeys do nothing while it is hidden. `Ctrl+Alt+O` pins the overlay or takes it back; it never showed or hid it, whatever this page said.
+- **Started on another port, the overlay shows that copy's dashboard.**
+- **Not yet seen on a real screen.** The window styles were read back in code; a real click through a pinned overlay over the running game has not been tried.
 - **The cockpit display comes apart into widgets.** Tray → *Cockpit widgets* opens any of them in a small window of its own, as many as you like, on any screen, each solid or see-through: headline, tracked contract, flight, quantum travel, ship and shields, protection, vitals, suit, gauges, warning lights, target, guns, power and the 3D map. Your display as it was is the *Full cockpit* widget, where you left it.
 - **Widgets snap to each other and to the screen edge** (hold Alt to place one freely). Save a set as a layout and switch between sets from the tray.
 - **A widget can stay hidden until it has something to show** - a jump, a tracked contract, a lit warning light - and never takes the focus from the game. `Ctrl+Alt+W` hides every widget and brings them back.

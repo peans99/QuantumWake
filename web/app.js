@@ -752,6 +752,10 @@ window.scOverlayGlance = (on) => {
   renderOverlayStrip();
 };
 
+/* Pinned, the mouse goes to the game and nothing here can be scrolled, so a
+   scrollbar would only promise it (html.overlay-pinned in app.css). */
+window.scOverlayPinned = (on) => document.documentElement.classList.toggle('overlay-pinned', Boolean(on));
+
 /* The native shell has no room for a permanent status line. Its commands still
    need an answer in pinned mode, where the header disappears and clicks reach
    the game, so reuse the transient toast surface already shared by the web UI. */
@@ -43419,6 +43423,43 @@ function targetPopStep(memory, { want, view, now }) {
 
 let targetPop = targetPopIdle();
 
+/*
+ * Where the overlay was scrolled to before a card was brought up, for putting
+ * it back: pinned, the pilot cannot, and the page stayed down at the card for
+ * the rest of the evening. One place for the Target card and the landing
+ * gauges, taken by whichever comes first and given back by whichever ends
+ * last, or the second would remember the first one's scroll as the pilot's.
+ */
+let popScroll = null;
+function popScrollKeep(view) {
+  if (isOverlay) popScroll ??= { view, top: window.scrollY || 0, theirs: false };
+}
+/* The pilot's own scrolling, by what they did rather than by where the page
+   is: cards coming and going above move the page too. */
+for (const kind of ['wheel', 'touchmove', 'keydown', 'mousedown']) {
+  document.addEventListener(kind, (event) => {
+    if (!popScroll) return;
+    if (kind === 'keydown' && !['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) return;
+    // Of the mouse buttons, only a press on the scrollbar.
+    if (kind === 'mousedown' && event.clientX < document.documentElement.clientWidth) return;
+    popScroll.theirs = true;
+  }, { passive: true });
+}
+/** After every step: `view` is the page up now, `went` the one just gone back to, if any. */
+function popScrollReturn(view, went) {
+  if (!popScroll) return;
+  if (targetPop.popped || landingPop.popped) {
+    // Turned to another page meanwhile: what is scrolled there is theirs.
+    if (view !== 'now' && !went) popScroll.theirs = true;
+    return;
+  }
+  const { view: from, top, theirs } = popScroll;
+  popScroll = null;
+  if ((went || view) !== from) return;
+  // A page gone back to opens at its top, so there it is always put back.
+  if (went || !theirs) window.scrollTo?.(0, top);
+}
+
 function popTargetCard() {
   const card = $('#now-target-card');
   if (!card) return;
@@ -43428,9 +43469,11 @@ function popTargetCard() {
   const view = $('#tabs button.active[data-view]')?.dataset.view || 'now';
   const { memory, go, first } = targetPopStep(targetPop, { want: wanted, view, now: Date.now() });
   targetPop = memory;
+  if (first) popScrollKeep(view);
   card.classList.toggle('card-popped', targetPop.popped);
   if (go) showView(go);
   if (first) card.scrollIntoView?.({ block: 'nearest' });
+  popScrollReturn(first ? 'now' : view, !first && go);
 }
 
 /* ---------- the frame on Now ---------- */
@@ -43511,9 +43554,11 @@ function popLandingGauges(landing, now) {
   const view = $('#tabs button.active[data-view]')?.dataset.view || 'now';
   const { memory, go, first } = targetPopStep(landingPop, { want: wanted, view, now });
   landingPop = memory;
+  if (first) popScrollKeep(view);
   card.classList.toggle('card-popped', landingPop.popped);
   if (go) showView(go);
   if (first) card.scrollIntoView?.({ block: 'nearest' });
+  popScrollReturn(first ? 'now' : view, !first && go);
 }
 
 /* ---------- the Now console (1.3.74, redrawn 1.4.11) ----------

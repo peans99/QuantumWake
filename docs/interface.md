@@ -890,6 +890,15 @@ windows of their own*. What a pilot meets:
 - **Tray → Cockpit widgets**: add, change, close, layouts, pin all.
 - **Ctrl+Alt+W** hides every widget and brings them back, beside Ctrl+Alt+O,
   C, F and the arrows for the overlay and Ctrl+Alt+M for MFD setup.
+- **Ctrl+Alt+O** pins the overlay and takes it back; it does not show or hide
+  it, which is the tray's and Settings' to do. Pinned, clicks reach the game,
+  the game shows through a little and there is no scrollbar. The pin, the
+  place and the strip survive hiding it and a restart. While the overlay is
+  hidden none of its keys do anything. Unpinning takes the keyboard, since
+  that is asking to use it; showing the overlay does not.
+- **A lock or a landing** scrolls the overlay to its card, and 20 seconds
+  after it is over the page goes back to where it was, unless the pilot
+  scrolled meanwhile.
 - **The mouse on an unpinned widget** brings up its handle: a strip to drag,
   with solid or see-through, pin and close, and a grip to size it.
 - **One display and nothing added** is the display as it was, but that a pin

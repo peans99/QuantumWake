@@ -28,19 +28,17 @@ namespace Quantumwake.Overlay;
 /// </remarks>
 public partial class MainWindow : Window
 {
-    private const int ToggleHotkeyId = 0xA11;
-    private const int PrevViewHotkeyId = 0xA12;
-    private const int NextViewHotkeyId = 0xA13;
-    private const int FullscreenHotkeyId = 0xA14;
-    private const int GlanceHotkeyId = 0xA15;
-
     private const uint VkO = 0x4F;
     private const uint VkF = 0x46;
     private const uint VkC = 0x43;
     private const uint VkLeft = 0x25;
     private const uint VkRight = 0x27;
 
-    private static readonly Uri ServerRoot = new("http://127.0.0.1:31337/");
+    /// <summary>
+    /// The server this copy started. It was 31337 whatever --port said, so a
+    /// copy on another port showed the other copy's dashboard, or none.
+    /// </summary>
+    private readonly Uri _server;
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     /// <summary>
@@ -51,7 +49,8 @@ public partial class MainWindow : Window
     /// pane that could not be moved, resized or closed, and the only way out
     /// was a hotkey nothing on screen mentioned. Players reported exactly that.
     /// An overlay you can grab is the sane first impression; pinning it out of
-    /// the way is the deliberate act, and it has a button.
+    /// the way is the deliberate act, and it has a button. Once pinned it comes
+    /// back pinned, from being hidden and from a restart alike.
     /// </remarks>
     private bool _clickThrough;
 
@@ -77,7 +76,7 @@ public partial class MainWindow : Window
 
     /// <summary>The full widget's floor; the strip goes well under it.</summary>
     private const double WidgetMinHeight = 150;
-    private const double GlanceMinHeight = 36;
+    private const double GlanceMinHeight = OverlayGeometry.StripMinHeight;
 
     /// <summary>
     /// Width of the transparent gutter around the WebView2 that acts as the
@@ -143,15 +142,22 @@ public partial class MainWindow : Window
         UpdateGlanceControl();
     }
 
-    public MainWindow()
+    /// <param name="server">Where the dashboard is served, as the MFD frames are given it.</param>
+    public MainWindow(Uri server)
     {
+        _server = server;
         InitializeComponent();
         ApplyText();
 
         var saved = OverlayGeometry.Load();
 
-        if (saved is not null && saved.IsOnScreen())
+        if (saved is not null && saved.IsOnScreen(
+                SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight))
         {
+            // Only here: moved off a monitor that is gone, it arrives unpinned,
+            // because it has to be put somewhere first.
+            _clickThrough = saved.Pinned;
             Left = saved.Left;
             Top = saved.Top;
             Width = saved.Width;
@@ -180,6 +186,8 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
 
+        // First, or neither the click-through nor the alpha below takes.
+        DisplayNative.LayeredWhilePinned(this);
         NativeWindowStyles.ApplyOverlayStyles(this);
         NativeWindowStyles.SetClickThrough(this, _clickThrough);
         ApplyInteractionMode();
@@ -193,7 +201,7 @@ public partial class MainWindow : Window
         // no longer the only way back: the pin button does it while unpinned,
         // and the tray menu does it while pinned.
         if (!NativeWindowStyles.RegisterGlobalHotKey(
-                this, ToggleHotkeyId, ctrlAlt | NativeWindowStyles.Modifiers.NoRepeat, VkO))
+                this, OverlayRules.PinHotkey, ctrlAlt | NativeWindowStyles.Modifiers.NoRepeat, VkO))
         {
             SplashText.Text = DesktopText.T("Ctrl+Alt+O is already in use by another app; " +
                               "pin and unpin from the header or the tray icon.");
@@ -202,12 +210,12 @@ public partial class MainWindow : Window
         // View switching works even while pinned, so the widget can be paged
         // through mid-flight without unpinning. Fullscreen too: a pinned
         // overlay blown up to full size is a HUD over the whole game.
-        NativeWindowStyles.RegisterGlobalHotKey(this, PrevViewHotkeyId, ctrlAlt, VkLeft);
-        NativeWindowStyles.RegisterGlobalHotKey(this, NextViewHotkeyId, ctrlAlt, VkRight);
+        NativeWindowStyles.RegisterGlobalHotKey(this, OverlayRules.PreviousViewHotkey, ctrlAlt, VkLeft);
+        NativeWindowStyles.RegisterGlobalHotKey(this, OverlayRules.NextViewHotkey, ctrlAlt, VkRight);
         NativeWindowStyles.RegisterGlobalHotKey(
-            this, FullscreenHotkeyId, ctrlAlt | NativeWindowStyles.Modifiers.NoRepeat, VkF);
+            this, OverlayRules.FullscreenHotkey, ctrlAlt | NativeWindowStyles.Modifiers.NoRepeat, VkF);
         NativeWindowStyles.RegisterGlobalHotKey(
-            this, GlanceHotkeyId, ctrlAlt | NativeWindowStyles.Modifiers.NoRepeat, VkC);
+            this, OverlayRules.StripHotkey, ctrlAlt | NativeWindowStyles.Modifiers.NoRepeat, VkC);
 
         await StartAsync();
     }
@@ -220,7 +228,7 @@ public partial class MainWindow : Window
 
         if (!await WaitForServerAsync(TimeSpan.FromSeconds(40)))
         {
-            SplashText.Text = DesktopText.T("The server did not respond on 127.0.0.1:31337.");
+            SplashText.Text = DesktopText.T("The server did not respond on {address}.", ("address", _server.Authority));
             return;
         }
 
@@ -263,7 +271,7 @@ public partial class MainWindow : Window
         // clicked. Only this server's page is listened to.
         Browser.CoreWebView2.WebMessageReceived += (_, message) =>
         {
-            if (!message.Source.StartsWith(ServerRoot.ToString(), StringComparison.OrdinalIgnoreCase)) return;
+            if (!message.Source.StartsWith(_server.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) return;
             try
             {
                 using var json = System.Text.Json.JsonDocument.Parse(message.WebMessageAsJson);
@@ -278,15 +286,19 @@ public partial class MainWindow : Window
             catch (InvalidOperationException) { }
         };
 
-        Browser.Source = new Uri(ServerRoot, _isGlance ? "?overlay=1&glance=1" : "?overlay=1");
-        Browser.NavigationCompleted += (_, _) => Splash.Visibility = Visibility.Collapsed;
+        Browser.Source = OverlayRules.Page(_server, _isGlance);
+        Browser.NavigationCompleted += (_, _) =>
+        {
+            Splash.Visibility = Visibility.Collapsed;
+            TellPagePinned();
+        };
     }
 
     private async Task<bool> IsServerUpAsync()
     {
         try
         {
-            using var response = await _http.GetAsync(new Uri(ServerRoot, "api/install"));
+            using var response = await _http.GetAsync(new Uri(_server, "api/install"));
             return response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound;
         }
         catch
@@ -317,29 +329,29 @@ public partial class MainWindow : Window
 
         if (msg == WM_HOTKEY)
         {
-            switch (wParam.ToInt32())
+            switch (OverlayRules.Command(wParam.ToInt32(), IsVisible))
             {
-                case ToggleHotkeyId:
+                case OverlayCommand.Pin:
                     ToggleClickThrough();
                     handled = true;
                     return IntPtr.Zero;
 
-                case PrevViewHotkeyId:
+                case OverlayCommand.PreviousView:
                     CycleView(-1);
                     handled = true;
                     return IntPtr.Zero;
 
-                case NextViewHotkeyId:
+                case OverlayCommand.NextView:
                     CycleView(1);
                     handled = true;
                     return IntPtr.Zero;
 
-                case FullscreenHotkeyId:
+                case OverlayCommand.Fullscreen:
                     ToggleFullscreen();
                     handled = true;
                     return IntPtr.Zero;
 
-                case GlanceHotkeyId:
+                case OverlayCommand.Strip:
                     ToggleGlance();
                     handled = true;
                     return IntPtr.Zero;
@@ -449,6 +461,27 @@ public partial class MainWindow : Window
         catch (InvalidOperationException)
         {
             // The browser starts after the shell; the next action will confirm normally.
+        }
+    }
+
+    /// <summary>
+    /// Tells the page whether it is pinned, so it can put its scrollbars away:
+    /// a pinned window cannot be scrolled. Said again after every load, since
+    /// a page starting over has not heard it.
+    /// </summary>
+    private async void TellPagePinned()
+    {
+        if (Browser.CoreWebView2 is null)
+            return;
+
+        try
+        {
+            await Browser.ExecuteScriptAsync(
+                $"window.scOverlayPinned && window.scOverlayPinned({(_clickThrough ? "true" : "false")})");
+        }
+        catch (InvalidOperationException)
+        {
+            // Still initialising; the page is told when it has loaded.
         }
     }
 
@@ -641,6 +674,20 @@ public partial class MainWindow : Window
         _clickThrough = pinned;
         NativeWindowStyles.SetClickThrough(this, _clickThrough);
         ApplyInteractionMode();
+
+        // WebView2 only routes mouse input once the window holds focus, so
+        // unpinning, which is asking to use it, claims it. Only here: showing
+        // the overlay did the same, and took the keys from the game.
+        if (!pinned && IsVisible)
+        {
+            Activate();
+            Browser.Focus();
+        }
+
+        TellPagePinned();
+        // Now rather than only on closing, so a copy that is ended from
+        // outside comes back as it was left.
+        SaveGeometry();
         ShowOverlayFeedback(
             pinned ? DesktopText.T("Overlay pinned") : DesktopText.T("Overlay unlocked"),
             pinned ? DesktopText.T("Clicks reach the game · Ctrl+Alt+O or the tray unlocks it") : DesktopText.T("Drag, resize and change the layout here"));
@@ -678,14 +725,6 @@ public partial class MainWindow : Window
         // AllowsTransparency, which cannot be used with WebView2. Pinned, it
         // lets a little more of the game through (235 before 1.2.11).
         NativeWindowStyles.SetWindowAlpha(this, interactive ? (byte)255 : (byte)215);
-
-        // WebView2 only routes mouse input once the window holds focus, so the
-        // switch to interactive has to actually claim it.
-        if (interactive)
-        {
-            Activate();
-            Browser.Focus();
-        }
     }
 
     /// <summary>Dragging is offered from the header strip only.</summary>
@@ -696,11 +735,10 @@ public partial class MainWindow : Window
             DragMove();
     }
 
-    protected override void OnClosed(EventArgs e)
+    /// <summary>Remembers the place, the size, the strip and the pin for the next launch.</summary>
+    private void SaveGeometry()
     {
-        _closed = true;
-
-        // Closing while fullscreen must not turn the saved widget geometry
+        // Fullscreen must not turn the saved widget geometry
         // into a monitor-sized window next launch.
         var saved = _isFullscreen
             ? _restoreBounds
@@ -714,13 +752,20 @@ public partial class MainWindow : Window
             saved.Height,
             _isGlance,
             expanded.Width,
-            expanded.Height).Save();
+            expanded.Height,
+            _clickThrough).Save();
+    }
 
-        NativeWindowStyles.UnregisterGlobalHotKey(this, ToggleHotkeyId);
-        NativeWindowStyles.UnregisterGlobalHotKey(this, PrevViewHotkeyId);
-        NativeWindowStyles.UnregisterGlobalHotKey(this, NextViewHotkeyId);
-        NativeWindowStyles.UnregisterGlobalHotKey(this, FullscreenHotkeyId);
-        NativeWindowStyles.UnregisterGlobalHotKey(this, GlanceHotkeyId);
+    protected override void OnClosed(EventArgs e)
+    {
+        _closed = true;
+        SaveGeometry();
+
+        NativeWindowStyles.UnregisterGlobalHotKey(this, OverlayRules.PinHotkey);
+        NativeWindowStyles.UnregisterGlobalHotKey(this, OverlayRules.PreviousViewHotkey);
+        NativeWindowStyles.UnregisterGlobalHotKey(this, OverlayRules.NextViewHotkey);
+        NativeWindowStyles.UnregisterGlobalHotKey(this, OverlayRules.FullscreenHotkey);
+        NativeWindowStyles.UnregisterGlobalHotKey(this, OverlayRules.StripHotkey);
 
         _http.Dispose();
         base.OnClosed(e);

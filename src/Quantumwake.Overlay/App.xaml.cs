@@ -36,6 +36,9 @@ public partial class App : System.Windows.Application
     private string[] _arguments = [];
     private TrayPresence? _tray;
     private MainWindow? _overlay;
+
+    /// <summary>The address the server actually bound, once it has.</summary>
+    private Uri _pageRoot = new(DashboardUrl);
     private MfdController? _mfd;
     private DisplayController? _display;
     private Settings _settings = new();
@@ -126,7 +129,9 @@ public partial class App : System.Windows.Application
         _server?.Services.GetRequiredService<ShellBridge>().AttachMfdSetup(
             () => Dispatcher.InvokeAsync(() => _mfd?.OpenSetup()));
 
+        _pageRoot = new Uri(mfdRoot);
         _overlay = CreateOverlay();
+        _tray?.SetOverlayPinned(_overlay.IsPinned);
 
         if (_settings.ShowOverlay)
             _overlay.Show();
@@ -164,7 +169,7 @@ public partial class App : System.Windows.Application
     /// </remarks>
     private MainWindow CreateOverlay()
     {
-        var window = new MainWindow();
+        var window = new MainWindow(_pageRoot);
 
         // However it was pinned - the header button, the hotkey, the tray - the
         // menu has to end up saying the same thing, because it is the only
@@ -442,11 +447,11 @@ public partial class App : System.Windows.Application
 
         _tray?.SetOverlayVisible(visible);
 
-        // An overlay that is not shown cannot be pinned, and one just shown
-        // arrives unpinned - so the menu says both, rather than offering a tick
-        // that would do nothing.
+        // An overlay that is not shown cannot be pinned, so the item is greyed;
+        // but its tick stays as the window is. Clearing it is the same as
+        // clicking it, and unpinned the overlay every time it was hidden.
         _tray?.SetPinAvailable(visible);
-        _tray?.SetOverlayPinned(visible && (_overlay?.IsPinned ?? false));
+        _tray?.SetOverlayPinned(_overlay?.IsPinned ?? false);
         _server?.Services.GetRequiredService<OverlayBridge>().Report(visible);
 
         _settings = _settings with { ShowOverlay = visible };

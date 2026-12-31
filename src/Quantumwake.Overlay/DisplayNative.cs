@@ -131,7 +131,8 @@ internal static class DisplayNative
     };
 
     /// <summary>
-    /// Makes a pinned solid window one that clicks really go through.
+    /// Makes a pinned solid window one that clicks really go through: a widget,
+    /// the overlay and an MFD frame, which is always so.
     /// </summary>
     /// <remarks>
     /// Windows passes the mouse through a window only when it is transparent
@@ -141,7 +142,10 @@ internal static class DisplayNative
     /// pinned opaque display had neither its opacity nor its click-through -
     /// the window under the mouse was still the page (WindowFromPoint,
     /// 2026-12-31). This answers after WPF, and only while the window is
-    /// click-through: unpinned it is the plain window it was.
+    /// click-through: unpinned it is the plain window it was. A window that
+    /// has just become layered is not drawn until it is given an alpha, so
+    /// <see cref="NativeWindowStyles.SetWindowAlpha"/> goes after the
+    /// click-through, never before.
     /// </remarks>
     public static void LayeredWhilePinned(Window window)
     {

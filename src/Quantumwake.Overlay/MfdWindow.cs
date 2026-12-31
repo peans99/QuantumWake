@@ -42,9 +42,12 @@ internal sealed class MfdWindow : Window
         SourceInitialized += (_, _) =>
         {
             if (setup) return;
+            // The alpha last: a layered window is not drawn at all until it has
+            // one, and the click-through is what makes this one layered.
+            DisplayNative.LayeredWhilePinned(this);
             NativeWindowStyles.ApplyOverlayStyles(this);
-            NativeWindowStyles.SetWindowAlpha(this, 255);
             NativeWindowStyles.SetClickThrough(this, true);
+            NativeWindowStyles.SetWindowAlpha(this, 255);
         };
         Loaded += async (_, _) =>
         {
