@@ -246,8 +246,14 @@ public class StreamDeckTests
     }
     [Fact] public void Unsupported_inputs_and_activation_modes_are_explained()
     {
-        Assert.Null(StreamDeckProfiles.Key(ControlInput.Parse("js1_button2")));
-        Assert.Null(StreamDeckProfiles.Key(ControlInput.Parse("kb1_unknown")));
+        // A stick is nothing the app can press; nor is a key it has no code for.
+        foreach (var input in new[] { "js1_button2", "kb1_unknown" })
+        {
+            var odd = Catalogue with { Actions = [Catalogue.Actions[0] with { Keyboard = "" }] };
+            var bound = new ControlProfile("default", null, [], [new("ship", "gear", ControlInput.Parse(input), null, null)]);
+            Assert.Equal("", StreamDeckProfiles.Commands(odd, bound)[0].Key);
+            Assert.NotNull(StreamDeckProfiles.Commands(odd, bound)[0].Problem);
+        }
         var catalogue = Catalogue with { Actions = [Catalogue.Actions[0] with { ActivationMode = "double_tap" }], Modes = Modes };
         Assert.NotNull(StreamDeckProfiles.Commands(catalogue,null)[0].Problem);
     }
@@ -326,7 +332,7 @@ public class StreamDeckTests
 
     /// <summary>
     /// The server ships the packed .streamDeckPlugin, not the source beside it,
-    /// so an edit to keys.js that was never repacked would ship the old sender
+    /// so an edit to press.js that was never repacked would ship the old presses
     /// without a word. Line endings are compared loosely: git checks text out
     /// as CRLF here and the pack was made from LF.
     /// </summary>

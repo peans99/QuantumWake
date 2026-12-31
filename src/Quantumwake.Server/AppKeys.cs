@@ -195,9 +195,7 @@ public static class AppKeys
                     uses = c.Need.Uses,
                     key = plan.Shown,
                     canPress = plan.CanPress,
-                    // The plan is worded for voice; this tab speaks for the
-                    // MFD and the deck as well (1.2.91).
-                    why = plan.Why?.Replace("voice can only press", "the app can only press", StringComparison.Ordinal),
+                    why = plan.Why,
                     needsKey = plan.NeedsKey,
                     fromProfile = plan.FromProfile,
                     viaMouse = plan.CanPress && plan.Keys.Any(GameKeys.IsMouse),

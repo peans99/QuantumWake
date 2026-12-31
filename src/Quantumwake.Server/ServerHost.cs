@@ -237,6 +237,9 @@ public static partial class ServerHost
             Console.WriteLine($"The test bench at {bench} stands in for the game: key presses go to it, never to a window.");
         }
         if (keyboard is not null) builder.Services.AddSingleton(keyboard);
+        // The one way a press reaches the game, whatever it was pressed on.
+        builder.Services.AddSingleton<GamePress>();
+        builder.Services.AddSingleton<HeldKeys>();
         builder.Services.AddSingleton<VoiceCommandService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<VoiceCommandService>());
         // Marking a spot in one press (1.4.63): types /showlocation through the

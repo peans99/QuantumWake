@@ -253,10 +253,6 @@ public sealed class TelemetryActionService
     }
 }
 
-/// <param name="Action">The engine action id, as <c>ListTriggerableActions</c> names it.</param>
-/// <param name="HoldMs">Press and release after this long; holdable actions only.</param>
-public sealed record TriggerBody(string? Action, uint? HoldMs = null);
-
 public static class TelemetryActionEndpoints
 {
     public static void Map(WebApplication app, GameInstall? install)
@@ -275,22 +271,6 @@ public static class TelemetryActionEndpoints
                 readAt = list.ReadAt,
                 error = list.Error,
                 actions = list.Actions.Select(a => new { name = a.Name, category = a.Category, holdable = a.Holdable }),
-            });
-        });
-
-        // A press. POST only, and the server's guard keeps writes to pages on
-        // this machine, so nothing elsewhere on the network can press a key.
-        app.MapPost("/api/telemetry/trigger", async (TriggerBody body, TelemetryActionService actions, CancellationToken cancel) =>
-        {
-            if (string.IsNullOrWhiteSpace(body.Action) || body.Action.Length > 128)
-                return Results.BadRequest(new { error = "Name one game action." });
-            var outcome = await actions.TriggerAsync(body.Action.Trim(), body.HoldMs, cancel);
-            return Results.Ok(new
-            {
-                sent = outcome.Sent,
-                ok = outcome.Ok,
-                status = outcome.Status?.ToString(),
-                message = outcome.Message,
             });
         });
 

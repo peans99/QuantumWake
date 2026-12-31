@@ -3,16 +3,17 @@ import "../data/commands.js"; // defines globalThis.SC_COMMANDS / SC_GROUPS
 import "../data/live.js"; // defines globalThis.SC_LIVE
 import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
-import { parseCombo, press, release, foregroundProcessName } from "./keys.js";
+import "./press.js"; // defines globalThis.QWDeckPress
 import { renderKey, renderLive, svgDataUrl, prettyKey, classify } from "./icons.js";
 
 const log = streamDeck.logger.createScope("sc");
 const COMMANDS = new Map(globalThis.SC_COMMANDS.map((c) => [c.id, c]));
 const GROUPS = globalThis.SC_GROUPS;
+const PRESS = globalThis.QWDeckPress;
 const PALETTE = JSON.parse(readFileSync(new URL('../data/appearance.json', import.meta.url), 'utf8'));
 
 /** Global settings (shared by all keys), edited from any key's Property Inspector. */
-let globals = { onlyWhenFocused: true, layout: "physical" };
+let globals = { layout: "physical" };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -242,53 +243,69 @@ function startPolling(heldKeys) {
 }
 
 /*
- * Through the game (1.3.54). A key built by Quantum Wake 1.3.54 or later
- * carries its action and where to send it. A press asks the app first, and
- * the app has Star Citizen 5.0 run the action through its own action call:
- * no key needs binding, and the game need not be in front. The app answers
- * "key" when the game cannot (telemetry off, the action not on the game's
- * list, a hold the game cannot do, the game not running), and the key is
- * pressed exactly as before. An app that does not answer is left alone for
- * a while, so a closed app costs one short wait, not one on every press.
+ * Every press goes to the app (1.2.13.0). It has Star Citizen run the action
+ * itself when the game can, and presses the pilot's key when it cannot - the
+ * key as it is bound now, not as it was when the profile was built. This
+ * plugin used to press that second one with a keyboard sender of its own; the
+ * app has one already, for voice and the MFD. So with the app closed a key
+ * presses nothing, and says so.
+ *
+ * A key is down for as long as the finger is: the app puts it down on the
+ * first request and lets it go on the second, and lets it go by itself when it
+ * has not heard "held" for a second and a half.
  */
 const CONNECT_MS = 250;   // loopback answers at once when the app is up; Windows takes ~2 s to refuse it when not
 const ANSWER_MS = 1500;   // the app waits up to a second on the game
-const APP_QUIET_MS = 30000;
-let appQuietUntil = 0;
+const UP_TRIES = 3;
+let pressCount = 0;
+const newPress = () => `${process.pid}-${Date.now().toString(36)}-${++pressCount}`;
 
-const wantsGame = (settings) => typeof settings?.action === "string" && /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(settings?.pressUrl || "");
-
-/** The app's answer for a press, or null to press the key. */
-function askGame(settings, r) {
-  if (!wantsGame(settings) || Date.now() < appQuietUntil) return Promise.resolve(null);
-  const body = JSON.stringify({ action: settings.action, holdMs: r.hold, tap: r.tap });
+/** The app's answer, or { error: "closed" } when nothing listens and { error: "late" } when it did not answer. */
+function post(url, message, answerMs = ANSWER_MS) {
+  const body = JSON.stringify(message);
   return new Promise((resolve) => {
-    let settled = false;
-    const finish = (answer, quiet = false) => {
-      if (settled) return;
-      settled = true;
-      if (quiet) appQuietUntil = Date.now() + APP_QUIET_MS;
-      resolve(answer);
-    };
-    const req = httpRequest(settings.pressUrl, {
-      method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
+    // A connection of its own for each: a kept one may belong to an app that
+    // has restarted since, and opening one on loopback costs nothing to feel.
+    const req = httpRequest(url, {
+      method: "POST", agent: false, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
     }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => { text += chunk; });
-      res.on("end", () => {
-        try {
-          const answer = res.statusCode === 200 ? JSON.parse(text) : null;
-          finish(answer?.route === "game" ? answer : null);
-        } catch { finish(null); }
-      });
+      res.on("end", () => { try { resolve(JSON.parse(text)); } catch { resolve({ error: "late" }); } });
+      res.on("error", () => resolve({ error: "late" }));
     });
-    const connect = setTimeout(() => { req.destroy(); finish(null, true); }, CONNECT_MS);
+    const connect = setTimeout(() => { req.destroy(); resolve({ error: "closed" }); }, CONNECT_MS);
     req.on("socket", (socket) => socket.once("connect", () => clearTimeout(connect)));
-    req.setTimeout(ANSWER_MS, () => { req.destroy(); finish(null); });
-    req.on("error", () => { clearTimeout(connect); finish(null, true); });
+    req.setTimeout(answerMs, () => { req.destroy(); resolve({ error: "late" }); });
+    req.on("error", () => { clearTimeout(connect); resolve({ error: "closed" }); });
     req.end(body);
   });
+}
+
+/** Tells the app the finger lifted, and again if that did not arrive: the lease is the last resort, not the plan. */
+async function letGo(state, phase) {
+  clearInterval(state.beating);
+  state.beating = null;
+  for (let i = 0; i < UP_TRIES; i++) {
+    const answer = await post(state.url, { press: state.press, phase }, state.hold + ANSWER_MS);
+    if (!answer.error) return;
+    await sleep(50);
+  }
+  log.warn(`The app did not hear that ${state.press} was let go; it lets go by itself`);
+}
+
+/** Says the finger is still there until it is not, or until the app says the key is already up. */
+function keepSaying(state) {
+  state.beating = setInterval(async () => {
+    const answer = await post(state.url, { press: state.press, phase: "held" });
+    if (answer.held === false && state.beating) {
+      log.warn(`The app let go of ${state.press} by itself`);
+      clearInterval(state.beating);
+      state.beating = null;
+      state.holding = false;
+    }
+  }, PRESS.BEAT_MS);
 }
 
 const HOLD_SHOWN_MS = 250; // shorter holds are over before a bar could be seen
@@ -315,7 +332,7 @@ class ScCommand extends SingletonAction {
     return image(visible.get(ev.action.id), settings, pressed);
   }
 
-  /** action id -> { inputs, downAt, releasing } for keys currently held down. */
+  /** action id -> the press under way, for keys a finger is on. */
   held = new Map();
 
   async onWillAppear(ev) {
@@ -351,62 +368,37 @@ class ScCommand extends SingletonAction {
     const r = resolve(settings);
     const entry = visible.get(ev.action.id);
     if (this.held.has(ev.action.id)) return;
+    if (!settings.action && !r.key) { flash(entry, "error", "no key", false); return; }
     // Held from the start, so a key let go while the app is still answering
     // waits for this press rather than finding nothing to release.
     let started;
-    const state = { inputs: null, downAt: Date.now(), hold: r.hold, started: new Promise((done) => { started = done; }) };
+    const state = { press: newPress(), url: PRESS.url(settings, [...visible.values()].map((e) => e.settings)), holding: false, beating: null,
+      downAt: Date.now(), hold: r.hold, started: new Promise((done) => { started = done; }) };
     this.held.set(ev.action.id, state);
     try {
-      const game = await askGame(settings, r);
-      if (game) {
-        state.game = true;
-        if (game.ok) {
-          log.debug(`Game ran ${settings.action}`);
-          flash(entry, "game", "game", true);
-        } else {
-          // The game was asked and said no (not here, a menu open, too soon):
-          // the key would only do whatever else it does where the pilot is.
-          log.info(`${settings.action}: the game said no: ${game.why}`);
-          flash(entry, "refused", game.word || "refused", true);
-        }
-        ev.action.setImage(this.draw(ev, true));
-        return;
-      }
-      // A key the game runs and that has no key of its own (1.3.54) presses
-      // nothing when the game cannot run it. Without this the blank key fell
-      // back to the placeholder command's, which is Flight Ready's.
-      if (wantsGame(settings) && !(settings.keyOverride || "").trim()) {
-        log.info(`${settings.action}: no key, and the game did not run it`);
+      const answer = await post(state.url, PRESS.down(state.press, settings, r, globals));
+      const read = PRESS.reading(answer);
+      log.debug(`${settings.action || r.key}: ${answer.route || answer.error}${read.why ? ", " + read.why : ""}`);
+      if (!read.pressed) {
+        log.info(`${settings.action || r.key} was not pressed: ${read.why}`);
+        // Too late to be shown, but perhaps not too late to have been pressed.
+        if (answer.error) post(state.url, { press: state.press, phase: "gone" });
         this.held.delete(ev.action.id);
-        flash(entry, "error", "no key", false);
+        flash(entry, read.flash.kind, read.flash.text, false);
         return;
       }
-      if (globals.onlyWhenFocused) {
-        const fg = foregroundProcessName();
-        if (!fg || !/^starcitizen/i.test(fg)) {
-          log.info(`Skipped ${r.cmd.id}: foreground is ${fg}`);
-          this.held.delete(ev.action.id);
-          flash(entry, "refused", "game not in front", false);
-          return;
-        }
-      }
-      const inputs = parseCombo(r.key, globals.layout);
-      state.inputs = inputs;
+      state.holding = read.holding;
       state.downAt = Date.now();
-      ev.action.setImage(this.draw(ev, true));
-      if (r.tap) {
-        // Fixed quick tap, independent of how long the button is held (e.g. F5 tap = +1 pip, hold = max).
-        state.tapDone = (async () => { await press(inputs); await sleep(60); await release(inputs); })();
-        await state.tapDone;
-      } else {
-        await press(inputs);
+      if (read.flash) flash(entry, read.flash.kind, read.flash.text, true);
+      if (read.holding) {
+        keepSaying(state);
         // A long-press bind fills a bar along the foot until it has been held
         // long enough, so the pilot knows when to let go.
         if (r.hold >= HOLD_SHOWN_MS && entry) startFilling(state, entry, ev);
       }
-      log.debug(`Down ${settings.action || r.cmd.id} (${r.key})`);
+      ev.action.setImage(this.draw(ev, true));
     } catch (err) {
-      log.error(`${r.cmd.id}: ${err.message}`);
+      log.error(`${settings.action || r.key}: ${err.message}`);
       this.held.delete(ev.action.id);
       stopFilling(state, entry);
       flash(entry, "error", "failed", false);
@@ -421,31 +413,13 @@ class ScCommand extends SingletonAction {
     if (!state) return;
     await state.started;
     if (this.held.get(ev.action.id) !== state) return;
-    if (state.game || !state.inputs) {
-      this.held.delete(ev.action.id);
-      await ev.action.setImage(this.draw(ev));
-      return;
-    }
-    if (state.tapDone) {
-      await state.tapDone.catch(() => {});
-      this.held.delete(ev.action.id);
-      await ev.action.setImage(this.draw(ev));
-      return;
-    }
-    const elapsed = Date.now() - state.downAt;
-    // Keep the key down for at least `hold` ms (long-press binds), and at least 60 ms so taps register.
-    // The bar fills on through that wait: the bind is still being held.
-    const wait = Math.max(state.hold, 60) - elapsed;
-    if (wait > 0) await sleep(wait);
+    // The app keeps a key with a fixed hold down for the rest of it, and
+    // answers when it is up. The bar fills on through that wait: the bind is
+    // still being held.
+    if (state.holding) await letGo(state, "up");
     stopFilling(state, entry);
-    try {
-      await release(state.inputs);
-    } catch (err) {
-      log.error(err.message);
-    } finally {
-      this.held.delete(ev.action.id);
-      await ev.action.setImage(this.draw(ev));
-    }
+    this.held.delete(ev.action.id);
+    await ev.action.setImage(this.draw(ev));
   }
 
   async onWillDisappear(ev) {
@@ -456,7 +430,7 @@ class ScCommand extends SingletonAction {
       stopFilling(state, null);
       this.held.delete(ev.action.id);
       await state.started;
-      if (state.inputs) await release(state.inputs).catch(() => {});
+      if (state.holding) await letGo(state, "gone");
     }
   }
 
@@ -483,8 +457,7 @@ class ScLive extends ScCommand {
 
   async onKeyDown(ev) {
     const settings = ev.payload.settings;
-    const pressable = typeof settings.action === "string" && ((settings.keyOverride || "").trim() || wantsGame(settings));
-    if (!pressable) {
+    if (typeof settings.action !== "string") {
       await ev.action.setImage(this.draw(ev, true));
       await sleep(80);
       await ev.action.setImage(this.draw(ev));

@@ -49444,8 +49444,9 @@ async function boot() {
   }
 }
 
-/* Stream Deck profiles are snapshots: export resolves the selected action ids
-   again on the server so a changed or cleared binding cannot send a stale key. */
+/* The app finds a deck key's binding again at each press, so the key in a
+   profile is only what its hint says; export resolves the selected action ids
+   on the server so that hint is right on the day it is built. */
 let deckGroups = new Map(), deckPreviewTrail = [];
 /* Folders a deck gets only when picked: Extended, and Live (1.3.55) - 29
    keys of readings that nobody's existing deck should suddenly grow. Live

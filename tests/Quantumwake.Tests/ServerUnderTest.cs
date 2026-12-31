@@ -54,6 +54,12 @@ public class ServerUnderTest : IAsyncLifetime
 
     public HttpClient Client { get; private set; } = null!;
 
+    /// <summary>What the server presses keys with. None, as on the bare server, unless a class supplies one.</summary>
+    protected virtual Quantumwake.Data.IGameKeyboard? Keyboard => null;
+
+    /// <summary>The server's own services, for a test that has to put something in place no endpoint can.</summary>
+    public IServiceProvider Services => _app!.Services;
+
     public async Task InitializeAsync()
     {
         Directory.CreateDirectory(DataDirectory);
@@ -64,7 +70,7 @@ public class ServerUnderTest : IAsyncLifetime
         var notAnInstall = Path.Combine(_root, "no-game");
         Directory.CreateDirectory(notAnInstall);
 
-        _app = ServerHost.Build(["--data", DataDirectory, "--path", notAnInstall, "--Port=0"]);
+        _app = ServerHost.Build(["--data", DataDirectory, "--path", notAnInstall, "--Port=0"], keyboard: Keyboard);
         await _app.StartAsync();
 
         Client = new HttpClient { BaseAddress = new Uri(_app.Urls.First()) };

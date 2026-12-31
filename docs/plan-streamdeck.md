@@ -70,8 +70,9 @@ real list, the answer when actions are off, and the debounce default.
   (`GameState`, `menu_open`, `game_mode`, debug), and the `uint64` kind.
 - `TriggerableActions`: the list with category and `holdable`, cached per
   game build so the page knows it before the game runs.
-- `POST /api/game/trigger`, loopback only, refusing a repeat inside the
-  game's debounce.
+- `POST /api/telemetry/trigger`, loopback only, refusing a repeat inside the
+  game's debounce. Nothing ever called it; it went in 1.4.79, and the bounce
+  check stays in `TelemetryActionService`.
 - Settings → Game telemetry gets the *Game Telemetry Actions* line and
   `server.game.telemetry.trigger.actions.enabled = 1` for user.cfg.
 
@@ -89,6 +90,9 @@ Actions off, which decides whether such a press falls back or stops.
 - A hold becomes `hold_ms` when the action is holdable, and stays a key hold
   when it is not.
 - Voice commands take the same route.
+- Since 1.4.79 one pipeline (`GamePress`) does this for all of them, and the app
+  presses the deck's key too, held for as long as the finger stays. See
+  [stream-deck.md](stream-deck.md#how-a-key-is-held-1476).
 - The deck page shows each command's route ("game" or "key F5"). Only the
   commands left without a route are greyed with "bind this in game", and the
   free-key finder is offered only for those.

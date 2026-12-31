@@ -1,7 +1,8 @@
 namespace Quantumwake.LogSim;
 
 /// <summary>A key press the app sent the bench, standing in for the game (1.2.108).</summary>
-public sealed record BenchPress(string? Action, IReadOnlyList<string>? Keys, string? Shown, double HoldSeconds = 0, int Taps = 1);
+/// <param name="Phase">"down" and "up" for a key held under a finger on the Stream Deck; null for a press made whole.</param>
+public sealed record BenchPress(string? Action, IReadOnlyList<string>? Keys, string? Shown, double HoldSeconds = 0, int Taps = 1, string? Phase = null);
 
 /// <summary>
 /// What the game would do with a press the app sent the bench: the switch it
@@ -76,22 +77,37 @@ public sealed class BenchPresses(TelemetryMock mock)
     ];
 
     private readonly Lock _gate = new();
-    private readonly List<object> _recent = [];
+    private readonly List<Seen> _recent = [];
+
+    /// <summary>One press as the page lists it.</summary>
+    /// <param name="Held">Seconds a held key stayed down; null for a press made whole, and while the key is still down.</param>
+    private sealed record Seen(DateTimeOffset At, string? Action, string? Shown, int Taps, string Effect, bool Down = false, double? Held = null);
     private readonly Dictionary<string, int> _moves = new(StringComparer.Ordinal);
 
     /// <summary>The newest presses first, for the page.</summary>
     public object[] Recent()
     {
-        lock (_gate) return [.. _recent];
+        lock (_gate)
+            return [.. _recent.Select(p => new { at = p.At, action = p.Action, shown = p.Shown, taps = p.Taps, down = p.Down, held = p.Held,
+                effect = p.Down ? p.Effect + ", still held" : p.Held is { } s ? $"{p.Effect}, held {s:0.00} s" : p.Effect })];
     }
 
     /// <summary>Applies one press and says what it did.</summary>
     public string Apply(BenchPress press)
     {
+        // The switch moved when the key went down; coming up only says how long it was held.
+        if (press.Phase == "up")
+            lock (_gate)
+            {
+                var at = _recent.FindIndex(p => p.Down && p.Action == press.Action && p.Shown == press.Shown);
+                if (at < 0) return "let go of a key that was not down";
+                _recent[at] = _recent[at] with { Down = false, Held = (DateTimeOffset.Now - _recent[at].At).TotalSeconds };
+                return "let go";
+            }
         var effect = Effect(press.Action ?? "", mock.CurrentValues());
         lock (_gate)
         {
-            _recent.Insert(0, new { at = DateTimeOffset.Now, action = press.Action, shown = press.Shown, taps = press.Taps, effect });
+            _recent.Insert(0, new Seen(DateTimeOffset.Now, press.Action, press.Shown, press.Taps, effect, press.Phase == "down"));
             if (_recent.Count > 25) _recent.RemoveAt(_recent.Count - 1);
         }
         return effect;

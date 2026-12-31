@@ -2,9 +2,9 @@
 
 Adapted from Nicolas’s D:\claude\streamdeck generator and command plugin. The application builds profiles from its own current Star Citizen control catalogue and actionmaps.xml, rather than the source project’s fixed default-key command list. It supports the 15-key 5×3 and XL 8×4 models, paginated folders, keyboard/mouse chords and button-held actions. Unsupported or explicitly cleared inputs stay unavailable.
 
-The bundled plugin is Windows x64 (its Koffi native dependency is x64). Install dependencies with npm ci in com.nlebel.starcitizen.sdPlugin, then package from this directory with npm exec --yes --package @elgato/cli -- streamdeck pack com.nlebel.starcitizen.sdPlugin --output . --force. Commit the resulting .streamDeckPlugin; the server embeds it for both normal and single-file builds. Dependency licenses are inside the installer.
+The bundled plugin has no native part: Quantum Wake presses the keys. Install dependencies with npm ci in com.nlebel.starcitizen.sdPlugin, then package from this directory with npm exec --yes --package @elgato/cli -- streamdeck pack com.nlebel.starcitizen.sdPlugin --output . --force. Commit the resulting .streamDeckPlugin; the server embeds it for both normal and single-file builds. Dependency licenses are inside the installer.
 
-Changes to the source plugin: generated profiles can override tap behavior and key colour; long labels wrap onto the key face. The focus guard and physical scan-code sender are retained.
+Changes to the source plugin: generated profiles can override tap behavior and key colour; long labels wrap onto the key face. Its focus guard and scan-code sender went in 1.2.13.0, when the app took over pressing keys; `bin/press.js` is what a key asks the app and what each answer looks like.
 
 Button artwork lives in `com.nlebel.starcitizen.sdPlugin/bin/key-art.js`, served to the builder as `/api/streamdeck/art.js` and imported by the plugin. Function and category choices come from `data/appearance.json`; the generated profile carries the chosen icon and colour. The preview uses the same renderer and keyboard hints. Native folder titles remain Stream Deck titles over wordless artwork, so each folder has only one label.
 

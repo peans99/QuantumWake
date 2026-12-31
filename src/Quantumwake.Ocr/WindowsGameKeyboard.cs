@@ -4,7 +4,8 @@ using Quantumwake.Data;
 namespace Quantumwake.Ocr;
 
 /// <summary>
-/// Presses keys in Star Citizen for a voice command, the way VoiceAttack does:
+/// Presses keys in Star Citizen for every surface that does - voice, the MFD,
+/// the Actions page and the Stream Deck - the way VoiceAttack does:
 /// <c>SendInput</c> with keyboard scan codes, while the game is the window in
 /// front.
 /// </summary>
@@ -12,7 +13,8 @@ namespace Quantumwake.Ocr;
 /// <para>
 /// This is the one place the app sends the game input, and it is kept to
 /// what a pilot's own hand would do: one action's key, pressed for the time
-/// the game's own activation rule asks, once per spoken command. Nothing
+/// the game's own activation rule asks, or for as long as the finger stays on
+/// a deck key, once per command. Nothing
 /// is chained or repeated, and nothing is pressed into any other window -
 /// the foreground is checked immediately before every key goes down. The
 /// one exception is typed, not pressed: <c>/showlocation</c> into chat to
@@ -47,30 +49,42 @@ public sealed class WindowsGameKeyboard : IGameKeyboard
             for (var tap = 0; tap < Math.Max(1, plan.Taps); tap++)
             {
                 if (tap > 0) Thread.Sleep(TapGapMs);
-                if (WindowsGameCapture.WhyNotInFront() is { } why) return KeyPress.Not(why);
-                var down = new List<string>();
-                try
-                {
-                    foreach (var key in plan.Keys.SkipLast(1))
-                    {
-                        if (!Send(key, up: false)) return KeyPress.Not("Windows refused the key press");
-                        down.Add(key);
-                        Thread.Sleep(ModifierLeadMs);
-                    }
-                    var last = plan.Keys[^1];
-                    if (!Send(last, up: false)) return KeyPress.Not("Windows refused the key press");
-                    down.Add(last);
-                    Thread.Sleep(TimeSpan.FromSeconds(Math.Clamp(plan.HoldSeconds, 0.02, 10)));
-                }
-                finally
-                {
-                    // Up in reverse, always - a key left down in the game is a
-                    // stuck throttle or a ship that will not stop firing.
-                    for (var i = down.Count - 1; i >= 0; i--) Send(down[i], up: true);
-                }
+                if (Down(plan) is { Sent: false } not) return not;
+                try { Thread.Sleep(TimeSpan.FromSeconds(Math.Clamp(plan.HoldSeconds, 0.02, 10))); }
+                finally { Up(plan); }
             }
         }
         return new KeyPress(true);
+    }
+
+    /// <remarks>
+    /// Outside <see cref="_gate"/> on purpose. A press holds the gate until its
+    /// keys are up - seconds, for a spoken scan - and a deck key waiting behind
+    /// it would go down late, or worse, come up late: a touch stretched into the
+    /// action's hold. The plugin pressed its keys beside the app's for the same
+    /// reason, when it pressed them itself.
+    /// </remarks>
+    public KeyPress Down(KeyPlan plan)
+    {
+        if (!plan.CanPress) return KeyPress.Not(plan.Why ?? "nothing to press");
+        if (WindowsGameCapture.WhyNotInFront() is { } why) return KeyPress.Not(why);
+        for (var i = 0; i < plan.Keys.Count; i++)
+        {
+            if (i > 0) Thread.Sleep(ModifierLeadMs);
+            if (Send(plan.Keys[i], up: false, plan.Typed)) continue;
+            while (--i >= 0) Send(plan.Keys[i], up: true, plan.Typed);
+            return KeyPress.Not("Windows refused the key press");
+        }
+        return new KeyPress(true);
+    }
+
+    /// <summary>
+    /// Up in reverse, always - a key left down in the game is a stuck throttle
+    /// or a ship that will not stop firing.
+    /// </summary>
+    public void Up(KeyPlan plan)
+    {
+        for (var i = plan.Keys.Count - 1; i >= 0; i--) Send(plan.Keys[i], up: true, plan.Typed);
     }
 
     /// <summary>The pause between typed characters: a chat field fed faster than a frame can drop letters.</summary>
@@ -158,10 +172,38 @@ public sealed class WindowsGameKeyboard : IGameKeyboard
         return vk != 0 && (GetAsyncKeyState((int)vk) & 0x8000) != 0;
     }
 
-    private static bool Send(string key, bool up)
+    /// <summary>
+    /// Where the game window's layout prints a letter or digit, for the plugin's
+    /// "typed letter" setting; null leaves the key in the game's own place. Read
+    /// when the key goes down and remembered for its way up: by then another
+    /// window with another layout may be in front, and the wrong key let go is
+    /// the right one left down.
+    /// </summary>
+    private static ushort? TypedCode(string key, bool up)
     {
+        if (up) return TypedDown.TryRemove(key, out var was) ? was : null;
+        if (key.Length != 1 || !char.IsAsciiLetterOrDigit(key[0])) return null;
+        var layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), out _));
+        var mapped = VkKeyScanEx(key[0], layout);
+        var code = mapped == -1 ? 0 : MapVirtualKeyEx((uint)(mapped & 0xFF), MapvkVkToVsc, layout);
+        if (code == 0) return null;
+        TypedDown[key] = (ushort)code;
+        return (ushort)code;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ushort> TypedDown = new(StringComparer.OrdinalIgnoreCase);
+
+    private static bool Send(string key, bool up, bool typed)
+    {
+        if (typed && TypedCode(key, up) is { } printed) return SendScan(printed, up);
         var input = new Input();
-        if (GameKeys.IsMouse(key))
+        if (GameKeys.IsWheel(key))
+        {
+            if (up) return true; // a notch has nothing to let go
+            input.Type = InputMouse;
+            input.Union.Mouse = new MouseInput { Flags = MouseWheel, MouseData = key.EndsWith("up", StringComparison.OrdinalIgnoreCase) ? 120u : unchecked((uint)-120) };
+        }
+        else if (GameKeys.IsMouse(key))
         {
             var (downFlag, upFlag, data) = key.ToLowerInvariant() switch
             {
@@ -201,7 +243,7 @@ public sealed class WindowsGameKeyboard : IGameKeyboard
     private const uint MouseLeftDown = 0x0002, MouseLeftUp = 0x0004;
     private const uint MouseRightDown = 0x0008, MouseRightUp = 0x0010;
     private const uint MouseMiddleDown = 0x0020, MouseMiddleUp = 0x0040;
-    private const uint MouseXDown = 0x0080, MouseXUp = 0x0100;
+    private const uint MouseXDown = 0x0080, MouseXUp = 0x0100, MouseWheel = 0x0800;
     private const uint MapvkVscToVkEx = 3;
 
     [StructLayout(LayoutKind.Sequential)]

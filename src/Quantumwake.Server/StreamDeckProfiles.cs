@@ -9,6 +9,18 @@ using Quantumwake.Data;
 
 namespace Quantumwake.Server;
 
+/// <summary>A press from the plugin (1.3.54): the key's action, its fixed hold and whether it is a tap key.</summary>
+/// <param name="Press">The plugin's own name for this press, from 1.2.13.0: the app presses the key and is told
+/// under this name when the finger lifts. Absent from an older plugin, which presses the key itself.</param>
+/// <param name="Phase">Null as the finger goes down, "held" while it stays, "up" when it lifts, and "gone" when the
+/// key left the deck under it.</param>
+/// <param name="Key">The key as written into the profile. Read only for what the action cannot say: which way the
+/// wheel turns, and what to press when there is no action or the game's list has not been read.</param>
+/// <param name="Own">The pilot typed <paramref name="Key"/> into this key's settings, so it is the one to press.</param>
+/// <param name="Typed">Letters by what the layout prints rather than by place, the plugin's own setting.</param>
+public sealed record DeckPressBody(string? Action, int? HoldMs = null, bool Tap = false,
+    string? Press = null, string? Phase = null, string? Key = null, bool Own = false, bool Typed = false);
+
 /// <param name="Hold">Milliseconds the plugin keeps the key down at least, whatever the finger does.</param>
 /// <param name="HoldFor">Seconds the game wants the key held before the action fires; 0 when a touch does it.</param>
 /// <param name="TapOrHold">A tap fires the action and holding for <paramref name="HoldFor"/> fires its hold version.</param>
@@ -16,8 +28,6 @@ namespace Quantumwake.Server;
 /// <param name="Action">The game action a preset presses; a catalogue command's id already is one.</param>
 /// <param name="Folder">For a command picked from the whole catalogue, the preset folder it joins on the deck
 /// (1.2.144); null keeps it in a folder named for its <paramref name="Group"/>, as before.</param>
-/// <summary>A press from the plugin (1.3.54): the key's action, its fixed hold and whether it is a tap key.</summary>
-public sealed record DeckPressBody(string? Action, int? HoldMs = null, bool Tap = false);
 
 public sealed record DeckCommand(string Id, string Group, string Label, string Key, string Activation, string? Problem, bool Preset = false, int Hold = 0, bool? Tap = null,
     double HoldFor = 0, bool TapOrHold = false, string? Since = null, string? Action = null, string? Folder = null, bool Game = false,
@@ -64,7 +74,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.12.0";
+    public const string PluginVersion = "1.2.13.0";
 
     /// <summary>The folder of keys that follow the pilot (1.3.71); see <see cref="StreamDeckSituation"/>.</summary>
     public const string FollowFolder = "Follow Me";
@@ -197,15 +207,8 @@ public static class StreamDeckProfiles
 
     private static readonly HashSet<string> Acronyms = new(["ui", "ifcs", "hud", "eva", "voip", "mfd"], StringComparer.OrdinalIgnoreCase);
 
-    // Keep this list aligned with the scan-code sender in integrations/streamdeck/bin/keys.js.
-    private static readonly HashSet<string> Keys = new(("escape minus equals backspace tab lbracket rbracket enter lctrl semicolon apostrophe grave lshift backslash comma period slash rshift np_multiply lalt space capslock numlock scrolllock np_subtract np_add np_period np_enter rctrl np_divide ralt home up pgup left right end down pgdn insert delete mouse1 mouse2 mouse3 mwheel_up mwheel_down " + string.Join(' ', "abcdefghijklmnopqrstuvwxyz0123456789".ToCharArray()) + " " + string.Join(' ', Enumerable.Range(1, 24).Select(n => $"f{n}")) + " " + string.Join(' ', Enumerable.Range(0, 10).Select(n => $"np_{n}"))).Split(' '), StringComparer.OrdinalIgnoreCase);
-
-    public static string? Key(ControlInput input)
-    {
-        if (input.Kind == InputKind.None || input.Device is not ("" or "kb" or "mo")) return null;
-        var parts = input.Modifiers.Select(Key).Append(Keys.Contains(input.Name) ? input.Name.ToLowerInvariant() : null).ToArray();
-        return parts.Any(p => p is null) ? null : string.Join('+', parts);
-    }
+    /// <summary>A plan's keys as the profile and the plugin write them: <c>lalt+f7</c>, or nothing.</summary>
+    private static string Combo(KeyPlan plan) => string.Join('+', plan.Keys.Select(k => GameKeys.Canonical(k.ToLowerInvariant())));
 
     /// <summary>The deck folder live keys stand in, and the prefix their ids carry.</summary>
     public const string LiveGroup = "Live", LivePrefix = "live/";
@@ -217,20 +220,15 @@ public static class StreamDeckProfiles
     {
         var commands = catalogue.Actions.Select(action =>
         {
-            var overrides = profile?.Bindings.Where(b => b.ActionMap == action.ActionMap && b.Action == action.Name).ToList() ?? [];
-            string? Resolve(string device, string fallback)
-            {
-                var replacements = overrides.Where(b => (b.Input.Device.Length > 0 ? b.Input.Device : b.Input.Modifiers.FirstOrDefault(m => m.Device.Length > 0)?.Device) == device).ToList();
-                return replacements.Count > 0 ? replacements.Select(b => Key(b.Input)).FirstOrDefault(k => k is not null)
-                    : Key(ControlInput.Parse(fallback));
-            }
-            var key = Resolve("kb", action.Keyboard) ?? Resolve("mo", action.Mouse);
-            var binding = overrides.FirstOrDefault(b => Key(b.Input) == key);
-            var activation = binding?.ActivationMode ?? action.ActivationMode;
+            // The same resolver the press uses, so the page cannot show one key
+            // and the app press another. What is written into the profile is a
+            // picture of it, for the key's hint and for an older plugin.
+            var plan = VoiceBinding.Plan(new VoiceCommand(action.Name, action.Label, [], action.ActionMap, action.Name, ""), catalogue, profile, wheel: true);
+            var activation = plan.Binding?.ActivationMode ?? action.ActivationMode;
             // The game's own rule for the mode, as voice commands read it, rather
             // than a list of mode names: the game defines 18, and 260 actions name
             // none and spell their rule out inline.
-            var rule = catalogue.RuleFor(action, binding?.ActivationMode);
+            var rule = catalogue.RuleFor(action, plan.Binding?.ActivationMode);
             // The plugin mirrors the finger, as the keyboard does, so a mode that
             // waits for a held key keeps waiting. That is deliberate: self destruct's
             // half second is its safety catch, and Decoy fires one thing on a tap and
@@ -240,11 +238,11 @@ public static class StreamDeckProfiles
             var holdFor = rule.PressTriggerThreshold > 0 ? rule.PressTriggerThreshold
                 : rule.OnHold && rule.HoldTriggerDelay > 0 ? rule.HoldTriggerDelay : 0;
             var tapOrHold = rule.PressTriggerThreshold <= 0 && holdFor > 0 && (rule.OnPress || rule.OnRelease);
-            var problem = key is null ? "No supported keyboard or mouse binding. Bind this action in Star Citizen, then refresh."
-                : binding?.MultiTap > 1 || rule.MultiTap > 1 ? "Multi-tap bindings are not supported by the Stream Deck sender." : null;
+            var problem = !plan.CanPress ? "No supported keyboard or mouse binding. Bind this action in Star Citizen, then refresh."
+                : plan.Taps > 1 ? "Multi-tap bindings are not supported by the Stream Deck sender." : null;
             return new DeckCommand(action.ActionMap + "/" + action.Name,
                 catalogue.ActionMaps.FirstOrDefault(m => m.Name == action.ActionMap)?.Label ?? action.ActionMap,
-                action.Label, key ?? "", activation, problem, HoldFor: holdFor, TapOrHold: tapOrHold);
+                action.Label, Combo(plan), activation, problem, HoldFor: holdFor, TapOrHold: tapOrHold);
         }).ToList();
         var presets = JsonSerializer.Deserialize<List<PresetCommand>>(Resource("presets"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         // A preset names the action where the game kept it when the preset was
@@ -268,11 +266,8 @@ public static class StreamDeckProfiles
             if (preset.WheelDirection != 0 && action is not null)
             {
                 var parts = preset.Action.Split('/');
-                var original = catalogue.Find(parts[0], parts[1]);
-                var replacement = profile?.Bindings.FirstOrDefault(b => b.ActionMap == parts[0] && b.Action == parts[1] && (b.Input.Raw.StartsWith("mo", StringComparison.OrdinalIgnoreCase) || b.Input.Raw.StartsWith("kb", StringComparison.OrdinalIgnoreCase)));
-                var axis = replacement?.Input ?? ControlInput.Parse(string.IsNullOrWhiteSpace(original?.Mouse) ? original?.Keyboard ?? "" : original.Mouse);
-                if (axis.Name == "maxis_z" && axis.Modifiers.All(m => Key(m) is not null))
-                    action = action with { Key = string.Join('+', axis.Modifiers.Select(m => Key(m)).Append(preset.WheelDirection > 0 ? "mwheel_up" : "mwheel_down")), Problem = null, Activation = "press", HoldFor = 0, TapOrHold = false };
+                if (VoiceBinding.Wheel(catalogue, profile, parts[0], parts[1], preset.WheelDirection > 0) is { CanPress: true } notch)
+                    action = action with { Key = Combo(notch), Problem = null, Activation = "press", HoldFor = 0, TapOrHold = false };
             }
             // A preset that taps, or already holds past the threshold, fires the same
             // way whatever the finger does, so there is nothing left to tell.
@@ -593,35 +588,66 @@ public static class StreamDeckProfiles
         // The live keys there are, with what each looks like on a made-up
         // ship, for the deck page's list and preview.
         app.MapGet("/api/streamdeck/live", () => Results.Ok(new { items = StreamDeckLive.Items, samples = StreamDeckLive.Samples() }));
-        // A key press from the plugin (1.3.54): run by the game when it can,
-        // else answered "key" and the plugin presses its key as it always has.
+        // A press from the plugin (1.3.54): run by the game when it can, else
+        // the pilot's key as it is bound now. From plugin 1.2.13.0 the app
+        // presses that key too, and holds it for as long as the finger stays;
+        // an older plugin is answered "key" and presses the one in its profile.
         // A POST from the plugin's own process carries no Origin, which the
         // guard lets through on loopback, as it does for the lit-key reads.
-        app.MapPost("/api/streamdeck/press", async (DeckPressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route, LocationMarker marker) =>
+        // Every key up before the app goes, which is the one end the lease cannot see to.
+        app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<HeldKeys>().Dispose());
+        app.MapPost("/api/streamdeck/press", async (DeckPressBody body, LogLibrary lib, GamePress press, HeldKeys held, LocationMarker marker, HttpContext http) =>
         {
-            var id = body.Action ?? "";
-            var slash = id.IndexOf('/');
-            if (slash <= 0 || slash == id.Length - 1 || id.Length > 200)
+            if (body.Press is { Length: > 64 } || body.Key is { Length: > 100 })
+                return Results.BadRequest(new { route = "none", why = "That is not a press." });
+            if (body is { Press: { Length: > 0 } holding, Phase: { } phase })
+            {
+                if (phase == "held") return Results.Ok(new { held = held.Still(holding) });
+                await held.UpAsync(holding, now: phase == "gone");
+                return Results.Ok(new { held = false });
+            }
+
+            var action = GamePress.Split(body.Action);
+            var ours = body.Press is { Length: > 0 };
+            if ((action is null && !(ours && body.Key is { Length: > 0 })) || body.Action is { Length: > 200 })
                 return Results.BadRequest(new { route = "key", why = "Name one game action, as actionmap/action." });
-            var (map, name) = (id[..slash], id[(slash + 1)..]);
             // The app's own keys (1.4.63) press nothing the game binds: answered
             // "game" so the plugin presses no key of its own, and the outcome is
             // said out loud once the game has copied.
-            if (map == VoiceCommands.AppMap)
+            if (action?.Map == VoiceCommands.AppMap)
             {
-                if (VoiceCommands.Marks.FirstOrDefault(m => m.Command.Id == name) is not { } mark)
+                if (VoiceCommands.Marks.FirstOrDefault(m => m.Command.Id == action.Value.Name) is not { } mark)
                     return Results.Ok(new { route = "game", why = "This key is from a newer copy of the app.", ok = false, word = "unknown" });
                 return Results.Ok(marker.Start(mark)
                     ? new { route = "game", why = "Typing /showlocation.", ok = true, word = mark.Measure ? "measuring" : "marking" }
                     : new { route = "game", why = "Still marking the last one.", ok = false, word = "busy" });
             }
-            var hold = DeckHold(body, VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), map, name));
-            if (hold is null)
-                return Results.Ok(new { route = "key", why = "this key waits for your finger, and the game's route cannot" });
-            var game = await route.RunAsync(map, name, hold.Value);
-            return Results.Ok(game.UseKey
-                ? new { route = "key", why = game.Message, ok = false, word = game.Word }
-                : new { route = "game", why = game.Message, ok = game.Ran, word = game.Word });
+            var holdingNow = false;
+            KeyPress Send(KeyPlan plan)
+            {
+                var (sent, holds) = held.Down(body.Press!, plan, TimeSpan.FromMilliseconds(Math.Clamp(body.HoldMs ?? 0, 0, 10_000)), body.Tap);
+                holdingNow = holds;
+                return sent;
+            }
+            PressResult done;
+            if (action is not { } named)
+                done = await press.RunKeyAsync(body.Key!, VoiceBinding.Written(body.Key, body.Typed), Send, http.RequestAborted);
+            else
+            {
+                var command = new VoiceCommand("deck:" + body.Action, body.Action!, [], named.Map, named.Name, "");
+                var catalogue = lib.GameCommodities.Controls.Catalogue;
+                var how = DeckPress(body, ours ? Send : null, catalogue, press.Profile);
+                done = await press.RunAsync(command, how, http.RequestAborted);
+            }
+            // The plugin stopped waiting while the key was going down: it will
+            // never say the finger lifted, so do not wait for the lease.
+            if (holdingNow && http.RequestAborted.IsCancellationRequested) await held.UpAsync(body.Press!, now: true);
+            return done.End switch
+            {
+                PressEnd.Ran or PressEnd.Refused => Results.Ok(new { route = "game", why = done.Why, ok = done.Sent, word = done.Word }),
+                PressEnd.LeftToPlugin => Results.Ok(new { route = "key", why = done.Why, ok = false, word = (string?)null }),
+                _ => Results.Ok(new { route = "app", why = done.Why ?? done.GameWhy, ok = done.Sent, word = done.Word, held = holdingNow, key = done.Plan?.Shown }),
+            };
         });
 
         app.MapGet("/api/streamdeck/plugin", () => Results.File(Resource("plugin"), "application/octet-stream", "com.nlebel.starcitizen.streamDeckPlugin"));
@@ -702,6 +728,9 @@ public static class StreamDeckProfiles
     /// <c>action</c> and <c>pressUrl</c> (1.3.54) on every key, so a press can
     /// ask the app to have the game run it. A plugin before 1.2 ignores all
     /// three, and one before 1.2.5 ignores <c>pressUrl</c> and presses the key.
+    /// <c>keyOverride</c> stays while a plugin before 1.2.13.0 may be reading
+    /// it: that one presses it. The current one draws it as the key's hint and
+    /// sends it back for the wheel.
     /// </summary>
     internal static Dictionary<string, object?> KeySettings(DeckCommand c, string? stateUrl, string? pressUrl)
     {
@@ -787,6 +816,38 @@ public static class StreamDeckProfiles
         var fixedHold = Math.Max(0, body.HoldMs ?? 0) / 1000.0;
         if (fixedHold > 0) return Math.Max(fixedHold, needed);
         return needed > 0 ? null : 0;
+    }
+
+    /// <summary>
+    /// How the pipeline takes a deck key: the game asked for the key's own hold,
+    /// and the pilot's key as it is bound now.
+    /// </summary>
+    /// <param name="send">Puts the key down; null for a plugin that presses it itself.</param>
+    internal static PressAs DeckPress(DeckPressBody body, Func<KeyPlan, KeyPress>? send, ControlCatalogue catalogue, Func<ControlProfile?> profile)
+    {
+        // Laser power up and down are one action turned two ways, so the game's
+        // route, which takes a name, would turn both the same way.
+        var notch = body.Key?.Split('+')[^1].ToLowerInvariant() is { } last && GameKeys.IsWheel(last) && !body.Own ? last : null;
+        return new PressAs
+        {
+            GameHold = needed => notch is null ? DeckHold(body, needed) : null,
+            AppPressesKey = send is not null,
+            Wheel = true,
+            Send = send,
+            Key = plan =>
+            {
+                if (body.Own) return VoiceBinding.Written(body.Key, body.Typed) with { Action = body.Action };
+                if (plan.CanPress) return plan with { Typed = body.Typed };
+                var (map, name) = GamePress.Split(body.Action)!.Value;
+                if (notch is not null && VoiceBinding.Wheel(catalogue, profile(), map, name, notch == "mwheel_up") is { CanPress: true } wheel)
+                    return wheel with { Action = body.Action };
+                // The key in the profile stands in only where the app does not
+                // know better: the game's list not read yet, or an action it no
+                // longer has. A key the pilot cleared stays cleared.
+                return body.Key is { Length: > 0 } && catalogue.Find(map, name) is null
+                    ? VoiceBinding.Written(body.Key, body.Typed) with { Action = body.Action } : plan;
+            },
+        };
     }
 
     /// <summary>

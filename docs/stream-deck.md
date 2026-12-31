@@ -23,10 +23,18 @@ cannot be selected. On this install (measured 2026-11-08) that is 511 of the
 makes it available; offering free chords for them, as voice commands already
 do for theirs, is not built yet.
 
-**Rebuild after rebinding in game.** A profile is a snapshot: it carries the
-key, not a link to the binding. The server resolves every selected action again
-when the profile is built, so a profile built today never sends yesterday's key,
-but one built yesterday does.
+**A rebind in game is followed without rebuilding** (1.4.79). The app looks up
+the key each time a deck key is pressed, with the same resolver the MFD and
+voice use (`VoiceBinding.Plan`). The key written into the profile is a picture
+of it from the day it was built: the hint drawn on the button, which does go
+out of date, and what a plugin before 1.2.13.0 presses. Until 1.4.79 the deck
+had a resolver of its own as well. Compared over the 1,283 commands of this
+install before it went, the two disagreed on two:
+
+- Request Jump, kept in the profile as `mo1_ralt+f9`, a keyboard chord in the
+  mouse's column. The deck pressed it, and voice and the MFD said it had no
+  key. Now they press it too.
+- `toggle_trackview`, whose default is written `]` rather than `rbracket`.
 
 ## What a profile contains
 
@@ -266,19 +274,72 @@ Profiles use the **Star Citizen Commands** plugin
 the page. Open in Stream Deck installs it the first time; click it again after
 installing to import the profile.
 
-- **Windows x64, Stream Deck 7.1 or later.** Its native keyboard dependency is
-  x64 only.
-- **Only into the game.** By default a press is dropped unless Star Citizen is
-  the window in front, so a button pressed over a browser does not type into it.
+- **Windows, Stream Deck 7.1 or later.**
+- **Quantum Wake presses the keys** (1.2.13.0), so it has to be running. With
+  it closed a key shows ✕ APP CLOSED and presses nothing. Before, the plugin
+  had a keyboard sender of its own and pressed on without the app, with the key
+  from the day the profile was built.
+- **Only into the game.** A key goes down only while Star Citizen is the window
+  in front. The plugin's *Only send when focused* switch went with its sender:
+  the app has never pressed a key into any other window.
 - **Physical key positions.** Keys are sent as scan codes, so an AZERTY or other
-  layout presses the key in the place the game expects.
+  layout presses the key in the place the game expects. *Typed letter on my
+  layout*, in any key's settings, still turns that round.
 - **The same privilege as the game.** Windows will not let a normal process send
-  input to an elevated one; run Stream Deck and Star Citizen at the same level.
+  input to an elevated one; run Quantum Wake and Star Citizen at the same level.
 
 The plugin's version is held in two places, its `manifest.json` and
 `StreamDeckProfiles.PluginVersion`. Stream Deck installs the bundled copy only
 when it is newer than the one in place, and a test fails if the packed installer
 differs from its source.
+
+### How a key is held (1.4.79)
+
+One pipeline, `GamePress`, takes every press: where the pilot is, what the game
+is already doing, the game's own action, then the key. The surfaces differ only
+in what they ask of it (`PressAs`):
+
+| | Follows on foot / driving | Skips what is already so | The hold | The key |
+|---|---|---|---|---|
+| Voice | yes | yes | the action's own | pressed whole |
+| MFD, Actions page | no | no | the action's own | pressed whole |
+| Stream Deck | no (Follow Me picks its own) | no | the finger's | down and up with the finger |
+
+Only voice looks first. "Gear down" names a result; a button names a switch, and
+a pilot who presses a switch twice means it twice.
+
+A deck key held under a finger is two requests to `/api/streamdeck/press`: one
+as the finger goes down, one (`phase: "up"`) as it lifts. In between the plugin
+says `held` every 400 ms. **A key nobody speaks for is let go after 1.5 s**
+(`HeldKeys`), so a plugin that dies or a request that is lost cannot leave a
+throttle stuck open; there is no limit on how long a finger may stay. Closing
+the app lets every key go. What nothing covers is the app being killed with a
+key down.
+
+Touches are still never stretched: a key comes up when the finger does, after
+60 ms at the least, or after the fixed hold the key was given. Measured on
+loopback on this PC, 2026-12-31, 100 presses against the bench: a round trip is
+0.65 ms (median; 2.1 ms at the 95th percentile), and down and up, with the
+bench's own hop inside them, 1.5 and 2.0 ms. The key goes down no later than it
+did, since the plugin already asked the app before each press. A chord's
+modifier now leads its key by 30 ms, as everywhere else in the app; the plugin's
+own figure was 25.
+
+**Old and new together**, each run with the real plugin code against a real
+server on the bench:
+
+| Plugin | App | A key the game runs | Any other key |
+|---|---|---|---|
+| 1.2.13.0 | 1.4.79 | game | the app presses it, as bound now |
+| older | 1.4.79 | game | the plugin presses the one in the profile, as before |
+| 1.2.13.0 | older | game | ✕ UPDATE APP; nothing is pressed |
+
+The profile makes no difference to any of it. One built before keys carried
+their action (1.3.54), and a key placed by hand from the plugin's own list, send
+the key that is written on them. A key typed into a button's own settings is
+sent as typed (`ownKey`); one typed there under an older plugin looks like any
+built key, and is now looked up instead. `keyOverride` and the answer `key` stay
+for the older plugin, and can go once none is left.
 
 ## Presses through the game (1.3.54)
 
@@ -318,10 +379,10 @@ cannot run the action.
 **The deck.** A key built by 1.3.54 carries its action and `pressUrl`, the
 app's `/api/streamdeck/press` on the port the deck page came in on. The
 plugin (1.2.5.0) posts the action with the key's fixed hold and tap setting;
-the app answers `game` (done, or the game's no, shown as the key's alert) or
-`key`, and the plugin presses the key as it always has, focus check
-included. The game's route needs no focus. Three deck rules on top of the
-shared ones:
+the app answers `game` (done, or the game's no, shown on the key) or, from
+1.4.79, `app`: it pressed the pilot's key, or says why not. A plugin older than
+1.2.13.0 is answered `key` and presses its own. The game's route needs no
+focus. Three deck rules on top of the shared ones:
 
 - a tap key asks for no hold, and a key with a fixed hold asks for that hold
   (or the action's own, if longer);
@@ -335,12 +396,11 @@ shared ones:
   rule a blank key fell back to the placeholder command's key, which is
   Flight Ready's.
 
-The page shows the route beside each command: GAME, the key, or both. While
-the app is closed the plugin waits at most 250 ms to find out, then leaves
-the app alone for 30 s and presses keys directly.
+The page shows the route beside each command: GAME, the key, or both. With the
+app closed the plugin finds out within 250 ms and says so on the key.
 
-Keys from older profiles carry no `pressUrl` and press their keys as
-before; build the profile again to route them. *Open in Stream Deck* offers
+Keys from older profiles carry no action, so they cannot go through the game;
+build the profile again to route them. *Open in Stream Deck* offers
 the plugin update first, since a key with no key of its own needs 1.2.5.0.
 
 **Checked** against the stand-in game (LogSim `--telemetry-mock`) and a
@@ -656,7 +716,9 @@ already the manifest's minimum. On this PC Stream Deck 8.0.0 had already
 downloaded Node 24.22.1 next to 20.20.2. Under that exact `node.exe`, the
 plugin's keyboard sender (Koffi, native) loads and parses a chord, and
 `plugin.js` passes `--check`. A press on the deck itself is still to be
-seen.
+seen. 1.2.13.0 has no native part: the sender and Koffi went, and the installer
+from 2.1 MB to 1.2. It was made from the 1.2.11.0 package with those two
+folders left out and the plugin's own files put in, not by `streamdeck pack`.
 
 ## Lit keys (1.2.73)
 
@@ -843,8 +905,11 @@ an alarm.
 |---|---|
 | ✓ GAME, green | the game ran the action (1.3.54) |
 | NOT HERE / BLOCKED / TOO SOON, amber | the game answered `MAP_INACTIVE` / `FILTERED` / `RATE_LIMITED`, or a second press bounced |
-| GAME NOT IN FRONT, amber | *Only when focused* is on and Star Citizen is not in front |
+| GAME NOT IN FRONT, amber | the press fell to its key, and Star Citizen is not in front |
 | ✕ NO KEY / ✕ FAILED, red | a key with no binding the game would not run, or the press failed |
+| ✕ APP CLOSED / ✕ NO ANSWER, red | Quantum Wake is not running, or took over 1.5 s (1.2.13.0) |
+| ✕ UPDATE APP, red | the app is older than the plugin and left the key to it |
+| ✕ APP CAN'T PRESS, red | the bare server, which has no keyboard |
 
 These replace the Stream Deck's yellow triangle, which looked the same for
 every reason. A press that goes by key shows no band: the key itself sinking
@@ -1159,6 +1224,12 @@ Not yet tried against the real game: the 250 ms between opening chat and
 typing is a guess, not a measurement.
 
 ## Not yet measured
+
+- **A key held through the app, in the game** (1.4.79). The two halves of a
+  hold were run against the bench, and the plugin's code in Node
+  (`StreamDeckPluginRunTests`). `WindowsGameKeyboard.Down` and `Up` are the
+  halves of the press voice has used since 1.2, but nothing has held one in
+  Star Citizen under a finger.
 
 - Follow Me (1.3.71): whether a 5.0 frame fills `locomotion`,
   `operator_mode`, `crew_role` and `vehicle.state.type` as the table above

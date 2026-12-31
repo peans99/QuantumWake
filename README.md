@@ -450,8 +450,13 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.78
+### 1.4.79
 
+- **Change a binding in Star Citizen and your Stream Deck follows it.** A deck key used to press the key its profile was built with; the app now looks the binding up as it is at the moment you press. No need to build the profile again.
+- **Quantum Wake now presses the Stream Deck's keys, so keep it running.** With the updated plugin (1.2.13.0, from *Open in Stream Deck*) a key the game does not run itself is pressed by the app, not by the plugin. With the app closed the key shows APP CLOSED and presses nothing; the older plugin pressed its own keys then. A key that cannot be pressed says why: app closed, game not in front, or no key bound. Old profiles keep working, and the older plugin keeps working with this version of the app.
+- **Held keys stay down exactly as long as your finger,** and are let go after a second and a half if the plugin stops answering.
+- **Voice and the MFD can press a keyboard chord the game stores in its mouse column.** Request Jump bound to Right Alt + F9 was pressed by the deck and called "no key" by voice and the MFD; all three press it now.
+- **Not yet tried on a real Stream Deck.** The plugin's own code was run against the app with a stand-in for the game; a real deck, and a key held in the real game, have not been.
 - **A death shows as it happens.** With game telemetry on, a death appears on the Now page when the game reports it, about half a minute before the log can show it, and is still counted once. Measured on two real deaths: the log's lines came 29.7 and 30.0 seconds after the game's event.
 - **The deaths and downs figures say where they came from:** the game, inferred from the log, or some of each. The total is never lower than the log's, because the game does not report every down: one of four real ones had an event.
 - **The MFD no longer stays on DOWNED after you have died and woken up.** It held the page for 66 seconds when the game reported downed and dead together.

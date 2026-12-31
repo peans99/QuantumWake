@@ -1004,8 +1004,9 @@ game's rate limit:
 - **A bounce is held back here.** A second trigger of the same action
   within 150 ms is not sent. The game would refuse it with RATE_LIMITED,
   which reads as a fault.
-- **Loopback only.** `POST /api/telemetry/trigger` is a write, and the server's
-  guard keeps writes to pages on this machine.
+- **One way in.** Every trigger comes through `GamePress`, from a deck key, a
+  spoken command, the MFD or the Actions page. The endpoint that sent one
+  directly, `/api/telemetry/trigger`, had no caller and went in 1.4.79.
 
 `TelemetryActionService` keeps the game's list in `telemetry-actions.json`
 with the exe version it was read from. A page can then say what the game

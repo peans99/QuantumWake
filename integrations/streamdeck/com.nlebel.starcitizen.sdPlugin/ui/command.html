@@ -26,7 +26,8 @@
 
   <div class="row"><label for="keyOverride">Key override</label>
     <div class="v"><input id="keyOverride" type="text" spellcheck="false" /></div></div>
-  <div class="hint">Use game names joined by +, e.g. <code>lalt+n</code>, <code>rctrl+np_8</code>, <code>f1</code>, <code>mouse3</code>.</div>
+  <div class="hint">Leave a key built by Quantum Wake as it is: it follows your keybindings in game. Type one here to press that instead.
+    Use game names joined by +, e.g. <code>lalt+n</code>, <code>rctrl+np_8</code>, <code>f1</code>, <code>mouse3</code>.</div>
 
   <div class="row"><label for="holdMs">Min hold (ms)</label>
     <div class="v"><input id="holdMs" type="number" min="0" step="50" /></div></div>
@@ -40,17 +41,17 @@
 
   <hr />
   <h4>All buttons</h4>
-  <div class="row"><label></label><div class="v chk"><input id="onlyWhenFocused" type="checkbox" /><label for="onlyWhenFocused">Only send when Star Citizen is focused</label></div></div>
   <div class="row"><label for="layout">Key positions</label>
     <div class="v"><select id="layout">
       <option value="physical">Physical (QWERTY position — game default)</option>
       <option value="typed">Typed letter on my layout (AZERTY…)</option>
     </select></div></div>
   <div class="hint">Leave on <b>Physical</b> unless letter keys hit the wrong action in game.</div>
+  <div class="hint">Quantum Wake presses the key, and only while Star Citizen is in front, so it has to be running.</div>
 
 <script src="../data/commands.js"></script>
 <script>
-  let ws, ctx, settings = {}, globals = { onlyWhenFocused: true, layout: "physical" };
+  let ws, ctx, settings = {}, globals = { layout: "physical" };
   const $ = (id) => document.getElementById(id);
   const byId = Object.fromEntries(SC_COMMANDS.map((c) => [c.id, c]));
 
@@ -83,7 +84,6 @@
     $("info").style.display = bits.length ? "" : "none";
   }
   function renderGlobals() {
-    $("onlyWhenFocused").checked = globals.onlyWhenFocused !== false;
     $("layout").value = globals.layout || "physical";
   }
 
@@ -98,7 +98,6 @@
     render();
   }
   function saveGlobals() {
-    globals.onlyWhenFocused = $("onlyWhenFocused").checked;
     globals.layout = $("layout").value;
     send("setGlobalSettings", globals);
   }
@@ -108,12 +107,15 @@
     settings.keyOverride = ""; settings.holdMs = ""; settings.label = "";
     // Generated keys carry a symbol and colour; a new command chooses its own.
     delete settings.icon; delete settings.color;
+    // So does the action one was built for, or the key would go on pressing the old one.
+    delete settings.action; delete settings.ownKey; delete settings.tap;
     $("keyOverride").value = ""; $("holdMs").value = ""; $("label").value = "";
     save();
   });
-  for (const id of ["keyOverride", "holdMs", "label"]) $(id).addEventListener("change", save);
+  // A key typed here is the pilot's own word, over whatever the action is bound to.
+  $("keyOverride").addEventListener("change", () => { settings.ownKey = !!$("keyOverride").value.trim(); save(); });
+  for (const id of ["holdMs", "label"]) $(id).addEventListener("change", save);
   $("hideKey").addEventListener("change", save);
-  $("onlyWhenFocused").addEventListener("change", saveGlobals);
   $("layout").addEventListener("change", saveGlobals);
 
   window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, info, actionInfo) => {
@@ -128,7 +130,7 @@
     ws.onmessage = (m) => {
       const msg = JSON.parse(m.data);
       if (msg.event === "didReceiveGlobalSettings") {
-        globals = { onlyWhenFocused: true, layout: "physical", ...(msg.payload.settings || {}) };
+        globals = { layout: "physical", ...(msg.payload.settings || {}) };
         renderGlobals();
       } else if (msg.event === "didReceiveSettings") {
         settings = msg.payload.settings || {};

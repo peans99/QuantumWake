@@ -7,7 +7,7 @@ namespace Quantumwake.Server;
 
 /// <summary>
 /// The copilot: listens for its phrases while voice commands are on, decides
-/// with <see cref="VoiceCopilot"/>, and presses the game's key for a command.
+/// with <see cref="VoiceCopilot"/>, and hands a command to <see cref="GamePress"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,8 +33,12 @@ public sealed class VoiceCommandService(
     ICalloutVoice? voice = null,
     TelemetryService? telemetry = null,
     GameRoute? route = null,
-    IServiceProvider? services = null) : BackgroundService
+    IServiceProvider? services = null,
+    GamePress? press = null) : BackgroundService
 {
+    /// <summary>The keys and the one way a press reaches the game; made here for the tests that build only this.</summary>
+    private readonly GamePress _press = press ?? new GamePress(library, install, keyboard, telemetry, route);
+
     /// <summary>The loop's pace: fast enough that push-to-talk feels held the moment it is.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(50);
 
@@ -54,7 +58,6 @@ public sealed class VoiceCommandService(
     private DateTimeOffset _triedAt = DateTimeOffset.MinValue;
     private DateTimeOffset? _learnUntil;
     private HashSet<(string Device, int Button)> _heldAtLearn = [];
-    private (DateTime Written, ControlProfile? Profile)? _profile;
 
     /// <summary>Whether this copy can listen at all: a recogniser on the machine, and a way to press keys.</summary>
     public bool Available => listener?.Available == true && keyboard is not null;
@@ -189,51 +192,28 @@ public sealed class VoiceCommandService(
             return;
         }
 
-        // The same words press the on-foot or driving map's action where the
-        // pilot is (1.4.61): the game's route is asked by map, and the seat's
-        // mobiGlas is not one it runs for a pilot standing in a hangar.
-        var frame = telemetry?.Fresh();
-        command = command.In(StreamDeckSituation.Of(frame));
+        // Off the loop: a scan holds its key for seconds, and push-to-talk and
+        // the next phrase must not wait on it, nor on the game's answer.
+        _ = Task.Run(async () => Report(heard, settings, await _press.RunAsync(command, PressAs.Voice)));
+    }
 
-        // With telemetry on and fresh, a command whose result the game reports
-        // checks it first (1.2.72): already there presses nothing, and the
-        // other way may use the toggle when its own action has no key.
-        var chosen = VoiceStateGuards.Choose(command, frame, PlanFor);
-        if (chosen.Plan is not { } plan)
+    /// <summary>What came of a spoken command, out loud and on the page's list.</summary>
+    private void Report(HeardPhrase heard, VoiceCommandSettings settings, PressResult done)
+    {
+        var command = done.Command;
+        (string? say, string outcome) = done.End switch
         {
-            Say(settings, command.Reply);
-            Record(heard, $"{chosen.Check.Guard!.AlreadyLine} (telemetry): nothing pressed.", command.Id);
-            return;
-        }
-        var via = chosen.Via;
-
-        // Through the game first (1.3.54): it needs no key and no focus. Only
-        // when it cannot run the action does the key below get pressed.
-        if (route is not null && SplitAction(plan.Action) is { } action)
-        {
-            var hold = VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), action.Map, action.Name, command.HoldSeconds);
-            _ = Task.Run(async () =>
-            {
-                var game = await route.RunAsync(action.Map, action.Name, hold);
-                if (game.UseKey)
-                {
-                    PressKey(heard, settings, command, plan, via, $" (not through the game: {game.Message})");
-                    return;
-                }
-                if (game.Ran)
-                {
-                    Say(settings, command.Reply);
-                    Record(heard, $"Done in the game{via}.", command.Id);
-                }
-                else
-                {
-                    Say(settings, VoiceCommands.SayCannotPress);
-                    Record(heard, $"The game said no: {game.Message}", command.Id);
-                }
-            });
-            return;
-        }
-        PressKey(heard, settings, command, plan, via, "");
+            PressEnd.Already => (command.Reply, $"{done.Why} (telemetry): nothing pressed."),
+            PressEnd.Ran => (command.Reply, $"Done in the game{done.Via}."),
+            PressEnd.Refused => (VoiceCommands.SayCannotPress, $"The game said no: {done.Why}"),
+            PressEnd.Pressed => (command.Reply, $"Pressed {done.Plan!.Shown}{(done.Plan.Taps > 1 ? " twice" : "")}{done.Via}."),
+            PressEnd.NoKey => (VoiceCommands.SayCannotPress,
+                $"{command.Phrase}: {done.Why}{(done.GameWhy is { } why ? $" (not through the game: {why})" : "")}"),
+            PressEnd.NoKeyboard => (null, $"Not pressed: {done.Why}."),
+            _ => (VoiceCommands.SayNotInFront, $"Not pressed: {done.Why}."),
+        };
+        if (say is not null) Say(settings, say);
+        Record(heard, outcome, command.Id);
     }
 
     /// <summary>
@@ -251,45 +231,6 @@ public sealed class VoiceCommandService(
         route is not null && route.OnceSwitchedOn(c.ActionMap, c.Action,
             VoiceBinding.HoldNeeded(library.GameCommodities.Controls.Catalogue, Profile(), c.ActionMap, c.Action, c.HoldSeconds));
 
-    private static (string Map, string Name)? SplitAction(string? id)
-    {
-        var slash = id?.IndexOf('/') ?? -1;
-        return slash > 0 && slash < id!.Length - 1 ? (id[..slash], id[(slash + 1)..]) : null;
-    }
-
-    /// <summary>The key, as before 1.3.54: only while Star Citizen is in front.</summary>
-    private void PressKey(HeardPhrase heard, VoiceCommandSettings settings, VoiceCommand command, KeyPlan plan, string via, string note)
-    {
-        if (!plan.CanPress)
-        {
-            Say(settings, VoiceCommands.SayCannotPress);
-            Record(heard, $"{command.Phrase}: {plan.Why}{note}", command.Id);
-            return;
-        }
-        if (keyboard is null)
-        {
-            Record(heard, "This copy of the app cannot press keys.", command.Id);
-            return;
-        }
-
-        // Off the loop: a scan holds its key for seconds, and push-to-talk
-        // and the next phrase must not wait on it.
-        _ = Task.Run(() =>
-        {
-            var pressed = keyboard.Press(plan);
-            if (pressed.Sent)
-            {
-                Say(settings, command.Reply);
-                Record(heard, $"Pressed {plan.Shown}{(plan.Taps > 1 ? " twice" : "")}{via}.", command.Id);
-            }
-            else
-            {
-                Say(settings, VoiceCommands.SayNotInFront);
-                Record(heard, $"Not pressed: {pressed.Why}.", command.Id);
-            }
-        });
-    }
-
     private void Say(VoiceCommandSettings settings, string text)
     {
         if (settings.Replies) voice?.Say(text);
@@ -305,8 +246,7 @@ public sealed class VoiceCommandService(
     }
 
     /// <summary>The plan for a command against the profile as it is on disk now.</summary>
-    public KeyPlan PlanFor(VoiceCommand command) =>
-        VoiceBinding.Plan(command, library.GameCommodities.Controls.Catalogue, Profile()) with { Action = $"{command.ActionMap}/{command.Action}" };
+    public KeyPlan PlanFor(VoiceCommand command) => _press.PlanFor(command);
 
     /// <summary>
     /// Keys proposed for the commands that have none; nothing is written until
@@ -336,37 +276,7 @@ public sealed class VoiceCommandService(
     /// <summary>Import files written but not loaded yet: their chords are spoken for (1.2.143).</summary>
     private IEnumerable<ControlProfile> Promised() => PendingImports.For(install).Select(p => p.Profile);
 
-    /// <summary>
-    /// Presses a plan for a page of the MFD (1.2.80). Through here so that this
-    /// stays the one part of the app that presses keys in the game, with the
-    /// same rule: only while Star Citizen is the window in front.
-    /// </summary>
-    public KeyPress PressPlan(KeyPlan plan) =>
-        keyboard is null ? KeyPress.Not("this copy of the app cannot press keys") : keyboard.Press(plan);
-
-    /// <summary>The live keybinding profile, read again only when the game has rewritten it.</summary>
-    private ControlProfile? Profile()
-    {
-        if (install is null) return null;
-        var path = ControlsWatchService.ProfilePath(install);
-        try
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists) return null;
-            lock (_gate)
-            {
-                if (_profile is { } kept && kept.Written == info.LastWriteTimeUtc) return kept.Profile;
-            }
-            var profile = ControlProfile.Parse(File.ReadAllBytes(path));
-            lock (_gate) _profile = (info.LastWriteTimeUtc, profile);
-            return profile;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
-        {
-            // Mid-write, or unreadable: the game's defaults are the best guess.
-            return null;
-        }
-    }
+    private ControlProfile? Profile() => _press.Profile();
 
     /// <summary>
     /// What a command answers out loud - its prompt when it waits on

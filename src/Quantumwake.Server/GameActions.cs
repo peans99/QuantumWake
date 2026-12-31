@@ -19,9 +19,9 @@ public sealed record CougarsBody(string? To);
 /// <para>
 /// An action id is <c>actionmap/action</c>, the same id the Controls page and
 /// the Stream Deck use. The key is resolved exactly as for voice - the pilot's
-/// own binding, else the game's default unless it was cleared - by the voice
-/// service, which stays the one part of the app that presses keys in the game,
-/// and only while Star Citizen is the window in front.
+/// own binding, else the game's default unless it was cleared - and pressed by
+/// <see cref="GamePress"/>, the one part of the app that presses keys in the
+/// game, and only while Star Citizen is the window in front.
 /// </para>
 /// <para>
 /// An action with no keyboard key comes back with a free chord to offer, found
@@ -114,28 +114,26 @@ public static class GameActions
             return Results.Ok(list.Select(id => Command(id, lib) is { } c ? Describe(id, c, voice, lib, route) : new { id, missing = true }).ToArray());
         });
 
-        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route) =>
+        app.MapPost("/api/game/press", async (GamePressBody body, LogLibrary lib, VoiceCommandService voice, GameRoute route, GamePress press) =>
         {
             if (Command(body.Id, lib) is not { } command)
                 return Results.NotFound(new { message = $"This version of the game has no {body.Id} action." });
-            // Through the game first (1.3.54); the key only when it cannot.
-            var hold = VoiceBinding.HoldNeeded(lib.GameCommodities.Controls.Catalogue, voice.CurrentProfile(), command.ActionMap, command.Action);
-            var game = await route.RunAsync(command.ActionMap, command.Action, hold);
-            if (!game.UseKey)
-                return Results.Ok(new { sent = game.Ran, route = "game", key = "the game", why = game.Ran ? null : game.Message, word = game.Word });
-            var plan = voice.PlanFor(command);
+            var done = await press.RunAsync(command, PressAs.Button);
+            if (done.ByGame)
+                return Results.Ok(new { sent = done.Sent, route = "game", key = "the game", why = done.Sent ? null : done.Why, word = done.Word });
             // No key, and the game did not run it: its own reason first, which
             // before any proof says Game Telemetry Actions is probably off
             // (1.4.21), then what would make the press work.
-            if (!plan.CanPress)
+            if (done.End == PressEnd.NoKey)
+            {
+                var onceOn = OnceSwitchedOn(command, voice, lib, route);
                 return Results.Ok(new { sent = false, needsKey = true,
-                    why = OnceSwitchedOn(command, voice, lib, route) ? $"{game.Message}; it has no key either" : plan.Why,
-                    actionsOff = OnceSwitchedOn(command, voice, lib, route),
+                    why = onceOn ? $"{done.GameWhy}; it has no key either" : done.Why,
+                    word = done.Word,
+                    actionsOff = onceOn,
                     action = Describe(body.Id!, command, voice, lib, route) });
-            // Off the request thread's clock but awaited: a hold-to-fire action
-            // keeps its key down for its threshold, and the page waits to say so.
-            var pressed = await Task.Run(() => voice.PressPlan(plan));
-            return Results.Ok(new { sent = pressed.Sent, key = plan.Shown, why = pressed.Why });
+            }
+            return Results.Ok(new { sent = done.Sent, key = done.Plan!.Shown, why = done.Why, word = done.Word });
         });
 
         // Free keys for page actions that have none (1.2.83), found together

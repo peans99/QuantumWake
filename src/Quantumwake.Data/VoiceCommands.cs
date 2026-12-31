@@ -517,6 +517,19 @@ public sealed record KeyPlan(
     public string? Action { get; init; }
 
     /// <summary>
+    /// The profile's binding the keys came from, or null on a game default:
+    /// its activation mode and tap count are part of how the key is pressed.
+    /// </summary>
+    public ControlBinding? Binding { get; init; }
+
+    /// <summary>
+    /// Letters and digits by what the pilot's layout prints rather than by
+    /// place: the Stream Deck plugin's "typed letter" setting. Never for a key
+    /// read from the game, which binds by place.
+    /// </summary>
+    public bool Typed { get; init; }
+
+    /// <summary>
     /// Pressed only through the game's own default mouse button (1.2.104):
     /// Request Jump falls back to the left button, which in a pilot seat fires
     /// the guns, so a button that presses it needs a key of its own.
@@ -555,8 +568,16 @@ public static class VoiceBinding
     /// The plan for a command: the pilot's own keyboard binding when the
     /// profile has one, else the game's default unless the pilot cleared it.
     /// </summary>
-    public static KeyPlan Plan(VoiceCommand command, ControlCatalogue catalogue, ControlProfile? profile)
+    /// <param name="wheel">
+    /// A notch of the wheel counts as a key: for a deck key, which is pressed
+    /// once for one notch. A spoken command or a page button on the wheel is
+    /// offered a key instead (1.2.89), so for those it does not.
+    /// </param>
+    public static KeyPlan Plan(VoiceCommand command, ControlCatalogue catalogue, ControlProfile? profile, bool wheel = false)
     {
+        bool Can(string key) => GameKeys.CanPress(key) || (wheel && GameKeys.IsWheel(key));
+        bool Sendable(ControlInput i) => Can(i.Name) && i.Modifiers.All(m => GameKeys.CanPress(m.Name.Length > 0 ? m.Name : m.Raw));
+
         if (catalogue.IsEmpty)
             return KeyPlan.Not("The game's keybinding list has not been read yet.");
         var action = catalogue.Find(command.ActionMap, command.Action);
@@ -570,13 +591,11 @@ public static class VoiceBinding
         var mouse = mine.Where(b => DeviceOf(b.Input) == "mo").ToList();
 
         ControlInput input;
-        string? bindingMode = null;
-        var fromProfile = false;
+        ControlBinding? binding = null;
         if (keyboard.FirstOrDefault(b => b.Input.Kind != InputKind.None) is { } bound)
         {
             input = bound.Input;
-            bindingMode = bound.ActivationMode;
-            fromProfile = true;
+            binding = bound;
         }
         else if (keyboard.Count == 0 && action.Keyboard.Length > 0)
         {
@@ -586,24 +605,25 @@ public static class VoiceBinding
         // pressed mouse buttons since 1.2.5, but the plan never looked, so an
         // action the pilot keeps on Mouse 4 read as having no key at all.
         // The keyboard still wins, so nothing that pressed a key before
-        // presses a button now.
-        else if (mouse.FirstOrDefault(b => b.Input.Kind != InputKind.None && IsMouseButton(b.Input)) is { } clicked)
+        // presses a button now. Not only buttons are kept there: the pilot this
+        // was checked against has Request Jump as mo1_ralt+f9, a keyboard chord
+        // in the mouse's column, which the deck pressed and voice called no key.
+        else if (mouse.FirstOrDefault(b => b.Input.Kind != InputKind.None && Sendable(b.Input)) is { } clicked)
         {
             input = clicked.Input;
-            bindingMode = clicked.ActivationMode;
-            fromProfile = true;
+            binding = clicked;
         }
-        else if (mouse.Count == 0 && action.Mouse.Length > 0 && IsMouseButton(ControlInput.Parse(action.Mouse)))
+        else if (mouse.Count == 0 && action.Mouse.Length > 0 && Sendable(ControlInput.Parse(action.Mouse)))
         {
             input = ControlInput.Parse(action.Mouse);
         }
         else if (keyboard.Count > 0)
         {
-            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and voice can only press keys and mouse buttons." + StickNote(mine), needsKey: true);
+            return KeyPlan.Not("Its keyboard key was cleared in your keybindings, and the app can only press keys and mouse buttons." + StickNote(mine), needsKey: true);
         }
         else
         {
-            return KeyPlan.Not("It has no keyboard key or mouse button, and voice can only press those." + StickNote(mine), needsKey: true);
+            return KeyPlan.Not("It has no keyboard key or mouse button, and the app can only press those." + StickNote(mine), needsKey: true);
         }
 
         // The game writes some chords modifier last - Shields Decrease is
@@ -613,12 +633,51 @@ public static class VoiceBinding
         var keys = input.Modifiers.Select(m => m.Name.Length > 0 ? m.Name : m.Raw).Append(input.Name)
             .OrderBy(k => GameKeys.IsModifier(k) ? 0 : 1).ToList();
         var shown = string.Join(" + ", keys.Select(GameKeys.Label));
-        if (keys.FirstOrDefault(k => !GameKeys.CanPress(k)) is { } odd)
+        if (keys.FirstOrDefault(k => !Can(k)) is { } odd)
             return KeyPlan.Not($"It is on {GameKeys.Label(odd)}, which the app cannot press.", shown);
 
-        var rule = catalogue.RuleFor(action, bindingMode);
+        var rule = catalogue.RuleFor(action, binding?.ActivationMode);
         var (hold, taps) = Timing(rule, command.HoldSeconds);
-        return new KeyPlan(keys, hold, taps, shown, fromProfile);
+        // A double tap can be written on the binding itself as well as in the
+        // mode; the deck's own resolver knew that and this one did not.
+        if (binding?.MultiTap >= 2) taps = 2;
+        return new KeyPlan(keys, hold, taps, shown, binding is not null) { Binding = binding };
+    }
+
+    /// <summary>
+    /// One notch of the wheel for an action the game has on the wheel's axis:
+    /// mining laser power is one action, <c>maxis_z</c>, turned either way.
+    /// Only while the axis is still what the action is on - rebound to a key,
+    /// there is no notch that means more or less. A deck key only: a page's
+    /// button and a phrase name an action, and the action has no direction.
+    /// </summary>
+    public static KeyPlan Wheel(ControlCatalogue catalogue, ControlProfile? profile, string actionMap, string actionName, bool up)
+    {
+        if (catalogue.Find(actionMap, actionName) is not { } action)
+            return KeyPlan.Not($"This version of the game has no {actionName} action.");
+        var mine = (profile?.Bindings ?? []).FirstOrDefault(b => b.ActionMap == action.ActionMap && b.Action == action.Name
+            && DeviceOf(b.Input) is "kb" or "mo");
+        var axis = mine?.Input ?? ControlInput.Parse(string.IsNullOrWhiteSpace(action.Mouse) ? action.Keyboard : action.Mouse);
+        var held = axis.Modifiers.Select(m => m.Name.Length > 0 ? m.Name : m.Raw).ToList();
+        if (axis.Name != "maxis_z" || !held.All(GameKeys.CanPress))
+            return KeyPlan.Not("It is no longer on the mouse wheel in your keybindings.", needsKey: true);
+        var keys = held.Append(up ? "mwheel_up" : "mwheel_down").ToList();
+        return new KeyPlan(keys, TapSeconds, 1, string.Join(" + ", keys.Select(GameKeys.Label)), mine is not null) { Binding = mine };
+    }
+
+    /// <summary>
+    /// The plan for a key written out by name - <c>ralt+r</c> - with no game
+    /// action behind it: a Stream Deck key placed by hand, or built before
+    /// keys carried their action (1.3.54).
+    /// </summary>
+    public static KeyPlan Written(string? combo, bool typed = false)
+    {
+        var keys = (combo ?? "").ToLowerInvariant().Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(GameKeys.Canonical).OrderBy(k => GameKeys.IsModifier(k) ? 0 : 1).ToList();
+        if (keys.Count == 0) return KeyPlan.Not("No key is set on it.", needsKey: true);
+        if (keys.Count > 6 || keys.Any(k => !GameKeys.CanPress(k) && !GameKeys.IsWheel(k)))
+            return KeyPlan.Not($"The app does not know the key \u201c{combo}\u201d.");
+        return new KeyPlan(keys, TapSeconds, 1, string.Join(" + ", keys.Select(GameKeys.Label)), false) { Typed = typed };
     }
 
     /// <summary>
@@ -774,10 +833,6 @@ public static class VoiceBinding
     public static bool OnSpareChord(ControlBinding binding) =>
         DeviceOf(binding.Input) == "kb" && binding.Input.Kind != InputKind.None && SpareSet.Contains(ChordOf(binding.Input));
 
-    /// <summary>A mouse button the sender can press, with any keys held - not the wheel or an axis.</summary>
-    private static bool IsMouseButton(ControlInput input) =>
-        GameKeys.IsMouse(input.Name) && input.Modifiers.All(m => GameKeys.CanPress(m.Name.Length > 0 ? m.Name : m.Raw));
-
     private static string Chord(IEnumerable<string> keys) =>
         string.Join('+', keys.Select(k => k.ToLowerInvariant()).OrderBy(k => k, StringComparer.Ordinal));
 
@@ -815,7 +870,18 @@ public static class GameKeys
 
     public static bool IsMouse(string key) => MouseButtons.Contains(key);
 
+    /// <summary>A notch of the wheel: sent once, with nothing to hold or let go.</summary>
+    public static bool IsWheel(string key) => key.ToLowerInvariant() is "mwheel_up" or "mwheel_down";
+
     public static bool CanPress(string key) => Codes.ContainsKey(key) || IsMouse(key);
+
+    /// <summary>The game's name for a key a person may have typed another way, in the plugin's key box.</summary>
+    public static string Canonical(string key) => key switch
+    {
+        "esc" => "escape", "return" => "enter", "ctrl" => "lctrl", "alt" => "lalt", "shift" => "lshift", "altgr" => "ralt",
+        "del" => "delete", "ins" => "insert", "pageup" => "pgup", "pagedown" => "pgdn", "[" => "lbracket", "]" => "rbracket",
+        _ => key,
+    };
 
     /// <summary>True for a key that is held with another rather than pressed for itself.</summary>
     public static bool IsModifier(string key) => key.ToLowerInvariant() is "lalt" or "ralt" or "lctrl" or "rctrl" or "lshift" or "rshift";
@@ -853,6 +919,9 @@ public static class GameKeys
         for (var i = 0; i < 10; i++) codes[$"f{i + 1}"] = new((ushort)(0x3B + i), false);
         codes["f11"] = new(0x57, false);
         codes["f12"] = new(0x58, false);
+        // F13 to F24 are on no keyboard, which is why pilots bind them for a deck.
+        for (var i = 13; i < 24; i++) codes[$"f{i}"] = new((ushort)(0x64 + i - 13), false);
+        codes["f24"] = new(0x76, false);
 
         (string Name, ushort Code, bool Extended)[] named =
         [
@@ -861,7 +930,7 @@ public static class GameKeys
             ("lctrl", 0x1D, false), ("semicolon", 0x27, false), ("apostrophe", 0x28, false), ("grave", 0x29, false),
             ("lshift", 0x2A, false), ("backslash", 0x2B, false), ("comma", 0x33, false), ("period", 0x34, false),
             ("slash", 0x35, false), ("rshift", 0x36, false), ("np_multiply", 0x37, false), ("lalt", 0x38, false),
-            ("space", 0x39, false), ("capslock", 0x3A, false), ("scrolllock", 0x46, false),
+            ("space", 0x39, false), ("capslock", 0x3A, false), ("numlock", 0x45, false), ("scrolllock", 0x46, false),
             ("np_7", 0x47, false), ("np_8", 0x48, false), ("np_9", 0x49, false), ("np_subtract", 0x4A, false),
             ("np_4", 0x4B, false), ("np_5", 0x4C, false), ("np_6", 0x4D, false), ("np_add", 0x4E, false),
             ("np_1", 0x4F, false), ("np_2", 0x50, false), ("np_3", 0x51, false), ("np_0", 0x52, false), ("np_period", 0x53, false),

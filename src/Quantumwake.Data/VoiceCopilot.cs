@@ -39,6 +39,17 @@ public interface IGameKeyboard
     /// </summary>
     KeyPress Press(KeyPlan plan);
 
+    /// <summary>
+    /// Puts the plan's keys down and leaves them down, for a Stream Deck key
+    /// that mirrors the finger. Same rule as <see cref="Press"/>: only while
+    /// Star Citizen is in front. When it could not, nothing is left down.
+    /// Every one that went down is owed an <see cref="Up"/>; HeldKeys sees to it.
+    /// </summary>
+    KeyPress Down(KeyPlan plan) => KeyPress.Not("this copy of the app cannot hold a key");
+
+    /// <summary>Lets the plan's keys up, whatever window is in front by then.</summary>
+    void Up(KeyPlan plan) { }
+
     /// <summary>Whether a key, by the game's name for it, is held down now: push-to-talk on the keyboard.</summary>
     bool IsDown(string key);
 

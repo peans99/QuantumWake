@@ -149,12 +149,14 @@ its own page address, and the app then treats the bench as Star Citizen:
   `StarCitizen` is running answers yes (`GameProcess.IsRunning`), so
   `/api/telemetry`'s `game.running`, the session's *game running* and the
   controls pages behave as they would with the game open.
-- **A press goes to the bench, never to a window.** An MFD button and a
-  voice command come to `POST /game/press` as the game action they press
+- **A press goes to the bench, never to a window.** An MFD button, a voice
+  command and, since 1.4.79, a Stream Deck key come to `POST /game/press` as the game action they press
   (`spaceship_movement/v_toggle_landing_system`), with the keys and the hold.
   No key is sent to Windows, so nothing is typed into whatever window happens
   to be in front. Without this the sandboxed server could not press at all,
   because only the overlay supplies a keyboard.
+- **A key held under a finger comes in two halves**, `phase` "down" and "up".
+  The switch moves on the first, and the list says how long it was held.
 - **The ship answers.** The bench flips what the game would flip in the
   telemetry, held over the sortie like a switch on the page: gear and VTOL go
   through *RETRACTING*/*DEPLOYING* for 2 s and then settle, power toggles every
@@ -301,11 +303,11 @@ stopping the first, and an unknown run refused with its name.
 
 - **Screen reading is not simulated.** The OCR path reads the pilot's screen;
   nothing here draws one.
-- **The Stream Deck still presses real keys when the game will not.** A key
-  the game runs goes through the app and reaches the bench's game (1.3.57);
-  one that falls back to a key is pressed by the plugin itself, so with no
-  game it reaches whatever window is in front and the sortie does not react.
-  The MFD and voice go through the bench either way.
+- **A Stream Deck plugin older than 1.2.13.0 still presses real keys when the
+  game will not**, into whatever window is in front. From 1.2.13.0 the app
+  presses them, so on the bench they come here like the rest. The deck's keys
+  carry the port they were built on: build a profile from the bench's own page
+  to press at the bench.
 - **The page was dead from 1.2.108 to 1.3.57.** A line break inside a string
   in its script was a syntax error, so the page drew and none of its buttons
   or panels did anything; everything here was driven over HTTP. A WebTest now

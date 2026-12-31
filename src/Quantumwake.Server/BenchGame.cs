@@ -42,7 +42,15 @@ public sealed class BenchGameKeyboard(Uri bench) : IGameKeyboard
 {
     private readonly HttpClient _http = new() { BaseAddress = bench, Timeout = TimeSpan.FromSeconds(3) };
 
-    public KeyPress Press(KeyPlan plan)
+    public KeyPress Press(KeyPlan plan) => Post(plan, null);
+
+    // A key held under a finger reaches the bench as two halves, and the bench
+    // times the hold between them.
+    public KeyPress Down(KeyPlan plan) => Post(plan, "down");
+
+    public void Up(KeyPlan plan) => Post(plan, "up");
+
+    private KeyPress Post(KeyPlan plan, string? phase)
     {
         if (!plan.CanPress) return KeyPress.Not(plan.Why ?? "nothing to press");
         try
@@ -56,6 +64,7 @@ public sealed class BenchGameKeyboard(Uri bench) : IGameKeyboard
                     shown = plan.Shown,
                     holdSeconds = plan.HoldSeconds,
                     taps = plan.Taps,
+                    phase,
                 }),
             };
             using var answer = _http.Send(request);
