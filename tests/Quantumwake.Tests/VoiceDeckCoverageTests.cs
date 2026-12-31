@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Quantumwake.Core.Controls;
 using Quantumwake.Data;
 using Quantumwake.Server;
 
@@ -94,7 +95,8 @@ public class VoiceDeckCoverageTests
             var (id, action, pattern) = line.Split('\t') switch { var p => (p[0], p[1], p[2]) };
             var command = VoiceCommands.Find(id);
             Assert.NotNull(command);
-            Assert.Equal(action, $"{command!.ActionMap}/{command.Action}");
+            // Where the game keeps it now: 5.0 moved the doors.
+            Assert.Equal(CommandCatalogue.Current(action), $"{command!.ActionMap}/{command.Action}");
             Assert.Contains(pattern, command.Phrases);
             foreach (var wording in PhrasePattern.Parse(pattern).Expand())
             {

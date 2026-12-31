@@ -341,6 +341,32 @@ sent as typed (`ownKey`); one typed there under an older plugin looks like any
 built key, and is now looked up instead. `keyOverride` and the answer `key` stay
 for the older plugin, and can go once none is left.
 
+### One list of commands (1.4.80)
+
+Every action the app presses is an entry in
+`src/Quantumwake.Core/Controls/commands.json`: its id where the game keeps it
+now, the action maps it was in before, and its button on the MFD when it has one.
+All 173 were checked against build 5.0.205's own list of 1,096 on this install.
+
+| List | How it follows |
+|---|---|
+| The MFD's 58 game buttons, `web/mfd-core.js` | written there by `node tools/sync-commands.mjs`; the page carries them, so a tablet's soft keys are never blank while it waits for the app |
+| What the MFD's pages need a key for, `AppKeys.MfdActions` | read from the entries that name a page |
+| `presets.json`, `sections.json`, the Follow Me situations, voice, the plugin's `data/commands.js` | name an entry; `CommandCatalogueTests` fails on one that does not exist or has moved |
+
+The six door actions moved from `spaceship_general` to `seat_general` in 5.0.
+The deck and the lamps had been told; voice, the MFD and Keyboard & mouse had
+not, and offered to bind their keys under the map the game no longer reads. A
+deck or an MFD button saved with the old name is still lit and still pressed.
+
+A key placed by hand from the plugin's list now carries its action too, so it
+runs through the game and follows a rebind. On this build's defaults M is the
+industrial cycle, so that list's Mining Mode and Salvage Mode are that action.
+
+Which telemetry value shows what an action did is one table as well,
+`ActionStates`: lamps read it, voice asks it whether the gear is already down, and
+the test bench reads it backwards to move its ship.
+
 ## Presses through the game (1.3.54)
 
 Star Citizen 5.0 runs some actions for an application through its own call
@@ -740,7 +766,7 @@ off, and amber while gear or VTOL is moving:
 | Door Locks, Lock Doors, Unlock Doors (1.2.117; lit means locked) | `vehicle.state.doors.lock_state` |
 
 **The doors moved map (1.3.64).** On the install read on 2026-12-18 the six door
-actions are in `seat_general`, not `spaceship_general` where the presets name
+actions are in `seat_general`, not `spaceship_general` where the presets named
 them. An exact match found nothing, so all six Doors keys read "could not be
 matched" and the page offered them no free key. A preset now looks for its
 action by name when its map no longer has it, provided exactly one map has that

@@ -170,7 +170,7 @@ public sealed class GamePress(
 
         var chosen = how.ChecksState
             ? VoiceStateGuards.Choose(command, frame, PlanFor)
-            : new GuardedPlan(new GuardCheck(GuardState.Unknown, null, null), PlanFor(command, how.Wheel), "");
+            : new GuardedPlan(new GuardCheck(GuardState.Unknown, null), PlanFor(command, how.Wheel), "");
         if (chosen.Plan is not { } plan)
             return new PressResult(PressEnd.Already, command, Why: chosen.Check.Guard!.AlreadyLine);
 

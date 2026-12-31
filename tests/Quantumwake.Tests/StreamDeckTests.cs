@@ -85,10 +85,10 @@ public class StreamDeckTests
     [Fact] public void A_preset_finds_its_action_after_the_game_moves_it_to_another_map()
     {
         string[] names = ["v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors", "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"];
-        var moved = names.Select(n => new ActionInfo("seat_general", n, n, "", "", "", "", "", "press", "")).ToList();
+        var moved = names.Select(n => new ActionInfo("cockpit_general", n, n, "", "", "", "", "", "press", "")).ToList();
         var doors = StreamDeckProfiles.Commands(new ControlCatalogue([], moved), null).Where(c => c.Group == "Doors" && c.Preset).ToList();
         Assert.Equal(6, doors.Count);
-        Assert.All(doors, d => Assert.StartsWith("seat_general/", d.Action));
+        Assert.All(doors, d => Assert.StartsWith("cockpit_general/", d.Action));
         // Unbound, so the page can offer a free key: the problem is the key, not the match.
         Assert.All(doors, d => Assert.DoesNotContain("could not be matched", d.Problem));
 
@@ -570,7 +570,7 @@ public class StreamDeckTests
     /// </summary>
     [Theory]
     [InlineData("seat_general/v_set_guns_mode", "Combat")]                     // a preset presses it
-    [InlineData("spaceship_general/v_lock_all_doors", "Doors")]
+    [InlineData("seat_general/v_lock_all_doors", "Doors")]
     [InlineData("spaceship_movement/v_transform_deploy", "Utilities")]          // beside v_transform_cycle
     [InlineData("spaceship_power/v_power_set_weapons_on", "Ship Systems")]      // not into the laid-out pips
     [InlineData("vehicle_general/v_close_all_doors", "Ground Vehicle")]        // vehicle_general is the ground vehicles' map

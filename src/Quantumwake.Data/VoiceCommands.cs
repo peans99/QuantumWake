@@ -241,17 +241,16 @@ public static class VoiceCommands
             Face("shieldbottom", "bottom shields", "(bottom|belly|ventral|underside)", "v_shield_raise_level_down", "Bottom shields"),
             new("shieldreset", "balance shields", [$"(reset|balance|equalize|center|centre|level) [the] {Shield} [faces|levels]", $"even out [the] {Shield}", $"{Shield} (reset|balanced|even)"], "spaceship_defensive", "v_shield_reset_level", "Shields balanced")),
 
-        // spaceship_general is LIVE 4.10's group for the doors; 5.0 moves all
-        // nine door and port-lock actions to seat_general. Find falls back by
-        // action name and the pilot's binding is matched under either group,
-        // so both versions press the same key - change this when 5.0 is LIVE.
+        // Where 5.0 keeps them; 4.10 had all nine door and port-lock actions in
+        // spaceship_general. Find falls back by action name and the pilot's
+        // binding is matched under either group, so both press the same key.
         .. In("Doors",
-            new("opendoors", "open all doors", ["open [all] [the] doors", "open all the doors"], "spaceship_general", "v_open_all_doors", "Doors open"),
-            new("closedoors", "close all doors", ["(close|shut) [all] [the] doors", "(close|shut) all the doors"], "spaceship_general", "v_close_all_doors", "Doors closed"),
-            new("doorstoggle", "toggle doors", ["toggle [all] [the] doors"], "spaceship_general", "v_toggle_all_doors", "Doors toggled"),
-            new("lockdoors", "lock doors", ["lock [all] [the] doors"], "spaceship_general", "v_lock_all_doors", "Doors locked"),
-            new("unlockdoors", "unlock doors", ["unlock [all] [the] doors"], "spaceship_general", "v_unlock_all_doors", "Doors unlocked"),
-            new("doorlocks", "toggle door locks", ["toggle [all] [the] door locks"], "spaceship_general", "v_toggle_all_doorlocks", "Door locks toggled")),
+            new("opendoors", "open all doors", ["open [all] [the] doors", "open all the doors"], "seat_general", "v_open_all_doors", "Doors open"),
+            new("closedoors", "close all doors", ["(close|shut) [all] [the] doors", "(close|shut) all the doors"], "seat_general", "v_close_all_doors", "Doors closed"),
+            new("doorstoggle", "toggle doors", ["toggle [all] [the] doors"], "seat_general", "v_toggle_all_doors", "Doors toggled"),
+            new("lockdoors", "lock doors", ["lock [all] [the] doors"], "seat_general", "v_lock_all_doors", "Doors locked"),
+            new("unlockdoors", "unlock doors", ["unlock [all] [the] doors"], "seat_general", "v_unlock_all_doors", "Doors unlocked"),
+            new("doorlocks", "toggle door locks", ["toggle [all] [the] door locks"], "seat_general", "v_toggle_all_doorlocks", "Door locks toggled")),
 
         .. In("Scan",
             new("scanmode", "scan mode", [$"{Switch} (scan|scanning) mode", "switch to scanning"], "seat_general", "v_toggle_scan_mode", "Scan mode"),
@@ -751,7 +750,9 @@ public static class VoiceBinding
             var plan = Plan(command, catalogue, profile);
             if (!plan.NeedsKey && !plan.OnDefaultMouse) continue;
             if (!pool.MoveNext()) break;
-            spare.Add(Spare(command, pool.Current));
+            // Bound where this game keeps the action: a key written under the
+            // map it had in another version is a key the game never reads.
+            spare.Add(Spare(catalogue.Find(command.ActionMap, command.Action) is { } at ? command with { ActionMap = at.ActionMap } : command, pool.Current));
         }
         return spare;
     }

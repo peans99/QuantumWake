@@ -291,6 +291,7 @@ window.QwMfd = (() => {
      as the Controls page and the Stream Deck. Commands like any other, so
      setup can also put one on any button. The server resolves the key and
      presses it only while Star Citizen is the window in front. */
+  /* Written by tools/sync-commands.mjs from commands.json: change them there. */
   const gameActions = [
     ['spaceship_power/v_engineering_assignment_shields_increase', 'Power · shields up one pip', 'SHLD +', 'SH+', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM18 9l2-2 2 2'],
     ['spaceship_power/v_engineering_assignment_shields_decrease', 'Power · shields down one pip', 'SHLD −', 'SH−', 'M12 2.5 20 6v6c0 5-8 9.5-8 9.5S4 17 4 12V6zM18 17l2 2 2-2'],
@@ -317,7 +318,6 @@ window.QwMfd = (() => {
     ['spaceship_defensive/v_weapon_countermeasure_decoy_launch', 'Defence · launch decoys', 'DECOY', 'DCOY', 'M12 3v6M8 5l4 4 4-4M6 15a2 2 0 1 0 .1 0M12 18a2 2 0 1 0 .1 0M18 15a2 2 0 1 0 .1 0'],
     ['spaceship_defensive/v_weapon_countermeasure_noise_launch', 'Defence · deploy noise', 'NOISE', 'NOIS', 'M3 12h3l2-5 3 10 3-10 3 10 2-5h2'],
     ['spaceship_weapons/v_weapon_gimbals_state_toggle', 'Weapons · gimbals locked or free', 'GIMBAL', 'GMBL', 'M12 6.5a5.5 5.5 0 1 0 .1 0M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M12 11.2v1.6'],
-    // WEAPONS (1.3.14): the weapon group, and staggered fire, which the game reports.
     ['spaceship_weapons/v_weapon_preset_next', 'Weapons · next weapon group', 'GRP NEXT', 'GRP+', 'M4 7h10M4 12h10M4 17h10M17 9l3 3-3 3'],
     ['spaceship_weapons/v_weapon_preset_prev', 'Weapons · previous weapon group', 'GRP PREV', 'GRP-', 'M10 7h10M10 12h10M10 17h10M7 9l-3 3 3 3'],
     ['spaceship_weapons/v_weapon_staggered_fire_toggle', 'Weapons · staggered fire on or off', 'STAGGER', 'STGR', 'M4 8h5M7 12h5M10 16h5M15 8h5M17 12h3M19 16h1'],
@@ -327,12 +327,11 @@ window.QwMfd = (() => {
     ['spaceship_defensive/v_shield_raise_level_right', 'Shields · raise the right face', 'RIGHT', 'RGHT', 'M4 12h16M14 6l6 6-6 6'],
     ['spaceship_defensive/v_shield_raise_level_up', 'Shields · raise the top face', 'TOP', 'TOP', 'M4 20h16M12 16V4M6 10l6-6 6 6'],
     ['spaceship_defensive/v_shield_raise_level_down', 'Shields · raise the bottom face', 'BOTTOM', 'BTM', 'M4 4h16M12 8v12M6 14l6 6 6-6'],
-    ['spaceship_general/v_toggle_all_doors', 'Ship · open or close all doors', 'DOORS', 'DOOR', 'M4 22V3h16v19M9 22V7l11-4M13 14v3'],
-    // QUANTUM's own button (1.4.65): quantum mode, the step before the jump.
+    ['seat_general/v_toggle_all_doors', 'Ship · open or close all doors', 'DOORS', 'DOOR', 'M4 22V3h16v19M9 22V7l11-4M13 14v3'],
     ['spaceship_quantum/v_toggle_qdrive_engagement', 'Quantum · quantum mode on or off', 'QT MODE', 'QT', 'M4 10a2 2 0 1 0 .1 0M18.5 7.5a4.5 4.5 0 1 0 .1 0M18.5 10.5a1.5 1.5 0 1 0 .1 0M7 12h6.5M10.5 9l3 3-3 3'],
-    ['spaceship_general/v_toggle_all_doorlocks', 'Ship · lock or unlock all doors', 'LOCKS', 'LOCK', 'M4 10h16v12H4zM8 10V6a4 4 0 0 1 8 0v4'],
-    ['spaceship_general/v_open_all_doors', 'Ship · open all doors', 'OPEN', 'OPEN', 'M4 22V3h16v19M9 22V7l11-4'],
-    ['spaceship_general/v_close_all_doors', 'Ship · close all doors', 'CLOSE', 'CLSE', 'M4 22V3h16v19M8 12h8'],
+    ['seat_general/v_toggle_all_doorlocks', 'Ship · lock or unlock all doors', 'LOCKS', 'LOCK', 'M4 10h16v12H4zM8 10V6a4 4 0 0 1 8 0v4'],
+    ['seat_general/v_open_all_doors', 'Ship · open all doors', 'OPEN', 'OPEN', 'M4 22V3h16v19M9 22V7l11-4'],
+    ['seat_general/v_close_all_doors', 'Ship · close all doors', 'CLOSE', 'CLSE', 'M4 22V3h16v19M8 12h8'],
     ['spaceship_docking/v_dock_toggle_view', 'Ship · docking camera', 'DOCK CAM', 'DCAM', 'M3 7h5l2-3h5l2 3h4v14H3zM12 9a4 4 0 1 0 .1 0'],
     ['spaceship_target_hailing/v_target_hail', 'Ship · hail the target', 'HAIL', 'HAIL', 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6'],
     ['spaceship_movement/v_master_mode_cycle_long', 'Ship · cycle master mode (NAV / SCM)', 'MASTER', 'MSTR', 'M4 12a8 8 0 1 0 16 0M12 4v8'],
@@ -353,6 +352,14 @@ window.QwMfd = (() => {
     ['spaceship_power/v_power_set_thrusters_off', 'Power · engines off', 'ENG OFF', 'ENOF', 'M7 3h10v10l-3 3h-4l-3-3zM5 5l14 14'],
     ['spaceship_defensive/v_shield_reset_level', 'Shields · balance the faces', 'BALANCE', 'BAL', 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4'],
   ];
+  // Actions the game has moved to another map, for a button saved before it did.
+  const movedActions = {
+    'game:spaceship_general/v_toggle_all_doors': 'game:seat_general/v_toggle_all_doors',
+    'game:spaceship_general/v_toggle_all_doorlocks': 'game:seat_general/v_toggle_all_doorlocks',
+    'game:spaceship_general/v_open_all_doors': 'game:seat_general/v_open_all_doors',
+    'game:spaceship_general/v_close_all_doors': 'game:seat_general/v_close_all_doors',
+  };
+  /* end of tools/sync-commands.mjs */
   for (const [action, label, caption, short, icon] of gameActions)
     commands.push({ id: 'game:' + action, label, caption, short, icon, game: action });
 
@@ -387,16 +394,16 @@ window.QwMfd = (() => {
       g('spaceship_weapons/v_weapon_gimbals_state_toggle'), 'weapons',
       // The ship's doors (1.3.20), boxed while open. The fourth button is
       // the way to WEAPONS, so LOCKS sits beside DOORS on that page instead.
-      g('spaceship_general/v_toggle_all_doors')],
+      g('seat_general/v_toggle_all_doors')],
     // The same three as POWER, where a pilot already finds them, then the
     // doors and their locks (1.3.20), boxed while open / locked.
     weapons: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
-      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('seat_general/v_toggle_all_doors'), g('seat_general/v_toggle_all_doorlocks')],
     // LOADOUT and MSL (1.3.60) are WEAPONS drawn on the ship, so they keep its buttons.
     missiles: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
-      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('seat_general/v_toggle_all_doors'), g('seat_general/v_toggle_all_doorlocks')],
     loadout: [g('spaceship_defensive/v_weapon_countermeasure_decoy_launch'), g('spaceship_defensive/v_weapon_countermeasure_noise_launch'),
-      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('spaceship_general/v_toggle_all_doors'), g('spaceship_general/v_toggle_all_doorlocks')],
+      g('spaceship_weapons/v_weapon_gimbals_state_toggle'), g('seat_general/v_toggle_all_doors'), g('seat_general/v_toggle_all_doorlocks')],
     // QUANTUM (1.4.65): quantum mode on and off, beside the jump it starts.
     quantum: [g('spaceship_quantum/v_toggle_qdrive_engagement'), null, null, null, null],
     // Each face on the side it raises, front over back: left and right sit level.
@@ -438,7 +445,7 @@ window.QwMfd = (() => {
   /* calls: Callouts, retired in 1.3.68; Target shows each line on its strip as it is said. */
   const pageAlias = { land: 'fly', systems: 'power', body: 'fly', contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target' };
   const retired = id => !!pageAlias[id];
-  const commandAlias = { contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target', 'mission-contract': 'task', 'mission-list': 'act' };
+  const commandAlias = { ...movedActions, contract: 'task', list: 'act', charge: 'mine', server: 'status', calls: 'target', 'mission-contract': 'task', 'mission-list': 'act' };
   const contextualItems = screen => screen === 'map'
     ? ['nav', 'map-prev', 'map-next', 'map-pois', 'map-here']
     : screen === 'task'

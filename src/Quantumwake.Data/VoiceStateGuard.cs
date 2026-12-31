@@ -15,29 +15,21 @@ public enum GuardState
 
 /// <summary>A command whose result the telemetry stream can see.</summary>
 /// <param name="What">What is checked, for the page: "the gear".</param>
-/// <param name="Path">The telemetry value that shows it.</param>
-/// <param name="Already">Values that mean it is already as asked, moving there included.</param>
-/// <param name="Opposite">Values that mean it is the other way.</param>
-/// <param name="ToggleMap">The action map of the toggle that flips it either way.</param>
-/// <param name="Toggle">The toggle action, used when the command's own action has no key.</param>
+/// <param name="State">The command's own action in the shared table: the value that shows it, and which way it asks.</param>
 /// <param name="AlreadyLine">The Log page's line when nothing is pressed.</param>
 /// <param name="OppositeLine">How the Log page explains pressing the toggle.</param>
-/// <param name="OnOff">
-/// The value is a bool, read as "ON" or "OFF". proto3 leaves a false out, so
-/// it counts as OFF only when the message holding it arrived (1.2.79).
-/// </param>
-public sealed record StateGuard(
-    string What,
-    string Path,
-    IReadOnlySet<string> Already,
-    IReadOnlySet<string> Opposite,
-    string ToggleMap,
-    string Toggle,
-    string AlreadyLine,
-    string OppositeLine,
-    bool OnOff = false);
+public sealed record StateGuard(string What, ActionState State, string AlreadyLine, string OppositeLine)
+{
+    private readonly string[] _toggle = ActionStates.Toggle(State).Action.Split('/');
 
-public sealed record GuardCheck(GuardState State, StateGuard? Guard, string? Value);
+    /// <summary>The action map of the toggle that flips it either way.</summary>
+    public string ToggleMap => _toggle[0];
+
+    /// <summary>The toggle action, used when the command's own action has no key.</summary>
+    public string Toggle => _toggle[1];
+}
+
+public sealed record GuardCheck(GuardState State, StateGuard? Guard);
 
 /// <summary>What to do with a heard command once the game's state is known.</summary>
 /// <param name="Plan">The keys to press, or null when nothing should be.</param>
@@ -81,41 +73,35 @@ public sealed record GuardedPlan(GuardCheck Check, KeyPlan? Plan, string Via);
 /// </remarks>
 public static class VoiceStateGuards
 {
-    public const string GearPath = "vehicle.state.flight.state.gear";
-    public const string ShieldPath = "vehicle.state.power.shield_generators";
-
-    private static readonly HashSet<string> GearDown = ["DEPLOYED", "DEPLOYING"];
-    private static readonly HashSet<string> GearUp = ["RETRACTED", "RETRACTING"];
-    // Above ById on purpose: static fields start in the order they are written.
-    private static readonly HashSet<string> On = ["ON"];
-    private static readonly HashSet<string> Off = ["OFF"];
+    public const string GearPath = ActionStates.Gear;
+    public const string ShieldPath = ActionStates.Shields;
 
     public static readonly IReadOnlyDictionary<string, StateGuard> ById = new Dictionary<string, StateGuard>
     {
-        ["geardown"] = new("the gear", GearPath, GearDown, GearUp, "spaceship_movement", "v_toggle_landing_system",
-            "The gear is already down", "the gear was up"),
-        ["gearup"] = new("the gear", GearPath, GearUp, GearDown, "spaceship_movement", "v_toggle_landing_system",
-            "The gear is already up", "the gear was down"),
+        ["geardown"] = Guard("spaceship_movement/v_deploy_landing_system", "The gear is already down", "the gear was up"),
+        ["gearup"] = Guard("spaceship_movement/v_retract_landing_system", "The gear is already up", "the gear was down"),
         // 1.2.79, not yet seen changing: shield_generators read true in a Hull
         // B with its shields up, and is taken at its name. If it turns out to
         // mean something else, the cost is bounded - see the remarks above.
-        ["shieldson"] = new("the shields", ShieldPath, On, Off, "spaceship_power", "v_power_toggle_shields",
-            "The shields are already on", "the shields were off", OnOff: true),
-        ["shieldsoff"] = new("the shields", ShieldPath, Off, On, "spaceship_power", "v_power_toggle_shields",
-            "The shields are already off", "the shields were on", OnOff: true),
+        ["shieldson"] = Guard("spaceship_power/v_power_set_shields_on", "The shields are already on", "the shields were off"),
+        ["shieldsoff"] = Guard("spaceship_power/v_power_set_shields_off", "The shields are already off", "the shields were on"),
     };
+
+    private static StateGuard Guard(string action, string already, string opposite)
+    {
+        var state = ActionStates.Find(action)!;
+        return new StateGuard("the " + state.What, state, already, opposite);
+    }
 
     /// <param name="frame">The newest frame if it is still current, else null.</param>
     public static GuardCheck Check(VoiceCommand command, TelemetryFrame? frame)
     {
         if (!ById.TryGetValue(command.Id, out var guard))
-            return new GuardCheck(GuardState.Unknown, null, null);
-        var value = guard.OnOff ? OnOffValue(frame, guard.Path) : frame?.Text(guard.Path);
-        var state = value is null ? GuardState.Unknown
-            : guard.Already.Contains(value) ? GuardState.Already
-            : guard.Opposite.Contains(value) ? GuardState.Opposite
-            : GuardState.Unknown;
-        return new GuardCheck(state, guard, value);
+            return new GuardCheck(GuardState.Unknown, null);
+        // Moving counts as arriving, which is what Heading says.
+        var state = guard.State.Heading(frame) is not { } on ? GuardState.Unknown
+            : on == guard.State.Asks ? GuardState.Already : GuardState.Opposite;
+        return new GuardCheck(state, guard);
     }
 
     /// <summary>
@@ -134,12 +120,6 @@ public static class VoiceStateGuards
         if (!own.CanPress && check.State == GuardState.Opposite && planFor(ViaToggle(command, check.Guard!)) is { CanPress: true } toggle)
             return new GuardedPlan(check, toggle, $", the toggle, because telemetry showed {check.Guard!.OppositeLine}");
         return new GuardedPlan(check, own, "");
-    }
-
-    private static string? OnOffValue(TelemetryFrame? frame, string path)
-    {
-        var parent = path[..path.LastIndexOf('.')];
-        return frame is not null && frame.Sections.Contains(parent) ? (frame.Bool(path) ? "ON" : "OFF") : null;
     }
 
     /// <summary>The same command, pressing its guard's toggle instead of its own action.</summary>

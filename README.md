@@ -450,8 +450,10 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.79
+### 1.4.80
 
+- **Door keys are bound where 5.0 looks for them.** Voice, the MFD and Keyboard & mouse offered to bind the door commands under the map the game used before 5.0. They now use the seat map, as the Stream Deck already did. Keys built with the old names still light and still press.
+- **A Stream Deck key you placed by hand follows your bindings too,** and is run through the game where the game can run it, like the keys the app builds.
 - **Change a binding in Star Citizen and your Stream Deck follows it.** A deck key used to press the key its profile was built with; the app now looks the binding up as it is at the moment you press. No need to build the profile again.
 - **Quantum Wake now presses the Stream Deck's keys, so keep it running.** With the updated plugin (1.2.13.0, from *Open in Stream Deck*) a key the game does not run itself is pressed by the app, not by the plugin. With the app closed the key shows APP CLOSED and presses nothing; the older plugin pressed its own keys then. A key that cannot be pressed says why: app closed, game not in front, or no key bound. Old profiles keep working, and the older plugin keeps working with this version of the app.
 - **Held keys stay down exactly as long as your finger,** and are let go after a second and a half if the plugin stops answering.

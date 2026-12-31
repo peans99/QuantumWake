@@ -143,8 +143,10 @@ public class MfdPowerTests
         Assert.Equal("game:" + Decoy, e.Evaluate("QwMfd.resolveCommand('side-1', 'power')").AsString());
         Assert.True(e.Evaluate("QwMfd.resolveCommand('side-1', 'nav') === null").AsBoolean());
         // DOORS on POWER's last left button (1.3.20); LOCKS beside it on WEAPONS.
-        Assert.Equal("game:spaceship_general/v_toggle_all_doors", e.Evaluate("QwMfd.resolveCommand('side-5', 'power')").AsString());
-        Assert.Equal("game:spaceship_general/v_toggle_all_doorlocks", e.Evaluate("QwMfd.resolveCommand('side-5', 'weapons')").AsString());
+        Assert.Equal("game:seat_general/v_toggle_all_doors", e.Evaluate("QwMfd.resolveCommand('side-5', 'power')").AsString());
+        Assert.Equal("game:seat_general/v_toggle_all_doorlocks", e.Evaluate("QwMfd.resolveCommand('side-5', 'weapons')").AsString());
+        // A button saved before 5.0 moved the doors still opens them.
+        Assert.Equal("game:seat_general/v_open_all_doors", e.Evaluate("QwMfd.buttons({ 7: 'game:spaceship_general/v_open_all_doors' })[7]").AsString());
         // Where a page has no switch, the right column's third and fifth are
         // Done and More, which is what 8 and 10 always were.
         Assert.Equal("confirm", e.Evaluate("QwMfd.resolveCommand('right-3', 'act')").AsString());

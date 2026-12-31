@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Every game action the app presses; see CommandCatalogue. -->
+    <EmbeddedResource Include="Controls\commands.json" LogicalName="commands.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
   </ItemGroup>
 

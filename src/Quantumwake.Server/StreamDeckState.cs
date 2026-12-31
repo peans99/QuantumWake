@@ -1,3 +1,4 @@
+using Quantumwake.Core.Controls;
 using Quantumwake.Core.Telemetry;
 
 namespace Quantumwake.Server;
@@ -23,88 +24,20 @@ namespace Quantumwake.Server;
 /// <para>
 /// proto3 leaves a false out, so a value missing from a message that did
 /// arrive is "off"; a value missing because its message is missing is unknown.
-/// That is why each entry names the section that has to be there.
+/// That is why each entry of <see cref="ActionStates"/> names the section that has to be there.
 /// </para>
 /// </remarks>
 public static class StreamDeckState
 {
-    private sealed record Light(string Section, Func<TelemetryFrame, string?> Read);
-
-    private static string? Deployment(TelemetryFrame f, string path) => f.Text(path) switch
-    {
-        "DEPLOYED" => "on",
-        "RETRACTED" => "off",
-        "DEPLOYING" or "RETRACTING" => "moving",
-        _ => null,
-    };
-
-    private static string OnOff(bool on) => on ? "on" : "off";
-
-    private const string Flight = "vehicle.state.flight";
     private const string Power = "vehicle.state.power";
 
-    private static readonly Light Gear = new(Flight, f => Deployment(f, "vehicle.state.flight.state.gear"));
-    private static readonly Light PowerPlant = new(Power, f => OnOff(f.Bool("vehicle.state.power.powerplants")));
-
-    // Declared before the table: a static field below it is still null there.
-    private const string Doors = "vehicle.state.doors";
-
-    /// <summary>UNSPECIFIED, the proto3 default left out, is unknown rather than either.</summary>
-    private static string? Either(TelemetryFrame f, string path, string on, string off) =>
-        f.Text(path) is { } value && value == on ? "on" : f.Text(path) == off ? "off" : null;
-
-    private static readonly Light DoorsOpen = new(Doors, f => Either(f, Doors + ".open_state", "OPENED", "CLOSED"));
-    private static readonly Light DoorsLocked = new(Doors, f => Either(f, Doors + ".lock_state", "LOCKED", "UNLOCKED"));
-    private static readonly IReadOnlyDictionary<string, Light> Lights = new Dictionary<string, Light>(StringComparer.Ordinal)
-    {
-        ["spaceship_movement/v_toggle_landing_system"] = Gear,
-        ["spaceship_movement/v_deploy_landing_system"] = Gear,
-        ["spaceship_movement/v_retract_landing_system"] = Gear,
-        ["spaceship_movement/v_vtol_toggle"] = new(Flight, f => Deployment(f, "vehicle.state.flight.state.vtol")),
-        // "Decouple" lit means decoupled: the key's own word, not the IFCS mode's.
-        ["spaceship_movement/v_ifcs_vector_decoupling_toggle"] = new("vehicle.state.flight.settings",
-            f => OnOff(!f.Bool("vehicle.state.flight.settings.ifcs_coupled.active"))),
-        ["lights_controller/v_lights"] = new("vehicle.state", f => OnOff(f.Bool("vehicle.state.lights_enabled"))),
-        ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.gimbals_locked"))),
-        ["spaceship_weapons/v_weapon_staggered_fire_toggle"] = new("weapons.settings", f => OnOff(f.Bool("weapons.settings.staggered_fire"))),
-        ["spaceship_power/v_power_toggle"] = PowerPlant,
-        ["spaceship_power/v_power_toggle_thrusters"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.engines"))),
-        ["spaceship_power/v_power_toggle_shields"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.shield_generators"))),
-        ["spaceship_power/v_power_toggle_weapons"] = new(Power, f => OnOff(f.Bool("vehicle.state.power.weapons"))),
-        ["seat_general/v_light_amplification_toggle"] = new("vehicle.state.flight.settings",
-            f => OnOff(f.Bool("vehicle.state.flight.settings.flight_light_amplification"))),
-        // The flight assists (1.2.83), for the MFD's FLIGHT page and the deck.
-        // Each is an {enabled, active} pair; enabled is read as the pilot's
-        // switch. A Hull B on 4.10.3 sent proximity assist enabled with no
-        // active at all, sitting on a pad, and G-safe carries its own "disabled
-        // by boost" flag - both say active is the assist acting at that moment,
-        // which a switch's lamp should not follow.
-        ["spaceship_movement/v_ifcs_toggle_gforce_safety"] = Assist("ifcs_g_safe"),
-        ["spaceship_movement/v_ifcs_toggle_esp"] = Assist("ifcs_esp"),
-        ["spaceship_movement/v_ifcs_speed_limiter_toggle"] = Assist("ifcs_speed_limiter"),
-        ["spaceship_movement/v_ifcs_proximity_assist_toggle"] = Assist("ifcs_proximity_assist"),
-        // The doors (1.2.117): lit when they stand open, and the lock keys
-        // when locked. One state for the whole ship, as the stream sends it;
-        // not yet seen changing in a real stream, so taken at the field names.
-        ["spaceship_general/v_toggle_all_doors"] = DoorsOpen,
-        ["spaceship_general/v_open_all_doors"] = DoorsOpen,
-        ["spaceship_general/v_close_all_doors"] = DoorsOpen,
-        ["spaceship_general/v_toggle_all_doorlocks"] = DoorsLocked,
-        ["spaceship_general/v_lock_all_doors"] = DoorsLocked,
-        ["spaceship_general/v_unlock_all_doors"] = DoorsLocked,
-        // Where the game keeps them now (1.3.64): the same six moved to
-        // seat_general, and a key is lit by the action it was matched to.
-        ["seat_general/v_toggle_all_doors"] = DoorsOpen,
-        ["seat_general/v_open_all_doors"] = DoorsOpen,
-        ["seat_general/v_close_all_doors"] = DoorsOpen,
-        ["seat_general/v_toggle_all_doorlocks"] = DoorsLocked,
-        ["seat_general/v_lock_all_doors"] = DoorsLocked,
-        ["seat_general/v_unlock_all_doors"] = DoorsLocked,
-    };
-
-
-    private static Light Assist(string name) => new("vehicle.state.flight.settings",
-        f => OnOff(f.Bool($"vehicle.state.flight.settings.{name}.enabled")));
+    /// <summary>
+    /// The shared table by action id, under the id a key may still carry from
+    /// before the game moved its action as well: decks built then are still on desks.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, ActionState> Lights = ActionStates.All.Where(a => a.Lamp)
+        .SelectMany(a => (CommandCatalogue.Find(a.Action)?.OldIds ?? []).Prepend(a.Action).Select(id => (id, a)))
+        .ToDictionary(p => p.id, p => p.a, StringComparer.Ordinal);
 
     /// <summary>A figure a key shows (1.2.82), and whether it is low.</summary>
     public sealed record KeyValue(string Text, bool Warn);
@@ -182,7 +115,7 @@ public static class StreamDeckState
         if (frame is null)
             return lit;
         foreach (var (action, light) in Lights)
-            if (frame.Sections.Contains(light.Section) && light.Read(frame) is { } state)
+            if (light.Read(frame) is { } state)
                 lit[action] = state;
         return lit;
     }

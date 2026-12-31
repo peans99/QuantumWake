@@ -579,7 +579,7 @@ commands are, and only while Star Citizen is the window in front. Toggles on
 purpose: 4.10.3 takes no commands over telemetry, only keys, and the explicit
 on and off actions have no key by default. The box shows which way a press
 will go before it is made. Which state lights a legend is read on the server
-by the same table as the Stream Deck's lamps (`StreamDeckState`), and sent as
+by the same table as the Stream Deck's lamps (`ActionStates`), and sent as
 `lit` with `/api/telemetry`, so the frame and the deck cannot disagree. The
 flight assists are read from `enabled`, not `active`: a Hull B on a pad sent
 proximity assist enabled with no active, and G-safe carries its own "disabled

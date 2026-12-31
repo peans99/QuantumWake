@@ -183,7 +183,8 @@ refusals could be reached. `GameSdk` (src/Quantumwake.LogSim/GameSdk.cs)
 now plays the game's side of both calls.
 
 - **The list** is every action the bench can show the effect of
-  (`BenchPresses.Modelled`, 28 with the stand-in's own), each offered unless
+  (`BenchPresses.Modelled`, from the same `ActionStates` table the lamps are
+  read from; 30 with the stand-in's own), each offered unless
   unticked on the page. Taking one off is how the app is seen getting
   UNKNOWN_ACTION and reading the list again. The names are our own presets',
   never the game's list.

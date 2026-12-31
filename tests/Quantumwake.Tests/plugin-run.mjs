@@ -106,8 +106,17 @@ await check("a key placed by hand sends its own key to the app the others use", 
   await key(boost);
   const k = await key({});
   await k.down(); await k.up();
-  assert.equal(asked[0].action, undefined);
+  assert.equal(asked[0].action, "spaceship_general/v_flightready");
   assert.equal(asked[0].key, "ralt+r");
+  assert.equal(asked[0].press, asked[1].press);
+
+  // A key typed into it, or a profile from before keys carried their action:
+  // every key of those is Flight Ready by name and something else by key.
+  asked.length = 0;
+  const old = await key({ command: "flight_ready", keyOverride: "n" });
+  await old.down(); await old.up();
+  assert.equal(asked[0].action, undefined);
+  assert.equal(asked[0].key, "n");
 });
 
 await check("a blank key on a built one is not the placeholder's", async () => {

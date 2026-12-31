@@ -22,14 +22,17 @@
   }
 
   /** The finger went down. `key` goes along for what the action cannot say: the wheel's
-      direction, and a key with no action. The app finds the pilot's key itself. */
+      direction, and a key with no action. The app finds the pilot's key itself. A key
+      placed by hand has its command's action, unless the pilot typed a key into it - which
+      is also what a profile from before 1.3.54 looks like, all of it Flight Ready by name. */
   function down(press, settings, r, globals = {}) {
-    const action = typeof settings?.action === "string" ? settings.action : undefined;
     const written = (settings?.keyOverride || "").trim();
+    const built = typeof settings?.action === "string" ? settings.action : undefined;
+    const action = built ?? (written ? undefined : r.cmd?.action);
     return {
       press, action, holdMs: r.hold, tap: r.tap,
       // With an action, a blank key means it has none: r.key would be the placeholder command's.
-      key: (action ? written : r.key) || undefined,
+      key: (built ? written : r.key) || undefined,
       own: (!!settings?.ownKey && !!written) || undefined,
       typed: globals.layout === "typed" || undefined,
     };

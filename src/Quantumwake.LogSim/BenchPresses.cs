@@ -1,3 +1,5 @@
+using Quantumwake.Core.Telemetry;
+
 namespace Quantumwake.LogSim;
 
 /// <summary>A key press the app sent the bench, standing in for the game (1.2.108).</summary>
@@ -13,7 +15,7 @@ public sealed record BenchPress(string? Action, IReadOnlyList<string>? Keys, str
 /// <remarks>
 /// <para>
 /// Only the actions the app can see the result of in the stream are moved -
-/// the same list <c>StreamDeckState</c> lights a lamp from, plus the two
+/// <see cref="ActionStates"/>, which lights the lamps and is read backwards here, plus the two
 /// countermeasure counts. Anything else is recorded as pressed, with no effect,
 /// which is what a press of, say, Request Landing would look like in the
 /// stream too.
@@ -29,52 +31,18 @@ public sealed class BenchPresses(TelemetryMock mock)
 {
     public static readonly TimeSpan Travel = TimeSpan.FromSeconds(2);
 
-    private const string Flight = "vehicle.state.flight.", Settings = Flight + "settings.";
-    private const string Gear = Flight + "state.gear", Vtol = Flight + "state.vtol";
-    private const string DoorsOpen = "vehicle.state.doors.open_state", DoorsLock = "vehicle.state.doors.lock_state";
+    private const string PowerToggle = "spaceship_power/v_power_toggle";
+    private const string Decoy = "spaceship_defensive/v_weapon_countermeasure_decoy_launch", Noise = "spaceship_defensive/v_weapon_countermeasure_noise_launch";
 
     private static readonly string[] PowerSystems =
         ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters"];
-
-    private static readonly Dictionary<string, string> Switches = new(StringComparer.Ordinal)
-    {
-        ["lights_controller/v_lights"] = "vehicle.state.lights_enabled",
-        ["spaceship_weapons/v_weapon_gimbals_state_toggle"] = "weapons.settings.gimbals_locked",
-        ["spaceship_weapons/v_weapon_staggered_fire_toggle"] = "weapons.settings.staggered_fire",
-        ["spaceship_power/v_power_toggle_thrusters"] = "vehicle.state.power.engines",
-        ["spaceship_power/v_power_toggle_shields"] = "vehicle.state.power.shield_generators",
-        ["spaceship_power/v_power_toggle_weapons"] = "vehicle.state.power.weapons",
-        ["seat_general/v_light_amplification_toggle"] = Settings + "flight_light_amplification",
-        ["spaceship_movement/v_ifcs_toggle_gforce_safety"] = Settings + "ifcs_g_safe.enabled",
-        ["spaceship_movement/v_ifcs_toggle_esp"] = Settings + "ifcs_esp.enabled",
-        ["spaceship_movement/v_ifcs_speed_limiter_toggle"] = Settings + "ifcs_speed_limiter.enabled",
-        ["spaceship_movement/v_ifcs_proximity_assist_toggle"] = Settings + "ifcs_proximity_assist.enabled",
-        ["spaceship_movement/v_ifcs_vector_decoupling_toggle"] = Settings + "ifcs_coupled.active",
-    };
 
     /// <summary>
     /// Every action whose effect the bench shows, as category/name: what the
     /// bench's game offers through its action calls (1.3.57), so a press that
     /// goes through the game moves the ship as a key press does.
     /// </summary>
-    public static IEnumerable<string> Modelled => Handled.Concat(Switches.Keys);
-
-    private static readonly string[] Handled =
-    [
-        "spaceship_movement/v_toggle_landing_system",
-        "spaceship_movement/v_deploy_landing_system",
-        "spaceship_movement/v_retract_landing_system",
-        "spaceship_movement/v_vtol_toggle",
-        "spaceship_power/v_power_toggle",
-        "spaceship_defensive/v_weapon_countermeasure_decoy_launch",
-        "spaceship_defensive/v_weapon_countermeasure_noise_launch",
-        "spaceship_general/v_toggle_all_doors",
-        "spaceship_general/v_open_all_doors",
-        "spaceship_general/v_close_all_doors",
-        "spaceship_general/v_toggle_all_doorlocks",
-        "spaceship_general/v_lock_all_doors",
-        "spaceship_general/v_unlock_all_doors",
-    ];
+    public static IEnumerable<string> Modelled => ActionStates.All.Select(a => a.Action).Append(Decoy).Append(Noise);
 
     private readonly Lock _gate = new();
     private readonly List<Seen> _recent = [];
@@ -118,45 +86,27 @@ public sealed class BenchPresses(TelemetryMock mock)
         if (!now.ContainsKey("vehicle.state.class_name"))
             return "not in a ship: the game would ignore it";
 
-        switch (action)
+        // The master switch takes every system with it, not only the one its lamp reads.
+        if (action == PowerToggle)
         {
-            case "spaceship_movement/v_toggle_landing_system":
-                return Move(Gear, Deployed(now, Gear) ? "RETRACT" : "DEPLOY", "gear");
-            case "spaceship_movement/v_deploy_landing_system":
-                return Move(Gear, "DEPLOY", "gear");
-            case "spaceship_movement/v_retract_landing_system":
-                return Move(Gear, "RETRACT", "gear");
-            case "spaceship_movement/v_vtol_toggle":
-                return Move(Vtol, Deployed(now, Vtol) ? "RETRACT" : "DEPLOY", "VTOL");
-            case "spaceship_power/v_power_toggle":
-            {
-                var on = !Bool(now, "vehicle.state.power.powerplants");
-                mock.Hold(PowerSystems.ToDictionary(s => "vehicle.state.power." + s, _ => (object)on));
-                return on ? "ship powered on" : "ship powered off";
-            }
-            case "spaceship_defensive/v_weapon_countermeasure_decoy_launch":
-                return Launch(now, "DECOY");
-            case "spaceship_defensive/v_weapon_countermeasure_noise_launch":
-                return Launch(now, "NOISE");
-            case "spaceship_general/v_toggle_all_doors":
-                return Put(DoorsOpen, Is(now, DoorsOpen, "OPENED") ? "CLOSED" : "OPENED", "doors");
-            case "spaceship_general/v_open_all_doors":
-                return Put(DoorsOpen, "OPENED", "doors");
-            case "spaceship_general/v_close_all_doors":
-                return Put(DoorsOpen, "CLOSED", "doors");
-            case "spaceship_general/v_toggle_all_doorlocks":
-                return Put(DoorsLock, Is(now, DoorsLock, "LOCKED") ? "UNLOCKED" : "LOCKED", "doors");
-            case "spaceship_general/v_lock_all_doors":
-                return Put(DoorsLock, "LOCKED", "doors");
-            case "spaceship_general/v_unlock_all_doors":
-                return Put(DoorsLock, "UNLOCKED", "doors");
+            var on = !Bool(now, "vehicle.state.power.powerplants");
+            mock.Hold(PowerSystems.ToDictionary(s => "vehicle.state.power." + s, _ => (object)on));
+            return on ? "ship powered on" : "ship powered off";
         }
-
-        if (!Switches.TryGetValue(action, out var path))
+        if (action is Decoy or Noise) return Launch(now, action == Decoy ? "DECOY" : "NOISE");
+        if (ActionStates.Find(action) is not { } state)
             return "pressed; the bench does not model this action";
-        var value = !Bool(now, path);
-        mock.Hold(new Dictionary<string, object> { [path] = value });
-        return $"{path} → {(value ? "true" : "false")}";
+        switch (state.Kind)
+        {
+            case StateKind.Travel:
+                return Move(state.Path, state.Asks ?? !Deployed(now, state.Path) ? "DEPLOY" : "RETRACT", state.What);
+            case StateKind.Pair:
+                return Put(state.Path, state.Asks ?? !Is(now, state.Path, state.On) ? state.On : state.Off, state.What);
+            default:
+                var value = state.Asks is { } asked ? asked != state.Inverted : !Bool(now, state.Path);
+                mock.Hold(new Dictionary<string, object> { [state.Path] = value });
+                return $"{state.Path} → {(value ? "true" : "false")}";
+        }
     }
 
     private static bool Bool(IReadOnlyDictionary<string, object> now, string path) => now.TryGetValue(path, out var v) && v is true;

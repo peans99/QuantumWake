@@ -30,42 +30,12 @@ namespace Quantumwake.Server;
 public static class AppKeys
 {
     /// <summary>
-    /// The game actions the MFD's FLIGHT, POWER, SHIELDS, WEAPONS and QUANTUM pages press. The pages are
-    /// defined in <c>web/mfd-core.js</c>, which the dashboard does not load;
-    /// a test holds this list to that file.
+    /// The game actions the MFD's pages press, and the page of each. The pages
+    /// themselves are laid out in <c>web/mfd-core.js</c>, which the server does
+    /// not read; a test holds the catalogue's pages to that file.
     /// </summary>
     public static readonly IReadOnlyList<(string Id, string Page)> MfdActions =
-    [
-        ("spaceship_movement/v_toggle_landing_system", "FLIGHT"),
-        ("spaceship_movement/v_vtol_toggle", "FLIGHT"),
-        ("lights_controller/v_lights", "FLIGHT"),
-        ("spaceship_movement/v_ifcs_vector_decoupling_toggle", "FLIGHT"),
-        ("spaceship_movement/v_ifcs_toggle_gforce_safety", "FLIGHT"),
-        ("spaceship_movement/v_ifcs_toggle_esp", "FLIGHT"),
-        ("spaceship_movement/v_ifcs_speed_limiter_toggle", "FLIGHT"),
-        ("spaceship_movement/v_ifcs_proximity_assist_toggle", "FLIGHT"),
-        ("seat_general/v_light_amplification_toggle", "FLIGHT"),
-        ("spaceship_power/v_power_toggle_thrusters", "POWER"),
-        ("spaceship_power/v_power_toggle_shields", "POWER"),
-        ("spaceship_power/v_power_toggle_weapons", "POWER"),
-        ("spaceship_general/v_flightready", "POWER"),
-        ("spaceship_defensive/v_weapon_countermeasure_decoy_launch", "POWER"),
-        ("spaceship_defensive/v_weapon_countermeasure_noise_launch", "POWER"),
-        ("spaceship_weapons/v_weapon_gimbals_state_toggle", "POWER"),
-        ("spaceship_weapons/v_weapon_preset_next", "WEAPONS"),
-        ("spaceship_weapons/v_weapon_preset_prev", "WEAPONS"),
-        ("spaceship_weapons/v_weapon_staggered_fire_toggle", "WEAPONS"),
-        ("spaceship_general/v_toggle_all_doors", "POWER"),
-        ("spaceship_general/v_toggle_all_doorlocks", "POWER"),
-        ("spaceship_defensive/v_shield_raise_level_forward", "SHIELDS"),
-        ("spaceship_defensive/v_shield_raise_level_back", "SHIELDS"),
-        ("spaceship_defensive/v_shield_raise_level_left", "SHIELDS"),
-        ("spaceship_defensive/v_shield_raise_level_right", "SHIELDS"),
-        ("spaceship_defensive/v_shield_raise_level_up", "SHIELDS"),
-        ("spaceship_defensive/v_shield_raise_level_down", "SHIELDS"),
-        ("spaceship_defensive/v_shield_reset_level", "SHIELDS"),
-        ("spaceship_quantum/v_toggle_qdrive_engagement", "QUANTUM"),
-    ];
+        [.. CommandCatalogue.All.Where(c => c.Mfd?.Page is not null).Select(c => (c.Id, c.Mfd!.Page!))];
 
     /// <summary>One thing in the app that presses an action: <c>voice</c>, <c>mfd</c> or <c>deck</c>, and how the page names it.</summary>
     public sealed record Use(string Kind, string Text);

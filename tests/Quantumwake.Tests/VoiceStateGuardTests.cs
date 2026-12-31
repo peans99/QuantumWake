@@ -169,7 +169,8 @@ public class VoiceStateGuardTests
         {
             Assert.NotNull(VoiceCommands.Find(id));
             Assert.NotNull(Game.Find(guard.ToggleMap, guard.Toggle));
-            Assert.Empty(guard.Already.Intersect(guard.Opposite));
+            Assert.Equal($"{VoiceCommands.Find(id)!.ActionMap}/{VoiceCommands.Find(id)!.Action}", guard.State.Action);
+            Assert.NotNull(guard.State.Asks);
         }
     }
 }

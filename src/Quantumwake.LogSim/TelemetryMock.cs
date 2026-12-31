@@ -68,7 +68,7 @@ public sealed class TelemetryMock : IAsyncDisposable
         new("v_toggle_landing_system", "spaceship_movement", false),
         new("v_vtol_toggle", "spaceship_movement", false),
         new("v_flightready", "spaceship_general", false),
-        new("v_toggle_all_doors", "spaceship_general", false),
+        new("v_toggle_all_doors", "seat_general", false),
         new("v_power_toggle", "spaceship_power", false),
         new("v_lights", "lights_controller", false),
         new("mobiglas", "spaceship_hud", false),
