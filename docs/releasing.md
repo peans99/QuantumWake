@@ -67,7 +67,7 @@ A release is tested as one thing, in the place it will be used.
 1. **Merge every outstanding branch** into one integration branch named for the
    build — `release/0.6.0`. Reviewing four branches separately and tagging their
    sum is how a release ships a combination nobody ran.
-2. **Check it out in `C:\Quantumwake`** and leave it there. The real folder,
+2. **Check it out in `D:\claude\Quantumwake`** and leave it there. The real folder,
    against the real install, for as long as it takes to trust it.
 3. **Run both suites green**: `dotnet test Quantumwake.slnx -c Release`. The
    pipeline runs them again, but finding it here costs a minute and finding it
