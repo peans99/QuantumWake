@@ -124,6 +124,8 @@ public static partial class McpTools
         ["find_missions"] = null,
         ["find_places"] = null,
         ["armoury"] = null,
+        ["blueprints"] = null,
+        ["blueprint_details"] = null,
         ["wikelo"] = null,
     };
 
@@ -151,7 +153,7 @@ public static partial class McpTools
 
         new("item_details", "Item details",
             "What an item is (type, size, grade, maker), where it is sold and for how much, and where it can be "
-            + "found in the game (loot). Takes a name or the catalogue id search returned.",
+            + "found in the game (loot). Takes a name or the catalogue id search returned. For crafting, see blueprints.",
             Schema(("item", Text("The item's name or catalogue id, e.g. 'JS-400' or 'POWR_AMRS_S02_JS400_SCItem'."), true)), false,
             ItemDetails),
 
@@ -917,6 +919,7 @@ public static partial class McpTools
 
     private static JsonObject Text(string description) => new() { ["type"] = "string", ["description"] = description };
     private static JsonObject Number(string description) => new() { ["type"] = "number", ["description"] = description };
+    private static JsonObject Flag(string description) => new() { ["type"] = "boolean", ["description"] = description };
     private static JsonObject Count(string description, int fallback) =>
         new() { ["type"] = "integer", ["description"] = description, ["minimum"] = 1, ["maximum"] = 25, ["default"] = fallback };
     private static JsonObject Choice(string description, params string[] values) =>

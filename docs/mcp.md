@@ -158,6 +158,20 @@ Added in 1.2.50, the rest of the pilot's own pages:
 | `refinery` | `/api/mining/refinery`, each order with whether it is due |
 | `deaths_and_medical` | `/api/casualties` |
 
+Added in 1.4.72, crafting:
+
+| Tool | From |
+| --- | --- |
+| `blueprints` | `/api/reference/blueprints` (1,720 on 5.0, 0.8 MB). Asked for nothing it answers with the categories, their kinds and counts; with a category or a filter, the blueprints under their categories, 25 a category and 60 an answer at most, `skip` for the next page |
+| `blueprint_details` | `/api/reference/blueprint`: recipe, craft time, shop price, and each pool with the contracts and events that pay it |
+
+The categories are the app's (`BlueprintCategory`), from the output's item
+type and sub-type. The game's own are the crafting bench's: 942 of the 1,720
+are one `FPSArmours`, and a cooler and a shield of one size share
+`VehicleComponentS1`. The game files name no contract or event for 887 of
+them, eight starting ones aside, so `waysToGet` 0 is said to mean "none named",
+not "cannot be had".
+
 Added in 1.2.51, behind a switch of its own that starts off:
 
 | Tool | From |
@@ -210,13 +224,13 @@ table, `McpTools.Areas`):
 | Sessions and history | `whats_happening`, `recent_sessions`, `logbook`, `deaths_and_medical` | visits and last visit on `find_places` (which then sorts by name, since visit order would tell what the field was cut to hide); "your logs" in `search` |
 | Money | `my_spending`, `my_ledger`, `my_earnings` | the week's earnings on `recent_sessions`; bought and sold lines in `logbook` |
 | Ships, gear and stashes | `my_ships`, `my_items`, `garage`, `garage_options`, `garage_builds`, `my_loadout` | `holding` on `item_details`; `flown` on `ship_details`; "have" and where on `wikelo`; loot in `logbook`; "your logs" in `search` |
-| Contracts, reputation and events | `my_contracts`, `my_reputation`, `events`, `refinery` | open contracts on `whats_happening`; taken and completed on `find_missions`; a blueprint held on `item_details` |
+| Contracts, reputation and events | `my_contracts`, `my_reputation`, `events`, `refinery` | open contracts on `whats_happening`; taken and completed on `find_missions`; a blueprint held on `item_details`, `blueprints` and `blueprint_details`, whose order and `holding` filter go too |
 | Plans and lists | `my_plans`, and every writing tool | "things you wrote" in `search`; a Wikelo trade's tracked list |
 | People you have played with | `my_crew` | the party on `whats_happening`; the `crew` handles on each `recent_sessions` row |
 
 The game's catalogue - `search`'s catalogue group, `item_details`,
 `ship_details`, `where_to_buy`, `trade_routes`, `trade_here`, `find_missions`,
-`find_places`, `armoury`, `wikelo` - is in no area: it is not the pilot's.
+`find_places`, `armoury`, `wikelo`, `blueprints`, `blueprint_details` - is in no area: it is not the pilot's.
 
 A closed area's tools leave the list and are refused at the call with the
 area's name, the same double check as writing. Writing needs Plans open as
@@ -277,7 +291,7 @@ wrote. Turning access off also turns changes and the crew list off, so a
 later yes to access is never silently a yes to writing or to other players'
 names.
 
-Under the connection lines, **Then try asking** (1.2.57) offers up to six
+Under the connection lines, **Then try asking** (1.2.57) offers up to seven
 questions with a Copy button each: a trade run, a fit, a debrief, where an
 item was left, where to buy one, and saving a route as a flight plan. Each
 names the tool that answers it (`MCP_TRY` in `app.js`) and is shown only

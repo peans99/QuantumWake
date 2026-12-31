@@ -2267,6 +2267,75 @@ public sealed class LogLibrary : IDisposable
         output.Contains(received, StringComparison.OrdinalIgnoreCase)
         || received.Contains(output, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Every recipe's output, from the install or else the download; empty with neither.</summary>
+    private IReadOnlyCollection<string> BlueprintOutputs() =>
+        GameCommodities.Blueprints.Count > 0
+            ? [.. GameCommodities.Blueprints.Select(b => b.Output)]
+            : [.. Community.Blueprints.Select(b => b.Output)];
+
+    /// <summary>The blueprints held, by recipe output: which receipt each came from.</summary>
+    public IReadOnlyDictionary<string, BlueprintReceipt> BlueprintsHeld()
+    {
+        var outputs = BlueprintOutputs();
+        var held = new Dictionary<string, BlueprintReceipt>(StringComparer.OrdinalIgnoreCase);
+        foreach (var receipt in Blueprints())
+            foreach (var output in BlueprintsNamed(receipt.Name, outputs))
+                held.TryAdd(output, receipt);
+        return held;
+    }
+
+    /// <summary>
+    /// The recipes one toast stands for (1.4.72). A toast that carries a whole
+    /// recipe name means that recipe, the longest if several fit; only one
+    /// that is shorter than any recipe is matched loosely.
+    /// </summary>
+    /// <remarks>
+    /// Plain containment was wrong three times in sixteen on one install:
+    /// "HeatSink" also held the INK shield, and "Antium Helmet Jet" and
+    /// "Antium Core Jet" the undyed pieces as well.
+    /// </remarks>
+    public static IReadOnlyList<string> BlueprintsNamed(string received, IReadOnlyCollection<string> outputs)
+    {
+        // A text mod dresses the toast: "<EM3>Antium Helmet Jet [H*]</EM3> [H*]".
+        var bare = System.Text.RegularExpressions.Regex.Replace(received, @"<[^>]*>|\[[^\]]*\]", " ").Trim();
+        if (bare.Length == 0) bare = received;
+
+        var within = outputs.Where(o => HasWords(bare, o.Trim())).ToList();
+        if (within.Count > 0)
+        {
+            var longest = within.Max(o => o.Trim().Length);
+            return [.. within.Where(o => o.Trim().Length == longest)];
+        }
+        return [.. outputs.Where(o => HasWords(o, bare))];
+    }
+
+    /// <summary>Whether the words appear in the text as words, not inside another one.</summary>
+    private static bool HasWords(string text, string words)
+    {
+        if (words.Length == 0) return false;
+        for (var at = text.IndexOf(words, StringComparison.OrdinalIgnoreCase); at >= 0;
+             at = text.IndexOf(words, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            var end = at + words.Length;
+            if ((at == 0 || !char.IsLetterOrDigit(text[at - 1])) && (end == text.Length || !char.IsLetterOrDigit(text[end])))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a toast stands for this recipe, by the catalogue when there is one to ask.</summary>
+    private static bool ToastNames(string received, string output, IReadOnlyCollection<string> outputs) =>
+        outputs.Contains(output, StringComparer.OrdinalIgnoreCase)
+            ? BlueprintsNamed(received, outputs).Contains(output, StringComparer.OrdinalIgnoreCase)
+            : BlueprintIs(output, received);
+
+    /// <summary>The receipt that says this recipe is held, or null.</summary>
+    public BlueprintReceipt? BlueprintReceived(string output)
+    {
+        var outputs = BlueprintOutputs();
+        return Blueprints().FirstOrDefault(r => ToastNames(r.Name, output, outputs));
+    }
+
     /// <summary>
     /// The pilot says they do, or do not, hold the blueprint for one recipe.
     /// </summary>
@@ -2283,11 +2352,12 @@ public sealed class LogLibrary : IDisposable
     public void SetBlueprintOwned(string output, bool owned, DateTimeOffset at)
     {
         var claims = _store.BlueprintClaims();
-        var toasts = ReceivedBlueprints().Where(r => BlueprintIs(output, r.Name)).ToList();
+        var outputs = BlueprintOutputs();
+        var toasts = ReceivedBlueprints().Where(r => ToastNames(r.Name, output, outputs)).ToList();
 
         if (owned)
         {
-            foreach (var claim in claims.Where(c => !c.Owned && BlueprintIs(output, c.Name)))
+            foreach (var claim in claims.Where(c => !c.Owned && ToastNames(c.Name, output, outputs)))
                 _store.ClearBlueprintClaim(claim.Name);
 
             if (toasts.Count == 0)
@@ -2296,7 +2366,7 @@ public sealed class LogLibrary : IDisposable
             return;
         }
 
-        foreach (var claim in claims.Where(c => c.Owned && BlueprintIs(output, c.Name)))
+        foreach (var claim in claims.Where(c => c.Owned && ToastNames(c.Name, output, outputs)))
             _store.ClearBlueprintClaim(claim.Name);
 
         foreach (var toast in toasts)

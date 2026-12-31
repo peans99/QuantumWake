@@ -252,6 +252,7 @@ public static partial class ServerHost
         builder.Services.AddSingleton<TelemetryActionService>();
         builder.Services.AddSingleton<GameRoute>();
         builder.Services.AddHostedService<GameListWatch>();
+        builder.Services.AddHostedService<MemoryTidy>();
         builder.Services.AddSingleton<StreamDeckLive>();
         builder.Services.AddHostedService<TelemetryCalloutService>();
         builder.Services.AddSingleton<TelemetryWalletStore>();
@@ -2673,8 +2674,8 @@ public static partial class ServerHost
         {
             // The toast names a blueprint loosely ("Defiant"), the catalogue
             // names its output fully ("Defiant Ballistic Repeater"), so the
-            // join is a contains either way round rather than an equality.
-            var received = lib.Blueprints();
+            // join is by name rather than an equality: BlueprintsNamed.
+            var held = lib.BlueprintsHeld();
 
             // Said apart on the page, because "the log saw you get it" and "you
             // said you have it" are different kinds of knowing.
@@ -2684,10 +2685,12 @@ public static partial class ServerHost
             // blueprint is obtained, which is not in the game files this reads.
             if (lib.GameCommodities.Blueprints.Count > 0)
             {
+                var sources = lib.GameCommodities.Scenarios.BlueprintSources;
                 return lib.GameCommodities.Blueprints.Select(b =>
                 {
                     var facts = lib.GameCommodities.Item(b.OutputClass);
-                    var mine = received.FirstOrDefault(r => LogLibrary.BlueprintIs(b.Output, r.Name));
+                    var mine = held.GetValueOrDefault(b.Output);
+                    var shelf = BlueprintCategory.Of(facts?.Type, facts?.SubType, b.Output, b.OutputClass);
 
                     return (object)new
                     {
@@ -2695,6 +2698,13 @@ public static partial class ServerHost
                         outputClass = b.OutputClass,
                         Type = facts?.Type,
                         Grade = facts?.Grade ?? 0,
+                        Size = facts?.Size ?? 0,
+                        category = shelf.Key,
+                        part = shelf.Part,
+                        weight = shelf.Weight,
+                        // Contracts and event tiers known to pay one of its pools;
+                        // none on 5.0 for 887 of 1,720.
+                        ways = b.RewardPools.Sum(p => sources.TryGetValue(p, out var known) ? known.Count : 0),
                         b.Kind,
                         b.CraftSeconds,
                         // 5.0's ship fabricators: armour in 0.7 of the time.
@@ -2714,13 +2724,16 @@ public static partial class ServerHost
 
             return lib.Community.Blueprints.Select(b =>
             {
-                var mine = received.FirstOrDefault(r => LogLibrary.BlueprintIs(b.Output, r.Name));
+                var mine = held.GetValueOrDefault(b.Output);
+                var shelf = BlueprintCategory.Of(b.Type, null, b.Output, null);
 
                 return (object)new
                 {
                     b.Output,
                     b.Type,
                     b.Grade,
+                    category = shelf.Key,
+                    part = shelf.Part,
                     b.Kind,
                     b.CraftSeconds,
                     b.Materials,
@@ -2749,7 +2762,7 @@ public static partial class ServerHost
                 return Results.BadRequest(new { message = "Name the blueprint." });
 
             lib.SetBlueprintOwned(output, body.Owned, DateTimeOffset.UtcNow);
-            return Results.Ok(new { owned = lib.Blueprints().Any(r => LogLibrary.BlueprintIs(output, r.Name)) });
+            return Results.Ok(new { owned = lib.BlueprintReceived(output) is not null });
         });
 
         // The starmap's own paragraph about one place, for the map detail card.

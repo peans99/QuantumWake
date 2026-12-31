@@ -23,7 +23,10 @@
          in SVR::gc_heap::dynamic_heap_count_data_t::get_hc_change_freq_factors
          (gc.cpp, .NET 10.0.13), four times in about twenty-five starts on the
          Fedora test machine, never with this setting. -->
-    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <!-- Spelled ...Collection. It was ...Collector until 1.4.72, which MSBuild
+         ignores without a word, so the bare server ran the server collector
+         all along; the built runtimeconfig.json is where it shows. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
   </PropertyGroup>
 

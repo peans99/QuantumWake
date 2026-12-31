@@ -24210,6 +24210,7 @@ function renderMcp() {
 const MCP_TRY = [
   { ask: 'Plan a trade run for my ship with 100,000 aUEC.', tool: 'trade_routes' },
   { ask: 'What should I fit on my ship for bounty hunting?', tool: 'garage_options' },
+  { ask: 'Which ship component blueprints am I missing, and which contracts pay them?', tool: 'blueprints' },
   { ask: 'Debrief my last session.', tool: 'recent_sessions' },
   { ask: 'Where did I leave my medpens?', tool: 'my_items' },
   { ask: 'Where can I buy a MaxLift tractor beam?', tool: 'where_to_buy' },

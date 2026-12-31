@@ -50,10 +50,10 @@ public static partial class ServerHost
     /// <summary>
     /// The blueprint the logs say was given to you, by name. The toast names it
     /// loosely ("Defiant") and the recipe fully ("Defiant Ballistic Repeater"),
-    /// so the match is a contains either way round, as on the Crafting page.
+    /// so the match is <see cref="LogLibrary.BlueprintsNamed"/>, as on the Crafting page.
     /// </summary>
     static BlueprintReceipt? BlueprintReceived(LogLibrary lib, string output) =>
-        lib.Blueprints().FirstOrDefault(r => LogLibrary.BlueprintIs(output, r.Name));
+        lib.BlueprintReceived(output);
 
     /// <summary>One way to get a blueprint, the variants of one contract folded together.</summary>
     /// <param name="Mission">A contract way's first debug name, which opens its mission window; null for an event tier.</param>

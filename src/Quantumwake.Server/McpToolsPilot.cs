@@ -73,6 +73,27 @@ public static partial class McpTools
                    ("kind", Choice("Which part of the Armoury.", "weapons", "armour", "attachments", "melee", "throwables"), false),
                    ("limit", Count("How many, 1-25.", 10), false)), false, Armoury),
 
+        new("blueprints", "Crafting blueprints",
+            "Every crafting blueprint in the game, by category. Called with nothing it gives the categories: how many "
+            + "blueprints each has, of which kinds, and how many the pilot holds. With a category or any filter it lists the "
+            + "blueprints under their categories: size, materials, craft time, shop price and whether the pilot holds "
+            + "it. Use holding 'missing' for what they do not have, 'held' for what they do.",
+            Schema(("category", Choice("Only this category.", [.. Data.BlueprintCategory.All.Select(c => c.Key)]), false),
+                   ("kind", Text("Only this kind within a category, as the category list names them, e.g. 'Helmet', 'Cooler', 'Sniper rifle'; or 'Light', 'Medium', 'Heavy' armour."), false),
+                   ("query", Text("Words in the blueprint's name, e.g. 'Antium'."), false),
+                   ("material", Text("Only blueprints that use this material, e.g. 'Agricium'."), false),
+                   ("size", Number("Only this size, for ship weapons and components."), false),
+                   ("holding", Choice("Whether the pilot has it. The logs and the pilot's own marks say so; one received before the oldest log is not known.", "any", "held", "missing"), false),
+                   ("earnable", Flag("Only ones the game files show a contract or event paying out."), false),
+                   ("skip", Number("How many to pass over in each category, for the next page."), false),
+                   ("limit", Count("How many in each category, 1-25.", 10), false)), false, Blueprints),
+
+        new("blueprint_details", "Blueprint details",
+            "One blueprint: its recipe, craft time (and in a ship's fabricator), shop price of what it makes, whether the "
+            + "pilot holds it, and where it comes from: each contract or event that pays it, with the chance.",
+            Schema(("blueprint", Text("The name of what it makes or the id blueprints returned, e.g. 'JS-300'."), true)), false,
+            BlueprintDetails),
+
         new("my_contracts", "My contracts",
             "Contracts from the pilot's logs, newest first: name, contractor, type, system, outcome, steps done, "
             + "minutes and reputation, with totals by outcome. Filter by outcome, contractor, system or days.",
@@ -576,6 +597,163 @@ public static partial class McpTools
         if (copy["market"] is JsonObject market && market["shops"] is JsonArray shops)
             market["shops"] = Take(shops, 5);
         return copy;
+    }
+
+    // ---- blueprints ----
+
+    /// <summary>Rows across all categories in one answer: past this it is a table, not an answer.</summary>
+    private const int MostBlueprints = 60;
+
+    private static async Task<JsonNode> Blueprints(JsonElement a, McpApi api, CancellationToken t) =>
+        BlueprintsBy(await api.Get("/api/reference/blueprints", t) as JsonArray ?? [], a, api.Allows(Data.McpArea.Work));
+
+    /// <param name="yours">Whether what the pilot holds may be told.</param>
+    internal static JsonObject BlueprintsBy(JsonArray catalogue, JsonElement a, bool yours)
+    {
+        var category = Str(a, "category");
+        var kind = Str(a, "kind");
+        var query = Str(a, "query");
+        var material = Str(a, "material");
+        var size = Num(a, "size");
+        var holding = Str(a, "holding") is { } h && h != "any" ? h : null;
+        var earnable = a.ValueKind == JsonValueKind.Object && a.TryGetProperty("earnable", out var e) && e.ValueKind == JsonValueKind.True;
+        if (holding is not null && !yours)
+            throw new McpToolException("What the pilot holds is under 'Contracts, reputation and events', which is closed in Settings.");
+        if (category is not null && Data.BlueprintCategory.All.All(c => c.Key != category))
+            throw new McpToolException($"No category '{category}'. They are: {string.Join(", ", Data.BlueprintCategory.All.Select(c => c.Key))}.");
+        if (catalogue.Count == 0)
+            throw new McpToolException("The app has no blueprints yet: it reads them from the installed game, or from the community data if that is on.");
+
+        static string Word(JsonObject b, string key) => b[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+        static double Figure(JsonObject b, string key) => b[key]?.GetValueKind() == JsonValueKind.Number ? b[key]!.GetValue<JsonElement>().GetDouble() : 0;
+        static bool Yes(JsonObject b, string key) => b[key]?.GetValueKind() == JsonValueKind.True;
+        static bool Same(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+        // The eight every crafter starts with are had, whatever the logs say.
+        static bool Has(JsonObject b) => Yes(b, "owned") || Yes(b, "default");
+
+        var listing = category is not null || kind is not null || query is not null || material is not null
+            || size is not null || holding is not null || earnable;
+        var found = catalogue.OfType<JsonObject>()
+            .Where(b => Word(b, "kind") is "creation" or "")
+            .Where(b => category is null || Word(b, "category") == category)
+            .Where(b => kind is null || Same(Word(b, "part"), kind) || Same(Word(b, "weight"), kind))
+            .Where(b => query is null || query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .All(w => Word(b, "output").Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .Where(b => material is null || (b["materials"] as JsonArray ?? [])
+                .Any(m => m?.GetValue<string>().Contains(material, StringComparison.OrdinalIgnoreCase) == true))
+            .Where(b => size is null || Figure(b, "size") == size)
+            .Where(b => holding is null || Has(b) == (holding == "held"))
+            .Where(b => !earnable || Figure(b, "ways") > 0)
+            .ToList();
+
+        var skip = (int)Math.Min(Num(a, "skip") ?? 0, 100_000);
+        var limit = Limit(a, 10);
+        var room = MostBlueprints;
+        var shelves = new JsonArray();
+        foreach (var (key, title) in Data.BlueprintCategory.All)
+        {
+            var on = found.Where(b => Word(b, "category") == key).ToList();
+            if (on.Count == 0) continue;
+            var shelf = new JsonObject { ["category"] = key, ["title"] = title, ["found"] = on.Count };
+            if (yours) shelf["held"] = on.Count(Has);
+            shelf["kinds"] = new JsonObject(on.GroupBy(b => Word(b, "part")).OrderByDescending(g => g.Count())
+                .Select(g => KeyValuePair.Create(g.Key, (JsonNode?)JsonValue.Create(g.Count()))));
+            if (listing)
+            {
+                var rows = on
+                    .OrderByDescending(b => yours && Has(b))
+                    .ThenBy(b => Word(b, "part"), StringComparer.Ordinal).ThenBy(b => Figure(b, "size"))
+                    .ThenBy(b => Word(b, "output"), StringComparer.OrdinalIgnoreCase)
+                    .Skip(skip).Take(Math.Min(limit, room)).ToList();
+                room -= rows.Count;
+                shelf["blueprints"] = new JsonArray([.. rows.Select(b => (JsonNode)Row(b, key))]);
+                if (skip + rows.Count < on.Count) shelf["more"] = on.Count - skip - rows.Count;
+            }
+            shelves.Add(shelf);
+        }
+
+        var answer = new JsonObject { ["found"] = found.Count };
+        if (yours) answer["held"] = found.Count(Has);
+        answer["categories"] = shelves;
+        answer["note"] = found.Count == 0 ? "No blueprint matches all of that."
+            : !listing ? "Give a category, a kind, a material or holding to list the blueprints themselves."
+            : yours ? "'held' is what the logs saw received, what the pilot marked, and the few everyone starts with. waysToGet 0 means the game files name no contract or event for it, not that it cannot be had."
+            : "waysToGet 0 means the game files name no contract or event for it, not that it cannot be had.";
+        return answer;
+
+        JsonObject Row(JsonObject b, string key)
+        {
+            var row = new JsonObject
+            {
+                ["name"] = Word(b, "output").Trim(),
+                ["id"] = b["outputClass"]?.DeepClone(),
+                ["kind"] = Word(b, "part"),
+            };
+            if (Word(b, "weight") is { Length: > 0 } weight) row["weight"] = weight;
+            // Every rifle and glove is "size 1, grade 1" too, which says nothing.
+            if (key is "ship-weapons" or "ship-components" or "mining" or "tractor-beams") row["size"] = Figure(b, "size");
+            if (key == "ship-components" && Figure(b, "grade") is >= 1 and <= 4 and var grade) row["grade"] = "ABCD"[(int)grade - 1].ToString();
+            row["materials"] = b["materials"]?.DeepClone();
+            row["craftSeconds"] = b["craftSeconds"]?.DeepClone();
+            if (b["shopPrice"] is { } price) row["shopPrice"] = price.DeepClone();
+            if (Yes(b, "default")) row["everyoneHasIt"] = true;
+            if (yours)
+            {
+                row["held"] = Has(b);
+                if (b["receivedAt"] is { } at) row["heldSince"] = at.DeepClone();
+            }
+            if (b["ways"] is { } ways) row["waysToGet"] = ways.DeepClone();
+            return row;
+        }
+    }
+
+    private static async Task<JsonNode> BlueprintDetails(JsonElement a, McpApi api, CancellationToken t)
+    {
+        var wanted = Need(a, "blueprint");
+        var all = (await api.Get("/api/reference/blueprints", t) as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var row = BlueprintCalled(all, wanted);
+        var id = row["outputClass"]?.GetValue<string>();
+        // Only the install knows who pays a pool; a recipe from the download has no more to say than its row.
+        var detail = id is null || row["source"]?.GetValue<string>() != "install"
+            ? (JsonObject)row.DeepClone()
+            : (JsonObject)await api.Get($"/api/reference/blueprint?id={Q(id)}", t);
+        foreach (var key in new[] { "category", "part", "weight", "size" })
+            if (row[key] is { } value) detail[key] = value.DeepClone();
+
+        if (!api.Allows(Data.McpArea.Work))
+            foreach (var key in new[] { "owned", "receivedAt", "byHand" }) detail.Remove(key);
+
+        var ways = 0;
+        foreach (var pool in (detail["pools"] as JsonArray ?? []).OfType<JsonObject>())
+            if (pool["sources"] is JsonArray sources)
+            {
+                ways += sources.Count;
+                pool["sourceCount"] = sources.Count;
+                pool["sources"] = Take(sources, 12);
+            }
+        detail["note"] = detail["byDefault"]?.GetValueKind() == JsonValueKind.True
+            ? "Every crafter starts with this one."
+            : ways == 0 ? "The game files name no contract or event that pays this blueprint. That is not proof there is none."
+            : "share is this blueprint's part of its reward pool; chance is how often the contract pays from that pool.";
+        return detail;
+    }
+
+    /// <summary>The one blueprint meant, by id, whole name, or words; several is a question back.</summary>
+    internal static JsonObject BlueprintCalled(IReadOnlyList<JsonObject> all, string wanted)
+    {
+        static string Name(JsonObject b) => b["output"]?.GetValue<string>().Trim() ?? "";
+        var hit = all.FirstOrDefault(b => string.Equals(b["outputClass"]?.GetValue<string>(), wanted, StringComparison.OrdinalIgnoreCase))
+            ?? all.FirstOrDefault(b => string.Equals(Name(b), wanted, StringComparison.OrdinalIgnoreCase));
+        if (hit is not null) return hit;
+
+        var words = wanted.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var near = all.Where(b => words.All(w => Name(b).Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        return near.Count switch
+        {
+            1 => near[0],
+            0 => throw new McpToolException($"No blueprint makes '{wanted}'. Try blueprints with a query."),
+            _ => throw new McpToolException($"{near.Count} blueprints fit '{wanted}': {string.Join(", ", near.Take(10).Select(Name))}{(near.Count > 10 ? ", ..." : "")}. Name one."),
+        };
     }
 
     // ---- contracts and reputation ----
