@@ -6,22 +6,22 @@ gets forgotten.
 
 ## Where the work happens
 
-**`C:\Quantumwake` is the repository.** There is a stale snapshot of the same
+**`D:\claude\Quantumwake` is the repository.** There is a stale snapshot of the same
 project at `C:\claude` that looks convincing and is dozens of commits behind.
 Anything built there is wasted work. Check `git log --oneline -1` against
-`C:\Quantumwake` before writing code.
+`D:\claude\Quantumwake` before writing code.
 
 The main checkout usually has a branch in progress with uncommitted work, so do
 not switch it. Take a worktree instead:
 
 ```powershell
-git worktree add --detach C:\qw-<name> <branch>   # work here
+git worktree add --detach D:\claude\qw-<name> <branch>   # work here
 git branch -f <branch> <new-commit>               # hand it back when done
-git worktree remove C:\qw-<name>
+git worktree remove D:\claude\qw-<name>
 ```
 
 Detached is deliberate: a branch checked out in a worktree cannot be checked out
-in `C:\Quantumwake`, and the whole point is that the work can be tested there.
+in `D:\claude\Quantumwake`, and the whole point is that the work can be tested there.
 **Always remove the worktree when finished** and say the branch is free.
 
 Branches are pushed freely. Pull requests and merges to `main` happen only when
@@ -34,7 +34,7 @@ In this order, no steps skipped:
 1. **Merge every outstanding branch together** into one integration branch named
    for the build being cut — `release/0.6.0` — so there is a single thing to
    test rather than a pile of branches.
-2. **Check it out in `C:\Quantumwake`** and leave it there. Releases are tested
+2. **Check it out in `D:\claude\Quantumwake`** and leave it there. Releases are tested
    from the real folder, against the real install, before they go anywhere.
 3. **Run every test.** Both suites, green, no exceptions:
    ```powershell

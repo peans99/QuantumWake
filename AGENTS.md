@@ -9,7 +9,7 @@ most often, for an agent that is about to start writing.
 
 ## Before you write anything
 
-- **`C:\Quantumwake` is the repository.** `C:\claude` is a convincing stale
+- **`D:\claude\Quantumwake` is the repository.** `C:\claude` is a convincing stale
   snapshot, dozens of commits behind. Check `git log --oneline -1`.
 - The main checkout usually has work in progress. Do not switch its branch;
   take a detached worktree and remove it when you are done.

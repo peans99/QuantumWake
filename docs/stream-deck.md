@@ -41,7 +41,7 @@ but one built yesterday does.
   Power 12, Shields 7, Doors 6, Scan 11, Tractor Beam 10, Utilities 13,
   Mining 15, Salvage 15, Ground Vehicle 14, Extended 13 (G-Safe, ESP, Speed
   Limiter and Proximity Assist joined it in 1.2.83, so they can carry lamps). The first 97 were transcribed from the
-  original D:\streamdeck generator into `integrations/streamdeck/presets.json`,
+  original D:\claude\streamdeck generator into `integrations/streamdeck/presets.json`,
   each tied to one action-map id; all 144 name an action this install's game
   defines. Extended is off by default, so a first profile offers 131 commands in
   12 folders, 7 of them on the first page, less any your bindings cannot reach (below). Any of the game's
