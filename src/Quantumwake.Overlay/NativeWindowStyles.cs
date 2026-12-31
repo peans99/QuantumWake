@@ -89,19 +89,14 @@ internal static partial class NativeWindowStyles
         SetWindowLong(handle, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED);
     }
 
-    /// <summary>
-    /// Only the layered style, so <see cref="SetWindowAlpha"/> can work on an
-    /// ordinary window: the cockpit display (1.4.18) stays in the taskbar and
-    /// takes focus while it is being placed, which the overlay's tool-window
-    /// styles would stop.
-    /// </summary>
-    public static void MakeLayered(Window window)
+    /// <summary>Out of the taskbar and Alt+Tab, and nothing else: a small window with company.</summary>
+    public static void MakeToolWindow(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero)
             return;
 
-        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_LAYERED);
+        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
     }
 
     /// <summary>

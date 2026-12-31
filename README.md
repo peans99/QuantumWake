@@ -221,7 +221,8 @@ QuantumWake.exe --path "D:\...\StarCitizen\LIVE"
 
 `Ctrl+Alt+O` shows or hides it. Its pin button makes it click-through;
 `Ctrl+Alt+←/→` changes page, `Ctrl+Alt+F` expands it and `Ctrl+Alt+C` shrinks
-it to a two- or three-line strip.
+it to a two- or three-line strip. `Ctrl+Alt+W` hides the cockpit widgets
+and brings them back.
 </details>
 
 <details>
@@ -450,8 +451,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.84
+### 1.4.85
 
+- **The cockpit display comes apart into widgets.** Tray → *Cockpit widgets* opens any of them in a small window of its own, as many as you like, on any screen, each solid or see-through: headline, tracked contract, flight, quantum travel, ship and shields, protection, vitals, suit, gauges, warning lights, target, guns, power and the 3D map. Your display as it was is the *Full cockpit* widget, where you left it.
+- **Widgets snap to each other and to the screen edge** (hold Alt to place one freely). Save a set as a layout and switch between sets from the tray.
+- **A widget can stay hidden until it has something to show** - a jump, a tracked contract, a lit warning light - and never takes the focus from the game. `Ctrl+Alt+W` hides every widget and brings them back.
+- **What they cost,** on a staged flight without the game running, as a share of one processor core: one widget about 5%, seven about 13%, see-through a few points more than solid. The animated *Ship and shields* widget is about 26% alone, most of what the whole display costs; the display's *Still* setting stops the motion.
+- **Fixed: a pinned cockpit display lets clicks through to the game.** A solid, pinned display took the clicks and ignored its opacity. It also stays pinned after a restart now.
+- **Not yet tried over the running game,** on monitors at different scaling, or with a monitor unplugged.
 - **New quantum travel widget.** Where the jump began, where it goes, how far is left with a bar, and the time to go in large figures; outside a jump, the drive's state and its fuel.
 - **New 3D map widget.** The system at true scale, where you are on it, and the ship moving along the line during a jump. In open space the marker says it is your last known place. It draws only when something changes.
 - **Any module of the cockpit display can fill a small page of its own,** at whatever shape it is given: `display.html?widget=index` lists them, in a browser or on a tablet too. The whole display as it was is one of them, unchanged.

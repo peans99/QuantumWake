@@ -247,13 +247,8 @@ public partial class MainWindow : Window
 
     private async Task ShowDashboardAsync()
     {
-        // Keep the WebView2 user-data folder out of Program Files.
-        var userData = Quantumwake.Core.AppPaths.In("WebView2");
-
-        Directory.CreateDirectory(userData);
-
         Quantumwake.Data.DiagnosticTrace.Mark("webview", "WebView2 environment creation began.");
-        var environment = await CoreWebView2Environment.CreateAsync(null, userData);
+        var environment = await SharedWebView.EnvironmentAsync();
         await Browser.EnsureCoreWebView2Async(environment);
         Quantumwake.Data.DiagnosticTrace.Mark("webview", "WebView2 environment creation completed.");
         Browser.CoreWebView2.ProcessFailed += (_, failure) =>

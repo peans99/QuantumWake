@@ -37,8 +37,7 @@ public partial class App : System.Windows.Application
     private TrayPresence? _tray;
     private MainWindow? _overlay;
     private MfdController? _mfd;
-    private DisplayWindow? _display;
-    private string _displayUrl = DashboardUrl + "display.html";
+    private DisplayController? _display;
     private Settings _settings = new();
 
     /// <summary>Set while shutting down, so a closing overlay is not mistaken for the user turning it off.</summary>
@@ -90,7 +89,7 @@ public partial class App : System.Windows.Application
 
         _settings = Settings.Load();
 
-        _tray = new TrayPresence(_settings.ShowOverlay, _settings.ShowDisplay, _settings.DisplayOpacity, _settings.DisplaySeeThrough);
+        _tray = new TrayPresence(_settings.ShowOverlay);
         _tray.OpenDashboardRequested += OpenDashboard;
         _tray.OverlayToggled += SetOverlayVisible;
         _tray.OverlayPinned += pinned => _overlay?.SetPinned(pinned);
@@ -98,25 +97,6 @@ public partial class App : System.Windows.Application
         _tray.CheckForUpdatesRequested += CheckForUpdates;
         _tray.QuitRequested += Quit;
         _tray.MfdSetupRequested += () => _mfd?.OpenSetup();
-        _tray.DisplayToggled += SetDisplayVisible;
-        _tray.DisplayPinned += pinned => _display?.SetPinned(pinned);
-        // A window is see-through from the moment it is made or never (WPF
-        // fixes AllowsTransparency before the window is shown), so an open
-        // display is closed and opened again, where it was left.
-        _tray.DisplaySeeThroughChanged += seeThrough =>
-        {
-            _settings = _settings with { DisplaySeeThrough = seeThrough };
-            _settings.Save();
-            if (_display is null) return;
-            SetDisplayVisible(false);
-            SetDisplayVisible(true);
-        };
-        _tray.DisplayOpacityChosen += percent =>
-        {
-            _settings = _settings with { DisplayOpacity = percent };
-            _settings.Save();
-            _display?.SetOpacity(percent);
-        };
 
         await StartServerAsync(e.Args);
 
@@ -151,16 +131,25 @@ public partial class App : System.Windows.Application
         if (_settings.ShowOverlay)
             _overlay.Show();
 
-        // The cockpit display (1.4.18): its own window, its own switch. Off
+        // The cockpit display (1.4.18): its own windows, its own switch. Off
         // the same address as the MFD frames, which is the one the server
         // actually bound.
-        _displayUrl = mfdRoot + "display.html";
-        var displayBridge = _server?.Services.GetRequiredService<DisplayBridge>();
-        displayBridge?.Attach(_settings.ShowDisplay, visible => Dispatcher.Invoke(() => SetDisplayVisible(visible)));
-        displayBridge?.AttachPin(pinned => Dispatcher.Invoke(() => _display?.SetPinned(pinned)));
+        _display = new DisplayController(mfdRoot + "display.html", _settings, DisplayFailed, DisplayChanged);
+        var menu = new WidgetMenu(_display)
+        {
+            AskName = suggested => NamePrompt.Ask(DesktopText.T("Save widget layout"), DesktopText.T("Name for this set of widgets:"), suggested)
+        };
+        menu.ShowAsked += visible => _display?.SetVisible(visible);
+        menu.PinAllAsked += pinned => _display?.SetPinned(pinned);
+        menu.Refused += message => _tray?.Notify(message);
+        _tray!.Display = menu;
+        var displayBridge = _server!.Services.GetRequiredService<DisplayBridge>();
+        displayBridge.Attach(_settings.ShowDisplay, visible => Dispatcher.Invoke(() => _display?.SetVisible(visible)));
+        displayBridge.AttachPin(pinned => Dispatcher.Invoke(() => _display?.SetPinned(pinned)));
+        displayBridge.Widgets = _display;
 
         if (_settings.ShowDisplay)
-            SetDisplayVisible(true);
+            _display.SetVisible(true);
     }
 
     /// <summary>
@@ -465,65 +454,35 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// Shows or hides the cockpit display's window, and remembers the choice,
-    /// keeping the tray and the dashboard in step as the overlay's switch does.
-    /// Hidden is closed, not hidden: a WebView2 kept alive off screen would
-    /// keep polling the telemetry for a page nobody is looking at.
+    /// The cockpit display's windows changed, whoever changed them: the
+    /// dashboard is told, and whether they show is remembered. The tray asks
+    /// for itself as it opens.
     /// </summary>
-    private void SetDisplayVisible(bool visible)
+    private void DisplayChanged()
     {
-        if (visible)
-        {
-            if (_display is null)
-            {
-                var window = new DisplayWindow(_displayUrl, _settings.DisplayOpacity, _settings.DisplaySeeThrough);
-                window.PinnedChanged += pinned =>
-                {
-                    _tray?.SetDisplayPinned(pinned);
-                    _server?.Services.GetRequiredService<DisplayBridge>().ReportPinned(pinned);
-                };
-                // The window closes itself after this, and the Closed handler
-                // below turns the display off and saves it, so a start with no
-                // runtime does not fail again on the next launch.
-                window.BrowserFailed += e => BrowserFailed(DesktopText.T("The cockpit display is turned off"), e);
-                window.Closed += (_, _) =>
-                {
-                    if (!ReferenceEquals(_display, window)) return;
-                    _display = null;
-                    if (_quitting) return;
-                    // Closed from its own title bar is turned off.
-                    _tray?.SetDisplayVisible(false);
-                    _server?.Services.GetRequiredService<DisplayBridge>().Report(false);
-                    _settings = _settings with { ShowDisplay = false };
-                    _settings.Save();
-                };
-                _display = window;
-            }
-            _display.Show();
-        }
-        else if (_display is { } open)
-        {
-            _display = null;
-            open.Close();
-        }
-
-        _tray?.SetDisplayVisible(visible);
-        _server?.Services.GetRequiredService<DisplayBridge>().Report(visible);
-        // A window opens unpinned, and a closed one is not pinned.
-        _server?.Services.GetRequiredService<DisplayBridge>().ReportPinned(visible && (_display?.IsPinned ?? false));
-        _settings = _settings with { ShowDisplay = visible };
+        if (_quitting || _display is null) return;
+        var bridge = _server?.Services.GetRequiredService<DisplayBridge>();
+        bridge?.Report(_display.Visible);
+        bridge?.ReportPinned(_display.AllPinned);
+        if (_settings.ShowDisplay == _display.Visible) return;
+        _settings = _settings with { ShowDisplay = _display.Visible };
         _settings.Save();
     }
+
+    /// <summary>A widget's page would not start, or could not be kept, and its window has closed.</summary>
+    private void DisplayFailed(Exception? error, bool last) => BrowserFailed(last
+        ? DesktopText.T("The cockpit display is turned off")
+        : DesktopText.T("A cockpit display widget closed"), error);
 
     private async void Quit()
     {
         _quitting = true;
         _tray?.Dispose();
 
-        // Close the window before stopping the server: closing is what saves the
-        // overlay's geometry, and it should not race a shutting-down host.
+        // Close the windows before stopping the server: closing is what saves
+        // where they are, and it should not race a shutting-down host.
         _overlay?.Close();
-        _display?.Close();
+        _display?.Dispose();
         _mfd?.Dispose();
 
         if (_server is not null)

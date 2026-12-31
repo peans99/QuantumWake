@@ -491,12 +491,12 @@ window.QwDisplay = (() => {
      least it may be made. The desktop app keeps a copy of this table in C#, so
      it stays a plain literal: a changed number here is a changed number there. */
   const WIDGETS = [
-    { id: 'full', name: 'Whole display', about: 'Every module in one window, laid out by its shape.', w: 1280, h: 720, minW: 320, minH: 180, aspect: null, footing: 'both' },
+    { id: 'full', name: 'Full cockpit', about: 'Every module in one window, laid out by its shape.', w: 1280, h: 720, minW: 320, minH: 180, aspect: null, footing: 'both' },
     { id: 'head', name: 'Headline', about: 'What you are doing and where, the law there, and the session clock.', w: 520, h: 120, minW: 200, minH: 60, aspect: null, footing: 'both' },
     { id: 'contract', name: 'Tracked contract', about: 'The contract the game says you are tracking, its next step and time left.', w: 420, h: 140, minW: 200, minH: 70, aspect: null, footing: 'both' },
     { id: 'flight', name: 'Flight', about: 'Speed with the modes and gear under it; radar altitude and climb near the ground.', w: 300, h: 260, minW: 110, minH: 60, aspect: null, footing: 'ship' },
     { id: 'quantum', name: 'Quantum travel', about: 'The jump from where it began to where it goes: distance, time to go, the drive and its fuel.', w: 420, h: 180, minW: 200, minH: 86, aspect: null, footing: 'ship' },
-    { id: 'picture', name: 'Ship picture', about: 'The hull from above with an arc for each shield face; on foot, you inside a ring for your health.', w: 360, h: 360, minW: 140, minH: 140, aspect: 1, footing: 'both' },
+    { id: 'picture', name: 'Ship and shields', about: 'The hull from above with an arc for each shield face; on foot, you inside a ring for your health.', w: 360, h: 360, minW: 140, minH: 140, aspect: 1, footing: 'both' },
     { id: 'protection', name: 'Protection', about: 'Shields and each face, the hull, decoys and noise.', w: 300, h: 260, minW: 130, minH: 60, aspect: null, footing: 'ship' },
     { id: 'body', name: 'Vitals', about: 'Health, heart rate and body temperature; oxygen, the air outside and radiation.', w: 300, h: 260, minW: 150, minH: 60, aspect: null, footing: 'foot' },
     { id: 'suit', name: 'Suit', about: 'Whether your suit is fine for the temperature outside.', w: 300, h: 100, minW: 140, minH: 50, aspect: null, footing: 'foot' },

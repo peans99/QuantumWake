@@ -17,6 +17,11 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Quantumwake.Overlay\MfdLayout.cs" Link="MfdLayout.cs" />
+    <Compile Include="..\..\src\Quantumwake.Overlay\DisplayWidgets.cs" Link="DisplayWidgets.cs" />
+    <Compile Include="..\..\src\Quantumwake.Overlay\DisplayGeometry.cs" Link="DisplayGeometry.cs" />
+    <Compile Include="..\..\src\Quantumwake.Overlay\Settings.cs" Link="Settings.cs" />
+    <Compile Include="..\..\src\Quantumwake.Overlay\WidgetLayouts.cs" Link="WidgetLayouts.cs" />
+    <Compile Include="..\..\src\Quantumwake.Overlay\WidgetPlace.cs" Link="WidgetPlace.cs" />
   </ItemGroup>
 
   <ItemGroup>

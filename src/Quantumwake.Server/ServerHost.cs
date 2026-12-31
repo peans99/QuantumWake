@@ -621,6 +621,45 @@ public static partial class ServerHost
                     message = "No display window in this process - the dashboard is running under the bare server. /display.html still opens in a browser."
                 }));
 
+        // The display's windows one by one, and the named sets of them. Every
+        // change answers with the whole state, so a page never has to work out
+        // what the shell made of it. "window-layouts", because
+        // /api/display/layouts was already the modules inside the page.
+        IResult Widgets(DisplayBridge display, Func<IDisplayWidgets, DisplayWidgetRefusal?> ask)
+        {
+            if (display.Widgets is not { } shell)
+                return Results.Conflict(new { message = "No display windows in this process - the dashboard is running under the bare server." });
+            return ask(shell) switch
+            {
+                null => Results.Ok(shell.State()),
+                { Missing: true } gone => Results.NotFound(new { message = gone.Message }),
+                var refused => Results.BadRequest(new { message = refused.Message })
+            };
+        }
+
+        app.MapGet("/api/display/widgets", (DisplayBridge display) => display.Widgets?.State() ?? DisplayWidgetsState.None);
+
+        app.MapPost("/api/display/widgets", (DisplayBridge display, DisplayWidgetChange? body) =>
+            Widgets(display, shell => shell.Add(body ?? new())));
+
+        app.MapPost("/api/display/widgets/{id}", (DisplayBridge display, string id, DisplayWidgetChange? body) =>
+            Widgets(display, shell => shell.Update(id, body ?? new())));
+
+        app.MapDelete("/api/display/widgets/{id}", (DisplayBridge display, string id) =>
+            Widgets(display, shell => shell.Remove(id)));
+
+        app.MapPost("/api/display/hide", (DisplayBridge display, bool hidden) =>
+            Widgets(display, shell => shell.Hide(hidden)));
+
+        app.MapPost("/api/display/window-layouts/switch", (DisplayBridge display, DisplayWindowLayoutBody? body) =>
+            Widgets(display, shell => shell.SwitchLayout(body?.Name)));
+
+        app.MapPost("/api/display/window-layouts/save", (DisplayBridge display, DisplayWindowLayoutBody? body) =>
+            Widgets(display, shell => shell.SaveLayout(body?.Name)));
+
+        app.MapPost("/api/display/window-layouts/delete", (DisplayBridge display, DisplayWindowLayoutBody? body) =>
+            Widgets(display, shell => shell.DeleteLayout(body?.Name)));
+
         // MFD setup lives in the tray app, which alone can see the monitors and
         // the USB frames; the dashboard can only ask it to open. The bare
         // server has no tray, and says so.

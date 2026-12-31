@@ -25,12 +25,18 @@ internal sealed record Settings
     public bool ShowOverlay { get; init; } = false;
 
     /// <summary>
-    /// Whether the cockpit display's window is shown (1.4.18). Off by default
+    /// Whether the cockpit display's windows are shown (1.4.18). Off by default
     /// for the overlay's reason: nothing should appear on a screen unasked.
+    /// Which windows, and where, is <see cref="WidgetLayouts"/>.
     /// </summary>
     public bool ShowDisplay { get; init; } = false;
 
-    /// <summary>How much of the cockpit display shows while it is pinned, in percent.</summary>
+    /// <summary>
+    /// How much of the cockpit display shows while it is pinned, in percent.
+    /// This and <see cref="DisplaySeeThrough"/> were the one window's, up to
+    /// 1.4.84. Read once to make the first layout from, and written back as
+    /// they were, for a pilot who goes back to an older version.
+    /// </summary>
     public int DisplayOpacity { get; init; } = 100;
 
     /// <summary>

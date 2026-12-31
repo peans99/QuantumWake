@@ -1,7 +1,7 @@
 namespace Quantumwake.Server;
 
 /// <summary>
-/// Lets the dashboard show and hide the cockpit display's desktop window
+/// Lets the dashboard show and hide the cockpit display's desktop windows
 /// (1.4.18), the way <see cref="OverlayBridge"/> does the overlay.
 /// </summary>
 /// <remarks>
@@ -36,6 +36,13 @@ public sealed class DisplayBridge
         lock (_lock)
             Visible = visible;
     }
+
+    /// <summary>
+    /// The windows one by one and their layouts, once the shell has given
+    /// them; null under the bare server. The switch and the pin here are the
+    /// whole display's, whatever number of windows it is made of.
+    /// </summary>
+    public IDisplayWidgets? Widgets { get; set; }
 
     private Action<bool>? _pin;
 

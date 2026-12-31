@@ -1,7 +1,7 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Brushes = System.Windows.Media.Brushes;
@@ -9,17 +9,26 @@ using Brushes = System.Windows.Media.Brushes;
 namespace Quantumwake.Overlay;
 
 /// <summary>
-/// The cockpit display (1.4.18) in a window of its own: <c>/display.html</c>,
-/// for a second monitor or a strip screen, beside or instead of the overlay.
+/// One of the cockpit display's windows: <c>/display.html</c> asked for one
+/// widget, or for the whole display, which until 1.4.84 was the only one.
+/// <see cref="DisplayController"/> opens as many as the layout holds.
 /// </summary>
 /// <remarks>
 /// <para>
-/// An ordinary window while it is being placed - title bar, borders, in the
+/// The whole display is an ordinary window while it is being placed - title bar, borders, in the
 /// taskbar - because the page lays itself out by the window's shape and the
 /// pilot has to be able to drag that shape. Pinned, it becomes what the
 /// overlay is when pinned: borderless, clicks passing through to whatever is
 /// under it. On top either way, as the overlay and the MFD frames are. The
 /// way back is the tray or Settings, since a pinned window cannot be clicked.
+/// </para>
+/// <para>
+/// A widget has no title bar in either build, pinned or not. On a window 90
+/// pixels high the bar and borders are a third of it, the page would be laid
+/// out again at every pin, and two stacked against each other would each hide
+/// the other's readings behind a bar. It is moved and sized by the handle
+/// that comes up under the mouse instead (<see cref="WidgetHandle"/>), and
+/// stays out of the taskbar and Alt+Tab, where ten of them would be the list.
 /// </para>
 /// <para>
 /// Opaque unless pinned, then at the opacity chosen in the tray: translucency
@@ -39,9 +48,9 @@ namespace Quantumwake.Overlay;
 /// but no click reached the page anywhere and the opacity did nothing to
 /// it. The price is CPU in the app's own process - about an eighth of a
 /// core more than opaque on the same page and stream - which is why it is
-/// an option (docs/plan-display.md, stage 5). It has no title bar (WPF allows none with
-/// <c>AllowsTransparency</c>), so unpinned it carries its own handle to
-/// drag and a grip to size it.
+/// an option (docs/plan-display.md, stage 5). WPF allows no title bar with
+/// <c>AllowsTransparency</c>, so the whole display see-through is moved by
+/// the same handle as the widgets.
 /// </para>
 /// </remarks>
 internal sealed class DisplayWindow : Window
@@ -49,15 +58,30 @@ internal sealed class DisplayWindow : Window
     private readonly IWebView2 _browser;
     private readonly FrameworkElement _view;
     private readonly bool _seeThrough;
-    private readonly System.Windows.Controls.Border? _handle;
+    private readonly bool _framed;
     private readonly string _url;
     private bool _closed;
     private bool _pinned;
     private int _opacity;
+    private bool _onlyWhenActive;
+    private bool _active = true;
+
+    /// <summary>
+    /// Shown although the page is idle: unpinning is the pilot wanting to get
+    /// at the window, and one that stays away because there is no jump on
+    /// cannot be put anywhere. Until the page next goes quiet, or the pin.
+    /// </summary>
+    private bool _heldInView;
+    private bool _moving;
+    private (int X, int Y) _grabbed;
+    private PixelRect _grabbedRect;
     private DateTime _reloadedAt = DateTime.MinValue;
 
-    /// <summary>Raised when the window is pinned or unpinned, so the tray's tick can follow.</summary>
-    public event Action<bool>? PinnedChanged;
+    /// <summary>The pilot let go of the window after moving or sizing it.</summary>
+    public event Action? Moved;
+
+    /// <summary>Moved or sized by its own title bar: where it should go instead, in the window's own units.</summary>
+    public Func<PixelRect, (bool Left, bool Top, bool Right, bool Bottom)?, PixelRect>? Snap { get; set; }
 
     /// <summary>
     /// Raised, just before the window closes itself, when its browser could
@@ -67,14 +91,34 @@ internal sealed class DisplayWindow : Window
     /// </summary>
     public event Action<Exception?>? BrowserFailed;
 
-    public bool IsPinned => _pinned;
+    /// <summary>What it is showing and how, as it was last told.</summary>
+    public WidgetWindow State { get; private set; }
 
-    public DisplayWindow(string url, int opacityPercent, bool seeThrough = false)
+    /// <summary>What the page last said, or true while it has said nothing: a page that never says is always worth showing.</summary>
+    public bool Active => _active;
+
+    /// <summary>Has a title bar while it is unpinned, so needs no handle.</summary>
+    public bool Framed => _framed;
+
+    /// <summary>On its saved monitor's stand-in, so where it is now is not where it belongs.</summary>
+    public bool Displaced { get; private set; }
+
+    /// <param name="url">The display's page, with no query.</param>
+    /// <param name="state">Which widget, which build, and how it is set.</param>
+    /// <param name="rect">Where it goes, in the desktop's pixels.</param>
+    /// <param name="displaced">Whether that is a stand-in for a monitor that is gone.</param>
+    public DisplayWindow(string url, WidgetWindow state, PixelRect rect, bool displaced)
     {
-        _seeThrough = seeThrough;
-        _url = seeThrough ? url + (url.Contains('?') ? "&" : "?") + "clear=1" : url;
-        _opacity = DisplayGeometry.ClampOpacity(opacityPercent);
-        Title = "Quantum Wake · Cockpit display";
+        var widget = DisplayWidgets.Find(state.Widget) ?? DisplayWidgets.All[0];
+        State = state;
+        Displaced = displaced;
+        var seeThrough = _seeThrough = state.SeeThrough;
+        _framed = widget.Id == DisplayWidgets.Full && !seeThrough;
+        _url = $"{url}?widget={widget.Id}&key={state.Id}{(seeThrough ? "&clear=1" : "")}";
+        _opacity = WidgetWindow.ClampOpacity(state.Opacity);
+        _pinned = state.Pinned;
+        _onlyWhenActive = state.OnlyWhenActive;
+        Title = "Quantum Wake · " + (widget.Id == DisplayWidgets.Full ? "Cockpit display" : widget.Name);
         if (seeThrough)
         {
             var composed = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent };
@@ -91,11 +135,25 @@ internal sealed class DisplayWindow : Window
             _view = plain;
             Background = Brushes.Black;
         }
-        MinWidth = 320;
-        MinHeight = 180;
-        Width = 1280;
-        Height = 720;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Content = _view;
+        if (_framed)
+        {
+            MinWidth = widget.MinWidth;
+            MinHeight = widget.MinHeight;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = widget.Id == DisplayWidgets.Full;
+        }
+        // Only for WPF to have something to make the window with; the real
+        // place is given in pixels once there is a handle, before it shows.
+        Left = rect.X;
+        Top = rect.Y;
+        Width = rect.Width;
+        Height = rect.Height;
+        WindowStartupLocation = WindowStartupLocation.Manual;
         // On top from the start, as the overlay and the MFD frames are. Asked
         // for later, at the pin, it never took: WS_EX_TOPMOST stayed off after
         // Topmost = true, and after SetWindowPos(HWND_TOPMOST) from another
@@ -110,53 +168,18 @@ internal sealed class DisplayWindow : Window
         // the title bar or the handle, and the page's settings, need.
         ShowActivated = false;
 
-        // Where it was left, if that monitor is still there.
-        if (DisplayGeometry.Load() is { } saved && saved.IsOnScreen())
+        SourceInitialized += (_, _) =>
         {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Left = saved.Left;
-            Top = saved.Top;
-            Width = saved.Width;
-            Height = saved.Height;
-        }
-
-        if (seeThrough)
-        {
-            // Its own handle, since there is no title bar to drag: a strip
-            // across the top, gone while pinned.
-            _handle = new System.Windows.Controls.Border
-            {
-                Height = 24,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE0, 0x0A, 0x18, 0x20)),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x23, 0x49, 0x5A)),
-                BorderThickness = new Thickness(1),
-                Cursor = System.Windows.Input.Cursors.SizeAll,
-                Child = new System.Windows.Controls.TextBlock
-                {
-                    Text = "Cockpit display - drag here to move, size from the corner, pin from the tray",
-                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9F, 0xB8, 0xC4)),
-                    FontSize = 12, Margin = new Thickness(8, 3, 8, 0), TextTrimming = TextTrimming.CharacterEllipsis
-                }
-            };
-            _handle.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove(); };
-            var grid = new System.Windows.Controls.Grid();
-            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition());
-            System.Windows.Controls.Grid.SetRow(_view, 1);
-            grid.Children.Add(_handle);
-            grid.Children.Add(_view);
-            Content = grid;
-        }
-        else
-        {
-            Content = _view;
-        }
-        SourceInitialized += (_, _) => Apply();
+            if (_framed) HwndSource.FromHwnd(DisplayNative.Handle(this))?.AddHook(FrameMessage);
+            if (!_seeThrough) DisplayNative.LayeredWhilePinned(this);
+            Apply();
+            DisplayNative.Place(this, rect);
+        };
         Loaded += async (_, _) =>
         {
             try
             {
-                var environment = await CoreWebView2Environment.CreateAsync(null, Core.AppPaths.In("WebView2"));
+                var environment = await SharedWebView.EnvironmentAsync();
                 if (_closed) return;
                 await _browser.EnsureCoreWebView2Async(environment);
                 if (_closed) return;
@@ -169,6 +192,7 @@ internal sealed class DisplayWindow : Window
                     if (!string.Equals(e.Uri, _url, StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
                 };
                 _browser.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
+                _browser.CoreWebView2.WebMessageReceived += (_, e) => Hear(e);
                 _browser.CoreWebView2.ProcessFailed += (_, e) => Revive(e.ProcessFailedKind);
                 _browser.Source = new Uri(_url);
             }
@@ -200,6 +224,7 @@ internal sealed class DisplayWindow : Window
         if (_closed) return;
         if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
         {
+            SharedWebView.Forget();
             GiveUp(null);
             return;
         }
@@ -215,6 +240,8 @@ internal sealed class DisplayWindow : Window
         try
         {
             _browser.CoreWebView2?.Reload();
+            // A page starting over has said nothing yet.
+            SetActive(true);
         }
         catch (Exception e) when (e is InvalidOperationException or COMException)
         {
@@ -235,20 +262,148 @@ internal sealed class DisplayWindow : Window
         Close();
     });
 
-    /// <summary>Pins it out of the way, or takes it back.</summary>
-    public void SetPinned(bool pinned)
+    /// <summary>
+    /// The page saying it has something to show, or has not any more:
+    /// <c>{ type: 'qw-widget', widget, active }</c>.
+    /// </summary>
+    private void Hear(CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (_pinned == pinned) return;
-        _pinned = pinned;
-        Apply();
-        PinnedChanged?.Invoke(pinned);
+        if (!string.Equals(e.Source, _url, StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            using var json = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String || type.GetString() != "qw-widget"
+                || !root.TryGetProperty("widget", out var widget) || widget.ValueKind != JsonValueKind.String || widget.GetString() != State.Widget
+                || !root.TryGetProperty("active", out var active) || active.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return;
+            SetActive(active.GetBoolean());
+        }
+        catch (JsonException) { }
     }
 
-    /// <summary>How much of it shows while pinned, in percent.</summary>
-    public void SetOpacity(int percent)
+    private void SetActive(bool active)
     {
-        _opacity = DisplayGeometry.ClampOpacity(percent);
+        if (_active == active) return;
+        _active = active;
+        _heldInView = false;
+        Settle();
+    }
+
+    /// <summary>
+    /// Out of the way while it has nothing to show, and back when it has. Not
+    /// under the pilot's hand: a window that went while being dragged would
+    /// take the drag with it, so that waits for the button to come up.
+    /// </summary>
+    private void Settle()
+    {
+        if (_closed || _moving || !IsVisible) return;
+        var hide = _onlyWhenActive && !_active && !_heldInView;
+        // Asked of the window rather than remembered: WPF puts a window's
+        // styles back as it knows them, visible among them.
+        if (DisplayNative.IsOnScreen(this) == hide) DisplayNative.ShowQuietly(this, !hide);
+    }
+
+    /// <summary>
+    /// Everything about it that can change while it is open. The widget and
+    /// the build cannot (<see cref="WidgetLayouts.Compare"/>).
+    /// </summary>
+    /// <param name="rect">Where to put it, or null to leave it where it is.</param>
+    public void Set(WidgetWindow state, PixelRect? rect, bool displaced)
+    {
+        var unpinned = _pinned && !state.Pinned;
+        State = state;
+        _pinned = state.Pinned;
+        _opacity = WidgetWindow.ClampOpacity(state.Opacity);
+        _onlyWhenActive = state.OnlyWhenActive;
+        if (unpinned) _heldInView = true;
+        else if (_pinned) _heldInView = false;
         Apply();
+        if (rect is { } to)
+        {
+            Displaced = displaced;
+            DisplayNative.Place(this, to);
+        }
+        Settle();
+    }
+
+    /// <summary>Its place was read back and saved, with nothing else to do about it.</summary>
+    public void Remember(WidgetWindow state)
+    {
+        State = state;
+        Displaced = false;
+    }
+
+    /// <summary>
+    /// Put away, all of them at once, or brought back. WPF's own hiding, so
+    /// the page is told and stops asking for what nobody is looking at; kept
+    /// rather than closed, so ten come back at a key press and not after ten
+    /// pages have loaded.
+    /// </summary>
+    public void SetPutAway(bool away)
+    {
+        if (away)
+        {
+            if (IsVisible) Hide();
+            return;
+        }
+        if (IsVisible) return;
+        Show();
+        Settle();
+    }
+
+    /// <summary>The handle has hold of it.</summary>
+    public void SetMoving(bool moving)
+    {
+        _moving = moving;
+        if (moving) return;
+        Settle();
+        Moved?.Invoke();
+    }
+
+    /// <summary>
+    /// Snapping under the ordinary title bar and borders. Worked out from
+    /// where the mouse took hold: Windows offers the next rectangle from the
+    /// last one given back, and a window pulled a few pixels to an edge each
+    /// time could then never be dragged off it slowly.
+    /// </summary>
+    private IntPtr FrameMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int enterSizeMove = 0x0231, exitSizeMove = 0x0232, sizing = 0x0214, moving = 0x0216;
+        switch (msg)
+        {
+            case enterSizeMove:
+                _moving = true;
+                _grabbed = DisplayNative.Cursor(physical: false);
+                _grabbedRect = DisplayNative.Rect(this, physical: false) ?? default;
+                break;
+            case exitSizeMove:
+                SetMoving(false);
+                break;
+            case moving when Snap is not null && _moving:
+            {
+                var (x, y) = DisplayNative.Cursor(physical: false);
+                var asked = Marshal.PtrToStructure<DisplayNative.NativeRect>(lParam).AsPixels();
+                var free = asked with { X = _grabbedRect.X + x - _grabbed.X, Y = _grabbedRect.Y + y - _grabbed.Y };
+                // Dragged off maximised it changes size under the mouse, and
+                // where it was held no longer says where it should be.
+                if (asked.Width != _grabbedRect.Width || asked.Height != _grabbedRect.Height) break;
+                Marshal.StructureToPtr(DisplayNative.NativeRect.From(Snap(free, null)), lParam, false);
+                handled = true;
+                return 1;
+            }
+            case sizing when Snap is not null && _moving:
+            {
+                // 1 left, 2 right, 3 top, 6 bottom, and the corners between.
+                var edge = wParam.ToInt32();
+                var asked = Marshal.PtrToStructure<DisplayNative.NativeRect>(lParam).AsPixels();
+                var snapped = Snap(asked, (edge is 1 or 4 or 7, edge is 3 or 4 or 5, edge is 2 or 5 or 8, edge is 6 or 7 or 8));
+                Marshal.StructureToPtr(DisplayNative.NativeRect.From(snapped), lParam, false);
+                handled = true;
+                return 1;
+            }
+        }
+        return IntPtr.Zero;
     }
 
     private void Apply()
@@ -258,74 +413,31 @@ internal sealed class DisplayWindow : Window
             // WPF owns the layering here (it draws the window with per-pixel
             // alpha), so the opacity is its Opacity rather than the layered
             // alpha the opaque build sets, which would fight it.
-            if (_handle is not null) _handle.Visibility = _pinned ? Visibility.Collapsed : Visibility.Visible;
-            ResizeMode = _pinned ? ResizeMode.NoResize : ResizeMode.CanResizeWithGrip;
             Opacity = _pinned ? _opacity / 100.0 : 1;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
             {
-                if (!_closed) NativeWindowStyles.SetClickThrough(this, _pinned);
+                if (!_closed) ApplyStyles();
             });
             return;
         }
-        WindowStyle = _pinned ? WindowStyle.None : WindowStyle.SingleBorderWindow;
-        ResizeMode = _pinned ? ResizeMode.NoResize : ResizeMode.CanResize;
+        if (_framed)
+        {
+            WindowStyle = _pinned ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+            ResizeMode = _pinned ? ResizeMode.NoResize : ResizeMode.CanResize;
+        }
         // Layered and click-through after WPF has finished with its own
         // styles: it rewrites the extended style when WindowStyle changes.
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
         {
             if (_closed) return;
-            NativeWindowStyles.MakeLayered(this);
-            NativeWindowStyles.SetClickThrough(this, _pinned);
+            ApplyStyles();
             NativeWindowStyles.SetWindowAlpha(this, _pinned ? (byte)Math.Round(_opacity * 2.55) : (byte)255);
         });
     }
 
-    protected override void OnClosed(EventArgs e)
+    private void ApplyStyles()
     {
-        // A maximised window is saved as the size it goes back to.
-        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-        if (bounds.Width > 0 && bounds.Height > 0)
-            new DisplayGeometry(bounds.Left, bounds.Top, bounds.Width, bounds.Height).Save();
-        base.OnClosed(e);
+        NativeWindowStyles.SetClickThrough(this, _pinned);
+        if (State.Widget != DisplayWidgets.Full) NativeWindowStyles.MakeToolWindow(this);
     }
-}
-
-/// <summary>Where the cockpit display's window was left (<c>display-window.json</c>).</summary>
-/// <remarks>Its own file beside <c>overlay.json</c>: written on every close, like the overlay's.</remarks>
-internal sealed record DisplayGeometry(double Left, double Top, double Width, double Height)
-{
-    private static string Path_ =>
-        System.IO.Path.Combine(Core.AppPaths.Root, "display-window.json");
-
-    /// <summary>Under 20% a pinned display is a smear; over 100 means nothing.</summary>
-    public static int ClampOpacity(int percent) => Math.Clamp(percent, 20, 100);
-
-    public static DisplayGeometry? Load()
-    {
-        try
-        {
-            if (!File.Exists(Path_)) return null;
-            var geometry = JsonSerializer.Deserialize<DisplayGeometry>(File.ReadAllText(Path_));
-            return geometry is null || geometry.Width < 200 || geometry.Height < 100 ? null : geometry;
-        }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    public void Save()
-    {
-        try
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path_)!);
-            File.WriteAllText(Path_, JsonSerializer.Serialize(this));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Losing the saved position is not worth interrupting the user over.
-        }
-    }
-
-    public bool IsOnScreen() => OverlayGeometry.Reachable(Left, Top, Width);
 }

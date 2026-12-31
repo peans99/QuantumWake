@@ -877,3 +877,20 @@ which show in each situation.
 - **Not done, and could be:** whole alternative designs of the display to
   choose between (a "minimal" or a "combat" look), rather than modules
   within this one; choosing where a module sits; the cards on foot.
+
+## The cockpit display as widgets
+
+"I would want them to be small widget once can have on a second screen
+either transparent or not but we should be able to spawn multiple small
+windows" (Nicolas, 2026-12-31). The desktop app opens each widget in a small
+window of its own and keeps the set as a named layout; what was built, the
+tray, the endpoints and what it costs are in docs/plan-display.md, *Widgets in
+windows of their own*. What a pilot meets:
+
+- **Tray → Cockpit widgets**: add, change, close, layouts, pin all.
+- **Ctrl+Alt+W** hides every widget and brings them back, beside Ctrl+Alt+O,
+  C, F and the arrows for the overlay and Ctrl+Alt+M for MFD setup.
+- **The mouse on an unpinned widget** brings up its handle: a strip to drag,
+  with solid or see-through, pin and close, and a grip to size it.
+- **One display and nothing added** is the display as it was, but that a pin
+  now survives a restart and really lets clicks through.

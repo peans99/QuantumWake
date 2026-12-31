@@ -13,7 +13,7 @@ namespace Quantumwake.Data;
 /// moved over, and one that will not parse is set aside before anything can
 /// write over it.
 /// </remarks>
-internal static class LayoutFile
+public static class LayoutFile
 {
     /// <summary>Writes the file whole or not at all.</summary>
     public static void Write(string path, string json)

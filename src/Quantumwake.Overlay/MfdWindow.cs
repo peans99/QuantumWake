@@ -50,7 +50,7 @@ internal sealed class MfdWindow : Window
         {
             try
             {
-                var environment = await CoreWebView2Environment.CreateAsync(null, Core.AppPaths.In("WebView2"));
+                var environment = await SharedWebView.EnvironmentAsync();
                 if (_closed) return;
                 await _browser.EnsureCoreWebView2Async(environment);
                 if (_closed) return;

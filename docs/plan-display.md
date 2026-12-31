@@ -340,7 +340,8 @@ else was on the screen); the tray item clicked by hand; the look over the
 running game; behaviour with HDR or with the game in exclusive fullscreen,
 where no window shows over it at all.
 
-The stage 3 finding stands for the opaque window and the overlay: their
+The stage 3 finding stood for the opaque window until the widget windows
+(below, *The solid window's pin*) and still stands for the overlay: their
 layered alpha does not apply, because `WS_EX_LAYERED` will not stay set
 when added after the window exists. `AllowsTransparency` sets it at
 creation, which is why the see-through build is layered and they are not.
@@ -551,7 +552,7 @@ only, at 30 frames a second while a view moves, with no turning by itself.
 
 | Page | CPU, 30 s | Share of a core |
 | --- | --- | --- |
-| Whole display, 1280x720, flying | 7.7 s | 26% |
+| Full cockpit, 1280x720, flying | 7.7 s | 26% |
 | Picture, flying | 7.4 s | 25% |
 | Picture, flying, `still=1` | 0.3 s | 1% |
 | Flight, flying | 0.5 s | 2% |
@@ -587,3 +588,294 @@ Unverified: everything against the running game; inside a real WebView2 window,
 hidden by the app for longer than a few seconds; the look over the game itself;
 the map on a system other than Stanton; the pips and a gun list longer than
 four.
+
+## Widgets in windows of their own
+
+Nicolas, 2026-12-31: "I would want them to be small widget once can have on a
+second screen either transparent or not but we should be able to spawn
+multiple small windows rethink that". The display stops being one page in one
+window: each widget fills a small window, as many as the pilot wants, each
+solid or see-through, on any screen, and the set is saved as a named layout.
+Today's whole display is one of the widgets, *Full cockpit*. This section is
+the shell's half, the windows; the page's half is what `?widget=` draws.
+
+### What was built
+
+- **`DisplayController`** owns the windows, as `MfdController` owns the MFD
+  frames. The tray, the dashboard and a window's own handle all ask it, and
+  each change goes to the saved layout first and to the windows second, so
+  the screen and what a restart brings back cannot differ.
+- **A window** shows `/display.html?widget=<id>&key=<window id>`, with
+  `&clear=1` when it is see-through (stage 5's mechanism, unchanged). The two
+  builds of the window are stage 5's too. Switching between them closes the
+  window and makes it again at the same rectangle.
+- **The widgets** are one table, `DisplayWidgets.cs`: id, name, default and
+  smallest size, as literals so a test can hold it to the page's `WIDGETS`.
+  Names and sizes, the smallest included, are the page's own; a test fails
+  when the two tables differ.
+- **No title bar on a widget**, solid or see-through, pinned or not. On a
+  window 90 px high the bar and borders are a third of it, and stacked widgets
+  would hide each other's readings behind their bars. *Full cockpit*, solid,
+  stays the ordinary window it was: title bar, taskbar, maximise.
+- **The handle** (`WidgetHandle`) is a strip with the name, solid/see-through,
+  pin and close, and a grip at the lower right corner. It is there while the
+  mouse is on an unpinned widget, and for five seconds after one is added or
+  unpinned. The strip stands on the widget's top edge, outside it, so no
+  reading is covered, except against the top of a monitor, where it comes
+  inside. It is a window of its own because an ordinary WebView2 draws over
+  anything WPF puts on it. Taking hold of it does not take the game's focus.
+- **Snapping**, within 10 px at 100%: to touching neighbours' edges, and to
+  the work area of the monitor, while moving or sizing. Alt held turns it off.
+  *Full cockpit* snaps the same under its own title bar.
+- **Places** are pixels from the monitor's corner, with the monitor's name,
+  size and scale. The monitor is found again by the MFD frames' rule
+  (`MfdLayout.Locate`: the name while the size still fits, else the one
+  monitor of that size). When it is gone the widget is moved whole onto one
+  that is there, and its saved place is kept, so it goes back when the monitor
+  does. The MFD frames stay off in that case; a widget that is on but nowhere
+  to be seen would only read as broken.
+- **Only when it has something to show.** The page posts
+  `{ type: 'qw-widget', widget, active }`; a window with the option on goes at
+  `false` and is back at `true`, in place and without the focus. No message
+  counts as active. It is hidden behind WPF's back (`ShowWindow`), because
+  WPF's own hiding makes the page `document.hidden`, a hidden page stops
+  reading, and then nothing would ever say `true`. Two exceptions: not in the
+  middle of a drag, and **unpinning one keeps it in view until the page next
+  goes quiet**, or a quantum widget could only be placed during a jump.
+- **On top, always**, as the display was. No option: the ordinary second
+  screen for this is a spare one, the MFD frames do the same, and Ctrl+Alt+W
+  is quicker than a setting.
+- **One WebView2 environment** (`SharedWebView`) for these, the overlay and
+  the MFD windows. They already shared one browser process, which goes by the
+  profile folder; this makes sure none can ask for it with other options and
+  be refused. Each window still has a renderer process of its own.
+- **A page that will not start or stay up** closes its window but keeps its
+  place in the layout, and is tried again when the display is next turned on.
+  Said once, however many go together. With none left, the display is off.
+
+### Layouts and settings
+
+`widget-layouts.json`, beside `settings.json` and not in it: it is rewritten
+whenever a window is moved, and an older version never opens it. A change is
+saved to the layout being worn as it is made; *Save as* copies the windows
+under a new name and wears the copy. Up to 24 layouts of 16 windows.
+
+```json
+{
+  "current": "Second screen",
+  "layouts": [
+    {
+      "name": "Second screen",
+      "windows": [
+        {
+          "id": "w3",
+          "widget": "quantum",
+          "monitor": "\\\\.\\DISPLAY2",
+          "monitorWidth": 1920,
+          "monitorHeight": 1080,
+          "scale": 1,
+          "x": 1000,
+          "y": 120,
+          "width": 420,
+          "height": 180,
+          "seeThrough": false,
+          "opacity": 90,
+          "pinned": true,
+          "onlyWhenActive": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+**From 1.4.84:** with no such file, `DisplayOpacity`, `DisplaySeeThrough` and
+`display-window.json` become one window, *Full cockpit*, where it was, in a
+layout called *Cockpit display*. `ShowDisplay` still says whether anything
+shows. Those settings and that file are left as they were for an older
+version to find. What does change for that pilot: the pin is remembered over
+a restart, and a see-through display has the handle in place of the 24 px bar.
+
+**The last window of a layout is not removed.** Closing it turns the display
+off and keeps it, as closing the one window always did, so *Show cockpit
+display* has something to bring back.
+
+### The tray
+
+```
+Show cockpit display
+Pin cockpit display (clicks reach the game)              } only while the
+Cockpit display opacity when pinned >                    } layout has one
+See-through cockpit display (the game shows behind it)   } window
+Cockpit widgets >
+   Add widget >            the fifteen
+   Open widgets (4) >
+      Quantum travel · screen 2, top left, waiting >
+         Solid / See-through / Opacity when pinned >
+         Pinned / Only when it has something to show
+         Close
+   Layouts >               the names, Save as…, Delete >
+   Pin all / Unpin all, to move them
+   Hide all for now        Ctrl+Alt+W
+   Close all
+```
+
+Built again at each opening from the state the dashboard is given
+(`WidgetMenu`), so no tick can go stale. Screens are counted from the left,
+since Windows' own numbers move about.
+
+**Ctrl+Alt+W** puts every widget away and brings them back, from anywhere. Put
+away, the pages are told they are hidden and stop asking; they are kept, so
+they are back at once. Not saved. With the display off it turns it on. If
+another app has the keys nothing is said, and the tray shows no shortcut.
+
+### The control API
+
+For a *Widgets* page in the dashboard, not built yet. The channel is the one
+Settings already uses for the display: the server's endpoints, answered by
+the shell in the same process (`DisplayBridge.Widgets`, an `IDisplayWidgets`).
+Off this PC every write is refused, as all are (LanGuard). Bodies are JSON.
+
+| Route | Body | Does |
+| --- | --- | --- |
+| `GET /api/display/widgets` | | The state, below. Under the bare server `available: false` and empty lists |
+| `POST /api/display/widgets` | `{ widget, …change }` | Adds one, in a free spot unless placed; turns the display on |
+| `POST /api/display/widgets/{id}` | `{ …change }` | Changes one |
+| `DELETE /api/display/widgets/{id}` | | Closes one; the last turns the display off and stays |
+| `POST /api/display/hide?hidden=true\|false` | | Puts all away for now, or back |
+| `POST /api/display/window-layouts/switch` | `{ name }` | Wears a layout; turns the display on |
+| `POST /api/display/window-layouts/save` | `{ name }` | Saves the windows under a name and wears it; a name in use is replaced |
+| `POST /api/display/window-layouts/delete` | `{ name }` | Deletes one; the worn one hands over to the first left |
+| `POST /api/display?visible=true\|false` | | As before: all of it on or off |
+| `POST /api/display/pin?pinned=true\|false` | | As before, and now every window |
+
+A **change** is any of `seeThrough`, `opacity` (20 to 100), `pinned`,
+`onlyWhenActive`, `monitor` (a screen's `id`), `x`, `y`, `width`, `height`.
+What is left out stays as it is. Places are the monitor's own pixels from its
+top left corner, and are kept whole on that monitor and no smaller than the
+widget's smallest.
+
+Every write answers `200` with the whole state; `400 { message }` for a widget
+or monitor that is none, a name that is empty, a layout that is full, or the
+only layout there is; `404 { message }` for a window or layout that is not
+there; `409 { message }` under the bare server.
+
+```json
+{
+  "available": true, "visible": true, "hidden": false,
+  "hotkey": "Ctrl+Alt+W",
+  "layout": "Second screen",
+  "widgets": [{ "id": "quantum", "name": "Quantum travel", "width": 420, "height": 180, "minWidth": 210, "minHeight": 90 }],
+  "windows": [{
+    "id": "w3", "widget": "quantum", "name": "Quantum travel",
+    "place": "screen 2, top left", "monitor": "\\\\.\\DISPLAY2",
+    "x": 1000, "y": 120, "width": 420, "height": 180,
+    "seeThrough": false, "opacity": 90, "pinned": true, "onlyWhenActive": true,
+    "open": true, "showing": false, "active": false, "displaced": false
+  }],
+  "layouts": [{ "name": "Second screen", "current": true, "windows": 4 }],
+  "screens": [{ "id": "\\\\.\\DISPLAY2", "number": 2, "x": 3440, "y": 374, "width": 1920, "height": 1080, "primary": false, "scale": 1 }]
+}
+```
+
+`widgets` sizes are CSS pixels; times a screen's `scale` for its own. `hotkey`
+is null when another app holds the keys. A window that is `open` and not
+`showing` has been put away or is waiting for something to show; `displaced`
+is standing in on another monitor. Nothing is pushed: a page asks again.
+`/api/display/layouts` is something else, the modules inside the page (stage
+6), which is why these are `window-layouts`.
+
+### The solid window's pin
+
+Found while checking this, and fixed. **A pinned solid display never let a
+click through**, and its opacity never applied. Windows passes the mouse
+through a window only when it is both transparent to it and layered, and the
+layered bit would not stay (stage 3). With eight pinned solid windows open,
+`WindowFromPoint` gave the page in every one. The cause: WPF answers
+`WM_STYLECHANGING` itself and takes the bit out of every style change of a
+window it does not draw with per-pixel alpha. A subclass that answers after
+WPF puts it back while the window is pinned
+(`DisplayNative.LayeredWhilePinned`). Read back after: `0x80800A8`, alpha 229
+at 90%, the same five points gave the window beneath, and the gauges at 45%
+showed the map behind them with both still drawing.
+
+**The overlay and the MFD frames set the same bits the same way** and were
+not touched. The MFD frames have no mouse near them; whether a pinned
+overlay lets clicks through is worth one look.
+
+### What it costs
+
+The desktop app on a Ryzen 7 9800X3D with three monitors at 100%, pinned
+windows on the second, LogSim's flight streaming at 408 m/s, the page's
+widgets as they stood on 2026-12-31. Processor time over 12 to 15 s as a share of
+**one** core, private memory of the app and all its browser processes, and the
+graphics card's 3D engine (Windows' own counter, four one-second samples).
+The app alone with the display off: 1.8%, 235 MB.
+
+| Windows | Solid | See-through |
+| --- | --- | --- |
+| 1 (flight) | 4.5%, 496 MB | 5.1%, 547 MB |
+| 4 (flight, gauges, protection, ship) | 35%, 653 MB | 40%, 771 MB |
+| 8 (and quantum, headline, guns, power) | 39%, 773 MB, GPU 2.1% | 47%, 1,012 MB, GPU 3.8% |
+| 7, the eight without the ship | 13%, 653 MB, GPU 0.1% | 13%, 903 MB, GPU 0.2% |
+| Full cockpit, 1280x720 | 26%, 628 MB, GPU 2.3% | 37%, 662 MB, GPU 6.2% |
+| 8, put away with Ctrl+Alt+W | | 9%, 1,014 MB, GPU 0.0% |
+
+- **It is the moving ship that costs, not the number of windows.** Its
+  streaks and engine glow redraw all the time; that one widget is some 26% of
+  a core in the row of eight, solid. Seven others together are 13%.
+- **See-through adds to what moves**: 8% of a core over eight small windows,
+  against 11 to 15% for the one 1280x720 display over two runs (stage 5
+  measured 13%). Seven that
+  only change with a reading cost the same either way.
+- **Memory is what each window does add**: about 40 MB solid and 65 MB
+  see-through.
+- So no arrangement of several widgets in one see-through window is needed.
+  A pilot short of processor time should close *Ship and shields*, or set the
+  page to **Still**.
+- A window hidden for having nothing to show goes on reading, since it has to
+  notice when there is something. Only Ctrl+Alt+W and closing stop that.
+
+Not measured: with the game running, and the 3D map during a jump. At rest it
+was 1% of a core.
+
+### Checked
+
+- Tests: `WidgetPlaceTests` (a monitor renumbered, gone, two of one size, one
+  at another scale, a window across two; free spots; places in words;
+  snapping), `WidgetLayoutsTests` (the file there and back, 1.4.84's settings
+  carried over, a damaged file, the settings an older version reads, what
+  switching opens, closes, moves and rebuilds, the table),
+  `DisplayWidgetEndpointTests` (every route, its refusals, the bare server).
+- The app itself, sandboxed (`--data`, port 31391, a fake install, LogSim's
+  mock) from 1.4.84's `settings.json` and `display-window.json`: the display
+  opened at its 900x506 with the styles it had (`0x40108`). Then eight
+  windows with eight widgets; two of them switched from solid to see-through
+  at the same rectangles; a hard kill and a restart by the app, every window back; a
+  layout switch that moved the window both had and opened the other; a
+  window saved on a monitor that is not there opened whole on the main one
+  with its saved place kept; the hotkey pressed; the whole display closed
+  from its title bar.
+- Hiding and coming back, with a stand-in page posting the message every four
+  seconds and refusing to post `true` when `document.hidden`: solid and
+  see-through both went and came back, one without the option stayed, and the
+  foreground window was the same throughout.
+- The handle, with a real drag: seven pixels short of a neighbour it met it
+  (4040,674 beside 4340), and pulled in past its smallest a 300x260 widget
+  stopped at 150x130. The first try lost the end of the drag, because WPF
+  raises no move event when the thing under the mouse moves with it; it now
+  looks where the mouse is.
+- The tray menu's items, built with ten windows in a throwaway program and
+  each clicked in code. Not opened by hand from the tray.
+
+### Unverified
+
+- Over the running game, borderless or in exclusive fullscreen (where no
+  window shows over it).
+- Monitors at different scales. Places are kept in real pixels and sizes
+  follow the scale, by tests only: all three here are at 100%. The app is
+  system-DPI aware, so a widget on a monitor of another scale should come out
+  the right size but softer.
+- A monitor really unplugged while widgets are on it.
+- By hand: Alt held while dragging, dragging *Full cockpit* by its title bar,
+  the three buttons on the handle, and the tray's *Save as* box.
