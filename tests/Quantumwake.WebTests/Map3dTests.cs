@@ -187,7 +187,7 @@ public class Map3dModuleTests
         _engine.Execute(Viewer.ThreeStub);
         _engine.Modules.Add("map3d", Viewer.WithoutVendorImports(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "map3d.js")), "map3d.js",
-            "toPicture, hiddenBy, bulge, gather, flightAt, standFor, zoomed, groundAt"));
+            "toPicture, hiddenBy, bulge, gather, flightAt, standFor, zoomed, groundAt, scaleBar"));
         _engine.Modules.Import("map3d");
         _engine.Execute("var m = globalThis.__viewerModule;");
     }
@@ -276,6 +276,15 @@ public class Map3dModuleTests
         Assert.Equal(1.5, Number("m.zoomed(2, 0.5, 1)"), 9);
         Assert.Equal(1.02, Number("m.zoomed(1.02, 0.5, 1)"), 9);
         Assert.Equal(1.04, Number("m.zoomed(1.02, 2, 1)"), 9);
+    }
+
+    [Fact]
+    public void The_ruler_rounds_to_a_distance_that_fits_and_converts_units_as_you_zoom()
+    {
+        Assert.True(Truth("m.scaleBar(8e7).label === '5 Gm'"));
+        Assert.True(Truth("m.scaleBar(2400).label === '200 km'"));
+        Assert.Equal(200000.0 / 2400, Number("m.scaleBar(2400).width"), 9);
+        Assert.Equal(100, Number("m.scaleBar(1e4).width"), 9);
     }
 
     [Fact]

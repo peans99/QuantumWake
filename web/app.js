@@ -36000,11 +36000,13 @@ function mapLiveHereCard(host, here) {
 
 /** The jump line's ship and the card, from the latest reading. Cheap when nothing changed. */
 function renderMapLive(now = Date.now()) {
+  const previousJump = mapLiveModel;
   mapLiveModel = mapLiveJump(mapLiveReading, mapLiveAt, now);
   const ends = travelEnds();
   if ($('#starmap')) {
     if (`${ends.from}|${ends.to}` !== drawnTravelKey) drawTravel();
-    else placeTravelShip();
+    // An idle telemetry poll would wake WebGL just to hide an already hidden ship.
+    else if (mapLiveModel || previousJump) placeTravelShip();
   }
 
   const host = $('#map-live');
@@ -36228,13 +36230,14 @@ function syncMap3d(locations) {
   if (!host) return;
   $('#map-dim').hidden = isOverlay || mapMode() !== 'system';
   host.hidden = !wanted;
+  $('#map3d-controls').hidden = !wanted;
   $('#view-map .map-wrap').classList.toggle('in-3d', wanted);
   for (const button of $$('#map-dim button')) {
     button.classList.toggle('active', button.dataset.dim === mapDim);
     button.setAttribute('aria-pressed', String(button.dataset.dim === mapDim));
   }
   $('#map-hint').textContent = wanted
-    ? tx('Drag to turn · scroll to zoom to the pointer · right-drag to pan · click a planet to go there, a place for details')
+    ? tx('Drag to orbit · Right-drag to pan · Scroll to zoom · Click to explore')
     : tx('Scroll or +/− to zoom · drag to pan · click a place for details · double-click for its trade');
 
   if (!wanted) {
@@ -36261,7 +36264,7 @@ function syncMap3d(locations) {
 }
 
 function map3dNote(scene) {
-  const parts = [tx('{system} at its true distances and sizes. Planets turn in the game, so places are right for each other on their globe, not for which side faces the star.', { system: scene.system })];
+  const parts = [tx('{system} at true scale. Surface shading is illustrative.', { system: scene.system })];
   if (!mapPlaces || scene.bodies.some((body) => !body.radius))
     parts.push(tx('Refresh the community data in Settings to draw planets at their size with their places on them.'));
   if (scene.landmarks)
@@ -36404,6 +36407,9 @@ function initMap() {
     if (map3dOn()) map3dView.home();
     else animateViewTo(HOME_VIEW);
   });
+  $('#map3d-overhead').addEventListener('click', () => map3dView?.home(true));
+  $('#map3d-zoom-out').addEventListener('click', () => map3dView?.zoom(1.25));
+  $('#map3d-zoom-in').addEventListener('click', () => map3dView?.zoom(1 / 1.25));
 
   $('#map-here').addEventListener('click', focusHere);
   $('#map-visited-only').addEventListener('change', () => drawMap());

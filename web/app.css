@@ -1864,8 +1864,24 @@ body:has(#view-map.active)::before { opacity: .2; }
 .map3d canvas { position: absolute; inset: 0; display: block; touch-action: none; }
 .map3d .map3d-over { pointer-events: none; }
 .map-wrap.in-3d #starmap { display: none; }
-/* The frame's grid reads as a floor behind a turning globe. */
+#view-map:has(.map-wrap.in-3d) .map-head p { display: none; }
+#view-map .map-wrap.in-3d {
+  height: clamp(400px, calc(100svh - 390px), 900px);
+  background:
+    radial-gradient(ellipse at 42% 32%, #19324880, transparent 63%),
+    radial-gradient(ellipse at 92% 72%, #1b244e66, transparent 53%),
+    #050913;
+  border-color: #5683a054;
+}
+/* A screen-aligned grid looks like a second orbital plane when the system turns. */
 #view-map .map-wrap.in-3d::before { display: none; }
+.map3d-controls { display: inline-flex; gap: 4px; }
+.map3d-controls[hidden] { display: none; }
+#view-map .map3d-controls .map3d-zoom { min-width: 34px; font-size: 14px; line-height: 1; }
+@media (max-width: 720px) {
+  #view-map .map-wrap.in-3d { height: clamp(365px, 56svh, 520px); }
+  #view-map .map-wrap.in-3d .map-hint { bottom: 43px; }
+}
 
 .map-live {
   position: absolute;

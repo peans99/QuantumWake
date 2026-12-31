@@ -41,6 +41,8 @@ they are on Hurston.
 
 Drag turns, the wheel zooms to what is under the pointer, right-drag pans, a
 click on a planet flies there and on a place opens its card.
+The camera controls zoom around the centre of the view or return to an
+overhead view of the system. The ruler shows the scale at the camera's focus.
 
 ## What it does not pretend
 
@@ -49,7 +51,8 @@ click on a planet flies there and on a place opens its card.
   globe and nothing more, so the light comes from over your shoulder and no
   night side is drawn. A Point marked on the ground may sit off for the same
   reason.
-- **What a planet looks like.** The tints are ours, to tell them apart.
+- **What a planet looks like.** The surface patterns and lighting are
+  illustrations. Surface markers use the starmap's positions.
 - **Places with no spot.** 49 in Stanton (GrimHEX was a fiftieth until "Grim
   HEX" was read as the same name) are counted in the line above the map and
   stay on the flat one. If you are at one, the marker says *somewhere on* its

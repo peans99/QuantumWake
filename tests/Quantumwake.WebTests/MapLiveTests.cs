@@ -56,6 +56,21 @@ public class MapLiveTests
     }
 
     [Fact]
+    public void A_poll_between_jumps_does_not_redraw_the_travel_marker()
+    {
+        var page = Loaded();
+        page.Do("""
+            renderMapLive();
+            var travelUpdates = 0;
+            placeTravelShip = () => travelUpdates++;
+            renderMapLive();
+            renderMapLive();
+            """);
+
+        Assert.Equal(0, page.Number("travelUpdates"));
+    }
+
+    [Fact]
     public void The_ship_moves_without_the_line_being_redrawn()
     {
         var page = Loaded();

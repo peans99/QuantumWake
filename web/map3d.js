@@ -125,6 +125,16 @@ export function zoomed(distance, step, radius) {
   return radius + Math.max((distance - radius) * step, radius * 0.02);
 }
 
+/** A rounded ruler at the focus plane, where the perspective scale is known. */
+export function scaleBar(metresPerPixel, maxWidth = 122) {
+  const limit = metresPerPixel * maxWidth;
+  const decade = 10 ** Math.floor(Math.log10(limit));
+  const metres = decade * ([5, 2, 1].find((step) => step * decade <= limit) ?? 1);
+  const [divisor, unit] = [[1e9, 'Gm'], [1e6, 'Mm'], [1e3, 'km'], [1, 'm']]
+    .find(([divisor]) => metres >= divisor) ?? [1, 'm'];
+  return { width: metres / metresPerPixel, label: `${metres / divisor} ${unit}` };
+}
+
 /** Where a ray from the eye first meets a globe round the origin, or null. All in picture units. */
 export function groundAt(eye, ray, radius) {
   const a = dot(ray, ray);
@@ -159,21 +169,51 @@ export function standFor(point, bodies, reach) {
 // --- the picture ----------------------------------------------------------
 
 const GLOBE_VERTEX = `
-varying vec3 vNormal2; varying vec3 vEye;
+varying vec3 vNormal2; varying vec3 vEye; varying vec3 vSurface;
 void main() {
   vec4 at = modelViewMatrix * vec4(position, 1.0);
   vNormal2 = normalize(normalMatrix * normal);
   vEye = normalize(-at.xyz);
+  vSurface = position;
   gl_Position = projectionMatrix * at;
 }`;
-// Lit from over the viewer's shoulder, not from the star: the starmap does not
-// say which way a planet is turned, so a drawn night side would be a claim.
+// The atlas has no surface textures or rotation epoch. The pattern is fixed
+// to the illustrative globe and lit from the camera so it cannot imply daylight.
 const GLOBE_FRAGMENT = `
-uniform vec3 tint; varying vec3 vNormal2; varying vec3 vEye;
+uniform vec3 tint;
+uniform float seed;
+uniform float banded;
+varying vec3 vNormal2; varying vec3 vEye; varying vec3 vSurface;
+
+float hash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.17, 0.31, 0.47));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 xy = mix(vec2(hash(i), hash(i + vec3(0, 1, 0))),
+    vec2(hash(i + vec3(1, 0, 0)), hash(i + vec3(1, 1, 0))), f.x);
+  vec2 zw = mix(vec2(hash(i + vec3(0, 0, 1)), hash(i + vec3(0, 1, 1))),
+    vec2(hash(i + vec3(1, 0, 1)), hash(i + vec3(1, 1, 1))), f.x);
+  return mix(mix(xy.x, xy.y, f.y), mix(zw.x, zw.y, f.y), f.z);
+}
+
 void main() {
-  float lit = max(dot(vNormal2, normalize(vec3(-0.45, 0.55, 0.75))), 0.0);
-  float rim = pow(1.0 - max(dot(vNormal2, vEye), 0.0), 3.0);
-  gl_FragColor = vec4(tint * (0.10 + 0.34 * lit) + tint * rim * 0.75, 1.0);
+  vec3 surface = normalize(vSurface);
+  vec3 p = surface * 4.2 + seed;
+  float regions = noise(p) * 0.64 + noise(p * 3.8) * 0.26 + noise(p * 12.0) * 0.10;
+  float bands = sin(surface.y * 32.0 + regions * 4.5) * 0.2 + 0.5;
+  float variation = smoothstep(0.18, 0.82, mix(regions, bands, banded));
+  vec3 base = mix(tint * tint * 0.35, tint * 0.88 + vec3(0.045), variation);
+  vec3 normal = normalize(vNormal2);
+  float lit = max(dot(normal, normalize(vec3(-0.48, 0.46, 0.76))), 0.0);
+  float rim = pow(1.0 - max(dot(normal, normalize(vEye)), 0.0), 4.5);
+  vec3 limb = mix(tint, vec3(0.20, 0.42, 0.69), 0.48);
+  gl_FragColor = vec4(base * (0.38 + 0.69 * lit) + limb * rim * 0.78, 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -199,18 +239,27 @@ function circle() {
 /** The sky: fixed specks, from a hash rather than chance so it is the same sky each time. */
 function sky() {
   const points = [];
+  const colours = [];
   const part = (i, k) => Math.abs(Math.sin(i * k + 311.7) * 43758.5453) % 1;
-  for (let i = 0; i < 700; i++) {
+  const cool = new THREE.Color('#a3c7ef');
+  const warm = new THREE.Color('#f1d4ac');
+  const star = new THREE.Color();
+  for (let i = 0; i < 1500; i++) {
     const up = part(i, 127.1) * 2 - 1;
     const turn = part(i, 269.5) * Math.PI * 2;
     const flat = Math.sqrt(1 - up * up);
     points.push(flat * Math.cos(turn), up, flat * Math.sin(turn));
+    const light = 0.035 + 0.45 * part(i, 73.29) ** 6;
+    star.copy(cool).lerp(warm, part(i, 44.97)).multiplyScalar(light);
+    colours.push(star.r, star.g, star.b);
   }
-  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  const geometry = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   return new THREE.Points(geometry, new THREE.PointsMaterial({
     // Solid rather than see-through: three.js draws see-through things last,
     // and the specks came out on top of the planets.
-    color: 0x4d5d6e, size: 1.3, sizeAttenuation: false, depthTest: false, depthWrite: false,
+    vertexColors: true, size: 1.25, sizeAttenuation: false, depthTest: false, depthWrite: false,
   }));
 }
 
@@ -225,6 +274,7 @@ export function mount(host, on) {
   host.append(renderer.domElement, over);
   const pen = over.getContext('2d');
   const font = getComputedStyle(host).fontFamily;
+  const labelFont = getComputedStyle(host).getPropertyValue('--display').trim() || font;
 
   const stage = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 1e6);
@@ -253,6 +303,7 @@ export function mount(host, on) {
   let frameId = 0;
   let width = 0;
   let height = 0;
+  let focalPixels = 0;
   let gone = false;
 
   const draw = () => { if (!frameId && !gone) frameId = requestAnimationFrame(render); };
@@ -273,9 +324,14 @@ export function mount(host, on) {
       if (!body.radius) continue;
       const tint = new THREE.Color(body.colour);
       const ball = new THREE.Mesh(sphere, new THREE.ShaderMaterial({
-        uniforms: { tint: { value: tint } }, vertexShader: GLOBE_VERTEX, fragmentShader: GLOBE_FRAGMENT,
+        uniforms: {
+          tint: { value: tint },
+          seed: { value: body.name.charCodeAt(0) * 0.17 + body.name.length },
+          banded: { value: body.lower === 'crusader' ? 1 : 0 },
+        },
+        vertexShader: GLOBE_VERTEX, fragmentShader: GLOBE_FRAGMENT,
       }));
-      const lines = new THREE.LineSegments(grid, new THREE.LineBasicMaterial({ color: tint, transparent: true, opacity: 0.2, depthWrite: false }));
+      const lines = new THREE.LineSegments(grid, new THREE.LineBasicMaterial({ color: 0xa7c7df, transparent: true, depthWrite: false }));
       ball.scale.setScalar(body.radius / UNIT);
       lines.scale.setScalar(body.radius / UNIT * 1.001);
       world.add(ball, lines);
@@ -287,7 +343,13 @@ export function mount(host, on) {
       world.add(line);
       rings.push({ line, opacity });
     };
-    for (const body of scene.bodies) if (!body.moon) ring(Math.hypot(body.x, body.y), 0x5d7f9c, 0.42);
+    const orbit = new THREE.Color();
+    const orbitBase = new THREE.Color('#52718f');
+    for (const body of scene.bodies) {
+      if (body.moon) continue;
+      orbit.set(body.colour).lerp(orbitBase, 0.72);
+      ring(Math.hypot(body.x, body.y), orbit, 0.57);
+    }
     for (const band of scene.bands) {
       const sheet = new THREE.Mesh(
         new THREE.RingGeometry(band.inner / UNIT, band.outer / UNIT, 256, 1),
@@ -332,7 +394,7 @@ export function mount(host, on) {
     const at = toPicture(p, focus);
     spot.set(at.x, at.y, at.z).applyMatrix4(camera.matrixWorldInverse);
     if (spot.z > -camera.near) return null;
-    const scale = height / 2 / Math.tan(FOV * Math.PI / 360) / -spot.z;
+    const scale = focalPixels / -spot.z;
     return { px: width / 2 + spot.x * scale, py: height / 2 - spot.y * scale, scale: scale / UNIT };
   }
 
@@ -345,8 +407,8 @@ export function mount(host, on) {
     if (va.z > cut && vb.z > cut) return null;
     if (va.z > cut) va = va.lerp(vb, (cut - va.z) / (vb.z - va.z));
     else if (vb.z > cut) vb = vb.lerp(va, (cut - vb.z) / (va.z - vb.z));
-    const f = height / 2 / Math.tan(FOV * Math.PI / 360);
-    return [width / 2 + va.x * f / -va.z, height / 2 - va.y * f / -va.z, width / 2 + vb.x * f / -vb.z, height / 2 - vb.y * f / -vb.z];
+    return [width / 2 + va.x * focalPixels / -va.z, height / 2 - va.y * focalPixels / -va.z,
+      width / 2 + vb.x * focalPixels / -vb.z, height / 2 - vb.y * focalPixels / -vb.z];
   }
 
   function render(now) {
@@ -381,7 +443,11 @@ export function mount(host, on) {
       const at = toPicture(body, focus);
       ball.position.set(at.x, at.y, at.z);
       lines.position.copy(ball.position);
-      nearest = Math.min(nearest, camera.position.distanceTo(ball.position) - body.radius / UNIT);
+      const depth = camera.position.distanceTo(ball.position);
+      nearest = Math.min(nearest, depth - body.radius / UNIT);
+      const apparentRadius = focalPixels * (body.radius / UNIT) / depth;
+      lines.visible = apparentRadius > 38;
+      lines.material.opacity = Math.min(0.17, Math.max(0, (apparentRadius - 38) / 500));
     }
     const star = toPicture({ x: 0, y: 0, z: 0 }, focus);
     // Beside a planet its orbit is a bright straight wall across the picture.
@@ -407,19 +473,32 @@ export function mount(host, on) {
   const claimed = [];
   const clash = (b) => claimed.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
-  function text(words, x, y, { size = 11, colour = '#b8c9d8', align = 'left', force = false, weight = 500 } = {}) {
-    pen.font = `${weight} ${size}px ${font}`;
+  function text(words, x, y, { size = 11, colour = '#b8c9d8', align = 'left', force = false, weight = 500, plate = false } = {}) {
+    pen.font = `${weight} ${size}px ${plate ? labelFont : font}`;
     const w = pen.measureText(words).width;
-    const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
-    const box = [x0 - 2, y - size * 0.65, x0 + w + 2, y + size * 0.65];
-    if (!force && clash(box)) return false;
+    const left = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+    const x0 = force ? Math.max(7, Math.min(width - w - 7, left)) : left;
+    if (force) y = Math.max(size, Math.min(height - size, y));
+    const pad = plate ? 7 : 2;
+    const box = [x0 - pad, y - size * 0.8, x0 + w + pad, y + size * 0.8];
+    if (!force && (box[0] < 4 || box[2] > width - 4 || box[1] < 4 || box[3] > height - 4 || clash(box))) return false;
     claimed.push(box);
     pen.textAlign = 'left';
     pen.textBaseline = 'middle';
-    pen.lineWidth = 3;
-    pen.lineJoin = 'round';
-    pen.strokeStyle = '#070d15d9';
-    pen.strokeText(words, x0, y);
+    if (plate) {
+      pen.beginPath();
+      pen.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 4);
+      pen.fillStyle = '#091321eb';
+      pen.fill();
+      pen.lineWidth = 1;
+      pen.strokeStyle = '#7499b55c';
+      pen.stroke();
+    } else {
+      pen.lineWidth = 3;
+      pen.lineJoin = 'round';
+      pen.strokeStyle = '#070d15e6';
+      pen.strokeText(words, x0, y);
+    }
     pen.fillStyle = colour;
     pen.fillText(words, x0, y);
     return true;
@@ -479,6 +558,23 @@ export function mount(host, on) {
     pen.setLineDash([]);
   }
 
+  function drawRuler() {
+    const at = project(focus);
+    if (!at) return;
+    const { width: length, label: distance } = scaleBar(1 / at.scale);
+    const x = 17;
+    const y = height - 17;
+    text(distance, x + length / 2, y - 12, { size: 11, colour: '#c3d6e8', align: 'center', force: true });
+    pen.beginPath();
+    pen.moveTo(x, y - 5);
+    pen.lineTo(x, y);
+    pen.lineTo(x + length, y);
+    pen.lineTo(x + length, y - 5);
+    pen.strokeStyle = '#b7d6ec';
+    pen.lineWidth = 1;
+    pen.stroke();
+  }
+
   function drawOver() {
     pen.setTransform(renderer.getPixelRatio(), 0, 0, renderer.getPixelRatio(), 0, 0);
     pen.clearRect(0, 0, width, height);
@@ -490,17 +586,21 @@ export function mount(host, on) {
     const solid = seen.filter((s) => s.r > DOT_PX);
     const cover = (p) => solid.find((s) => hiddenBy(from, p, s.body, s.body.radius)) || null;
     const inside = (at, room = 40) => at && at.px > -room && at.py > -room && at.px < width + room && at.py < height + room;
+    claimed.push([12, height - 40, 145, height - 8]);
 
     const sun = project({ x: 0, y: 0, z: 0 });
-    if (sun && !cover({ x: 0, y: 0, z: 0 })) {
-      const glow = pen.createRadialGradient(sun.px, sun.py, 0, sun.px, sun.py, 30);
-      glow.addColorStop(0, '#fff8e6');
-      glow.addColorStop(0.2, scene.colour);
+    const sunVisible = inside(sun, 78) && !cover({ x: 0, y: 0, z: 0 });
+    if (sunVisible) {
+      const glow = pen.createRadialGradient(sun.px, sun.py, 0, sun.px, sun.py, 78);
+      glow.addColorStop(0, '#ffffff');
+      glow.addColorStop(0.075, '#fff9e7');
+      glow.addColorStop(0.15, scene.colour);
+      glow.addColorStop(0.4, `${scene.colour}40`);
       glow.addColorStop(1, 'transparent');
       pen.fillStyle = glow;
-      pen.fillRect(sun.px - 30, sun.py - 30, 60, 60);
-      claimed.push([sun.px - 9, sun.py - 9, sun.px + 9, sun.py + 9]);
-      label(scene.system, sun.px, sun.py, 15, { size: 12, colour: scene.colour, weight: 600 });
+      pen.fillRect(sun.px - 78, sun.py - 78, 156, 156);
+      ringAt(sun.px, sun.py, 25, `${scene.colour}68`, 1, [2, 4]);
+      claimed.push([sun.px - 14, sun.py - 14, sun.px + 14, sun.py + 14]);
     }
 
     const items = [];
@@ -537,8 +637,9 @@ export function mount(host, on) {
       lineOf(stops[i - 1], stops[i], stops[i].done ? '#4fd48a55' : '#4fd48ac0', 1.6, [6, 5]);
     const jump = live.travel;
     if (jump) {
-      lineOf(jump.from, jump.to, '#7fe4ffc0', 1.5, [7, 5]);
-      if (typeof jump.share === 'number') lineOf(jump.from, along(jump.from, jump.to, jump.share), '#7fe4ff', 2.6);
+      lineOf(jump.from, jump.to, '#67cbff25', 7);
+      lineOf(jump.from, jump.to, '#92dfffaa', 1.2, [7, 5]);
+      if (typeof jump.share === 'number') lineOf(jump.from, along(jump.from, jump.to, jump.share), '#a3f2ff', 2.3);
       const at = project(jump.to);
       if (at) ringAt(at.px, at.py, 13, '#7fe4ff', 1.4);
     }
@@ -559,9 +660,14 @@ export function mount(host, on) {
       }
       if (item.r <= DOT_PX) {
         const r = item.body.moon ? 3.6 : 5.4;
+        const light = pen.createRadialGradient(item.px - r / 3, item.py - r / 3, 0, item.px, item.py, r);
+        light.addColorStop(0, '#e5effa');
+        light.addColorStop(0.48, item.body.colour);
+        light.addColorStop(1, `${item.body.colour}80`);
+        if (!item.body.moon) ringAt(item.px, item.py, r + 3, `${item.body.colour}65`, 1);
         pen.beginPath();
         pen.arc(item.px, item.py, r, 0, Math.PI * 2);
-        pen.fillStyle = item.body.colour;
+        pen.fillStyle = light;
         pen.fill();
         pen.strokeStyle = '#070d15';
         pen.lineWidth = 1;
@@ -629,24 +735,26 @@ export function mount(host, on) {
       }
     }
 
-    // A body wide enough to open has its name above its globe.
+    if (sunVisible) label(scene.system, sun.px, sun.py, 29, { size: 13, colour: scene.colour, weight: 650, plate: true });
+    // Claim names of the bodies before the smaller places take their space.
     for (const s of solid) {
       if (s.r <= OPEN_PX || !inside(s.at, s.r)) continue;
       const far = lost.get(s.body);
       text(s.body.name.toUpperCase() + (far ? ` · ${scene.words.far(far)}` : ''), s.at.px, Math.max(16, s.at.py - s.r - 14),
-        { size: 12, colour: far ? '#a9f5c9' : '#a9bfd2', align: 'center', weight: 600 });
+        { size: 13, colour: far ? '#a9f5c9' : '#dce9f5', align: 'center', weight: 650, plate: true });
+    }
+    for (const item of kept) {
+      if (!item.body) continue;
+      const lit = item.heldLit + (lost.get(item.body) || 0);
+      label(item.body.name + (lit ? ` · ${scene.words.lit(lit)}` : ''), item.px, item.py, Math.max(item.r, 5) + 13,
+        { size: item.body.moon ? 11 : 12, colour: lit ? '#a9f5c9' : '#dce9f5', weight: 650, plate: !item.body.moon });
     }
     let budget = scene.density === 'all' ? Infinity : scene.density === 'quiet' ? 10 : 36;
     for (const item of kept) {
-      if (item.body) {
-        const lit = item.heldLit + (lost.get(item.body) || 0);
-        label(item.body.name + (lit ? ` · ${scene.words.lit(lit)}` : ''), item.px, item.py, Math.max(item.r, 5) + 6,
-          { size: 11.5, colour: lit ? '#a9f5c9' : '#a9bfd2', weight: 600 });
-      } else if (item.lit || (!item.dim && budget > 0)) {
-        const more = item.held.length ? ` +${item.held.length}` : '';
-        const name = item.name.length > 34 ? `${item.name.slice(0, 33)}…` : item.name;
-        if (label(name + more, item.px, item.py, item.size + 5, { size: 10.5, colour: item.lit ? '#a9f5c9' : item.solid ? '#c3d2df' : '#8ea3b6' }) && !item.lit) budget--;
-      }
+      if (item.body || !item.lit && (item.dim || budget <= 0)) continue;
+      const more = item.held.length ? ` +${item.held.length}` : '';
+      const name = item.name.length > 34 ? `${item.name.slice(0, 33)}…` : item.name;
+      if (label(name + more, item.px, item.py, item.size + 5, { size: 10.5, colour: item.lit ? '#a9f5c9' : item.solid ? '#d1ddea' : '#95a9be' }) && !item.lit) budget--;
     }
     for (const band of scene.bands) {
       if (!band.name) continue;
@@ -654,6 +762,7 @@ export function mount(host, on) {
       const at = project({ x: Math.cos(a) * band.outer, y: Math.sin(a) * band.outer, z: 0 });
       if (inside(at) && camera.position.length() * UNIT > scene.reach * 0.1) text(band.name.toUpperCase(), at.px, at.py + 10, { size: 10, colour: '#c9b78f', align: 'center' });
     }
+    drawRuler();
   }
 
   // --- the pointer ---
@@ -814,7 +923,10 @@ export function mount(host, on) {
   }
 
   const HOME = { x: 0, y: -0.80, z: 0.60 };
-  const homeStand = () => ({ focus: { x: 0, y: 0, z: 0 }, distance: scene.reach * 2.35 * Math.max(1, 1.5 * height / Math.max(1, width)) });
+  const homeStand = () => ({
+    focus: { x: 0, y: 0, z: 0 },
+    distance: scene.reach * 2.35 * Math.max(1, 1.5 * Math.min(width, height) / Math.max(1, width)),
+  });
 
   function lookAt(body) {
     fly({ focus: { x: body.x, y: body.y, z: body.z }, distance: body.radius ? body.radius * 4 : scene.reach * 0.04 });
@@ -832,6 +944,10 @@ export function mount(host, on) {
     over.style.width = `${width}px`;
     over.style.height = `${height}px`;
     camera.aspect = width / height;
+    // Fit to the short edge so a close-up globe also fits a portrait viewport.
+    // Mark projection, hit testing and the WebGL camera share that focal length.
+    focalPixels = Math.min(width, height) / (2 * Math.tan(FOV * Math.PI / 360));
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * focalPixels)));
   }
   const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(draw) : null;
   watcher?.observe(host);
@@ -876,7 +992,7 @@ export function mount(host, on) {
       if (body && spread < body.radius * 1.5) lookAt(body);
       else fly({ focus: centre, distance: Math.max(spread * 2.9, scene.reach * 0.02) });
     },
-    home() { if (scene) fly(homeStand(), HOME); },
+    home(overhead = false) { if (scene) fly(homeStand(), overhead ? { x: 0, y: -0.18, z: 0.984 } : HOME); },
     zoom(s) { if (scene) { flight = null; zoom(s); } },
     /** For the page's own checks: where things landed, and how far out the eye is. */
     where: (id) => { const p = placed.find((m) => m.id === id || m.name === id); return p ? project(p) : null; },
