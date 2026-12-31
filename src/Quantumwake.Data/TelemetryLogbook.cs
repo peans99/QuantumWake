@@ -39,6 +39,9 @@ public sealed class TelemetryLogbook : IDisposable
     public const string Stream = "stream";
     public const string Event = "event";
 
+    /// <summary>How a death or a down in the stream compared with the log's (<see cref="NowCasualties"/>), written once both have been heard.</summary>
+    public const string Casualty = "casualty";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly string _folder;
@@ -84,6 +87,12 @@ public sealed class TelemetryLogbook : IDisposable
             foreach (var type in TelemetryTopics.Events(frame))
                 Write(new LogbookEntry(at, Event, type));
         }
+    }
+
+    /// <summary>Writes a line the app worked out rather than one the stream sent.</summary>
+    public void Note(string topic, string value, DateTimeOffset at)
+    {
+        lock (_gate) Write(new LogbookEntry(at, topic, value));
     }
 
     /// <summary>Entries from <paramref name="from"/> on, oldest first.</summary>

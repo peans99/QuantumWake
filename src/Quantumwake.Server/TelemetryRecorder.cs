@@ -117,7 +117,7 @@ public sealed class TelemetryRecorder : IDisposable
                 if (_file is null) Open(at);
                 _file!.Write(TelemetryRecording.Record(at, message.Span));
                 _frames++;
-                if (at - _flushedAt >= FlushEvery || frame.Sections.Any(s => s.StartsWith("events.events", StringComparison.Ordinal)))
+                if (at - _flushedAt >= FlushEvery || TelemetryTopics.HasEvents(frame))
                 {
                     _file.Flush();
                     _flushedAt = at;

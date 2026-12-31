@@ -63,9 +63,10 @@ public sealed partial class TelemetryGuns
 /// keeps a revive nobody announced from holding the page for ever.
 /// </para>
 /// <para>
-/// None of the events has been seen in a real stream yet: the 2026-11-29
-/// evening sent no <c>events</c> section at all, and nobody was downed.
-/// Until one is, this is the field's name taken at its word.
+/// The one real <c>ACTOR_DOWNED</c> so far (2026-12-29) came in the same frame
+/// as <c>ACTOR_DEAD</c> and after it, and no spawn or respawn event followed.
+/// Read in order that left a dead pilot DOWNED for 66 s, 24 of them awake
+/// again at another place, until he took a seat. So a death in the frame wins.
 /// </para>
 /// </remarks>
 public sealed class TelemetryDowned
@@ -75,17 +76,93 @@ public sealed class TelemetryDowned
 
     public void See(TelemetryFrame frame, DateTimeOffset now)
     {
-        for (var i = 0; frame.Text($"events.events[{i}].type") is { } type; i++)
+        var dead = false;
+        foreach (var type in TelemetryTopics.Events(frame))
         {
+            dead |= type == TelemetryCasualties.Dead;
             if (type == "ACTOR_DOWNED") _at = now;
             else if (type is "ACTOR_SPAWN" or "ACTOR_RESPAWN" or "ACTOR_DEAD" or "ACTOR_ENTER_SEAT") _at = null;
         }
+        if (dead) _at = null;
     }
 
     /// <summary>When the pilot went down, while that still stands.</summary>
     public DateTimeOffset? Since(DateTimeOffset now) => _at is { } at && now - at < HoldFor ? at : null;
 
     public void Clear() => _at = null;
+}
+
+/// <summary>
+/// The deaths and downs the stream has reported, one time each, for
+/// <see cref="NowCasualties"/> to set against the log's.
+/// </summary>
+/// <remarks>
+/// <para>
+/// An event usually comes in one frame and sometimes in two running: 3 of the
+/// 83 frames with an event recorded from 2026-12-19 to 12-31 repeated the one
+/// before, 50 ms on. None of those was a death, but nothing says one could not
+/// be, so a sighting within <see cref="SameFor"/> of the last is the same
+/// death, however long it is held.
+/// </para>
+/// <para>
+/// The logbook has every event on disk already, so a restart reads them back
+/// from there rather than from a file of its own.
+/// </para>
+/// </remarks>
+public sealed class TelemetryCasualties
+{
+    public const string Dead = "ACTOR_DEAD", Downed = "ACTOR_DOWNED";
+
+    /// <summary>Far longer than a repeat and shorter than dying again: the pilot woke 42 and 57 s after the two real deaths.</summary>
+    public static readonly TimeSpan SameFor = TimeSpan.FromSeconds(10);
+
+    /// <summary>How far back is kept and read again: longer than any session.</summary>
+    public static readonly TimeSpan Keep = TimeSpan.FromDays(2);
+
+    private readonly List<DateTimeOffset> _deaths = [], _downs = [];
+    private readonly HashSet<string> _noted = new(StringComparer.Ordinal);
+    private DateTimeOffset? _deadSeen, _downSeen, _streamFrom, _streamTo;
+
+    public void See(TelemetryFrame frame, DateTimeOffset now)
+    {
+        if (_streamTo is not { } last || now - last > SameFor) _streamFrom = now;
+        _streamTo = now;
+        foreach (var type in TelemetryTopics.Events(frame)) Count(type, now);
+    }
+
+    /// <summary>Takes back what the logbook kept, before the first frame.</summary>
+    public void Restore(IEnumerable<LogbookEntry> entries)
+    {
+        foreach (var entry in entries)
+            if (entry is { Topic: TelemetryLogbook.Event, Value: { } type }) Count(type, entry.At);
+            else if (entry is { Topic: TelemetryLogbook.Casualty, Value: { } said }) _noted.Add(said);
+    }
+
+    public (IReadOnlyList<DateTimeOffset> Deaths, IReadOnlyList<DateTimeOffset> Downs) Since(DateTimeOffset from) =>
+        ([.. _deaths.Where(at => at >= from)], [.. _downs.Where(at => at >= from)]);
+
+    /// <summary>Whether frames came without a break over the whole of a stretch; no after a restart, which did not see it.</summary>
+    public bool Streamed(DateTimeOffset from, DateTimeOffset to) => _streamFrom <= from && _streamTo >= to;
+
+    /// <summary>True the first time a line is offered: the log is replayed at every start and would say it all again.</summary>
+    public bool Note(string line) => _noted.Add(line);
+
+    private void Count(string type, DateTimeOffset at)
+    {
+        if (type == Dead) Add(_deaths, ref _deadSeen, at);
+        else if (type == Downed) Add(_downs, ref _downSeen, at);
+    }
+
+    private static void Add(List<DateTimeOffset> times, ref DateTimeOffset? seen, DateTimeOffset at)
+    {
+        // Measured from the last sighting, not the first, so an event held for a minute is still one.
+        if (seen is not { } last || at - last > SameFor)
+        {
+            times.RemoveAll(t => at - t > Keep);
+            times.Add(at);
+        }
+        seen = at;
+    }
 }
 
 /// <summary>

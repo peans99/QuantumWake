@@ -66,6 +66,10 @@ public static class TelemetryTopics
             yield return type;
     }
 
+    /// <summary>Whether the frame carries an event of any kind, one the schema cannot name included.</summary>
+    public static bool HasEvents(TelemetryFrame frame) =>
+        frame.Sections.Any(s => s.StartsWith("events.events", StringComparison.Ordinal));
+
     private static string? SeatOf(TelemetryFrame frame)
     {
         var locomotion = frame.Text("actor.state.locomotion");

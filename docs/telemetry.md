@@ -398,7 +398,8 @@ in a ship, an RSI Constellation Mk V Centaurus, from 03:04 to 04:10.
 - **Still unseen:** a tracked contract, a crime stat, HIT or MISL lit, a
   flashing lamp, the hull below 1.0 (it read 1.0 in every frame), a ship with
   two shield faces or a bubble, a door lock, boost engaged, intoxication, and
-  the death and downed events. None of them occurred or was sent.
+  the death and downed events (since seen: *Deaths and downs*, below). None of
+  them occurred or was sent.
 
 **Connections**: each probe shows up in the log as `Client connected (id=N)`.
 A client that goes away is only noticed when there is a frame to send: both
@@ -1211,8 +1212,52 @@ be in the logbook.
   shows as one line: lights and countermeasures going with it are folded
   into "ship no longer sent".
 
+- **Checked against the log:** a `casualty` line says how each death or down
+  in the stream compared with the log's, once both have been heard (below).
+
 It is the history the next features read: money by activity, contracts
 named against balance jumps, hours by ship and place.
+
+## Deaths and downs
+
+What the six recordings from 2026-12-19 to 12-31 hold, read with
+`--telemetry-check` beside each evening's log:
+
+| Moment (UTC) | Stream | Log |
+|---|---|---|
+| 12-29 05:13:15.5 | `ACTOR_LEAVE_SEAT`, `ACTOR_DEAD`, `ACTOR_DOWNED` in one frame; health gone | "Incapacitated" 0.2 s later, corpse lines 29.7 s later |
+| 12-29 05:17:04.1 | `ACTOR_LEAVE_SEAT`, `ACTOR_DEAD` in one frame; health gone | Corpse lines 30.0 s later |
+| 12-21 03:07:28.9 | No event; the pilot seated at health 91 before and after | Corpse lines: counted as a death, probably wrongly |
+| 12-29 05:16:27.8 | No event; health 100 | "Incapacitated" |
+| 12-29 20:12:20.0 | No event; health gone, awake at New Babbage 26 s later | "Incapacitated", no corpse lines |
+| 12-29 20:14:26.8 | No event; health 100 | "Incapacitated" |
+
+- **Neither side is enough alone.** The log is 30 s late for a death and can
+  count one that was not; the events miss downs, and missed the pilot's
+  health going at 20:12. `ACTOR_RESPAWN` and `ACTOR_SPAWN` have never come,
+  not after either death.
+- **One figure, never the sum** (`NowCasualties`). Each event takes the first
+  log line from 10 s before it to 90 s after it, one line to one event. The
+  total is the log's count plus the events no line answered, so it is never
+  below the log's. A death only the stream saw counts at once and stays.
+- **An event can be sent twice.** 3 of the 83 frames with an event repeated
+  the frame before, about 50 ms on: seat events all three, but nothing says a
+  death could not be. A sighting within 10 s of the last is the same one,
+  however long it is held.
+- **A restart** reads the events back from the logbook. Until the log's first
+  line gives the session a start, no event is counted.
+- **What the page says:** "from the game" when the stream reported every one,
+  "inferred" when none, and otherwise how many of each it did.
+- **`casualty` lines** in the logbook record the comparison: `ACTOR_DEAD at
+  05:13:15.4 UTC: the log's death came 29.7 s later`, `no death in the log
+  within 90 s`, or `The log's death at ...: no ACTOR_DEAD came` when the
+  stream ran throughout. They are what will say whether the log can be
+  dropped from the live count.
+- **Unknown:** `ACTOR_DEAD` came with the "Incapacitated" toast, before the
+  body was given up. Whether a pilot a medic then saves was also sent one is
+  not known; the count would keep it.
+
+`two-deaths` on the bench plays both real deaths, log and stream.
 
 ## The game's own state (1.4.6)
 

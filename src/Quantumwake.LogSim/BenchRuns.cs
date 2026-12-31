@@ -361,6 +361,13 @@ internal static class BenchRunCatalogue
         return id;
     }
 
+    /// <summary>What a death leaves in the log now that no line names one: the kit on the body, all in one moment.</summary>
+    private static void Corpse(ScenarioRunner.ScenarioContext c)
+    {
+        c.Log.CorpseItem(c.Now, "behr_rifle_ballistic_01", "Body_ItemPort");
+        c.Log.CorpseItem(c.Now, "medpen_hemozal", "Armor_ItemPort");
+    }
+
     private static RunStep JumpOut(double at, string fromName, string toId, string toName) => new(at, $"Quantum jump to {toName}", r =>
         r.Log(c =>
         {
@@ -499,6 +506,44 @@ internal static class BenchRunCatalogue
                     r.Arrived("New Babbage");
                 }),
                 new(112, "Done", _ => { }),
+            ]),
+
+        new("two-deaths", "Two deaths, as the game sent them",
+            "The two real deaths of 2026-12-29, in the frames and log lines they came in: leaving the seat, dead and downed in one frame, the corpse in the log 30 s later, awake with no respawn event; then a second death with no downed event.",
+            [
+                new(0, "On foot at New Babbage", r =>
+                {
+                    r.Log(c => c.Location("Stanton4_NewBabbage"), "location New Babbage");
+                    r.Arrived("New Babbage");
+                    r.Fly(TelemetryFlight.Spawn - 0.1, TelemetryFlight.Seat - 0.5, "telemetry: spawned, on foot");
+                }),
+                new(10, "Dead and downed in one frame", r =>
+                {
+                    r.Hold("telemetry: health 0", (Health, 0f));
+                    r.Event("ACTOR_LEAVE_SEAT");
+                    r.Event("ACTOR_DEAD");
+                    r.Event("ACTOR_DOWNED");
+                    r.Log(c => c.Log.Incapacitated(c.Now, c.NextNotificationId()), "incapacitated");
+                }),
+                new(40, "The log's corpse, 30 s on", r => r.Log(Corpse, "corpse items recovered")),
+                new(52, "Awake, and no event says so", r =>
+                {
+                    r.Release(Health);
+                    r.Log(c => c.Location("Stanton4_NewBabbage"), "woke at New Babbage");
+                }),
+                new(110, "Dead again, with no downed event", r =>
+                {
+                    r.Hold("telemetry: health 0", (Health, 0f));
+                    r.Event("ACTOR_LEAVE_SEAT");
+                    r.Event("ACTOR_DEAD");
+                }),
+                new(140, "The log's corpse, 30 s on", r => r.Log(Corpse, "corpse items recovered")),
+                new(167, "Awake again", r =>
+                {
+                    r.Release(Health);
+                    r.Log(c => c.Location("Stanton4_NewBabbage"), "woke at New Babbage");
+                }),
+                new(170, "Done", _ => { }),
             ]),
 
         new("busy-evening", "Busy evening",

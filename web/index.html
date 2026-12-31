@@ -476,12 +476,12 @@
         <span class="console-lamps" id="console-lamps"></span>
       </article>
 
-      <!-- Deaths and downs this session, inferred from the log as the status
-           card always said. Was a console tile. -->
+      <!-- Deaths and downs this session, and whether the game's telemetry said
+           them or the log inferred them. Was a console tile. -->
       <article class="card now-downs" id="now-downs-card" data-card="downs" data-title="Deaths and downs">
         <div class="card-label">Deaths and downs</div>
         <div class="now-downs-figures"><span><b id="now-downs-deaths">0</b> <em id="now-downs-deaths-word">deaths</em></span><span><b id="now-downs-downs">0</b> <em id="now-downs-downs-word">downs</em></span></div>
-        <div class="note">Inferred from the log, this session only: a death is a corpse's items recovered, a down an incapacitation.</div>
+        <div class="note" id="now-downs-note">Inferred from the log, this session only: a death is a corpse's items recovered, a down an incapacitation.</div>
       </article>
 
       <!-- The ship targeted in the cockpit, as live reading last saw its

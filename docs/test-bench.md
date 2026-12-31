@@ -102,6 +102,7 @@ and the callouts move the way they would in an evening in the game. Speed is
 | `survival-trek` | 70 s | Made to be looped (1.2.120), for the You card and the body callouts: on foot at Shubin SM0-22, out with no air at −45 °C, oxygen 90 → 70 → 48 → 32 → 18% (callout), heart rate 88 → 148 with the game's *Stamina* warning, body 36.1 → 34.6 °C, back inside to breathe, hydration 22 and nutrition 26 with the game's *Hunger & Thirst* hint (callouts), then fed, watered and rested. |
 | `trade-loop` | 300 s | Three legs (1.2.120): 32 SCU of Laranite Port Tressler → Crusader LEO, 64 SCU of Agricium Crusader LEO → Area18, 128 SCU of Processed Food Area18 → New Babbage, each with a lift-off, a jump and a landing; hydrogen 55%, 30%, then 14% (callout) and refuelled at the end; the wallet held at every receipt, 1,250,000 → 1,260,880. Prices are bench numbers. |
 | `shot-down` | 112 s | Lift-off, missile and hits, health 35 then 5 with HIT and PWR lit, the Hornet destroyed, `ACTOR_DOWNED` and an incapacitation, a player death and `ACTOR_DEAD`, then `ACTOR_RESPAWN` and a medical bed at New Babbage. |
+| `two-deaths` | 170 s | The two real deaths of 2026-12-29 as they came: seat left, `ACTOR_DEAD` and `ACTOR_DOWNED` in one frame with an incapacitation, the corpse in the log 30 s later, awake with no respawn event; then a death with no downed event. For the live count on `/api/now` (`casualties`). |
 
 How it is put together, and why:
 

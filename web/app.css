@@ -774,6 +774,7 @@ body:not(.overlay) #view-now #now-feed { max-height: clamp(240px, 35vh, 420px); 
 .data-source.game-install { color: var(--src-files); border-color: rgba(53, 200, 240, .4); }
 .data-source.community-data { color: var(--src-community); border-color: rgba(95, 211, 154, .4); }
 .data-source.uex-prices { color: var(--src-uex); border-color: rgba(181, 140, 240, .4); }
+.data-source.telemetry { color: var(--green); border-color: currentColor; }
 .data-source-qualifier { color: var(--amber); border-color: rgba(255, 171, 61, .36); }
 body.overlay .card-source { margin: -2px 0 4px; min-height: 11px; }
 body.overlay .data-source { padding: 1px 3px; font-size: 7px; }

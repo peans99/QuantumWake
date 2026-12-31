@@ -313,6 +313,7 @@ public sealed class BenchTests : IAsyncLifetime
     [InlineData("bounty-hunt", "Contract Complete: Verified Bounty: Hank Marlow", "New Babbage")]
     [InlineData("survival-trek", "Hunger & Thirst", "Shubin SM0-22")]
     [InlineData("trade-loop", "Location[RR_CRU_LEO]", "New Babbage")]
+    [InlineData("two-deaths", "CSCActorCorpseUtils", "New Babbage")]
     public async Task The_1_2_120_loops_play_every_step_without_a_refused_value(string name, string logged, string endsAt)
     {
         (await _http.PostAsync($"run/start?name={name}&speed=100", null)).EnsureSuccessStatusCode();

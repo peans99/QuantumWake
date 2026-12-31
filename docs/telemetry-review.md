@@ -28,9 +28,9 @@ table and in the suggested order.
   docs/telemetry.md): location, operator mode and quantum travel came in
   it and read as expected, and the only events were ACTOR_ENTER_SEAT (4)
   and ACTOR_LEAVE_SEAT (2). The 4.10 recordings of 2026-11-29 sent no
-  `events` section at all. **The recommendations below that lean on the
-  tracked contract or the death and downed events still wait on an evening
-  that has them**: see *What to check in game*.
+  `events` section at all. Five more recordings have been made since;
+  2026-12-29 has two deaths and a downed in it. **What leans on the respawn
+  and spawn events still waits**: neither has ever been sent.
 - **The log side, for scale:** the CLI over 151 backups reads 214 deaths,
   85 incapacitations, 3,089 quantum route lines, 1,415 quantum targets and
   3,475 vehicle identifications.
@@ -62,7 +62,7 @@ covers what it reads, the reader itself can go.
 | Armistice, jurisdiction | A guess by system (`TerminalPlaces.SecurityOfSystem`) | `armistice_zone`, `jurisdiction` | **New on the console**, replacing the by-system guess live. |
 | Hostile territory | The screen's banner (`HudWatch.SeeWhole`) | none | **Keep the reader.** This review first said it could go once armistice was seen. It cannot: the stream says when a pilot is in armistice, not when they are in hostile territory. |
 | Quantum travel (live) | Log route and target lines (~110 lines) | state, destination, ETA, remaining distance | **Now's "travelling to" from the stream**, the log for jump history and origin. |
-| Deaths, downs, respawns (live) | Inferred from corpse item-recovery bursts (`SessionBuilder.cs:1209`); the downed page from telemetry already | `ACTOR_DEAD`, `ACTOR_DOWNED`, `ACTOR_RESPAWN`, `ACTOR_SPAWN` | **Count live deaths from the events**, the log for history and for "woke up at", since the respawn event names no place. *Waits on:* one death seen in a stream. |
+| Deaths, downs, respawns (live) | One settled figure, `casualties` on `/api/now` (`NowCasualties`), beside the log's own counts | `ACTOR_DEAD`, `ACTOR_DOWNED`; `ACTOR_RESPAWN` and `ACTOR_SPAWN` never seen | **Done, with the log still the floor.** An event shows a death about 30 s before the log can and says it is the game's; it never takes one of the log's away. History and "woke up at" stay the log's. *Evidence, six recordings:* 2 `ACTOR_DEAD`, both confirmed by the log; 1 `ACTOR_DOWNED` for 4 incapacitated toasts, so the events cannot stand alone (docs/telemetry.md, *Deaths and downs*). |
 | In a cockpit | Screen: the flight HUD text (`HudWatch.cs:59`) | `actor.state.locomotion`, `seat_name`, `vehicle` | **Retire the flight-HUD reader while a frame is fresh.** |
 | Incoming missile | Telemetry while a fresh frame carries a working MISL light; the screen's band without one | MISL annunciator | **Done.** Until this change only the voice stood down: the band was still copied and read every second of a fight. Now it is not read at all, and the stream's missile goes to the page and the fight record as well (docs/screen-insight.md, *What stands down for the stream*). One real missile has been seen in a stream. |
 | Activity: mining, salvage, scanning | `MiningGate`: `MINING` turns the mining reads on, the hull rule decides otherwise; Follow Me reads the stream already | `actor.state.operator_mode` | **Done, short of trusting it alone.** No real stream has held `MINING`, `SALVAGE` or `SCANNING` yet, so another mode turns the reads off only in a ship that has already said `MINING` since the app started. The frame log says which rule decided. |
@@ -117,7 +117,8 @@ beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
    leaving a station.
 2. `vehicle.state.quantum_travel`: states through one jump, the destination
    name, ETA and distance against the HUD.
-3. `events`: a death, a downed, a respawn, entering and leaving a seat.
+3. `events`: a respawn or a spawn, and a down that a medic ends. Deaths and
+   seats have been seen.
 4. `actor.state.operator_mode`: mining, salvage, scanning, combat.
 5. `actor.state.tracked_contract`: tracking a contract, its objective
    changing, the revision counter.
@@ -132,6 +133,7 @@ beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
 3. Mining gate on operator mode and the screen-balance readers standing down
    while a frame is fresh (both done, see the table); the flight-HUD reader
    the same way (open). The saving is OCR; the fallback code all stays.
-4. Live deaths and downs from events.
+4. Live deaths and downs from events. **Done**, set against the log's rather
+   than instead of them.
 5. The tracked contract's objective and countdown on the console.
 6. Whichever onboarding option is chosen above.

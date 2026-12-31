@@ -55,7 +55,7 @@ public static class TelemetryCheck
             Say("crime stat", frame.Long("actor.state.crime_stat")?.ToString(CultureInfo.InvariantCulture));
             Say("handle", frame.Text("actor.state.player_name"));
 
-            for (var e = 0; frame.Text($"events.events[{e}].type") is { } type; e++)
+            foreach (var type in TelemetryTopics.Events(frame))
                 lines.Add(new(at, i, Event, type));
 
             void Say(string topic, string? value, string? detail = null)

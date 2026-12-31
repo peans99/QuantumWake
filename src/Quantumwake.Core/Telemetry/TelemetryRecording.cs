@@ -90,7 +90,7 @@ public sealed class TelemetryThinning
     {
         var discrete = frame.Values.Where(v => v.Value is not float and not double).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
         var keep = _discrete is null
-            || frame.Sections.Any(s => s.StartsWith("events.events", StringComparison.Ordinal))
+            || TelemetryTopics.HasEvents(frame)
             || at - _keptAt >= Pulse
             || !_sections!.SetEquals(frame.Sections)
             || discrete.Count != _discrete.Count

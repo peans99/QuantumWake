@@ -95,6 +95,13 @@ public sealed record NowState
     /// <summary>Deaths, detected from corpse item-recovery bursts.</summary>
     public int Deaths { get; init; }
 
+    /// <summary>
+    /// Deaths and downs with the stream's events set against the log's, and
+    /// which said them: the figures a live page shows. The two counts above
+    /// stay the log's own.
+    /// </summary>
+    public NowCasualties? Casualties { get; init; }
+
     /// <summary>Always zero on SC 4.9 and 4.10 - no event identifies a killer any more.</summary>
     public int Kills { get; init; }
 
@@ -908,6 +915,8 @@ public sealed partial class LiveSessionService : BackgroundService
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,
+            Casualties = _telemetry?.Casualties(summary)
+                ?? new(NowTally.Of([], summary.Deaths), NowTally.Of([], summary.Incapacitations)),
             Kills = summary.Kills,
             RecentEvents = Feed(),
             Screen = screen,

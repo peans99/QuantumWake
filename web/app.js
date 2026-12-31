@@ -213,6 +213,11 @@ function el(tag, className, text) {
  * same language instead of quietly inventing another way to say "probably".
  */
 const DATA_SOURCES = {
+  telemetry: {
+    label: 'TELEMETRY',
+    name: 'the game’s telemetry',
+    detail: 'What Star Citizen says itself while it runs, with telemetry on.',
+  },
   logs: {
     label: 'GAME LOG',
     name: 'your game log',
@@ -1630,13 +1635,34 @@ function applyFlightAtmosphere(state) {
           : 'ship';
 }
 
+/* This session's deaths and downs and who said so, for the three places that
+   show them. The server settles the stream's events against the log's count
+   (NowCasualties); the log's own fields answer for a server without it. */
+function casualtyWords(state) {
+  const tally = (told, logged) => told || { count: logged ?? 0, fromGame: 0 };
+  const deaths = tally(state?.casualties?.deaths, state?.deaths);
+  const downs = tally(state?.casualties?.downs, state?.incapacitations);
+  const total = deaths.count + downs.count;
+  const told = deaths.fromGame + downs.fromGame;
+  const words = { deaths: deaths.count, downs: downs.count, total };
+  if (!told) return { ...words, unit: tx('inferred'), sources: 'logs', qualifier: 'INFERRED', note: null };
+  if (told === total) return { ...words, unit: tx('from the game'), sources: 'telemetry', qualifier: '',
+    note: tx('From the game’s telemetry, this session only.') };
+  const parts = [
+    deaths.count ? tx('{told} of {count} deaths', { told: deaths.fromGame, count: deaths.count }) : null,
+    downs.count ? tx('{told} of {count} downs', { told: downs.fromGame, count: downs.count }) : null,
+  ].filter(Boolean).join(tx(' and '));
+  return { ...words, unit: tx('part inferred'), sources: 'telemetry logs', qualifier: 'PART INFERRED',
+    note: tx('{parts} from the game’s telemetry, the rest inferred from the log, this session only.', { parts }) };
+}
+
 /* Which status fields have nothing to show, for the overlay to leave out.
    The dashboard ignores the mark and keeps its dashes, which say "not read". */
 function markEmptyStatusFields(state) {
   const empty = {
     ship: !state?.ship,
     handle: !state?.handle,
-    health: !(state?.deaths || state?.incapacitations),
+    health: !casualtyWords(state).total,
   };
   for (const [field, none] of Object.entries(empty)) {
     const node = document.querySelector?.(`[data-status-field="${field}"]`);
@@ -1699,15 +1725,20 @@ function renderNow(state) {
   $('#now-clock').textContent = nowClock(state);
   renderNowClosed(state);
   markEmptyStatusFields(state);
-  $('#now-deaths').textContent = state.deaths ?? 0;
-  $('#now-incaps').textContent = state.incapacitations ?? 0;
+  const hurt = casualtyWords(state);
+  $('#now-deaths').textContent = hurt.deaths;
+  $('#now-incaps').textContent = hurt.downs;
+  const marks = $('#now-stats-source');
+  if (marks.dataset.sources !== hurt.sources || marks.dataset.sourceQualifier !== hurt.qualifier) {
+    Object.assign(marks.dataset, { sources: hurt.sources, sourceQualifier: hurt.qualifier });
+    setSourceMarks(marks, hurt.sources, hurt.qualifier);
+  }
 
-  // Be explicit about what each number is and is not. Deaths are inferred, so
-  // the note is permanent rather than conditional: there is no state of the
-  // game in which it stops being true. Kills are not shown at all - 4.9 and 4.10 log
+  // Be explicit about what each number is and is not: inferred, unless the
+  // game's telemetry said it. Kills are not shown at all - 4.9 and 4.10 log
   // nothing that names a killer, and a counter stuck at zero reads as broken
   // rather than absent. The About page says where they went.
-  $('#combat-note').textContent =
+  $('#combat-note').textContent = hurt.note ||
     tx('Deaths are inferred from corpse item-recovery bursts — 4.9 and 4.10 no longer write <Actor Death>, and an Incapacitated notification is not always raised.');
 
   sessionStarted = state.sessionStarted || null;
@@ -24533,7 +24564,7 @@ async function postTelemetry(path, change, box, method = 'POST') {
 const LOGBOOK_TOPICS = {
   stream: 'Telemetry', ship: 'Ship', seat: 'Seat', mode: 'Activity', place: 'Place', law: 'Law',
   quantum: 'Quantum', contract: 'Contract', crime: 'Crime stat', lights: 'Warning lights',
-  countermeasures: 'Countermeasures', event: 'Event', game: 'Game',
+  countermeasures: 'Countermeasures', event: 'Event', game: 'Game', casualty: 'Against the log',
 };
 
 /** One entry as the list shows it: when, what and the value said plainly. */
@@ -43935,9 +43966,10 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     tiles.push({ id: 'cash', label: tx('Cash'), value: Math.abs(amount) >= 1e6 ? `${(amount / 1e6).toFixed(2)}M` : fmtInt(amount), unit: 'aUEC', ratio: null, tone: null,
       note: moved ? tx('ESTIMATE') : cash.source === 'telemetry' && cash.live ? tx('LIVE') : null, source: cash.source === 'telemetry' ? 'telemetry' : 'logs' });
   }
-  // Inferred, as the status card always said: the unit says it here.
-  tiles.push({ id: 'downs', label: tx('Deaths · downs'), value: `${s.deaths ?? 0} · ${s.incapacitations ?? 0}`, unit: tx('inferred'), ratio: null,
-    tone: null, source: 'logs' });
+  // Inferred or the game's own word: the unit says it here.
+  const hurt = casualtyWords(s);
+  tiles.push({ id: 'downs', label: tx('Deaths · downs'), value: `${hurt.deaths} · ${hurt.downs}`, unit: hurt.unit, ratio: null,
+    tone: null, source: hurt.sources === 'telemetry' ? 'telemetry' : 'logs' });
 
   // The headline's small print, each only when known. Law, the place and the
   // contract have homes of their own since 1.4.11: the line under the
@@ -44891,10 +44923,13 @@ function renderNowConsole(now = Date.now()) {
   $('#console-lamps').replaceChildren(...(air ? [el('span', 'console-air', air.detail || '')]
     : model.lamps.map((l) => el('span', `console-lamp ${l.state || 'off'}${l.flash ? ' flash' : ''}${l.standing ? ' standing' : ''}`, l.label))));
 
-  $('#now-downs-deaths').textContent = String(nowState.deaths ?? 0);
-  $('#now-downs-downs').textContent = String(nowState.incapacitations ?? 0);
-  $('#now-downs-deaths-word').textContent = (nowState.deaths ?? 0) === 1 ? tx('death') : tx('deaths');
-  $('#now-downs-downs-word').textContent = (nowState.incapacitations ?? 0) === 1 ? tx('down') : tx('downs');
+  const hurt = casualtyWords(nowState);
+  $('#now-downs-deaths').textContent = String(hurt.deaths);
+  $('#now-downs-downs').textContent = String(hurt.downs);
+  $('#now-downs-deaths-word').textContent = hurt.deaths === 1 ? tx('death') : tx('deaths');
+  $('#now-downs-downs-word').textContent = hurt.downs === 1 ? tx('down') : tx('downs');
+  $('#now-downs-note').textContent = hurt.note
+    || tx('Inferred from the log, this session only: a death is a corpse\'s items recovered, a down an incapacitation.');
 }
 
 function renderNowPanel(panel) {
@@ -45441,7 +45476,7 @@ function tonightLogbookText(entry, shipNames = null) {
     case 'crime': return v ? tx('Crime stat {level}', { level: v }) : tx('Crime stat cleared');
     // Only a warning about being shot at, or one the game flashes (1.4.25, logbookWarnings).
     case 'lights': return entry.attack ? tx('Warning: {lamps}', { lamps: entry.lamps }) : null;
-    case 'stream': case 'countermeasures': return null;
+    case 'stream': case 'countermeasures': case 'casualty': return null;
     default: {
       const line = logbookLine(entry);
       return `${line.topic}: ${line.value}`;

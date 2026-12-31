@@ -1077,7 +1077,8 @@ within the rule that a live page shows only what the game reports.
   so the figure is shown as sent, with no unit.
 - **Down.** The stream has an `ACTOR_DOWNED` event. An event is one frame,
   and the page polls, so `TelemetryDowned` holds it on the server: down until
-  a spawn, a respawn, a death or taking a seat, or five minutes. It is
+  a spawn, a respawn, a death or taking a seat, or five minutes. A death in
+  the same frame wins, which is how the one real downed came. It is
   `downedAt` in `/api/telemetry`.
   - FLIGHT shows BODY with DOWNED at the top.
   - The frame turns to it at once under the fight's tick (reason `downed`).

@@ -1,4 +1,5 @@
 using Quantumwake.Core.Logging;
+using Quantumwake.Core.State;
 using Quantumwake.Core.Telemetry;
 using Quantumwake.Data;
 
@@ -73,6 +74,7 @@ public sealed class TelemetryService : BackgroundService
     private TelemetryFrame? _frame;
     private TrackedContract? _contract;
     private readonly TelemetryDowned _downed = new();
+    private readonly TelemetryCasualties _casualties = new();
     private readonly TelemetryQuantumLeg _quantum = new();
     private readonly TelemetryGuns _guns = new();
     private DateTimeOffset? _frameAt;
@@ -93,6 +95,8 @@ public sealed class TelemetryService : BackgroundService
         _install = install;
         _gameRunning = gameRunning ?? GameProcess.IsRunning;
         _clock = clock ?? TimeProvider.System;
+        // The app restarted in the middle of an evening still knows its deaths.
+        if (logbook is not null) _casualties.Restore(logbook.Read(_clock.GetUtcNow() - TelemetryCasualties.Keep));
         store.Changed += _ =>
         {
             // A switch turned off, or a new address: drop what is held now
@@ -117,6 +121,35 @@ public sealed class TelemetryService : BackgroundService
     public DateTimeOffset? DownedSince()
     {
         lock (_gate) return _downed.Since(_clock.GetUtcNow());
+    }
+
+    /// <summary>
+    /// This session's deaths and downs: the log's, with the stream's events
+    /// set against them. Asked for on every snapshot, streaming or not, since
+    /// a death seen before the stream dropped still happened.
+    /// </summary>
+    /// <param name="session">The session as the log has it.</param>
+    public NowCasualties Casualties(SessionSummary session)
+    {
+        // Before the log's first line no event can be told to be this session's.
+        var from = session.StartedAt == default ? DateTimeOffset.MaxValue : session.StartedAt;
+        lock (_gate)
+        {
+            var (deaths, downs) = _casualties.Since(from);
+            return new(Tally(TelemetryCasualties.Dead, deaths, "death", session.Deaths),
+                Tally(TelemetryCasualties.Downed, downs, "incapacitated", session.Incapacitations));
+        }
+
+        NowTally Tally(string type, IReadOnlyList<DateTimeOffset> events, string kind, int logged)
+        {
+            var pairs = NowCasualties.Match(events, session.Timeline.Where(t => t.Kind == kind).Select(t => t.At));
+            // Written down once settled: how the two agreed is what says whether
+            // the events could one day be believed without the log.
+            foreach (var pair in pairs)
+                if (pair.Verdict(type, kind == "death" ? "death" : "incapacitation", session.EndedAt, _casualties.Streamed) is { } line && _casualties.Note(line))
+                    _logbook?.Note(TelemetryLogbook.Casualty, line, _clock.GetUtcNow());
+            return NowTally.Of(pairs, logged);
+        }
     }
 
     /// <summary>The contract the pilot tracks, kept across frames (1.4.5); null without a fresh frame or a contract.</summary>
@@ -192,7 +225,8 @@ public sealed class TelemetryService : BackgroundService
             await foreach (var message in client.StreamAsync(() => Set(TelemetryLink.Quiet, null), connection.Token))
             {
                 var frame = TelemetryFrame.Decode(message);
-                Take(frame);
+                // One time for the count and the logbook, so a restart reads back the moment that was counted.
+                var at = Take(frame);
                 var contract = contracts.Take(frame);
                 lock (_gate) _contract = contract;
                 // The message as the game sent it (1.3.81), when the pilot asked for a recording.
@@ -209,7 +243,7 @@ public sealed class TelemetryService : BackgroundService
                 // What changed, kept for looking back (1.4.2). A logbook fault must never cost the stream.
                 try
                 {
-                    _logbook?.Take(frame, _clock.GetUtcNow());
+                    _logbook?.Take(frame, at);
                 }
                 catch (Exception e)
                 {
@@ -273,7 +307,7 @@ public sealed class TelemetryService : BackgroundService
     }
 
     // Internal for tests that need a live stream without a game (1.3.54).
-    internal void Take(TelemetryFrame frame)
+    internal DateTimeOffset Take(TelemetryFrame frame)
     {
         var now = _clock.GetUtcNow();
         lock (_gate)
@@ -282,6 +316,7 @@ public sealed class TelemetryService : BackgroundService
             _frameAt = now;
             _frames++;
             _downed.See(frame, now);
+            _casualties.See(frame, now);
             _quantum.See(frame, now);
             if (now - _rateMark.At >= TimeSpan.FromSeconds(1))
             {
@@ -292,6 +327,7 @@ public sealed class TelemetryService : BackgroundService
             if (_link is TelemetryLink.Stalled)
                 (_link, _message, _linkSince) = (TelemetryLink.Streaming, null, now);
         }
+        return now;
     }
 
     // Internal for the same tests as Take.

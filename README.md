@@ -450,8 +450,11 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.77
+### 1.4.78
 
+- **A death shows as it happens.** With game telemetry on, a death appears on the Now page when the game reports it, about half a minute before the log can show it, and is still counted once. Measured on two real deaths: the log's lines came 29.7 and 30.0 seconds after the game's event.
+- **The deaths and downs figures say where they came from:** the game, inferred from the log, or some of each. The total is never lower than the log's, because the game does not report every down: one of four real ones had an event.
+- **The MFD no longer stays on DOWNED after you have died and woken up.** It held the page for 66 seconds when the game reported downed and dead together.
 - **Your balance comes from the game, not the screen.** With game telemetry on, the balance is no longer read off mobiGlas, kiosks or refineries: the game's exact figure is used. Kiosk prices and refinery orders are read as before, and the Screen log says when a balance was left to the game, so a missing figure does not look like a failed reading. Checked against one pilot's history first: 27 balances read off the screen while telemetry was running, all 27 equal to the game's figure.
 - **No false "money moved" after a session.** If telemetry stops, screen reading of the balance takes over again, and its first figure is checked against the last one the game gave, not against an old screenshot.
 - **The map screen is not compared with the log's guess while the game names the place.** Coordinates are still kept.
