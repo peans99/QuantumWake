@@ -1,5 +1,5 @@
 /* The drawn instruments' own colours (1.2.84), shared by the MFD panel and
-   the dashboard's Instruments card (1.2.113). Cyan for a reading, amber for a
+   the dashboard (1.2.113). Cyan for a reading, amber for a
    caution, red hostile, green a lamp that is simply on, the frame's dim blue
    for scales and tracks. Whoever shows them sets --glow, --hot and --muted;
    how big they are is the page's business, not this file's.

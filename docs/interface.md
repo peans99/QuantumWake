@@ -195,11 +195,15 @@ stand-in game none of them appears:
   foot. Sober is 0 and never sent. Not sent in the first real 5.0 recording
   (2026-12-20, 1 h 56 min), so still unseen.
 
-The Telemetry page lists the same: Boost's line adds "engaged" and
-"critical", a Transformation line, and the You card a tag.
+*All readings* lists the same: Boost's line adds "engaged" and
+"critical", a Transformation line, and *You* a tag.
 
-The Current status card is hidden on the dashboard because the console
-says the same things.
+**All readings** is the folded card under the panel. It holds what the
+console has no gauge for, and stands in for the Current status and
+Instruments cards and the Telemetry page, which said the rest twice:
+[telemetry.md](telemetry.md#on-the-page-the-console-and-all-readings) has the
+table of what went where. It is a card like the others, so a layout can move
+or hide it; folded it draws nothing.
 
 In the overlay (1.3.75) the console is a card like the others, named
 `console` in the layout. Layouts saved before it existed get it switched on
@@ -208,8 +212,8 @@ preset but Full leads with it in place of the location, ship and session
 cards. The widget is about 330 px wide, so the console stacks there: the
 ship panel as a header, tiles at a 96 px minimum width, and the lights under
 them. Tick labels and side notes are dropped at that size; a tile's colour
-still marks a low reading. When both the console and the old status parts
-are ticked, the status card stands down so the two never repeat each other.
+still marks a low reading. The status card's old parts (location, ship, session, handle, respawn) are no
+longer offered: a layout that had one has the console and All readings.
 
 ### Following the game (1.4.4)
 
@@ -221,15 +225,12 @@ foot. It is the same reading (`StreamDeckSituation.Of`) the deck's Follow Me
 keys and the Actions tab already used.
 
 - **The cards for the situation lead the grid.** A mining run puts Fracture,
-  Refinery, Instruments and Trade first; on foot, the briefing, jobs, party,
+  Refinery and Trade first; on foot, the briefing, jobs, party,
   checklist, cargo transfer, trade and screen cards. Only the order changes.
   A card the pilot hid stays hidden, and a card with nothing to show still
   hides itself. The pilot's own order is kept underneath and comes back when
   the situation goes or *Follow the game* is unticked. The toggle appears once
   the game has named a situation, and with the game closed nothing follows.
-- **Instruments open on the page for the moment:** WEAPONS in a fight, FLIGHT
-  in the seat of a ship or vehicle. A page the pilot picks holds until the
-  situation changes.
 - **The game's own word, where 5.0 says it** (`GameSays`):
   - the location hierarchy replaces the logs' inferred place, on the console
     and in the top bar, marked "from the game" instead of with a confidence;
@@ -380,8 +381,8 @@ record's brass: they are the pilot's own record, not a reading.
 - **Tonight so far** is this session (from the log's session start) told
   oldest first, so it reads as the evening did and its last line, the
   latest, sits beside the money. The newest eight are shown and the rest are
-  counted ("24 earlier lines in the logbook"), with a link to the logbook on
-  the Telemetry page. With telemetry, the logbook
+  counted ("24 earlier lines in the logbook"), with a link to *Flight →
+  Logbook*. With telemetry, the logbook
   (`/api/telemetry/logbook?days=1`) gives the ship, seat, places, jumps,
   contracts, crime stat and the game's events, said as sentences, a ship and a seat written at one moment as one ("Into
 the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
@@ -498,7 +499,7 @@ the Hornet F7C Mk II, pilot seat", "Left the ship, on foot"); the live
   one is running. With no balance record, the trading rate from the logs is
   shown and called a floor, as the Earning card calls it. The cash pill in
   the headline stands down while this card shows.
-- **Performance** (1.4.7's card from the Telemetry page, same model) can be
+- **Performance** (1.4.7) can be
   added to Now from the hidden cards; it says how to turn the game's debug
   info on when nothing is sent.
 
@@ -552,9 +553,7 @@ redrawn only when what they say changes.
 - **A page arranged before 1.4.13** keeps its arrangement as its first saved
   layout, *My layout* (or *My layout 2* when another screen already brought
   one), picked, once. A fresh browser gets Quantum Wake's and no layout of
-  its own. The status card, drawn hidden on the dashboard since 1.3.74
-  whatever the tray said, can now be added; a page arranged before keeps it
-  hidden, as it looked.
+  its own.
 
 ### The ship panel in motion (1.4.14)
 

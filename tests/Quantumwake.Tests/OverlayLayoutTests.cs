@@ -27,7 +27,7 @@ public class OverlayLayoutTests : IDisposable
 
         var cards = new OverlayLayoutStore(_directory).Current.Cards;
 
-        Assert.Contains("location", cards);
+        Assert.Contains("console", cards);
         Assert.Contains("trip", cards);
         Assert.DoesNotContain("feed", cards);
     }
@@ -92,18 +92,18 @@ public class OverlayLayoutTests : IDisposable
     public void A_card_switched_off_stays_off()
     {
         var store = new OverlayLayoutStore(_directory);
-        store.Save(new OverlayLayout(["now"], ["location", "ship"], "normal"));
+        store.Save(new OverlayLayout(["now"], ["console", "feed"], "normal"));
 
         var reopened = new OverlayLayoutStore(_directory).Current;
 
-        Assert.Equal(["location", "ship"], reopened.Cards);
+        Assert.Equal(["console", "feed"], reopened.Cards);
     }
 
     [Fact]
     public void Saving_records_what_the_app_offered()
     {
         var store = new OverlayLayoutStore(_directory);
-        var saved = store.Save(new OverlayLayout(["now"], ["location"], "normal"));
+        var saved = store.Save(new OverlayLayout(["now"], ["feed"], "normal"));
 
         Assert.Equal(OverlayLayout.SelectableCards, saved.Known);
     }
@@ -113,7 +113,7 @@ public class OverlayLayoutTests : IDisposable
     {
         var store = new OverlayLayoutStore(_directory);
 
-        var saved = store.Save(new OverlayLayout(["now"], ["location"], "normal", HighContrast: true));
+        var saved = store.Save(new OverlayLayout(["now"], ["feed"], "normal", HighContrast: true));
 
         Assert.True(saved.HighContrast);
         Assert.True(new OverlayLayoutStore(_directory).Current.HighContrast);
@@ -137,10 +137,10 @@ public class OverlayLayoutTests : IDisposable
     {
         var store = new OverlayLayoutStore(_directory);
 
-        var saved = store.Save(new OverlayLayout(["nonsense"], ["location", "nonsense"], "silly"));
+        var saved = store.Save(new OverlayLayout(["nonsense"], ["feed", "location", "nonsense"], "silly"));
 
         Assert.Equal(["now"], saved.Tabs);
-        Assert.Equal(["location"], saved.Cards);
+        Assert.Equal(["feed"], saved.Cards);
         Assert.Equal("normal", saved.Density);
     }
 
@@ -168,40 +168,32 @@ public class OverlayLayoutTests : IDisposable
     }
 
     /// <summary>
-    /// His layout on 2026-12-04: saved by a build that left telemetry out, so
-    /// the Instruments tick was hidden, yet the card was recorded as offered
-    /// and stayed off. It is switched on once (1.2.117).
+    /// The Current status and Instruments cards and the Telemetry tab were
+    /// folded into the console, the gauges and "All readings". A layout that
+    /// had one keeps what it showed, and one that had none grows no card.
     /// </summary>
-    [Fact]
-    public void A_layout_saved_without_telemetry_gets_the_instruments_card_once()
+    [Theory]
+    [InlineData("\"now\",\"telemetry\",\"map\"", "\"console\",\"feed\"", "now,map", "console,readings,feed")]
+    [InlineData("\"telemetry\"", "\"console\"", "now", "console,readings")] // the tab alone: Now is where it went
+    [InlineData("\"now\"", "\"location\",\"ship\",\"feed\"", "now", "console,readings,feed")] // the status card, with the console off
+    [InlineData("\"now\"", "\"console\",\"instruments\"", "now", "console,gauges,readings")] // the instruments, with the gauges off
+    [InlineData("\"now\",\"map\"", "\"console\"", "now,map", "console")] // Minimal stays minimal
+    public void What_was_folded_leaves_its_replacement_on(string tabs, string cards, string tabsAfter, string cardsAfter)
     {
-        WriteLayout("""{"Tabs":["now"],"Cards":["location","ship"],"Density":"compact","Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],"HighContrast":false,"PopTarget":true}""");
+        WriteLayout($$"""
+            {"Tabs":[{{tabs}}],"Cards":[{{cards}}],"Density":"compact",
+             "Known":["console","contract","gauges","tonight","money","perf","location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],
+             "HighContrast":true,"PopTarget":true,"TelemetryOffered":true,
+             "KnownTabs":["now","telemetry","jobs","map","commodities","market","loadout","stash","logbook","fleet","places"]}
+            """);
 
         var store = new OverlayLayoutStore(_directory);
-        // The console (1.3.75) is new to this layout too, so it arrives with it.
-        Assert.Equal(["console", "location", "ship", "instruments"], store.Current.Cards);
+        Assert.Equal(tabsAfter, string.Join(',', store.Current.Tabs));
+        Assert.Equal(cardsAfter, string.Join(',', store.Current.Cards));
+        Assert.True(store.Current.HighContrast);
 
-        // Switched off where the tick can be seen, it stays off.
-        var saved = store.Save(new OverlayLayout(["now"], ["location", "ship"], "compact"));
-        Assert.True(saved.TelemetryOffered);
-        Assert.Equal(["location", "ship"], new OverlayLayoutStore(_directory).Current.Cards);
-    }
-
-    /// <summary>
-    /// The Telemetry view (1.2.118) is the first tab added since tabs were
-    /// recorded, so a saved layout gets it once, and keeps it off once it
-    /// has been switched off where its tick could be seen.
-    /// </summary>
-    [Fact]
-    public void The_telemetry_view_arrives_once_and_stays_off_when_switched_off()
-    {
-        WriteLayout("""{"Tabs":["now","map","commodities","market"],"Cards":["location"],"Density":"compact","Known":["location","briefing","ship","session","handle","feed","stats","party","respawn","job","checklist","trip","trade","refinery","event","target","fracture","instruments"],"HighContrast":false,"PopTarget":true,"TelemetryOffered":true}""");
-
-        var store = new OverlayLayoutStore(_directory);
-        Assert.Equal(["now", "telemetry", "map", "commodities", "market"], store.Current.Tabs);
-
-        var saved = store.Save(new OverlayLayout(["now", "map"], ["location"], "compact"));
-        Assert.Equal(OverlayLayout.SelectableTabs, saved.KnownTabs);
-        Assert.Equal(["now", "map"], new OverlayLayoutStore(_directory).Current.Tabs);
+        // Switched off where its tick can be seen, it stays off.
+        store.Save(new OverlayLayout(["now"], ["console"], "compact"));
+        Assert.Equal(["console"], new OverlayLayoutStore(_directory).Current.Cards);
     }
 }

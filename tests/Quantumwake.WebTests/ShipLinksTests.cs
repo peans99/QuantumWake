@@ -91,25 +91,15 @@ public class ShipLinksTests
     }
 
     [Fact]
-    public void The_seat_from_telemetry_follows_the_ship_name()
-    {
-        var page = new Page();
-        page.Do("renderNowShip('MISC Hull B', 'pilot');");
-
-        Assert.Equal("MISC Hull B · pilot", page.NodeText("#now-ship"));
-
-        page.Do("renderNowShip('MISC Hull B');");
-        Assert.Equal("MISC Hull B", page.NodeText("#now-ship"));
-    }
-
-    [Fact]
     public void The_now_page_ship_opens_its_card()
     {
         var page = new Page();
-        page.Do("renderNowShip('Drake Cutter');");
+        page.Serve("/api/briefing", "{}");
+        page.Serve("/api/trips", "[]");
+        page.Do("renderNow({ connected:true, inGame:true, gameState:'playing', recentEvents:[], ship:'Drake Cutter' });");
 
-        Assert.Equal("Drake Cutter", page.NodeText("#now-ship"));
-        page.Do($"{Links("#now-ship")}[0].click();");
+        Assert.Contains("Cutter", page.NodeText("#now-maker"));
+        page.Do($"{Links("#now-maker")}[0].click();");
         AssertOpenedOn(page, "Drake Cutter");
     }
 

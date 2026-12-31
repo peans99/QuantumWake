@@ -34,9 +34,10 @@ public sealed class OneAnswerTests
     {
         var page = Now(state);
 
-        Assert.Equal(place, page.NodeText("#now-location"));
-        Assert.Equal(within, page.NodeText("#now-location-sub"));
-        Assert.Equal(how, page.NodeText("#now-confidence"));
+        page.Do("var said = nowReadingsModel(nowState).session.find(r => r[0] === 'Place');");
+        Assert.EndsWith(place, page.Text("said[1]"));
+        Assert.StartsWith(within.Split(" · ")[^1], page.Text("said[1]"));
+        Assert.Equal(how, page.Text("said[2][0]"));
         Assert.Equal(place, page.NodeText("#telemetry-location"));
         Assert.Equal(place, page.Text("nowConsoleModel(nowState).where.at(-1)"));
         Assert.Equal(how, page.Text("nowConsoleModel(nowState).confidence"));
@@ -59,8 +60,7 @@ public sealed class OneAnswerTests
         Assert.Equal("Stanton System", page.NodeText("#telemetry-system"));
         Assert.Equal("Open space", page.NodeText("#telemetry-location"));
         Assert.Equal(Last, page.Text("$('#telemetry-location').title"));
-        Assert.Equal("Open space", page.NodeText("#now-location"));
-        Assert.Equal("Stanton System · " + Last, page.NodeText("#now-location-sub"));
+        Assert.Equal("Stanton System › Open space|from the game|" + Last, page.Text("(r => r[1] + '|' + r[2].join('|'))(nowReadingsModel(nowState).session.find(r => r[0] === 'Place'))"));
         Assert.Equal("Stanton System > Open space", page.Text("nowConsoleModel(nowState).where.join(' > ')"));
         Assert.Equal(Last, page.Text("nowHeadlineModel(nowState, nowConsoleModel(nowState)).lastKnown"));
         page.Do("var strip = overlayStripLines(nowState, null, null, null, null, nowHeadlineModel(nowState, nowConsoleModel(nowState)));");
@@ -94,8 +94,8 @@ public sealed class OneAnswerTests
 
         Assert.Equal("Port Tressler", page.NodeText("#telemetry-location"));
         Assert.Equal("", page.Text("$('#telemetry-location').title"));
-        Assert.Equal("Open space", page.NodeText("#now-location"));
-        Assert.Equal("Port Tressler", page.NodeText("#now-travel-to"));
+        Assert.Equal("Open space", page.Text("nowConsoleModel(nowState).where.at(-1)"));
+        Assert.Equal("Port Tressler", page.Text("nowConsoleModel(nowState).quantum.destination"));
         Assert.Equal("In quantum", page.Text("nowFocus(nowState, null).title"));
         Assert.Equal("In quantum → Port Tressler", page.Text("overlayStripLines(nowState, null, null, null, null).where"));
         Assert.Equal("Port Tressler|Open space", page.Text("(rows => rows[0][1] + '|' + rows[1][1])(QwMfd.rows(QwMfd.pageIds.indexOf('nav'), nowState, {}))"));
@@ -126,8 +126,7 @@ public sealed class OneAnswerTests
     {
         var page = Now("inGame:true, gameState:'menu', location:'Lorville', confidence:'High', game:{ state:'FRONT_END', menuOpen:false }");
 
-        Assert.Equal("Main menu", page.NodeText("#now-location"));
-        Assert.Equal("", page.NodeText("#now-confidence"));
+        Assert.Equal("", page.Text("nowReadingsModel(nowState).session.map(r => r[0]).filter(l => l === 'Place').join()"));
         Assert.Equal("Main menu", page.NodeText("#telemetry-system"));
         Assert.Equal("Main menu", page.Text("QwDisplay.headline(nowState).text"));
         Assert.Equal("Main menu", page.Text("nowHeadlineModel(nowState, nowConsoleModel(nowState)).headline"));

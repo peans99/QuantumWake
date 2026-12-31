@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.81
+### 1.4.82
 
+- **Everything the game's telemetry says is on Now.** Open *All readings* under the panel for lights, doors, each gun by name, your body in the seat and this session. Flight → Telemetry is gone, and old links to it open Now. The *Current status* and *Instruments* cards are gone too: a layout that had either finds All readings open in their place.
+- **The telemetry logbook is on Flight → Logbook,** folded above the timeline.
+- **Callouts are switched on in one place:** Settings → Voice & callouts. The Log page links there.
+- **The page asks the app for telemetry once, not four times.** Now asks every 2 seconds on foot, every 5 while telemetry is on but silent, and every 30 while it is off.
 - **Your cash updates after a purchase while telemetry is on.** Since 1.4.77 the balance is no longer read off a kiosk while the game gives it, and the cash card only refreshed on that screen reading, so it stayed on the old figure until the page was reloaded. It now follows the game's balance.
 - **The MFD says where a balance came from:** "live from the game" or "last read from the game", where it said "from the last screenshot" whatever the source.
 - **Door keys are bound where 5.0 looks for them.** Voice, the MFD and Keyboard & mouse offered to bind the door commands under the map the game used before 5.0. They now use the seat map, as the Stream Deck already did. Keys built with the old names still light and still press.

@@ -31,9 +31,9 @@ public sealed class NowMotionTests
               confidence:'high', ship:'Anvil F7C Hornet Mk II', situation:'flight', deaths:0, incapacitations:0, recentEvents:[],
               shipFacts:{class:'ANVL_Hornet_F7C_Mk2', name:'Anvil F7C Hornet Mk II', maker:'Anvil Aerospace', makerFrom:'files', picture:true, kind:'Spaceship'},
               seat: {where:'ship',warnings:[],attention:[]} };
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
-            globalThis.__motion = (look = '') => nowMotionModel(nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).motion, look);
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
+            globalThis.__motion = (look = '') => nowMotionModel(nowConsoleModel(nowState, telemetryReading, telemetryReadAt).motion, look);
             """);
         return page;
     }
@@ -49,7 +49,7 @@ public sealed class NowMotionTests
         Assert.True(fast >= slow, $"1,100 m/s drew band {fast}, 30 m/s band {slow}");
         // The band is the gauge's own ratio in fifths: the speed tile and the streaks never disagree.
         var page = Flying(speed: 212);
-        Assert.Equal(page.Text("String(Math.max(1, Math.ceil(nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).tiles.find((t) => t.id === 'speed').ratio * 5)))"),
+        Assert.Equal(page.Text("String(Math.max(1, Math.ceil(nowConsoleModel(nowState, telemetryReading, telemetryReadAt).tiles.find((t) => t.id === 'speed').ratio * 5)))"),
             page.Text("String(__motion().band)"));
     }
 
@@ -74,7 +74,7 @@ public sealed class NowMotionTests
     public void No_heading_sent_is_no_compass_not_north()
     {
         var page = Flying();
-        page.Do("delete instrumentsReading.values['vehicle.state.flight.instruments.heading'];");
+        page.Do("delete telemetryReading.values['vehicle.state.flight.instruments.heading'];");
         Assert.Equal("null", page.Text("String(__motion().heading)"));
         page.Do("renderNowConsole();");
         Assert.Equal("", page.Text("nowMotionEl.dataset.heading"));
@@ -89,7 +89,7 @@ public sealed class NowMotionTests
         Assert.Equal("1", page.Text("nowMotionEl.dataset.heading"));
         Assert.Equal("-284deg", page.Text("nowMotionEl.style['--heading']"));
 
-        page.Do("instrumentsReading.values['vehicle.state.flight.instruments.speed'] = 1100; renderNowConsole();");
+        page.Do("telemetryReading.values['vehicle.state.flight.instruments.speed'] = 1100; renderNowConsole();");
         Assert.True(page.Truth("nowMotionEl === __first && nowPanelScene.scene === __scene"));
         Assert.True(page.Truth("__scene.parentElement === __dom.node('#now-panel-body')"));
         Assert.NotEqual(slow, page.Text("nowMotionEl.dataset.band"));
@@ -97,7 +97,7 @@ public sealed class NowMotionTests
 
         page.Do("""
             nowState = { ...nowState, seat: { where: 'foot', warnings: [], attention: [] }, situation: 'foot' };
-            instrumentsReading.values = { 'actor.state.locomotion': 'ON_FOOT', 'actor.vitals.health': 1 };
+            telemetryReading.values = { 'actor.state.locomotion': 'ON_FOOT', 'actor.vitals.health': 1 };
             renderNowConsole();
             """);
         Assert.True(page.Truth("nowMotionEl.parentElement === null"));

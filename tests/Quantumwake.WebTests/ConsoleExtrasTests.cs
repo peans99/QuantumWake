@@ -19,9 +19,9 @@ public sealed class ConsoleExtrasTests
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
             nowState = { connected: true, inGame: true, gameState: 'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'}, ship: 'Drake Clipper', seat: { where: 'ship', warnings: [], attention: [] } };
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: { {{Flying}}{{extra}} }, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
-            globalThis.__m = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt);
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: { {{Flying}}{{extra}} }, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
+            globalThis.__m = nowConsoleModel(nowState, telemetryReading, telemetryReadAt);
             """);
         return page;
     }
@@ -75,16 +75,16 @@ public sealed class ConsoleExtrasTests
     }
 
     [Fact]
-    public void The_telemetry_page_lists_them_too()
+    public void All_readings_lists_them_too()
     {
         var page = new Page();
 
         var ship = page.Text("""
-            telemetryPaneRows({ 'vehicle.state.class_name': 'RSI_Zeus', 'vehicle.state.flight.instruments.boost.reserves': 0.1,
-              'vehicle.state.flight.instruments.boost.engaged': true, 'vehicle.state.flight.state.transformation': 'DEPLOYED' }).ship.map((r) => r.join(': ')).join(' / ')
+            telemetryShipRows({ 'vehicle.state.class_name': 'RSI_Zeus', 'vehicle.state.flight.instruments.boost.reserves': 0.1,
+              'vehicle.state.flight.instruments.boost.engaged': true, 'vehicle.state.flight.state.transformation': 'DEPLOYED' }).map((r) => r.join(': ')).join(' / ')
             """);
         Assert.Contains("Boost: 10%, engaged", ship);
         Assert.Contains("Transformation: deployed", ship);
-        Assert.Contains("Intoxicated", page.Text("JSON.stringify(telemetryPaneYou({ 'actor.vitals.intoxication_level': 2 }))"));
+        Assert.Contains("Intoxicated", page.Text("JSON.stringify(telemetryYou({ 'actor.vitals.intoxication_level': 2 }))"));
     }
 }

@@ -11,7 +11,7 @@ public class DataSourceTests
     {
         var page = new Page();
 
-        Assert.Contains("GAME LOG", page.NodeText("#now-location-source"));
+        Assert.Contains("GAME LOG", page.NodeText("#now-feed-source"));
         Assert.Contains("SCREENSHOT / OCR", page.NodeText("#now-screen-source"));
         Assert.Contains("INFERRED", page.NodeText("#now-stats-source"));
     }

@@ -66,8 +66,8 @@ public sealed class NowLayoutTests
         var page = new Page();
         page.Do("""
             nowLayouts = [{ name: 'Old name', cards: ['feed'], hidden: [], use: '' }, { name: 'Other', cards: ['job'], hidden: [], use: 'foot' }];
-            nowCardOrder = ['trip', 'feed', 'status', 'briefing', 'job', 'checklist', 'trade'];
-            hiddenNowCards = new Set(['status', 'job']);
+            nowCardOrder = ['trip', 'feed', 'readings', 'briefing', 'job', 'checklist', 'trade'];
+            hiddenNowCards = new Set(['readings', 'job']);
             startNowEdit();
             nowEditing.name = 'Old name';
             __dom.node('#now-layout-name').value = 'Hauling';
@@ -77,7 +77,7 @@ public sealed class NowLayoutTests
             """);
 
         var posted = page.Text("JSON.stringify(JSON.parse(__fetch.calls.filter((c) => c.url === '/api/now/layouts' && c.method === 'POST').pop().body).layouts.map((l) => [l.name, l.use, l.cards[0], l.hidden.slice().sort().join('+')]))");
-        Assert.Equal("""[["Hauling","flight","trip","job+status"],["Other","foot","job",""]]""", posted);
+        Assert.Equal("""[["Hauling","flight","trip","job+readings"],["Other","foot","job",""]]""", posted);
         Assert.Equal("Hauling", page.Text("nowLayoutPick"));
         Assert.Equal("null", page.Text("String(nowEditing)"));
     }
@@ -121,7 +121,7 @@ public sealed class NowLayoutTests
         page.Do("""
             nowArrangedBefore = true;
             nowLayouts = [{ name: 'My layout', cards: [], hidden: [], use: '' }];
-            nowCardOrder = ['feed', 'trip', 'status', 'briefing', 'job', 'checklist', 'trade'];
+            nowCardOrder = ['feed', 'trip', 'readings', 'briefing', 'job', 'checklist', 'trade'];
             hiddenNowCards = new Set(['trade']);
             __fetch.routes['/api/now/layouts'] = { layouts: [{ name: 'My layout 2', cards: ['feed'], hidden: ['trade'], use: '' }, { name: 'My layout', cards: [], hidden: [], use: '' }] };
             migrateNowArrangement();
@@ -162,7 +162,7 @@ public sealed class NowLayoutTests
         var page = new Page();
         page.Do("""
             nowArrangedBefore = true;
-            nowCardOrder = ['trade', 'feed', 'trip', 'status', 'briefing', 'job', 'checklist'];
+            nowCardOrder = ['trade', 'feed', 'trip', 'readings', 'briefing', 'job', 'checklist'];
             hiddenNowCards = new Set(['feed']);
             __fetch.routes['/api/now/layouts'] = { layouts: [], situations: [] };
             const __get = globalThis.fetch;

@@ -32,9 +32,9 @@ public sealed class NowGaugeFormTests
             nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'},
               confidence:'high', ship:'Anvil F7C-M Super Hornet Mk II', situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
               seat: {{seat}} {{extra}} };
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
-            globalThis.__groups = () => nowGaugeGroups(nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt));
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
+            globalThis.__groups = () => nowGaugeGroups(nowConsoleModel(nowState, telemetryReading, telemetryReadAt));
             globalThis.__gauge = (id) => __groups().flatMap((g) => g.gauges).find((g) => g.id === id);
             globalThis.__forms = (group) => __groups().find((g) => g.id === group).gauges.map((g) => g.id + ':' + g.form).join();
             """);
@@ -113,7 +113,7 @@ public sealed class NowGaugeFormTests
     {
         // The seat's speed from the logs, with no telemetry: no scale to put a caret on.
         var page = Live(values: "{}", seat: "{where:'ship',warnings:[],attention:[],speed:140}");
-        page.Do("instrumentsReading = null;");
+        page.Do("telemetryReading = null;");
 
         Assert.Equal("figure", page.Text("__gauge('speed').form"));
         Assert.Equal("", page.Text("nowGaugeArt(__gauge('speed'))"));

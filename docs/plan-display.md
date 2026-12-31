@@ -257,7 +257,8 @@ only partly followed.
 - **Nothing twice.** With the gauges on, the Instruments card is left out of
   the overlay: its FLIGHT page is the same speed, altitude, shields, fuel
   and G drawn again (seen in `before-overlay-full.png`, where both stood one
-  above the other). Without the gauges, Instruments shows as before.
+  above the other). Since then the card is gone altogether: a layout that had
+  it without the gauges has the gauges.
 - **Presets**: flight and combat gain the contract and the gauges; mining
   and trading gain the contract and Money tonight; minimal is still the
   console alone; full is everything offered.

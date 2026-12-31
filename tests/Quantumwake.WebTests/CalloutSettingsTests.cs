@@ -157,26 +157,11 @@ public class CalloutSettingsTests
         Assert.False(page.Truth($"{Box("online")}.disabled"));
     }
 
-    [Fact]
-    public void The_log_page_has_a_missions_switch()
-    {
-        var page = Loaded(Live.Replace("\"voiceMissions\":true", "\"voiceMissions\":false"));
-        Assert.False(page.Truth("__dom.node('#live-voice-missions').checked"));
-
-        page.Serve("/api/live/voice", Live);
-        page.Do("""
-            const box = __dom.node('#live-voice-missions');
-            box.checked = true;
-            box.fire('change');
-            await new Promise(r => setTimeout(r, 0));
-            """);
-        Assert.Contains("\"missions\":true", page.BodyOf("/api/live/voice"));
-    }
-
     // 1.1.16: the pilot looked for the voice in Settings and found only the
     // per-sound list - the two switches it needs were in a folded Log card.
+    // The voice lives here alone now; the Log card says so.
     [Fact]
-    public void Settings_carries_the_reading_and_voice_switches_too()
+    public void Settings_carries_the_reading_and_voice_switches()
     {
         var page = Loaded(Live.Replace("\"voice\":true", "\"voice\":false"));
         Assert.False(page.Truth("__dom.node('#settings-voice-block').hidden"));
@@ -192,7 +177,7 @@ public class CalloutSettingsTests
             await new Promise(r => setTimeout(r, 0));
             """);
         Assert.Contains("\"enabled\":true", page.BodyOf("/api/live/voice"));
-        Assert.True(page.Truth("__dom.node('#live-voice').checked"));
+        Assert.True(page.Truth("__dom.node('#settings-live-voice').checked"));
     }
 
     [Fact]

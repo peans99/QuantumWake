@@ -4,7 +4,7 @@ namespace Quantumwake.WebTests;
 public class OverlayGlanceTests
 {
     [Fact]
-    public void Glance_view_reduces_the_overlay_to_current_status_and_can_be_left()
+    public void Glance_view_reduces_the_overlay_to_the_strip_and_can_be_left()
     {
         var page = new Page();
 
@@ -30,45 +30,12 @@ public class OverlayGlanceTests
         return page;
     }
 
-    /// <summary>
-    /// The Current status card gathered the location, ship, session, handle
-    /// and respawn cards, and every layout still names those. Matching on its
-    /// own name, which no layout has, switched it off in every overlay - and
-    /// left the glance view, which is that card alone, empty.
-    /// </summary>
+    /// <summary>The readings that were the overlay's Telemetry tab are a card of Now, on where the layout has it.</summary>
     [Fact]
-    public void The_status_card_is_on_when_the_layout_asks_for_any_part_of_it()
+    public void All_readings_is_a_card_the_layout_switches()
     {
-        var page = Laid("""["location","ship","feed"]""");
-
-        Assert.False(page.Truth("__dom.node('#now-status-card').classList.contains('layout-off')"));
-        Assert.False(page.Truth("__dom.node('#now-feed-card').classList.contains('layout-off')"));
-        Assert.True(page.Truth("__dom.node('#now-job-card').classList.contains('layout-off')"));
-    }
-
-    [Fact]
-    public void A_layout_with_none_of_its_parts_still_switches_the_status_card_off()
-    {
-        var page = Laid("""["feed","job"]""");
-
-        Assert.True(page.Truth("__dom.node('#now-status-card').classList.contains('layout-off')"));
-    }
-
-    /// <summary>
-    /// The Instruments card's FLIGHT page draws the gauges' readings again;
-    /// with both ticked the overlay showed speed, shields and fuel twice
-    /// (1.4.19). The gauges win, and Instruments comes back without them.
-    /// </summary>
-    [Fact]
-    public void The_gauges_and_the_instruments_never_show_the_same_readings_twice()
-    {
-        var both = Laid("""["console","gauges","instruments"]""");
-        Assert.False(both.Truth("__dom.node('#now-gauges-flight').classList.contains('layout-off')"));
-        Assert.True(both.Truth("__dom.node('#now-instruments-card').classList.contains('layout-off')"));
-
-        var alone = Laid("""["console","instruments"]""");
-        Assert.False(alone.Truth("__dom.node('#now-instruments-card').classList.contains('layout-off')"));
-        Assert.True(alone.Truth("__dom.node('#now-gauges-flight').classList.contains('layout-off')"));
+        Assert.False(Laid("""["console","readings"]""").Truth("__dom.node('#now-readings-card').classList.contains('layout-off')"));
+        Assert.True(Laid("""["console","feed"]""").Truth("__dom.node('#now-readings-card').classList.contains('layout-off')"));
     }
 
     [Fact]
@@ -84,7 +51,7 @@ public class OverlayGlanceTests
     public void Every_preset_names_only_cards_the_app_offers()
     {
         var page = new Page();
-        var offered = new[] { "console", "contract", "gauges", "tonight", "money", "perf", "location", "briefing", "ship", "session", "handle", "feed", "stats", "party", "respawn", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture", "instruments" };
+        var offered = new[] { "console", "contract", "gauges", "tonight", "money", "perf", "readings", "briefing", "feed", "party", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture" };
         // OverlayLayout.SelectableCards (Quantumwake.Data), which this project does not reference.
         var named = page.Text("[...new Set(Object.values(OVERLAY_PRESETS).filter(Boolean).flatMap(p => p.cards))].join()").Split(',');
         Assert.All(named, n => Assert.Contains(n, offered));

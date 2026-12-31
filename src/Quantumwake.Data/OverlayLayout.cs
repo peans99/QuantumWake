@@ -17,14 +17,6 @@ namespace Quantumwake.Data;
 /// looking for a switch they did not know existed. Null on layouts written
 /// before this was recorded.
 /// </param>
-/// <param name="TelemetryOffered">
-/// Whether the build that saved it offered game telemetry (1.2.117). From
-/// 1.2.112 to 1.2.116 a build could leave telemetry out, and then the
-/// Instruments card's tick was hidden while the layout still recorded the
-/// card as offered: a pilot saving their layout then had it switched off
-/// without ever seeing it. A layout saved without telemetry, or before this
-/// was recorded, has not really been offered the card.
-/// </param>
 public sealed record OverlayLayout(
     IReadOnlyList<string> Tabs,
     IReadOnlyList<string> Cards,
@@ -32,22 +24,22 @@ public sealed record OverlayLayout(
     IReadOnlyList<string>? Known = null,
     bool HighContrast = false,
     bool PopTarget = true,
-    bool TelemetryOffered = false,
     IReadOnlyList<string>? KnownTabs = null)
 {
-    /// <summary>Cards that exist only with game telemetry, and so are offered only with it.</summary>
-    public static readonly IReadOnlyList<string> TelemetryCards = ["instruments"];
-
-    /// <summary>Views that exist only with game telemetry (1.2.118).</summary>
-    public static readonly IReadOnlyList<string> TelemetryTabs = ["telemetry"];
-
     /// <summary>The views worth having over a game, and the order they sit in.</summary>
     public static readonly IReadOnlyList<string> SelectableTabs =
-        ["now", "telemetry", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
+        ["now", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
 
     /// <summary>The Now page's cards, by their data-card name.</summary>
     public static readonly IReadOnlyList<string> SelectableCards =
-        ["console", "contract", "gauges", "tonight", "money", "perf", "location", "briefing", "ship", "session", "handle", "feed", "stats", "party", "respawn", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture", "instruments"];
+        ["console", "contract", "gauges", "tonight", "money", "perf", "readings", "briefing", "feed", "party", "job", "checklist", "trip", "trade", "refinery", "event", "target", "fracture"];
+
+    /// <summary>
+    /// What the Current status card was asked for by until it was folded into
+    /// the console and "All readings". No page has a card by these names, but
+    /// a saved layout may: see <see cref="OverlayLayoutStore"/>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> StatusParts = ["location", "ship", "session", "handle", "respawn"];
 
     /// <summary>
     /// The tracked contract and the gauge groups rode with the console until
@@ -68,13 +60,12 @@ public sealed record OverlayLayout(
     public static readonly IReadOnlyList<string> ArriveOff = ["tonight", "money", "perf"];
 
     public static OverlayLayout Default => new(
-        ["now", "telemetry", "map", "commodities", "market", "loadout", "stash"],
+        ["now", "map", "commodities", "market", "loadout", "stash"],
         [.. SelectableCards.Where(c => !ArriveOff.Contains(c))],
         "normal",
         [.. SelectableCards],
         false,
         true,
-        false,
         [.. SelectableTabs]);
 }
 
@@ -98,8 +89,8 @@ public sealed class OverlayLayoutStore
 
     /// <summary>
     /// The views offered before <see cref="OverlayLayout.KnownTabs"/> was
-    /// recorded (1.2.118): the Telemetry view is the first tab added since,
-    /// and without the list it would arrive switched off, like a card did.
+    /// recorded (1.2.118): without the list a tab added since would arrive
+    /// switched off, like a card did.
     /// </summary>
     private static readonly IReadOnlyList<string> TabsBeforeKnownWasRecorded =
         ["now", "jobs", "map", "commodities", "market", "loadout", "stash", "logbook", "fleet", "places"];
@@ -148,17 +139,28 @@ public sealed class OverlayLayoutStore
     {
         var offered = (saved.Known ?? CardsBeforeKnownWasRecorded).ToHashSet(StringComparer.Ordinal);
         var offeredTabs = (saved.KnownTabs ?? TabsBeforeKnownWasRecorded).ToHashSet(StringComparer.Ordinal);
-        if (!saved.TelemetryOffered)
-        {
-            offered.ExceptWith(OverlayLayout.TelemetryCards);
-            offeredTabs.ExceptWith(OverlayLayout.TelemetryTabs);
-        }
         var added = OverlayLayout.SelectableCards.Where(c => !offered.Contains(c)).ToList();
         var addedTabs = OverlayLayout.SelectableTabs.Where(t => !offeredTabs.Contains(t)).ToList();
 
         if (added.Count == 0 && addedTabs.Count == 0)
             return saved;
 
+        // The cards folded into the console and "All readings" leave with
+        // what replaced them switched on, so nobody's overlay goes blank for
+        // it: the status card's parts were the place, ship and session, which
+        // are the console's, and without the gauges the Instruments card was
+        // the ship's readings.
+        // The rest of both, and of the Telemetry tab, is the readings card:
+        // it arrives where one of the three was on, and is offered elsewhere.
+        var status = saved.Cards.Any(OverlayLayout.StatusParts.Contains);
+        var instruments = saved.Cards.Contains("instruments");
+        var telemetryTab = saved.Tabs.Contains("telemetry");
+        if (!status && !instruments && !telemetryTab) added.Remove("readings");
+        saved = saved with
+        {
+            Cards = [.. saved.Cards, .. status ? (string[])["console"] : [], .. instruments ? (string[])["gauges"] : []],
+            Tabs = telemetryTab ? [.. saved.Tabs, "now"] : saved.Tabs,
+        };
         var console = saved.Cards.Contains("console");
         var wanted = saved.Cards.Concat(added.Where(c => !OverlayLayout.ArriveOff.Contains(c)
                 && (!OverlayLayout.SplitFromConsole.Contains(c) || console)))
@@ -212,7 +214,7 @@ public sealed class OverlayLayoutStore
         var density = layout.Density is "compact" or "tiny" ? layout.Density : "normal";
         var cleaned = new OverlayLayout(
             tabs, cards, density, [.. OverlayLayout.SelectableCards], layout.HighContrast, layout.PopTarget,
-            Quantumwake.Core.Telemetry.TelemetryFeature.Available, [.. OverlayLayout.SelectableTabs]);
+            [.. OverlayLayout.SelectableTabs]);
 
         lock (_gate)
         {

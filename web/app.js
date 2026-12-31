@@ -32,7 +32,7 @@ const isSnapshot = params.has('snapshot');
 const PAGE_GLYPHS = Object.freeze({
   now: '◉', actions: '⊕', map: '◎', itinerary: '◇', log: '▤',
   jobs: '◆', routes: '↝', contracts: '◈', reputation: '▲', checklists: '☑', blueprints: '▧', wikelo: '✦', events: '✧',
-  telemetry: '∿', logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
+  logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
   spending: '¤', ledger: '▥', commodities: '▰', market: '◫',
   ships: '◁', components: '⊛', parts: '⊞', mining: '⬡', crafting: '⌬', encounters: '⊗', missions: '❖', models: '⬗',
   fleet: '◍', hangar: '⌂', loadout: '⊠', stash: '▣', loot: '✪', garage: '⌁', armoury: '✛',
@@ -43,8 +43,9 @@ const PAGE_GLYPHS = Object.freeze({
 
 /* Pages whose title the app rewrites wholesale keep their own mark: Mining
    names the pane it is on and draws that pane's icon beside it, and a glyph
-   prepended here was wiped by the first rewrite. */
-const OWN_TITLE_MARK = new Set(['mining']);
+   prepended here was wiped by the first rewrite. Now is a live panel with a
+   headline and a picture of its own, not a titled document. */
+const OWN_TITLE_MARK = new Set(['mining', 'now']);
 
 // A wrapped navigation index must keep its menus inside the viewport without
 // putting the index in an overflow scroller, which would cut the menus off.
@@ -85,14 +86,11 @@ function decorateNavigationGlyphs() {
   for (const [view, glyph] of Object.entries(PAGE_GLYPHS)) {
     if (OWN_TITLE_MARK.has(view)) continue;
     const panel = $(`#view-${view}`);
-    // Now is a live dashboard rather than a titled document, so its current
-    // status label carries the same mark without adding a redundant heading.
-    // Its own cards' headings (1.4.12's brass ones are h2) are not the page's title.
-    const title = view === 'now' ? panel?.querySelector('.now-status-card .card-label') : panel?.querySelector('h2');
+    const title = panel?.querySelector('h2');
     if (!title || title.querySelector('.page-glyph')) continue;
     const mark = el('span', 'page-glyph', glyph);
     mark.setAttribute('aria-hidden', 'true');
-    title.classList.add(view === 'now' ? 'page-glyph-label' : 'page-glyph-title');
+    title.classList.add('page-glyph-title');
     title.prepend(mark);
   }
 }
@@ -250,9 +248,6 @@ const DATA_SOURCES = {
 // the first source-bearing answers listed here so browser and tests start from
 // the same evidence contract; later dynamic views still use setSourceMarks.
 const SOURCE_SLOT_IDS = [
-  ['#now-location-source', ['logs']],
-  ['#now-ship-source', ['logs']],
-  ['#now-session-source', ['logs']],
   ['#now-feed-source', ['logs']],
   ['#now-stats-source', ['logs'], 'INFERRED'],
   ['#now-screen-source', ['screenshot']],
@@ -432,6 +427,8 @@ function playSectorScan() {
 function showView(name) {
   // Assets merged into Fleet; old #assets links and habits still land somewhere.
   if (name === 'assets') name = 'fleet';
+  // The Telemetry page was the console drawn again; its readings are under Now's "All readings".
+  if (name === 'telemetry') name = 'now';
 
   // The stale-prices notice speaks in full only where old prices change the
   // answer - Market, Garage, Shopping, Routes and the commodity drill-down.
@@ -478,7 +475,7 @@ function showView(name) {
 
   // The live card shows the place at once and asks the stream on the next tick.
   if (name === 'map') {
-    mapLiveAt = 0;
+    telemetryAskedAt = 0;
     renderMapLive();
     // Drawn while another page was up, so nothing was loaded for it yet.
     if (map3dWanted() && map3dScene && !map3dView) startMap3d();
@@ -551,7 +548,7 @@ function showView(name) {
   }
   if (name === 'casualties') loadCasualties().catch(() => {});
   if (name === 'crew') loadCrew().catch(() => {});
-  if (name === 'telemetry') { refreshTelemetryPane(); loadTelemetryLogbook().catch(() => {}); }
+  if (name === 'logbook') loadTelemetryLogbook().catch(() => {});
   if (name === 'servers') loadServers().catch(() => {});
   if (name === 'garage') loadGarage().catch(() => {});
   if (name === 'armoury') loadArmoury().catch(() => {});
@@ -623,6 +620,7 @@ function viewFromHash() {
   // A recap is built on demand and lives only in this page, so a bookmarked
   // or refreshed #share has nothing to show; it lands where the button is.
   if (name === 'share') return shareReportData ? 'share' : 'settings';
+  if (name === 'telemetry') return 'now';
   return name === 'help' || $$('#tabs button').some((b) => b.dataset.view === name) ? name : null;
 }
 
@@ -820,12 +818,10 @@ function initPageStatsCollapsers() {
 const NOW_COLLAPSED_KEY = 'qw-now-collapsed-cards';
 const NOW_HIDDEN_KEY = 'qw-now-hidden-cards';
 const NOW_ORDER_KEY = 'qw-now-card-order';
-const NOW_STATUS_FIELDS_KEY = 'qw-now-status-fields';
 /* Which cards this browser has been offered (1.4.11), so a card added later
    arrives as Quantum Wake's own layout has it - shown or waiting to be
    added - rather than as one the pilot hid or one forced on them. */
 const NOW_KNOWN_KEY = 'qw-now-known-cards';
-const NOW_STATUS_ONCE_KEY = 'qw-now-status-card-shown';
 /* The cards 1.4.9 offered. A pilot who arranged the page before the list was
    kept saw every one of these, so only cards outside it are new to them. */
 const NOW_CARDS_BEFORE_KNOWN = ['fracture', 'target', 'instruments', 'status', 'briefing', 'transfer', 'feed', 'server', 'party', 'screen', 'earning', 'refinery', 'event', 'job', 'checklist', 'trip', 'trade'];
@@ -834,19 +830,12 @@ const NOW_CARDS_BEFORE_KNOWN = ['fracture', 'target', 'instruments', 'status', '
    an order, a transfer, a plan, a checklist, an event. The rest wait to be
    added: the gauge cards and the lights repeat the panel, and the others
    are fine pages of their own that crowded the first screen. */
-const NOW_DEFAULT_HIDDEN = ['instruments', 'status', 'briefing', 'feed', 'server', 'party', 'screen', 'earning', 'job', 'trade', 'downs', 'lamps',
+const NOW_DEFAULT_HIDDEN = ['briefing', 'feed', 'server', 'party', 'screen', 'earning', 'job', 'trade', 'downs', 'lamps',
   'gauges-flight', 'gauges-protection', 'gauges-fuel', 'gauges-body', 'gauges-supplies', 'gauges-air', 'perf'];
-const NOW_STATUS_FIELDS = ['location', 'ship', 'session', 'handle', 'health', 'respawn', 'seat'];
-// Which readings existed when the choice was saved, so a reading added since
-// is shown by default and one the pilot turned off stays off (1.2.95). Before
-// this every load turned "Wake up at" back on, whatever the pilot chose.
-const NOW_STATUS_KNOWN_KEY = 'qw-now-status-known';
-const NOW_STATUS_FIELDS_BEFORE_KNOWN = ['location', 'ship', 'session', 'handle', 'health'];
 let collapsedNowCards = new Set();
 let hiddenNowCards = new Set();
 let nowCardOrder = [];
 let draggedNowCard = null;
-let visibleStatusFields = new Set(NOW_STATUS_FIELDS);
 // Nothing arranged in this browser yet: Quantum Wake's layout, whole.
 let nowArrangedBefore = false;
 try { nowArrangedBefore = localStorage.getItem(NOW_HIDDEN_KEY) !== null || localStorage.getItem(NOW_ORDER_KEY) !== null; } catch { /* a fresh page */ }
@@ -866,28 +855,6 @@ try {
   if (Array.isArray(saved)) nowCardOrder = saved.filter((n) => typeof n === 'string');
 } catch { /* a bad preference must not scramble the dashboard */ }
 
-/** The readings the pilot chose to show, from storage; a function so a test can run it again. */
-function readVisibleStatusFields() {
-  try {
-    const raw = localStorage.getItem(NOW_STATUS_FIELDS_KEY);
-    if (raw !== null) {
-      const saved = JSON.parse(raw);
-      if (Array.isArray(saved)) {
-        visibleStatusFields = new Set(saved.filter((name) => NOW_STATUS_FIELDS.includes(name)));
-        // A new reading belongs in a status card by default, even for pilots who
-        // configured it before that reading existed.
-        let known = NOW_STATUS_FIELDS_BEFORE_KNOWN;
-        try {
-          const k = JSON.parse(localStorage.getItem(NOW_STATUS_KNOWN_KEY) || 'null');
-          if (Array.isArray(k)) known = k;
-        } catch { /* treated as the oldest list */ }
-        for (const name of NOW_STATUS_FIELDS) if (!known.includes(name)) visibleStatusFields.add(name);
-      }
-    }
-  } catch { /* a bad preference must not empty the status card */ }
-}
-readVisibleStatusFields();
-
 function saveCollapsedNowCards() {
   try { localStorage.setItem(NOW_COLLAPSED_KEY, JSON.stringify([...collapsedNowCards])); } catch { /* optional */ }
 }
@@ -898,54 +865,6 @@ function saveHiddenNowCards() {
 
 function saveNowCardOrder() {
   try { localStorage.setItem(NOW_ORDER_KEY, JSON.stringify(nowCardOrder)); } catch { /* optional */ }
-}
-
-function saveVisibleStatusFields() {
-  try {
-    localStorage.setItem(NOW_STATUS_FIELDS_KEY, JSON.stringify([...visibleStatusFields]));
-    localStorage.setItem(NOW_STATUS_KNOWN_KEY, JSON.stringify(NOW_STATUS_FIELDS));
-  } catch { /* optional */ }
-}
-
-function applyVisibleStatusFields() {
-  for (const name of NOW_STATUS_FIELDS) {
-    const field = $(`#now-status-card [data-status-field="${name}"]`);
-    const toggle = $(`#now-status-options [data-status-field-toggle="${name}"]`);
-    if (field) field.hidden = !visibleStatusFields.has(name) || field.dataset.statusAvailable === 'false';
-    if (toggle) toggle.checked = visibleStatusFields.has(name);
-  }
-  const empty = $('#now-status-empty');
-  if (empty) {
-    const hasVisibleReading = NOW_STATUS_FIELDS.some((name) => {
-      const field = $(`#now-status-card [data-status-field="${name}"]`);
-      return visibleStatusFields.has(name) && field?.dataset.statusAvailable !== 'false';
-    });
-    empty.hidden = hasVisibleReading;
-  }
-}
-
-function initCurrentStatusConfiguration() {
-  const button = $('#now-status-config');
-  const options = $('#now-status-options');
-  if (!button || !options) return;
-
-  button.addEventListener('click', () => {
-    options.hidden = !options.hidden;
-    button.setAttribute('aria-expanded', String(!options.hidden));
-  });
-
-  for (const toggle of $$('#now-status-options [data-status-field-toggle]')) {
-    toggle.addEventListener('change', () => {
-      const name = toggle.dataset.statusFieldToggle;
-      if (!NOW_STATUS_FIELDS.includes(name)) return;
-      if (toggle.checked) visibleStatusFields.add(name);
-      else visibleStatusFields.delete(name);
-      saveVisibleStatusFields();
-      applyVisibleStatusFields();
-    });
-  }
-
-  applyVisibleStatusFields();
 }
 
 /**
@@ -1063,20 +982,17 @@ function applyNowCardOrder() {
    Without telemetry there is no situation and nothing moves. */
 const NOW_FOLLOW_KEY = 'qw-now-follow';
 const NOW_SITUATION_LEADS = {
-  flight: ['instruments', 'trip', 'briefing', 'job'],
-  combat: ['target', 'instruments', 'briefing'],
-  mining: ['fracture', 'refinery', 'instruments', 'trade'],
-  salvage: ['instruments', 'trade', 'briefing'],
-  scan: ['instruments', 'target', 'briefing'],
-  ground: ['instruments', 'trip', 'briefing'],
+  flight: ['trip', 'briefing', 'job'],
+  combat: ['target', 'briefing'],
+  mining: ['fracture', 'refinery', 'trade'],
+  salvage: ['trade', 'briefing'],
+  scan: ['target', 'briefing'],
+  ground: ['trip', 'briefing'],
   foot: ['briefing', 'job', 'party', 'checklist', 'transfer', 'trade', 'screen'],
 };
 const NOW_SITUATION_WORDS = { flight: 'Flying', combat: 'In combat', mining: 'Mining', salvage: 'Salvaging', scan: 'Scanning', ground: 'Driving', foot: 'On foot' };
 let nowFollow = (() => { try { return localStorage.getItem(NOW_FOLLOW_KEY) !== 'off'; } catch { return true; } })();
 let nowSituation = null;
-// The situation in which the pilot last picked an instruments page; a pick
-// holds until the situation changes, then following takes over again.
-let instrumentsPickedIn = null;
 
 /**
  * The order to draw: the situation's cards first, in their own order, then
@@ -1100,7 +1016,6 @@ function followNowSituation(situation) {
   renderNowFollow(next);
   if (next === nowSituation) return;
   nowSituation = next;
-  instrumentsPickedIn = null;
   applyNowCardOrder();
   followNowLayout();
 }
@@ -1117,11 +1032,9 @@ function renderNowFollow(situation = nowSituation) {
 $('#now-follow')?.addEventListener('change', (event) => {
   nowFollow = event.target.checked;
   try { localStorage.setItem(NOW_FOLLOW_KEY, nowFollow ? 'on' : 'off'); } catch { /* lasts this visit */ }
-  instrumentsPickedIn = null;
   applyNowCardOrder();
   followNowLayout();
   renderNowFollow();
-  if (typeof renderNowInstruments === 'function') renderNowInstruments();
 });
 
 function renderHiddenNowCards() {
@@ -1169,14 +1082,6 @@ function offerNewNowCards(names, arrangedBefore = nowArrangedBefore) {
     if (offered.has(name) || !NOW_DEFAULT_HIDDEN.includes(name) || hiddenNowCards.has(name)) continue;
     hiddenNowCards.add(name);
     changed = true;
-  }
-  // The status card was drawn hidden on the dashboard from 1.3.74 whatever
-  // the tray said; 1.4.13 lets it be added, so a page arranged before keeps
-  // it as it looked - hidden - instead of having it reappear.
-  if (arrangedBefore && names.includes('status')) {
-    let once = false;
-    try { once = localStorage.getItem(NOW_STATUS_ONCE_KEY) === '1'; localStorage.setItem(NOW_STATUS_ONCE_KEY, '1'); } catch { once = true; }
-    if (!once && !hiddenNowCards.has('status')) { hiddenNowCards.add('status'); changed = true; }
   }
   if (changed) saveHiddenNowCards();
   try { localStorage.setItem(NOW_KNOWN_KEY, JSON.stringify([...new Set([...offered, ...names])])); } catch { /* asked again next visit */ }
@@ -1545,7 +1450,7 @@ function renderOverlayStrip(state = nowState, briefing = pilotBriefing) {
   const strip = $('#overlay-strip');
   if (!strip) return;
   let head = null;
-  try { head = state ? nowHeadlineModel(state, nowConsoleModel(state, instrumentsReading, instrumentsReadAt)) : null; } catch { head = null; }
+  try { head = state ? nowHeadlineModel(state, nowConsoleModel(state, telemetryReading, telemetryReadAt)) : null; } catch { head = null; }
   const lines = overlayStripLines(state, briefing, liveState, overlayStripEvent(), nowCashRead, head);
   $('#strip-where').textContent = lines.where;
   $('#strip-ship').textContent = lines.ship ? ` · ${lines.ship}` : '';
@@ -1656,20 +1561,6 @@ function casualtyWords(state) {
     note: tx('{parts} from the game’s telemetry, the rest inferred from the log, this session only.', { parts }) };
 }
 
-/* Which status fields have nothing to show, for the overlay to leave out.
-   The dashboard ignores the mark and keeps its dashes, which say "not read". */
-function markEmptyStatusFields(state) {
-  const empty = {
-    ship: !state?.ship,
-    handle: !state?.handle,
-    health: !casualtyWords(state).total,
-  };
-  for (const [field, none] of Object.entries(empty)) {
-    const node = document.querySelector?.(`[data-status-field="${field}"]`);
-    if (node) node.toggleAttribute?.('data-empty', none);
-  }
-}
-
 let newestLiveFeedKey = '';
 let liveFeedPrimed = false;
 
@@ -1685,12 +1576,6 @@ function renderNow(state) {
   $('#link').title = state.connected ? tx('live') : tx('disconnected');
   renderFlightTelemetry(state);
 
-  const closed = gameClosed(state);
-  const phase = gamePhaseWords(state);
-  const where = state.where;
-  $('#now-location').textContent = where?.place || (phase?.out ? phase.where : closed || QwMfd.gamePlaying(state) ? tx('Unknown') : tx('In menus'));
-  $('#now-location-sub').textContent = [...(where?.within || []), QwMfd.lastKnownText(where)].filter(Boolean).join(' · ');
-
   // The map follows the live feed, so the marker moves as the player does -
   // and shows the jump while it is happening, not only where it ended.
   setHere(herePlaceId(state), Boolean(state.where?.kind && state.where.kind !== 'place') && !toldPlace(state));
@@ -1701,30 +1586,10 @@ function renderNow(state) {
   refreshTradeAdvice(state.location).catch(() => {});
   refreshPilotBriefing(state).catch(() => {});
 
-  const confidence = $('#now-confidence');
-  const CONFIDENCE = { none: tx('none confidence'), low: tx('low confidence'), medium: tx('medium confidence'), high: tx('high confidence') };
-  // Only the log's place is a guess; the game's is said to be the game's.
-  const fromGame = where?.source === 'game';
-  const level = (where?.confidence || '').toLowerCase();
-  confidence.textContent = fromGame ? tx('from the game') : where ? (CONFIDENCE[level] || `${level} confidence`) : '';
-  confidence.className = `confidence ${fromGame ? 'game' : level || 'none'}`;
-
-  // A log that ended mid-jump is not a pilot in quantum now.
-  const travel = $('#now-travel');
-  travel.hidden = !state.travelling || closed;
-  if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || tx('Destination not identified');
-
-  renderNowShip(state.ship, state.shipFromGame ? state.shipRole : null);
-  renderNowEnvironment(state.environment);
-  renderNowSeat(state.seat);
-  $('#now-handle').textContent = state.handle || '—';
-  $('#now-version').textContent = state.gameVersion || '';
-  $('#now-mode').textContent = closed ? tx('game closed')
-    : phase?.doing ? phase.doing
-      : QwMfd.gamePlaying(state) ? (state.gameRules || tx('in game')) : tx('frontend / menus');
-  $('#now-clock').textContent = nowClock(state);
+  // The air by itself is among your readings; the line is for the suit against it.
+  const env = state.environment;
+  renderNowEnvironment(env?.suit || env?.radiation > 0 ? env : null);
   renderNowClosed(state);
-  markEmptyStatusFields(state);
   const hurt = casualtyWords(state);
   $('#now-deaths').textContent = hurt.deaths;
   $('#now-incaps').textContent = hurt.downs;
@@ -2751,7 +2616,7 @@ function renderPilotBriefing(briefing) {
   renderNowFocus(nowState, briefing);
 }
 
-setInterval(() => { $('#now-clock').textContent = nowClock(nowState); renderNowConsole(); }, 1000);
+setInterval(() => renderNowConsole(), 1000);
 
 /** The server's one answer (GameStateNow, 1.4.74), shared with the cockpit display. */
 function gameClosed(state) { return QwMfd.gameClosed(state); }
@@ -2795,8 +2660,6 @@ function renderNowClosed(state) {
   strip.hidden = !closed;
   $('#view-now').classList.toggle('game-closed', closed);
 
-  $('#now-location-label').textContent = closed ? tx('Where you left off') : tx('Location');
-  $('#now-session-label').textContent = closed ? tx('Last session') : tx('Session');
   $('#now-health-label').textContent = closed ? tx('That session') : tx('This session');
   $('#now-feed-label').textContent = closed ? tx('Feed from the last session') : tx('Live feed');
   if (!closed) return;
@@ -13492,18 +13355,15 @@ $('#crafting-obtained')?.addEventListener('change', renderCraftingRef);
 const OVERLAY_LABELS = {
   now: 'Now', jobs: 'Jobs', map: 'Map', commodities: 'Cargo', market: 'Market',
   loadout: 'Loadout', stash: 'Stash', logbook: 'Logbook', fleet: 'Fleet', places: 'Places',
-  location: 'Location', ship: 'Ship', session: 'Session', handle: 'Handle',
-  feed: 'Live feed', stats: 'This session', job: 'Job in hand', trade: 'Trade from here',
+  feed: 'Live feed', job: 'Job in hand', trade: 'Trade from here',
   checklist: 'Checklist', refinery: 'Refinery', event: 'Event', target: 'Target', fracture: 'Fracture',
-  instruments: 'Instruments (game telemetry)',
   console: 'Console (headline and warning lights)',
   // The Now page's own titles again (1.4.19), now that the overlay offers them.
   contract: 'Tracked contract', gauges: 'Gauges',
   tonight: 'Tonight so far', money: 'Money tonight', perf: 'Performance',
   party: 'Party',
-  telemetry: 'Telemetry',
   // Named as the Now page titles them, so the tick and the card read alike.
-  briefing: 'What to do next', trip: 'Flight plan', respawn: 'Respawn', status: 'Current status',
+  briefing: 'What to do next', trip: 'Flight plan', readings: 'All readings',
 };
 
 /**
@@ -20298,9 +20158,6 @@ async function renderOverlayLayout() {
 
       label.append(box);
       label.append(el('span', null, tx(OVERLAY_LABELS[name] || name)));
-      // Hidden rather than left out in a build without telemetry (1.2.113):
-      // a save reads every box, and one left out would save it as switched off.
-      if (name === 'instruments' || name === 'telemetry') label.hidden = !telemetryOffered();
       node.append(label);
     }
   };
@@ -20792,15 +20649,6 @@ async function saveOverlayLayout(savedMessage = tx('saved'), chosen = null) {
   }
 }
 
-/*
- * The Current status card gathered what were the location, ship, session,
- * handle and respawn cards, and every layout - saved ones and the presets -
- * still names those. Its own name, "status", is in none of them, so matching
- * on it alone switched the card off in every overlay and left the glance
- * view, which is that card and nothing else, empty.
- */
-const OVERLAY_STATUS_PARTS = ['location', 'ship', 'session', 'handle', 'respawn'];
-
 const OVERLAY_PRESETS = {
   // The event card hides itself when no event is being played, so the layouts
   // whose work pays into one carry it without costing anyone a row.
@@ -20908,18 +20756,13 @@ async function applyOverlayLayout() {
   const expanded = document.body.classList.contains('expanded');
 
   for (const button of $$('#tabs button[data-view]'))
-    button.hidden = (!expanded && !layout.tabs.includes(button.dataset.view))
-      || (button.dataset.view === 'telemetry' && !telemetryOffered());
+    button.hidden = !expanded && !layout.tabs.includes(button.dataset.view);
 
   for (const card of $$('#view-now [data-card]')) {
     // The headline's companions - contract, gauges, lights (1.4.11) - go
     // where the console goes: the layouts name the console, not its parts.
     const name = card.dataset.overlay || card.dataset.card;
-    const wanted = expanded || (layout.cards.includes(name)
-      // The Instruments card's FLIGHT page is the gauges' readings drawn
-      // again (1.4.19): with the gauges on, the overlay shows them once.
-      && !(name === 'instruments' && layout.cards.includes('gauges')))
-      || (name === 'status' && OVERLAY_STATUS_PARTS.some((part) => layout.cards.includes(part)));
+    const wanted = expanded || layout.cards.includes(name);
     card.classList.toggle('layout-off', !wanted);
   }
 
@@ -21947,12 +21790,8 @@ async function loadRoutes() {
   const evidence = $('#routes-evidence').value || 'reported';
   const safety = $('#routes-safety').value || 'any';
   const pad = $('#routes-pad').value || 'any';
-  // "From here" reads the live location the Now page is already showing.
-  const here = $('#now-location').textContent.trim();
-  // Compared in the page's language: the Now page writes this line translated.
-  const from = $('#routes-here').checked && here && here !== '—' && here !== tx('In menus')
-    ? here
-    : '';
+  // "From here" is the place the Now page is showing; in the menus there is none.
+  const from = $('#routes-here').checked ? nowState?.where?.place || '' : '';
   const originNote = $('#routes-origin-note');
   // A ship whose hold nobody has stated gets the per-SCU table, and the note
   // says why the units are what they are, rather than an empty table asking
@@ -23594,51 +23433,37 @@ async function renderLiveReadChips() {
  * answer, and honest about how sure it is.
  */
 async function loadRespawn() {
-  const field = $('#now-status-card [data-status-field="respawn"]');
-  if (!field) return;
+  let data = null;
+  try { data = await getJson('/api/respawn'); } catch { /* no answer is no line */ }
+  nowRespawn = respawnWords(data);
+  nowConsoleDrawn = null;
+  renderNowConsole();
+}
 
-  let data;
-  try {
-    data = await getJson('/api/respawn');
-  } catch {
-    field.dataset.statusAvailable = 'false';
-    applyVisibleStatusFields();
-    return;
-  }
-
-  if (!data.known) {
-    field.dataset.statusAvailable = 'false';
-    applyVisibleStatusFields();
-    return;
-  }
-
+/** The place, and the one or two signals behind it; null while neither has been seen. */
+function respawnWords(data) {
+  if (!data?.known) return null;
   // Two signals, neither promoted over the other: a bed is where a regen
   // location gets set, but the same toast fires when one is used only to
   // heal; waking somewhere proves only where you woke. Both are shown and
   // labelled, and the headline is whichever happened last.
   const bedIsNewer = data.bed && (!data.at || new Date(data.bed.at) > new Date(data.at));
-
-  $('#now-respawn').textContent = bedIsNewer ? data.bed.place : (data.place ?? data.bed?.place ?? '—');
-  nowRespawnPlace = $('#now-respawn').textContent === '—' ? null : $('#now-respawn').textContent;
-  renderNowConsole();
-
-  // Each line names its own place. The headline is only the more recent of
-  // the two, and saying "woke there" under a different place read as though
-  // both signals agreed when they do not.
-  $('#now-respawn-sub').textContent = data.bed
-    ? `${tx('last medical bed')} · ${data.bed.place}, ${relative(data.bed.at)}`
-    : '';
-
-  // "Deaths" would be wrong for the commoner case: most wake-ups follow an
-  // incapacitation rather than a corpse recovery, so both read as "times down".
-  $('#now-respawn-bed').textContent = data.place
-    ? (data.settled
-      ? `${tx('last woke')} · ${data.place}, ${tx('{agreeing} of your last {of} times down', { agreeing: data.agreeing, of: data.of })}`
-      : `${tx('last woke')} · ${data.place}, ${relative(data.at)}`)
-    : '';
-
-  field.dataset.statusAvailable = 'true';
-  applyVisibleStatusFields();
+  const place = bedIsNewer ? data.bed.place : (data.place ?? data.bed?.place ?? null);
+  if (!place) return null;
+  return {
+    place,
+    // Each line names its own place. The headline is only the more recent of
+    // the two, and saying "woke there" under a different place read as though
+    // both signals agreed when they do not.
+    why: [
+      data.bed ? `${tx('last medical bed')} · ${data.bed.place}, ${relative(data.bed.at)}` : null,
+      // "Deaths" would be wrong for the commoner case: most wake-ups follow an
+      // incapacitation rather than a corpse recovery, so both read as "times down".
+      data.place ? (data.settled
+        ? `${tx('last woke')} · ${data.place}, ${tx('{agreeing} of your last {of} times down', { agreeing: data.agreeing, of: data.of })}`
+        : `${tx('last woke')} · ${data.place}, ${relative(data.at)}`) : null,
+    ].filter(Boolean),
+  };
 }
 
 /* ---------- casualties ---------- */
@@ -24365,19 +24190,15 @@ function telemetryOffered() {
 
 /**
  * A build without telemetry shows no trace of it: no Settings group, no
- * Now reading to tick, no word of it in the start question. Its pages and
+ * word of it in the start question. Its pages and
  * switches would only ever say "off" with nothing to turn on.
  */
 function showTelemetryOffer() {
   const offered = telemetryOffered();
   const group = $('#settings-telemetry-group');
   if (group) group.hidden = !offered;
-  const seat = $('#now-status-options [data-status-field-toggle="seat"]')?.closest('label');
-  if (seat) seat.hidden = !offered;
   const where = $('#live-ask-telemetry-where');
   if (where) where.hidden = !offered;
-  const view = $('#tabs button[data-view="telemetry"]');
-  if (view && !offered) view.hidden = true;
 }
 
 /* ---------- one reading of the game's telemetry for the page ----------
@@ -24404,10 +24225,12 @@ function telemetryPace() {
 
 /** Keeps a reading, from the poll or from the answer to a switch, and tells everyone. */
 function takeTelemetry(reading) {
-  instrumentsReading = reading;
-  instrumentsReadAt = reading ? Date.now() : null;
-  if (reading) stepFlightFocus(reading, instrumentsReadAt);
-  for (const follower of telemetryFollowers) follower.take(reading, instrumentsReadAt);
+  // What the last answer said of the switch and the link outlives the frame.
+  if (reading) telemetryState = reading;
+  telemetryReading = reading;
+  telemetryReadAt = reading ? Date.now() : null;
+  if (reading) stepFlightFocus(reading, telemetryReadAt);
+  for (const follower of telemetryFollowers) follower.take(reading, telemetryReadAt);
 }
 
 /** Asks now. Two askers at once share the one request. */
@@ -24426,7 +24249,7 @@ function readTelemetry() {
 async function tickTelemetry(now = Date.now()) {
   const pace = telemetryPace();
   if (pace === null) {
-    if (instrumentsReading) takeTelemetry(null);
+    if (telemetryReading) takeTelemetry(null);
     return;
   }
   // A shade early rather than a whole tick late: the timer behind this is not exact.
@@ -24437,11 +24260,8 @@ async function tickTelemetry(now = Date.now()) {
 followTelemetry(() => (shownView === 'ledger' && telemetryState?.enabled ? 2000 : null), (reading, readAt) => followCashBalance(reading, readAt));
 
 async function loadTelemetry() {
-  try {
-    telemetryState = await getJson('/api/telemetry');
-  } catch {
-    telemetryState = null;
-  }
+  await readTelemetry();
+  telemetryState = telemetryReading;
   renderTelemetry();
   loadTelemetryRecording().catch(() => {});
   if (telemetryState?.enabled && !gameActionsState) loadGameActions();
@@ -24627,7 +24447,7 @@ async function postTelemetry(path, change, box, method = 'POST') {
       body: JSON.stringify(change || {}),
     });
     if (!response.ok) throw new Error(`telemetry ${response.status}`);
-    telemetryState = await response.json();
+    takeTelemetry(await response.json());
   } catch {
     if (box) box.checked = !box.checked;
     $('#telemetry-state').textContent = tx('The change did not save.');
@@ -24831,9 +24651,8 @@ $('#telemetry-pass-save')?.addEventListener('click', () => {
 $('#telemetry-pass-forget')?.addEventListener('click', () => postTelemetry('/api/telemetry', { passphrase: '' }));
 
 // Only while it can be seen: Settings open, the group unfolded, the switch on.
-setInterval(() => {
-  if (shownView === 'settings' && $('#settings-telemetry-group')?.open && telemetryState?.enabled) loadTelemetry().catch(() => {});
-}, 1000);
+const telemetrySettingsShown = () => shownView === 'settings' && Boolean($('#settings-telemetry-group')?.open && telemetryState?.enabled);
+followTelemetry(() => (telemetrySettingsShown() ? 1000 : null), (reading) => { if (reading && telemetrySettingsShown()) renderTelemetry(); });
 
 /**
  * Puts text on the clipboard and says so on the button.
@@ -33303,70 +33122,8 @@ function seatAttentionText(a) {
 
 const SEAT_WHERE = { ship: 'In the seat', 'on-foot': 'On foot', eva: 'EVA', seated: 'Seated' };
 
-/**
- * The ship and body you are in, from the game's telemetry (1.2.95): the
- * figures the cockpit and the visor show, side by side on the Now page.
- * Only what the game sent is drawn; a reading the strip would raise is
- * coloured the same way here, so the two never disagree about what is low.
- */
-function renderNowSeat(seat) {
-  const field = $('#now-status-card [data-status-field="seat"]');
-  const list = $('#now-seat');
-  if (!field || !list) return;
-  const available = seat ? 'true' : 'false';
-  if (field.dataset.statusAvailable !== available) {
-    field.dataset.statusAvailable = available;
-    applyVisibleStatusFields();
-  }
-  list.textContent = '';
-  const lamps = $('#now-seat-lamps');
-  if (lamps) lamps.textContent = '';
-  if (!seat) return;
-
-  $('#now-seat-label').textContent = tx(SEAT_WHERE[seat.where] || 'In the seat');
-  const tone = Object.fromEntries((seat.attention || []).map((a) => [a.kind, a.tone]));
-  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
-  const rows = [];
-  const add = (label, value, kind, wide = false) => { if (value != null && value !== '') rows.push([label, value, kind ? tone[kind] : null, wide]); };
-
-  if (seat.where === 'ship') {
-    add(tx('Speed'), seat.speed != null ? `${fmtInt(seat.speed)} m/s` : null);
-    add(tx('Hydrogen'), seat.hydrogen != null ? pct(seat.hydrogen) : null, 'hydrogen');
-    add(tx('Boost'), seat.boost != null ? pct(seat.boost) : null);
-    const flight = [
-      seat.landed === true ? tx('landed') : seat.landed === false ? tx('flying') : null,
-      seat.coupled === true ? tx('coupled') : seat.coupled === false ? tx('decoupled') : null,
-      seat.gear ? tx('gear {state}', { state: tx(String(seat.gear).toLowerCase()) }) : null,
-    ].filter(Boolean).join(' · ');
-    // Three words in one value: two columns, or it is cut to "flying · coupled · …".
-    add(tx('Flight'), flight, null, true);
-    add(tx('Guns'), seat.guns ? tx('{ready} of {guns} ready', { ready: seat.gunsReady ?? 0, guns: seat.guns }) : null);
-    if (seat.decoys != null || seat.noise != null)
-      add(tx('Countermeasures'), tx('{decoys} decoys, {noise} noise', { decoys: seat.decoys ?? 0, noise: seat.noise ?? 0 }), 'countermeasures');
-  }
-  add(tx('Health'), seat.health != null ? pct(seat.health) : null, 'health');
-  add(tx('Oxygen'), seat.oxygen != null ? pct(seat.oxygen) : null, 'oxygen');
-  add(tx('Hydration'), seat.hydration != null ? pct(seat.hydration) : null, 'hydration');
-  add(tx('Nutrition'), seat.nutrition != null ? pct(seat.nutrition) : null, 'nutrition');
-  if (seat.where !== 'ship') add(tx('Heart'), seat.heartRate ? `${fmtInt(seat.heartRate)} bpm` : null);
-
-  // A pair per item: a grid of loose dt/dd cells would let a long value push
-  // its label into the next column.
-  for (const [label, value, t, wide] of rows) {
-    const item = el('div', wide ? 'now-seat-item wide' : 'now-seat-item');
-    item.append(el('dt', null, label), el('dd', t ? `seat-${t}` : null, value));
-    list.append(item);
-  }
-
-  if (lamps && seat.where === 'ship') {
-    const said = lampSentence(seatLampAlerts(seat, QwMfd.liveValues(instrumentsReading, instrumentsReadAt), flightFocus));
-    lamps.textContent = said.text;
-    lamps.classList.toggle('warn', said.tone === 'danger');
-  }
-}
-
 /*
- * The warning lights in words (1.4.30). The "In the seat" card printed the
+ * The warning lights in words (1.4.30). Now once printed the
  * lamps as the server named them ("MISL flashing, SHLD") while FLIGHT's band,
  * the cockpit display and the console said them in words and let a steady
  * caution go quiet. One rule for all of them: QwMfd.flightAlerts, with the
@@ -33377,8 +33134,7 @@ function seatLampAlerts(seat, values = null, flight = null) {
   if (typeof QwMfd === 'undefined' || !QwMfd.flightAlerts) return null;
   const sentLamps = values && Object.keys(values).some((k) => k.startsWith('vehicle.state.annunciators.'));
   if (sentLamps) return QwMfd.flightAlerts(values, flight);
-  // The server's reading when the frame is not to hand (the overlay without
-  // the instruments, a reading not fetched yet): put back as the lamp states
+  // The server's reading when the frame is not to hand (a reading not fetched yet): put back as the lamp states
   // it was read from, so the order and the words are still flightAlerts'.
   // Without the memory nothing is standing and nothing is held.
   const back = {};
@@ -33399,29 +33155,6 @@ function lampSentence(alerts) {
   const text = [...lit, standing].filter(Boolean).join(' · ') || tx('No warning lights');
   const tone = alerts.lit.some((a) => a.level === 'warning') ? 'danger' : alerts.lit.length ? 'warn' : null;
   return { text, tone };
-}
-
-function renderNowShip(shipName, role = null) {
-  // The hero value opens the ship's Reference card, as every ship name does.
-  const value = $('#now-ship');
-  value.textContent = '';
-  if (shipName) value.append(refLink('ship', shipName, shipName));
-  else value.textContent = '—';
-  // The seat, when the game's telemetry says which (1.2.76).
-  if (shipName && role) value.append(el('span', 'muted now-ship-role', ` · ${tx(role)}`));
-
-  const badge = $('#now-ship-logo');
-  badge.textContent = '';
-  const maker = shipName && makerOf(shipName);
-  const hasLogo = maker?.code && MANUFACTURER_LOGOS.has(maker.code);
-  badge.hidden = !hasLogo;
-  if (!hasLogo) return;
-
-  const image = document.createElement('img');
-  image.src = `assets/manufacturers/${maker.code}.png`;
-  image.alt = maker.name;
-  image.title = maker.name;
-  badge.append(image);
 }
 
 async function loadManufacturers() {
@@ -35936,14 +35669,11 @@ function drawHere() {
  * against a companion app whose map follows the ship). The map already knew
  * where you were and where a jump was going, from the log; the stream says
  * how far along the jump is, fifteen times a second. So while the Map is up
- * it reads the same /api/telemetry the MFD reads - twice a second in a jump,
- * every two seconds otherwise - and draws two things the log never could:
+ * it follows the same reading the MFD's pages are drawn from - twice a second
+ * in a jump, every two seconds otherwise - and draws two things the log never could:
  * the ship moving along the jump line, and a card with the clock. Between
  * jumps the same card is the place you are at, with what it offers.
  */
-let mapLiveReading = null;
-let mapLiveAt = 0;
-let mapLiveBusy = false;
 /** The QUANTUM page's model of the jump in hand, or null between jumps. */
 let mapLiveModel = null;
 /** What the card shows, so a repeat of the same reading updates figures instead of rebuilding buttons under the pointer. */
@@ -35980,31 +35710,12 @@ function travelEnds() {
 
 function mapLiveWanted() {
   return shownView === 'map' && !isOverlay && typeof QwMfd !== 'undefined'
-    && telemetryOffered() && document.visibilityState !== 'hidden';
+    && telemetryOffered();
 }
 
-async function refreshMapLive(now = Date.now()) {
-  if (mapLiveBusy) return;
-  if (!mapLiveWanted()) {
-    if (mapLiveReading) {
-      mapLiveReading = null;
-      renderMapLive(now);
-    }
-    return;
-  }
-  const jumping = mapLiveModel && mapLiveModel.phase !== 'idle';
-  if (!jumping && now - mapLiveAt < 2000) return;
-  mapLiveBusy = true;
-  try {
-    mapLiveReading = await getJson('/api/telemetry');
-  } catch {
-    mapLiveReading = null;
-  } finally {
-    mapLiveBusy = false;
-    mapLiveAt = Date.now();
-  }
-  renderMapLive();
-}
+// Twice a second in a jump, every two seconds otherwise, off the page's one reading.
+followTelemetry(() => (!mapLiveWanted() ? null : mapLiveModel && mapLiveModel.phase !== 'idle' ? 500 : 2000),
+  () => { if (shownView === 'map') renderMapLive(); });
 
 /** The jump as the QUANTUM page sees it, or null: no live stream, not in a ship, or nothing to show. */
 function mapLiveJump(reading, readAt, now = Date.now()) {
@@ -36161,7 +35872,7 @@ function mapLiveHereCard(host, here) {
 /** The jump line's ship and the card, from the latest reading. Cheap when nothing changed. */
 function renderMapLive(now = Date.now()) {
   const previousJump = mapLiveModel;
-  mapLiveModel = mapLiveJump(mapLiveReading, mapLiveAt, now);
+  mapLiveModel = mapLiveJump(telemetryReading, telemetryReadAt, now);
   const ends = travelEnds();
   if ($('#starmap')) {
     if (`${ends.from}|${ends.to}` !== drawnTravelKey) drawTravel();
@@ -43171,7 +42882,7 @@ async function maybeAskLive() {
   const [live, voice, telemetry] = await Promise.all([
     getJson('/api/live').catch(() => null),
     getJson('/api/voice').catch(() => null),
-    getJson('/api/telemetry').catch(() => null),
+    readTelemetry(),
   ]);
   const askLive = Boolean(live?.ask);
   const askVoice = Boolean(voice?.ask);
@@ -43293,52 +43004,34 @@ function renderLiveScreen() {
 
   $('#live-enabled').checked = Boolean(state.enabled);
 
-  // The voice only where there is one, and only with something to say:
-  // what the screen shows, or the game telemetry's warnings (1.2.74).
-  const voiceRow = $('#live-voice-row');
-  if (voiceRow) {
-    voiceRow.hidden = !((state.enabled || state.telemetry) && state.canSpeak);
-    $('#live-voice').checked = Boolean(state.voice);
-    const kinds = $('#live-voice-kinds');
-    if (kinds) {
-      kinds.hidden = voiceRow.hidden || !state.voice;
-      // Absent from an older server's answer, which spoke both.
-      $('#live-voice-combat').checked = state.voiceCombat !== false;
-      $('#live-voice-mining').checked = state.voiceMining !== false;
-      const missions = $('#live-voice-missions');
-      if (missions) missions.checked = state.voiceMissions !== false;
-    }
-    const targetsRow = $('#live-targets-row');
-    if (targetsRow) {
-      targetsRow.hidden = !state.enabled;
-      $('#live-targets').checked = Boolean(state.targets);
-    }
-    const fights = $('#live-fights-row');
-    if (fights) {
-      fights.hidden = !state.enabled;
-      $('#live-fights').checked = Boolean(state.keepFights);
-    }
-    // Shown with reading on, or with pictures already kept: a folder of them
-    // should stay findable after reading is switched off.
-    const strays = $('#live-strays-row');
-    if (strays) {
-      const kept = state.strayPictures || 0;
-      strays.hidden = !state.enabled && !kept;
-      $('#live-strays').checked = Boolean(state.catchStrayBars);
-      const line = $('#live-strays-kept');
-      line.hidden = !kept && !state.catchStrayBars;
-      line.textContent = kept
-        ? txn(kept, '{count} window pictured so far, in {folder}', '{count} windows pictured so far, in {folder}', { folder: state.strayFolder || '' })
-          + (kept >= 20 ? ` ${tx('- the most it keeps, so no more are taken.')}` : '')
-        : tx('None kept yet.');
-    }
-    renderLivePower(state);
-    const trouble = $('#live-voice-trouble');
-    if (trouble) {
-      trouble.hidden = !((state.enabled || state.telemetry) && state.voice && state.voiceTrouble);
-      trouble.textContent = state.voiceTrouble ? tx('Not heard: {why}.', { why: state.voiceTrouble }) : '';
-    }
+  // Where the voice is switched on: Settings, with every sound it can make.
+  const voiceNote = $('#live-voice-where');
+  if (voiceNote) voiceNote.hidden = !state.canSpeak;
+  const targetsRow = $('#live-targets-row');
+  if (targetsRow) {
+    targetsRow.hidden = !state.enabled;
+    $('#live-targets').checked = Boolean(state.targets);
   }
+  const fights = $('#live-fights-row');
+  if (fights) {
+    fights.hidden = !state.enabled;
+    $('#live-fights').checked = Boolean(state.keepFights);
+  }
+  // Shown with reading on, or with pictures already kept: a folder of them
+  // should stay findable after reading is switched off.
+  const strays = $('#live-strays-row');
+  if (strays) {
+    const kept = state.strayPictures || 0;
+    strays.hidden = !state.enabled && !kept;
+    $('#live-strays').checked = Boolean(state.catchStrayBars);
+    const line = $('#live-strays-kept');
+    line.hidden = !kept && !state.catchStrayBars;
+    line.textContent = kept
+      ? txn(kept, '{count} window pictured so far, in {folder}', '{count} windows pictured so far, in {folder}', { folder: state.strayFolder || '' })
+        + (kept >= 20 ? ` ${tx('- the most it keeps, so no more are taken.')}` : '')
+      : tx('None kept yet.');
+  }
+  renderLivePower(state);
 
   const status = state.status || {};
   const line = $('#live-status');
@@ -43627,47 +43320,33 @@ function popTargetCard() {
   if (first) card.scrollIntoView?.({ block: 'nearest' });
 }
 
-/* ---------- Instruments card (1.2.113) ---------- */
+/* ---------- the frame on Now ---------- */
 
-/*
- * The MFD's FLIGHT and POWER pictures on the Now page, and so in the overlay,
- * for a pilot with no Cougar to put them on (Nicolas, 2026-12-03). The same
- * model (QwMfd.instrument) and the same drawing (QwMfdDraw) as the panel, so
- * the two cannot disagree. Shown only while the game's telemetry has a ship
- * and is current: a card waiting for a stream all evening is not news, and
- * an old frame drawn as the ship now would be worse than none.
- */
-const INSTRUMENTS_PAGE_KEY = 'qw-instruments-page';
-const INSTRUMENT_PAGES = ['fly', 'power', 'weapons'];
-let instrumentsChosen = (() => {
-  try { const kept = localStorage.getItem(INSTRUMENTS_PAGE_KEY); return INSTRUMENT_PAGES.includes(kept) ? kept : 'fly'; } catch { return 'fly'; }
-})();
-/* The game's names for the guns WEAPONS lists, asked as the MFD asks them
-   (1.3.16): once a loadout, again every half minute while one is unnamed. */
-let instrumentsWeaponNames = {}, instrumentsNamesAsked = '', instrumentsNamesAt = 0;
-async function askInstrumentWeaponNames(wanted) {
+/* The game's names for the guns "All readings" lists, asked as the MFD asks
+   them (1.3.16): once a loadout, again every half minute while one is unnamed. */
+let telemetryGunNames = {}, telemetryGunsAsked = '', telemetryGunsAskedAt = 0;
+async function askTelemetryGunNames(wanted) {
   const key = wanted.join(',');
   if (!key) return;
   const now = Date.now();
-  if (key === instrumentsNamesAsked && (wanted.every((w) => instrumentsWeaponNames[w]) || now - instrumentsNamesAt < 30000)) return;
-  instrumentsNamesAsked = key;
-  instrumentsNamesAt = now;
+  if (key === telemetryGunsAsked && (wanted.every((w) => telemetryGunNames[w]) || now - telemetryGunsAskedAt < 30000)) return;
+  telemetryGunsAsked = key;
+  telemetryGunsAskedAt = now;
   try {
-    instrumentsWeaponNames = { ...instrumentsWeaponNames, ...(await getJson('/api/mfd/weapons?cls=' + encodeURIComponent(key))) };
-    instrumentsDrawn = null;
-    renderNowInstruments();
+    telemetryGunNames = { ...telemetryGunNames, ...(await getJson('/api/mfd/weapons?cls=' + encodeURIComponent(key))) };
+    renderNowReadings();
   } catch { /* the classes read as words will do */ }
 }
-let instrumentsReading = null;
-// The console's "Wake up at" line, kept from the status card's own reading of /api/respawn.
-let nowRespawnPlace = null;
-let instrumentsReadAt = null;
-let instrumentsDrawn = null;
-let instrumentsPop = targetPopIdle();
+// The page's one reading of /api/telemetry (tickTelemetry), null while nothing wants it.
+let telemetryReading = null;
+// Where the last death or bed says the pilot wakes, from /api/respawn (respawnWords).
+let nowRespawn = null;
+let telemetryReadAt = null;
+let landingPop = targetPopIdle();
 /*
  * Whether FLIGHT is cruising, fighting or landing (1.4.16, QwMfd.flightStep),
- * for the card and the Telemetry page alike: one memory, stepped with every
- * reading either fetches. A reading stepped twice changes nothing, since a
+ * for the console and the warning lights alike: one memory, stepped with every
+ * reading. A reading stepped twice changes nothing, since a
  * fall is measured from the last best and PULL UP's hold from a height seen
  * to fall (1.4.52). The lock is the Target card's own.
  */
@@ -43687,95 +43366,42 @@ function stepFlightFocus(reading, now = Date.now()) {
 function nowTelemetryPace() {
   const where = nowState?.seat?.where;
   if (typeof QwMfdDraw === 'undefined' || !$('#now-console') || !where) return null;
-  // The console's tiles read the same frame (1.3.75), so either card is reason to ask.
-  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => ['instruments', 'console', 'gauges', 'perf'].includes(c))) return null;
+  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => ['console', 'gauges', 'perf', 'readings'].includes(c))) return null;
   // The overlay asks off the Now view too: a landing brings it back there.
   if (!isOverlay && shownView !== 'now') return null;
-  return where === 'ship' ? 500 : 2000;
+  return where === 'ship' || nowReadingsOpen() ? 500 : 2000;
 }
-followTelemetry(nowTelemetryPace, () => renderNowInstruments());
+followTelemetry(nowTelemetryPace, () => renderNowTelemetry());
 
-async function refreshInstruments() {
+/** Asks at once whatever the pace, or lets the frame go when nothing wants it. */
+async function refreshNowTelemetry() {
   if (telemetryPace() === null) takeTelemetry(null);
   else await readTelemetry();
 }
 
-/** The picture the card would draw, or null to hide it: no current stream, no ship, nothing to draw. */
-function instrumentsModel(reading, readAt, page, now = Date.now()) {
-  if (!reading || typeof QwMfd === 'undefined') return null;
-  if (QwMfd.feedHealth('telemetry', reading, readAt, now) !== 'live') return null;
-  const model = QwMfd.instrument(page, reading, instrumentsWeaponNames, flightFocus);
-  // On foot the MFD's FLIGHT shows the pilot (1.2.124); this card stays the ship's.
-  return model && !model.message && model.kind !== 'body' ? model : null;
-}
-
-/**
- * The page the card shows (1.4.4): while following, WEAPONS in a fight and
- * FLIGHT in the seat of a ship or a vehicle, unless the pilot picked a page
- * since the situation began. Other situations keep the pilot's page.
- */
-function instrumentsPageFor(chosen, situation, pickedIn, follow = nowFollow) {
-  if (!follow || !situation || pickedIn === situation) return chosen;
-  if (situation === 'combat') return 'weapons';
-  if (situation === 'flight' || situation === 'ground') return 'fly';
-  return chosen;
-}
-
-function renderNowInstruments(now = Date.now()) {
-  const card = $('#now-instruments-card');
-  if (!card) return;
-  // On an approach FLIGHT is the page, whatever was chosen, as on the MFD.
-  const landing = Boolean(instrumentsReading && typeof QwMfd !== 'undefined' && QwMfd.landingWanted(instrumentsReading));
-  const page = landing ? 'fly' : instrumentsPageFor(instrumentsChosen, nowSituation, instrumentsPickedIn);
-  if (page === 'weapons' && instrumentsReading) askInstrumentWeaponNames(QwMfd.weaponNamesWanted(instrumentsReading)).catch(() => {});
-  const model = instrumentsModel(instrumentsReading, instrumentsReadAt, page, now);
-  card.hidden = !model;
-  popInstrumentsCard(Boolean(model) && landing, now);
-  for (const name of INSTRUMENT_PAGES) {
-    const button = $(`#now-instruments-${name}`);
-    if (!button) continue;
-    button.classList.toggle('active', page === name);
-    button.setAttribute('aria-pressed', String(page === name));
-  }
+function renderNowTelemetry(now = Date.now()) {
+  popLandingGauges(Boolean(QwMfd.liveValues(telemetryReading, telemetryReadAt, now)) && QwMfd.landingWanted(telemetryReading), now);
   renderNowConsole(now);
-  if (!model) {
-    instrumentsDrawn = null;
-    return;
-  }
-  // Fifteen frames a second of the same picture are not fifteen redraws.
-  const key = JSON.stringify([page, model]);
-  if (key === instrumentsDrawn) return;
-  instrumentsDrawn = key;
-  const figure = $('#now-instruments-figure');
-  figure.replaceChildren();
-  if (model.kind === 'weapons') {
-    QwMfdDraw.drawWeaponInstruments(figure, model);
-    return;
-  }
-  if (model.kind === 'flight') {
-    const head = el('div', 'now-instruments-status');
-    head.append(el('span', 'state', model.status));
-    for (const m of model.modes || []) head.append(el('span', 'mode', m));
-    for (const w of model.warnings) head.append(el('span', 'warning', w));
-    figure.append(head);
-    QwMfdDraw.drawFlightInstruments(figure, model);
-    QwMfdDraw.drawQuantumLine(figure, model);
-    return;
-  }
-  QwMfdDraw.drawPowerInstruments(figure, model);
-  QwMfdDraw.drawHullLine(figure, model);
-  const lamps = el('div', 'now-instruments-lamps');
-  for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
-  figure.append(lamps);
-  if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
 }
 
 /**
- * A landing brings the card forward, as a lock does the Target card: first in
- * the grid, and in the overlay onto the Now view, then back where the pilot
- * was once the ship is down. The dashboard only reorders: a second screen
- * someone is reading is not taken anywhere.
+ * In the overlay an approach goes to Now, with height and climb first, and
+ * back to where the pilot was once the ship is down, as a lock does for the
+ * Target card. Not on the dashboard: there the panel already leads, and a
+ * second screen someone is reading is not taken anywhere.
  */
+function popLandingGauges(landing, now) {
+  const card = $('#now-gauges-flight');
+  if (!card || !isOverlay) return;
+  const wanted = landing && (overlayApplied?.cards || []).includes('gauges');
+  const view = $('#tabs button.active[data-view]')?.dataset.view || 'now';
+  const { memory, go, first } = targetPopStep(landingPop, { want: wanted, view, now });
+  landingPop = memory;
+  card.classList.toggle('card-popped', landingPop.popped);
+  if (go) showView(go);
+  if (first) card.scrollIntoView?.({ block: 'nearest' });
+}
+
 /* ---------- the Now console (1.3.74, redrawn 1.4.11) ----------
    The top of the Now page as an instrument panel a second screen can hold
    at a glance. 1.3.74 drew it as a ship panel and a row of tiles; 1.4.11
@@ -43926,7 +43552,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   if (says?.armistice) model.states.push({ text: tx('ARMISTICE'), tone: 'on' });
   if (says?.crimeStat > 0) model.states.push({ text: tx('CRIME STAT {n}', { n: says.crimeStat }), tone: 'warn' });
   // The log's word for a jump when the stream has none of its own.
-  if (!model.quantum && s.travelling && !closed && s.travellingTo) model.quantum = { state: tx('QUANTUM'), destination: s.travellingTo, eta: null, distance: null, fromLog: true };
+  if (!model.quantum && s.travelling && !closed) model.quantum = { state: tx('QUANTUM'), destination: s.travellingTo || tx('Destination not identified'), eta: null, distance: null, fromLog: true };
 
   // Tiles. The ship's from the stream; the body's on foot; the log's always.
   const tiles = model.tiles;
@@ -44047,7 +43673,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   const fact = (label, value) => { if (value) model.facts.push([label, value]); };
   fact(tx('Pilot'), s.handle);
   fact(tx('Server'), s.shardSeenName || s.shardShort || s.shard);
-  fact(tx('Wake up at'), nowRespawnPlace);
+  fact(tx('Wake up at'), nowRespawn?.place);
 
   // The ten lights, as the MFD's POWER page draws them.
   if (power?.lamps?.length) {
@@ -44909,7 +44535,8 @@ function renderNowConsole(now = Date.now()) {
   const box = $('#now-console');
   if (!box || !nowState) return;
   if (!isOverlay || overlayApplied?.cards?.includes('perf')) renderNowPerf();
-  const model = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt, now);
+  renderNowReadings(now);
+  const model = nowConsoleModel(nowState, telemetryReading, telemetryReadAt, now);
   const head = nowHeadlineModel(nowState, model);
   // Fifteen frames a second of the same figures are not fifteen redraws.
   const key = JSON.stringify([model, head, nowPanelLook()]);
@@ -44937,7 +44564,7 @@ function renderNowConsole(now = Date.now()) {
   where.replaceChildren();
   model.where.forEach((part, i) => {
     if (i) where.append(el('i', null, '›'));
-    where.append(i === model.where.length - 1 ? el('b', null, part) : document.createTextNode(part));
+    where.append(i === model.where.length - 1 ? el('b', nowState.where?.place ? 'now-jump' : null, part) : document.createTextNode(part));
   });
   for (const extra of [head.law, head.armistice ? tx('Armistice') : null, head.lastKnown]) {
     if (extra) where.append(el('i', 'sep', '·'), el('span', null, extra));
@@ -46140,7 +45767,7 @@ function nowStoryModel(state, book, evening, now = Date.now(), clock = storyCloc
   if (words?.cls && words.name) nowShipNamesSeen[words.cls] = words.name;
   const shipNames = { ...(book.ships || {}), ...nowShipNamesSeen };
   const feed = evening?.entries?.length ? evening.entries : state?.recentEvents || [];
-  const live = !!QwMfd.liveValues(instrumentsReading, instrumentsReadAt, now);
+  const live = !!QwMfd.liveValues(telemetryReading, telemetryReadAt, now);
   const memo = [book, feed, since, live, JSON.stringify(shipNames), live ? Math.floor(now / 10000) : 0, clock, isOverlay];
   if (nowStoryMemo && memo.every((v, i) => v === nowStoryMemo.key[i])) return nowStoryMemo.story;
   const told = tonightStory(entries, feed, { since, now, live, shipNames, clock, cut: book.cut === true });
@@ -46396,19 +46023,312 @@ $('#now-tonight-telling-legs')?.addEventListener('click', () => setTonightTellin
 $('#now-tonight-telling-story')?.addEventListener('click', () => setTonightTelling('story'));
 
 $('#now-tonight-open')?.addEventListener('click', () => {
-  showView('telemetry');
-  loadTelemetryLogbook().catch(() => {});
-  $('#telemetry-logbook')?.scrollIntoView?.({ block: 'start' });
+  showView('logbook');
+  $('#telemetry-logbook').open = true;
 });
+
+/* ---------- all readings (the Telemetry page and the status card, folded) ----------
+   Flight -> Telemetry drew the MFD's pictures again and listed what the
+   console above it already showed, and the Current status and Instruments
+   cards did the same on Now. What only they had is here, folded, on the page
+   it belongs to: the ship's switches, each gun by name, the whole body and the
+   air, and what the log knows of the session. Only what arrived is listed: the
+   game leaves a value out at its default, so a missing line is left out rather
+   than shown as zero. */
+const NOW_READINGS_OPEN_KEY = 'qw-now-readings-open';
+let nowReadingsDrawn = null;
+
+function nowReadingsOpen() {
+  return Boolean($('#now-readings')?.open);
+}
+
+/**
+ * Folded, unless this browser had one of the cards it replaced on the page:
+ * a pilot who added the status card or the instruments was reading them, and
+ * finds them open. Settled once and kept, because the next layout worn drops
+ * the old cards' names from the list this reads.
+ */
+function readingsOpenAtFirst() {
+  try {
+    const kept = localStorage.getItem(NOW_READINGS_OPEN_KEY);
+    if (kept !== null) return kept === '1';
+    const known = JSON.parse(localStorage.getItem(NOW_KNOWN_KEY) || '[]');
+    return Array.isArray(known) && ['status', 'instruments'].some((name) => known.includes(name) && !hiddenNowCards.has(name));
+  } catch { return false; }
+}
+
+function keepReadingsOpen(open) {
+  try { localStorage.setItem(NOW_READINGS_OPEN_KEY, open ? '1' : '0'); } catch { /* lasts this visit */ }
+}
+
+function initNowReadings() {
+  const box = $('#now-readings');
+  if (!box) return;
+  box.open = readingsOpenAtFirst();
+  keepReadingsOpen(box.open);
+  box.addEventListener('toggle', () => {
+    keepReadingsOpen(box.open);
+    nowReadingsDrawn = null;
+    renderNowReadings();
+    // On foot the frame is asked for slower while this is folded.
+    if (box.open) telemetryAskedAt = 0;
+  });
+}
+
+/** What the card lists, from the live state and the last frame. Pure, as the console's model is. */
+function nowReadingsModel(state, reading = null, readAt = null, now = Date.now()) {
+  const s = state || {};
+  const closed = gameClosed(s);
+  const v = closed ? null : QwMfd.liveValues(reading, readAt, now);
+  const out = { live: Boolean(v), ship: [], guns: null, you: null, session: [] };
+  if (v) {
+    out.ship = telemetryShipRows(v);
+    const power = QwMfd.instrument('power', reading);
+    if (power?.kind === 'power') {
+      if (power.counts.length) out.ship.push([tx('Countermeasures'), power.counts.map((c) => `${c.value} ${c.label.toLowerCase()}`).join(', ')]);
+      // POWER's picture lights these three and names only the others.
+      const main = [['engines', 'engines'], ['shields', 'shields'], ['weapons', 'weapons']];
+      out.ship.push([tx('Power'), main.map(([k, name]) => tx(power.ship[k] ? '{system} on' : '{system} off', { system: tx(name) })).join(' · ')]);
+      out.ship.push([tx('Other systems'), power.off || tx('all on')]);
+    }
+    const drive = QwMfd.instrument('fly', reading, null, flightFocus)?.drive;
+    if (drive) out.ship.push([tx('Quantum drive'), drive.word.toLowerCase()]);
+    const guns = QwMfd.instrument('weapons', reading, telemetryGunNames);
+    out.guns = guns && !guns.message ? guns : null;
+    out.you = telemetryYou(v);
+  }
+  const add = (label, value, why = []) => { if (value) out.session.push([label, value, why]); };
+  const phase = gamePhaseWords(s);
+  const where = s.where;
+  if (where && !phase?.out) {
+    const level = String(where.confidence || '').toLowerCase();
+    add(closed ? tx('Where you left off') : tx('Place'), (where.chain || []).join(' › ') || where.place,
+      [where.source === 'game' ? tx('from the game') : tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`), QwMfd.lastKnownText(where)].filter(Boolean));
+  }
+  add(tx('Game'), closed ? tx('game closed') : phase?.doing || (QwMfd.gamePlaying(s) ? s.gameRules || tx('in game') : tx('frontend / menus')));
+  add(tx('Version'), s.gameVersion);
+  add(tx('Pilot'), s.handle);
+  add(tx('Wake up at'), nowRespawn?.place, nowRespawn?.why);
+  return out;
+}
+
+function renderNowReadings(now = Date.now()) {
+  if (!nowReadingsOpen() || !nowState) return;
+  if (QwMfd.liveValues(telemetryReading, telemetryReadAt, now)) askTelemetryGunNames(QwMfd.weaponNamesWanted(telemetryReading)).catch(() => {});
+  const model = nowReadingsModel(nowState, telemetryReading, telemetryReadAt, now);
+  const perfHint = !isOverlay && hiddenNowCards.has('perf');
+  // Two frames a second of the same readings are not two redraws.
+  const key = JSON.stringify([model, perfHint]);
+  if (key === nowReadingsDrawn) return;
+  nowReadingsDrawn = key;
+
+  const list = (node, rows) => node.replaceChildren(...rows.flatMap(([label, value, why]) => {
+    const dd = el('dd', null, value);
+    for (const line of why || []) dd.append(el('small', null, line));
+    return [el('dt', null, label), dd];
+  }));
+  for (const part of ['ship', 'you']) $(`#now-readings-${part}-part`).hidden = !model.live;
+  if (model.live) {
+    list($('#now-readings-ship'), model.ship.length ? model.ship : [[tx('Not in a ship.'), '']]);
+    drawTelemetryYou($('#now-readings-you'), model.you);
+  }
+  $('#now-readings-guns-part').hidden = !model.guns;
+  const guns = $('#now-readings-guns');
+  guns.replaceChildren();
+  if (model.guns) QwMfdDraw.drawWeaponInstruments(guns, model.guns);
+  list($('#now-readings-session'), model.session);
+  $('#now-readings-perf').hidden = !perfHint;
+}
+
+/** The ship's lines, from what the frame carried; empty out of a ship. */
+function telemetryShipRows(v) {
+  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
+  const ship = [];
+  const name = v['vehicle.state.class_name'];
+  if (name) {
+    ship.push([tx('Ship'), String(name).replace(/_/g, ' ')]);
+    const gear = v['vehicle.state.flight.state.gear'];
+    if (gear) ship.push([tx('Gear'), String(gear).toLowerCase()]);
+    const coupled = v['vehicle.state.flight.settings.ifcs_coupled.active'];
+    ship.push([tx('Flight'), [v['vehicle.state.flight.state.is_landed'] === true ? tx('landed') : tx('flying'),
+      coupled === undefined ? null : coupled ? tx('coupled') : tx('decoupled')].filter(Boolean).join(' · ')]);
+    if (v['vehicle.state.flight.instruments.speed'] != null) ship.push([tx('Speed'), `${fmtInt(Math.round(Number(v['vehicle.state.flight.instruments.speed'])))} m/s`]);
+    if (v['vehicle.state.lights_enabled'] !== undefined) ship.push([tx('Lights'), v['vehicle.state.lights_enabled'] ? tx('on') : tx('off')]);
+    const open = v['vehicle.state.doors.open_state'], lock = v['vehicle.state.doors.lock_state'];
+    const doors = [{ OPENED: tx('open'), CLOSED: tx('closed') }[open], { LOCKED: tx('locked'), UNLOCKED: tx('unlocked') }[lock]].filter(Boolean);
+    if (doors.length) ship.push([tx('Doors'), doors.join(', ')]);
+    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) ship.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
+    if (v['vehicle.state.flight.instruments.quantum_fuel'] != null) ship.push([tx('Quantum fuel'), pct(v['vehicle.state.flight.instruments.quantum_fuel'])]);
+    if (v['vehicle.state.flight.instruments.boost.reserves'] != null) {
+      // Engaged and critical (1.4.8) ride on the reserve's line, only when sent: a false never is.
+      const boost = [pct(v['vehicle.state.flight.instruments.boost.reserves'])];
+      if (v['vehicle.state.flight.instruments.boost.engaged'] === true) boost.push(tx('engaged'));
+      if (v['vehicle.state.flight.instruments.boost.critical'] === true) boost.push(tx('critical: will not re-engage until it refills'));
+      ship.push([tx('Boost'), boost.join(', ')]);
+    }
+    const shape = v['vehicle.state.flight.state.transformation'];
+    if (shape) ship.push([tx('Transformation'), String(shape).toLowerCase()]);
+    const guns = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.name$/.test(k)).length;
+    if (guns) {
+      const ready = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.ready_to_fire$/.test(k) && v[k] === true).length;
+      ship.push([tx('Weapons'), tx('{ready} of {count} ready', { ready, count: guns })]);
+    }
+  }
+  return ship;
+}
+
+/**
+ * The game's performance as it reports it (1.4.7): `game.debug`, which 5.0
+ * sends only while *Game Telemetry Debug Info* is on and refreshes once a
+ * second. Null when none of it came, so the card says how to turn it on
+ * rather than showing zeros. Each part is optional on its own - the SDK
+ * leaves the GPU time, video memory, network and server out when the game
+ * has none to give - so each line is too. No thresholds: these are the
+ * game's figures to read, not ours to judge.
+ */
+function telemetryPerfRows(v) {
+  const n = (path) => (v[path] === undefined || v[path] === null || !Number.isFinite(Number(v[path])) ? null : Number(v[path]));
+  if (!Object.keys(v).some((k) => k.startsWith('game.debug.'))) return null;
+  const ms = (x) => `${x.toFixed(1)} ms`;
+  const rows = [];
+  const fps = n('game.debug.fps'), frame = n('game.debug.frame_time_ms');
+  if (fps !== null || frame !== null)
+    rows.push([tx('Frame rate'), [fps !== null ? `${Math.round(fps)} fps` : null, frame !== null ? ms(frame) : null].filter(Boolean).join(' · ')]);
+  const main = n('game.debug.main_thread_ms'), render = n('game.debug.render_thread_ms'), gpu = n('game.debug.gpu_ms');
+  if (main !== null) rows.push([tx('Main thread'), ms(main)]);
+  if (render !== null) rows.push([tx('Render thread'), ms(render)]);
+  if (gpu !== null) rows.push([tx('GPU'), ms(gpu)]);
+  const used = n('game.debug.vram.used_mb'), budget = n('game.debug.vram.budget_mb');
+  if (used !== null)
+    rows.push([tx('Video memory'), budget ? tx('{used} of {budget} MB', { used: fmtInt(used), budget: fmtInt(budget) }) : `${fmtInt(used)} MB`]);
+  const ping = n('game.debug.network.ping_ms'), loss = n('game.debug.network.packet_loss_percent');
+  if (ping !== null) rows.push([tx('Ping'), `${Math.round(ping)} ms`]);
+  // Packet loss is a zero most of the time, and a zero is never sent: with the ping there, its absence is 0%.
+  if (loss !== null || ping !== null) rows.push([tx('Packet loss'), `${(loss || 0).toFixed(1)}%`]);
+  const serverFps = n('game.debug.server.fps'), hitches = n('game.debug.server.hitch_count');
+  if (serverFps !== null)
+    rows.push([tx('Server'), [`${serverFps.toFixed(1)} fps`, hitches ? txn(hitches, '{count} hitch', '{count} hitches') : null].filter(Boolean).join(' · ')]);
+  const shard = v['game.debug.shard_name'] || v['game.debug.shard_id'];
+  if (shard) rows.push([tx('Shard'), String(shard)]);
+  return rows;
+}
+
+/** The pilot, laid out as a suit readout (1.2.119): where and what as tags,
+    the four body gauges as rings, then the body's and the air's numbers. */
+function telemetryYou(v) {
+  const has = (path) => v[path] !== undefined && v[path] !== null;
+  const tags = [];
+  const where = { ON_FOOT: tx('On foot'), EVA: tx('EVA'), SEATED: tx('Seated') }[v['actor.state.locomotion']];
+  if (where) tags.push(where);
+  if (v['actor.state.crew_role']) {
+    const role = String(v['actor.state.crew_role']).toLowerCase().replace(/_/g, ' ');
+    tags.push(role.charAt(0).toUpperCase() + role.slice(1));
+  }
+  // 5.0's intoxication (1.4.8), when not sober: sober is a zero and never sent.
+  const dose = INTOXICATION_WORDS[Number(v['actor.vitals.intoxication_level']) || 0];
+  if (dose) tags.push(tx(dose.text.charAt(0) + dose.text.slice(1).toLowerCase()));
+  const balance = has('actor.state.uec_balance') ? Number(v['actor.state.uec_balance']).toLocaleString('en-US') : null;
+
+  // Amber under the strip's watch level, red under half of it (QwMfd.LEVELS), so
+  // a ring turns colour exactly when the overlay strip starts mentioning it.
+  const gauges = [];
+  for (const [kind, label, path, watch] of [
+    ['health', tx('Health'), 'actor.vitals.health', QwMfd.LEVELS.healthWatch],
+    ['oxygen', tx('Oxygen'), 'actor.vitals.oxygen', QwMfd.LEVELS.oxygenWatch],
+    ['nutrition', tx('Nutrition'), 'actor.vitals.hunger', QwMfd.LEVELS.foodWatch],
+    ['hydration', tx('Hydration'), 'actor.vitals.thirst', QwMfd.LEVELS.foodWatch],
+  ]) {
+    if (!has(`${path}.current`)) continue;
+    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
+    if (!Number.isFinite(current)) continue;
+    if (!(max > 0)) {
+      // No max in the frame: the number as sent, and no ring to fill.
+      gauges.push({ kind, label, share: null, text: `${Math.round(current)}`, level: 'plain' });
+      continue;
+    }
+    const share = Math.max(0, Math.min(1, current / max));
+    gauges.push({ kind, label, share: Math.round(share * 100) / 100, text: `${Math.round(share * 100)}%`,
+      level: share < watch / 2 ? 'danger' : share < watch ? 'warn' : 'ok' });
+  }
+
+  const tiles = [];
+  if (has('actor.vitals.heart_rate')) {
+    const bpm = Math.round(Number(v['actor.vitals.heart_rate']));
+    tiles.push({ kind: 'heart', label: tx('Heart rate'), value: `${bpm}`, unit: 'bpm', bpm });
+  }
+  if (has('actor.vitals.body_temperature.current'))
+    tiles.push({ kind: 'body', label: tx('Body temp'), value: Number(v['actor.vitals.body_temperature.current']).toFixed(1), unit: '°C' });
+  if (has('actor.vitals.gravity'))
+    tiles.push({ kind: 'gravity', label: tx('Gravity'), value: Number(v['actor.vitals.gravity']).toFixed(2), unit: 'g' });
+  // -273.15 is the game's placeholder while the world loads (docs/telemetry.md), not air.
+  const outside = Number(v['actor.environment.external_temperature']);
+  if (has('actor.environment.external_temperature') && outside > -273)
+    tiles.push({ kind: 'outside', label: tx('Outside'), value: `${Math.round(outside)}`, unit: '°C' });
+  if (v['actor.environment.breathable_atmosphere'] !== undefined) {
+    const ok = Boolean(v['actor.environment.breathable_atmosphere']);
+    tiles.push({ kind: 'air', label: tx('Air'), value: ok ? tx('Breathable') : tx('Not breathable'), unit: '', level: ok ? 'ok' : 'danger' });
+  }
+  const empty = !tags.length && balance === null && !gauges.length && !tiles.length;
+  return { tags, balance, gauges, tiles, empty };
+}
+
+function drawTelemetryYou(box, you) {
+  box.replaceChildren();
+  if (you.empty) { box.append(el('p', 'now-readings-note', tx('Nothing about you in this frame.'))); return; }
+  if (you.tags.length || you.balance !== null) {
+    const head = el('div', 'you-head');
+    for (const tag of you.tags) head.append(el('span', 'you-tag', tag));
+    if (you.balance !== null) {
+      const money = el('span', 'you-balance', you.balance);
+      money.append(el('small', null, ' aUEC'));
+      head.append(money);
+    }
+    box.append(head);
+  }
+  if (you.gauges.length) {
+    const row = el('div', 'you-gauges');
+    for (const g of you.gauges) {
+      const gauge = el('div', `you-gauge ${g.kind} ${g.level}`);
+      const ring = el('div', 'you-ring');
+      if (g.share !== null) ring.style.setProperty('--share', String(g.share));
+      ring.append(el('b', null, g.text));
+      gauge.append(ring, el('span', 'you-gauge-label', g.label));
+      row.append(gauge);
+    }
+    box.append(row);
+  }
+  if (you.tiles.length) {
+    const row = el('div', 'you-tiles');
+    for (const t of you.tiles) {
+      const tile = el('div', `you-tile ${t.kind}${t.level ? ` ${t.level}` : ''}`);
+      tile.append(el('span', 'you-tile-label', t.label));
+      const value = el('b', null, '');
+      if (t.kind === 'heart') {
+        const heart = el('i', 'you-heart', '♥');
+        // One beat a beat: the icon keeps the pilot's own time, within reason.
+        heart.style.setProperty('--beat', `${(60 / Math.min(220, Math.max(30, t.bpm || 60))).toFixed(2)}s`);
+        value.append(heart);
+      }
+      value.append(el('span', null, t.value));
+      if (t.unit) value.append(el('small', null, ` ${t.unit}`));
+      tile.append(value);
+      row.append(tile);
+    }
+    box.append(row);
+  }
+}
+
+/** How to get the performance figures, said where they would be (1.4.7). */
+const TELEMETRY_PERF_OFF = () => tx('The game sends its frame rate, frame times, video memory, ping and server rate only while its debug info is on: in Star Citizen, Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Debug Info → Yes, or the line server.game.telemetry.debug.displayinfo = 1 in user.cfg. Star Citizen 5.0 or later.');
 
 let nowPerfDrawn = null;
 
-/** The game's performance on Now (1.4.12), drawn by the Telemetry page's own model. */
+/** The game's performance on Now (1.4.12). */
 function renderNowPerf() {
   const list = $('#now-perf-list');
   const off = $('#now-perf-off');
   if (!list || !off) return;
-  const v = QwMfd.liveValues(instrumentsReading, instrumentsReadAt) || {};
+  const v = QwMfd.liveValues(telemetryReading, telemetryReadAt) || {};
   const rows = telemetryPerfRows(v);
   // It is asked every frame; the game refreshes these once a second.
   const key = JSON.stringify(rows);
@@ -48180,356 +48100,6 @@ setInterval(() => {
   if (actionsTablet?.here && actionsTablet.code && ++actionsTabletTick % 3 === 0) loadActionsTablets().catch(() => {});
 }, 1000);
 
-/* ---------- the Telemetry view (1.2.118) ----------
-   The Instruments card shows one picture at a time on Now; this is the whole
-   reading on a page of its own, asked for in the overlay as a tab: FLIGHT and
-   POWER together, then the ship's and the pilot's lines. Only what arrived is
-   drawn - proto3 leaves a value out at its default, so a missing line is
-   left out rather than shown as zero. Asked twice a second, only while the
-   view is the one on screen. */
-let telemetryPaneReading = null, telemetryPaneAt = null, telemetryPaneBusy = false, telemetryPaneDrawn = null;
-let telemetryPaneInShip = false;
-
-/* What the page shows is the pilot's pick (1.2.119): "Allow someone to select
-   what they want to show on that pane". Kept in localStorage rather than the
-   overlay layout, so the overlay's WebView and the dashboard's browser each
-   remember their own - a narrow overlay may want only You while the
-   dashboard shows everything. What is hidden is stored, not what is shown,
-   so a part added later arrives switched on. */
-const TELEMETRY_PANE_PARTS = [['fly', 'Flight'], ['power', 'Power'], ['weapons', 'Weapons'], ['ship', 'Ship'], ['you', 'You'], ['perf', 'Performance']];
-const TELEMETRY_PANE_HIDDEN_KEY = 'qw-telemetry-pane-hidden';
-let telemetryPaneHidden = new Set();
-try { telemetryPaneHidden = new Set(JSON.parse(localStorage.getItem(TELEMETRY_PANE_HIDDEN_KEY) || '[]')); } catch { /* optional */ }
-
-function drawTelemetryPanePick() {
-  const box = $('#telemetry-pane-pick');
-  if (!box) return;
-  box.replaceChildren(el('span', 'telemetry-pane-pick-label', tx('Show')));
-  for (const [id, label] of TELEMETRY_PANE_PARTS) {
-    const shown = !telemetryPaneHidden.has(id);
-    const button = el('button', `telemetry-pane-pick-part${shown ? ' active' : ''}`, tx(label));
-    button.type = 'button';
-    button.dataset.part = id;
-    button.setAttribute('aria-pressed', shown ? 'true' : 'false');
-    button.addEventListener('click', () => {
-      if (telemetryPaneHidden.has(id)) telemetryPaneHidden.delete(id); else telemetryPaneHidden.add(id);
-      try { localStorage.setItem(TELEMETRY_PANE_HIDDEN_KEY, JSON.stringify([...telemetryPaneHidden])); } catch { /* the pick lasts this page */ }
-      drawTelemetryPanePick();
-      applyTelemetryPanePick();
-    });
-    box.append(button);
-  }
-}
-
-function applyTelemetryPanePick() {
-  for (const [id] of TELEMETRY_PANE_PARTS) {
-    const card = $(`#telemetry-pane-${id}-card`);
-    // Off a ship POWER and WEAPONS have nothing to say beyond "not in a ship", which FLIGHT already says.
-    if (card) card.hidden = telemetryPaneHidden.has(id) || ((id === 'power' || id === 'weapons') && !telemetryPaneInShip);
-  }
-  const none = $('#telemetry-pane-none');
-  if (none) {
-    none.hidden = TELEMETRY_PANE_PARTS.some(([id]) => !telemetryPaneHidden.has(id));
-    none.textContent = none.hidden ? '' : tx('Everything is switched off. Pick what to show above.');
-  }
-}
-
-function telemetryPaneWanted() {
-  return shownView === 'telemetry' && telemetryOffered() && document.visibilityState !== 'hidden';
-}
-
-async function refreshTelemetryPane() {
-  if (telemetryPaneBusy || !telemetryPaneWanted()) return;
-  telemetryPaneBusy = true;
-  try {
-    telemetryPaneReading = await getJson('/api/telemetry');
-    telemetryPaneAt = Date.now();
-  } catch {
-    telemetryPaneReading = null;
-  } finally {
-    telemetryPaneBusy = false;
-  }
-  renderTelemetryPane();
-}
-
-/** The ship's and the pilot's lines, from what the frame carried. */
-function telemetryPaneRows(v) {
-  const pct = (n) => `${Math.round(Number(n) * 100)}%`;
-  const share = (path) => {
-    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
-    return Number.isFinite(current) && max > 0 ? `${Math.round((current / max) * 100)}%` : null;
-  };
-  const ship = [], you = [];
-  const name = v['vehicle.state.class_name'];
-  if (name) {
-    ship.push([tx('Ship'), String(name).replace(/_/g, ' ')]);
-    const gear = v['vehicle.state.flight.state.gear'];
-    if (gear) ship.push([tx('Gear'), String(gear).toLowerCase()]);
-    if (v['vehicle.state.flight.settings.ifcs_coupled.active'] !== undefined)
-      ship.push([tx('Flight'), v['vehicle.state.flight.settings.ifcs_coupled.active'] ? tx('coupled') : tx('decoupled')]);
-    if (v['vehicle.state.lights_enabled'] !== undefined) ship.push([tx('Lights'), v['vehicle.state.lights_enabled'] ? tx('on') : tx('off')]);
-    const open = v['vehicle.state.doors.open_state'], lock = v['vehicle.state.doors.lock_state'];
-    const doors = [{ OPENED: tx('open'), CLOSED: tx('closed') }[open], { LOCKED: tx('locked'), UNLOCKED: tx('unlocked') }[lock]].filter(Boolean);
-    if (doors.length) ship.push([tx('Doors'), doors.join(', ')]);
-    if (v['vehicle.state.flight.instruments.hydrogen_fuel'] != null) ship.push([tx('Hydrogen'), pct(v['vehicle.state.flight.instruments.hydrogen_fuel'])]);
-    if (v['vehicle.state.flight.instruments.quantum_fuel'] != null) ship.push([tx('Quantum fuel'), pct(v['vehicle.state.flight.instruments.quantum_fuel'])]);
-    if (v['vehicle.state.flight.instruments.boost.reserves'] != null) {
-      // Engaged and critical (1.4.8) ride on the reserve's line, only when sent: a false never is.
-      const boost = [pct(v['vehicle.state.flight.instruments.boost.reserves'])];
-      if (v['vehicle.state.flight.instruments.boost.engaged'] === true) boost.push(tx('engaged'));
-      if (v['vehicle.state.flight.instruments.boost.critical'] === true) boost.push(tx('critical: will not re-engage until it refills'));
-      ship.push([tx('Boost'), boost.join(', ')]);
-    }
-    const shape = v['vehicle.state.flight.state.transformation'];
-    if (shape) ship.push([tx('Transformation'), String(shape).toLowerCase()]);
-    const guns = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.name$/.test(k)).length;
-    if (guns) {
-      const ready = Object.keys(v).filter((k) => /^weapons\.weapons\[\d+\]\.ready_to_fire$/.test(k) && v[k] === true).length;
-      ship.push([tx('Weapons'), tx('{ready} of {count} ready', { ready, count: guns })]);
-    }
-  }
-  return { ship, you: telemetryPaneYou(v) };
-}
-
-/**
- * The game's performance as it reports it (1.4.7): `game.debug`, which 5.0
- * sends only while *Game Telemetry Debug Info* is on and refreshes once a
- * second. Null when none of it came, so the card says how to turn it on
- * rather than showing zeros. Each part is optional on its own - the SDK
- * leaves the GPU time, video memory, network and server out when the game
- * has none to give - so each line is too. No thresholds: these are the
- * game's figures to read, not ours to judge.
- */
-function telemetryPerfRows(v) {
-  const n = (path) => (v[path] === undefined || v[path] === null || !Number.isFinite(Number(v[path])) ? null : Number(v[path]));
-  if (!Object.keys(v).some((k) => k.startsWith('game.debug.'))) return null;
-  const ms = (x) => `${x.toFixed(1)} ms`;
-  const rows = [];
-  const fps = n('game.debug.fps'), frame = n('game.debug.frame_time_ms');
-  if (fps !== null || frame !== null)
-    rows.push([tx('Frame rate'), [fps !== null ? `${Math.round(fps)} fps` : null, frame !== null ? ms(frame) : null].filter(Boolean).join(' · ')]);
-  const main = n('game.debug.main_thread_ms'), render = n('game.debug.render_thread_ms'), gpu = n('game.debug.gpu_ms');
-  if (main !== null) rows.push([tx('Main thread'), ms(main)]);
-  if (render !== null) rows.push([tx('Render thread'), ms(render)]);
-  if (gpu !== null) rows.push([tx('GPU'), ms(gpu)]);
-  const used = n('game.debug.vram.used_mb'), budget = n('game.debug.vram.budget_mb');
-  if (used !== null)
-    rows.push([tx('Video memory'), budget ? tx('{used} of {budget} MB', { used: fmtInt(used), budget: fmtInt(budget) }) : `${fmtInt(used)} MB`]);
-  const ping = n('game.debug.network.ping_ms'), loss = n('game.debug.network.packet_loss_percent');
-  if (ping !== null) rows.push([tx('Ping'), `${Math.round(ping)} ms`]);
-  // Packet loss is a zero most of the time, and a zero is never sent: with the ping there, its absence is 0%.
-  if (loss !== null || ping !== null) rows.push([tx('Packet loss'), `${(loss || 0).toFixed(1)}%`]);
-  const serverFps = n('game.debug.server.fps'), hitches = n('game.debug.server.hitch_count');
-  if (serverFps !== null)
-    rows.push([tx('Server'), [`${serverFps.toFixed(1)} fps`, hitches ? txn(hitches, '{count} hitch', '{count} hitches') : null].filter(Boolean).join(' · ')]);
-  const shard = v['game.debug.shard_name'] || v['game.debug.shard_id'];
-  if (shard) rows.push([tx('Shard'), String(shard)]);
-  return rows;
-}
-
-/** The pilot, laid out as a suit readout (1.2.119): where and what as tags,
-    the four body gauges as rings, then the body's and the air's numbers. */
-function telemetryPaneYou(v) {
-  const has = (path) => v[path] !== undefined && v[path] !== null;
-  const tags = [];
-  const where = { ON_FOOT: tx('On foot'), EVA: tx('EVA'), SEATED: tx('Seated') }[v['actor.state.locomotion']];
-  if (where) tags.push(where);
-  if (v['actor.state.crew_role']) {
-    const role = String(v['actor.state.crew_role']).toLowerCase().replace(/_/g, ' ');
-    tags.push(role.charAt(0).toUpperCase() + role.slice(1));
-  }
-  // 5.0's intoxication (1.4.8), when not sober: sober is a zero and never sent.
-  const dose = INTOXICATION_WORDS[Number(v['actor.vitals.intoxication_level']) || 0];
-  if (dose) tags.push(tx(dose.text.charAt(0) + dose.text.slice(1).toLowerCase()));
-  const balance = has('actor.state.uec_balance') ? Number(v['actor.state.uec_balance']).toLocaleString('en-US') : null;
-
-  // Amber under the strip's watch level, red under half of it (QwMfd.LEVELS), so
-  // a ring turns colour exactly when the overlay strip starts mentioning it.
-  const gauges = [];
-  for (const [kind, label, path, watch] of [
-    ['health', tx('Health'), 'actor.vitals.health', QwMfd.LEVELS.healthWatch],
-    ['oxygen', tx('Oxygen'), 'actor.vitals.oxygen', QwMfd.LEVELS.oxygenWatch],
-    ['nutrition', tx('Nutrition'), 'actor.vitals.hunger', QwMfd.LEVELS.foodWatch],
-    ['hydration', tx('Hydration'), 'actor.vitals.thirst', QwMfd.LEVELS.foodWatch],
-  ]) {
-    if (!has(`${path}.current`)) continue;
-    const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);
-    if (!Number.isFinite(current)) continue;
-    if (!(max > 0)) {
-      // No max in the frame: the number as sent, and no ring to fill.
-      gauges.push({ kind, label, share: null, text: `${Math.round(current)}`, level: 'plain' });
-      continue;
-    }
-    const share = Math.max(0, Math.min(1, current / max));
-    gauges.push({ kind, label, share: Math.round(share * 100) / 100, text: `${Math.round(share * 100)}%`,
-      level: share < watch / 2 ? 'danger' : share < watch ? 'warn' : 'ok' });
-  }
-
-  const tiles = [];
-  if (has('actor.vitals.heart_rate')) {
-    const bpm = Math.round(Number(v['actor.vitals.heart_rate']));
-    tiles.push({ kind: 'heart', label: tx('Heart rate'), value: `${bpm}`, unit: 'bpm', bpm });
-  }
-  if (has('actor.vitals.body_temperature.current'))
-    tiles.push({ kind: 'body', label: tx('Body temp'), value: Number(v['actor.vitals.body_temperature.current']).toFixed(1), unit: '°C' });
-  if (has('actor.vitals.gravity'))
-    tiles.push({ kind: 'gravity', label: tx('Gravity'), value: Number(v['actor.vitals.gravity']).toFixed(2), unit: 'g' });
-  // -273.15 is the game's placeholder while the world loads (docs/telemetry.md), not air.
-  const outside = Number(v['actor.environment.external_temperature']);
-  if (has('actor.environment.external_temperature') && outside > -273)
-    tiles.push({ kind: 'outside', label: tx('Outside'), value: `${Math.round(outside)}`, unit: '°C' });
-  if (v['actor.environment.breathable_atmosphere'] !== undefined) {
-    const ok = Boolean(v['actor.environment.breathable_atmosphere']);
-    tiles.push({ kind: 'air', label: tx('Air'), value: ok ? tx('Breathable') : tx('Not breathable'), unit: '', level: ok ? 'ok' : 'danger' });
-  }
-  const empty = !tags.length && balance === null && !gauges.length && !tiles.length;
-  return { tags, balance, gauges, tiles, empty };
-}
-
-function drawTelemetryYou(box, you) {
-  box.replaceChildren();
-  if (you.empty) { box.append(el('p', 'telemetry-pane-note', tx('Nothing about you in this frame.'))); return; }
-  if (you.tags.length || you.balance !== null) {
-    const head = el('div', 'you-head');
-    for (const tag of you.tags) head.append(el('span', 'you-tag', tag));
-    if (you.balance !== null) {
-      const money = el('span', 'you-balance', you.balance);
-      money.append(el('small', null, ' aUEC'));
-      head.append(money);
-    }
-    box.append(head);
-  }
-  if (you.gauges.length) {
-    const row = el('div', 'you-gauges');
-    for (const g of you.gauges) {
-      const gauge = el('div', `you-gauge ${g.kind} ${g.level}`);
-      const ring = el('div', 'you-ring');
-      if (g.share !== null) ring.style.setProperty('--share', String(g.share));
-      ring.append(el('b', null, g.text));
-      gauge.append(ring, el('span', 'you-gauge-label', g.label));
-      row.append(gauge);
-    }
-    box.append(row);
-  }
-  if (you.tiles.length) {
-    const row = el('div', 'you-tiles');
-    for (const t of you.tiles) {
-      const tile = el('div', `you-tile ${t.kind}${t.level ? ` ${t.level}` : ''}`);
-      tile.append(el('span', 'you-tile-label', t.label));
-      const value = el('b', null, '');
-      if (t.kind === 'heart') {
-        const heart = el('i', 'you-heart', '♥');
-        // One beat a beat: the icon keeps the pilot's own time, within reason.
-        heart.style.setProperty('--beat', `${(60 / Math.min(220, Math.max(30, t.bpm || 60))).toFixed(2)}s`);
-        value.append(heart);
-      }
-      value.append(el('span', null, t.value));
-      if (t.unit) value.append(el('small', null, ` ${t.unit}`));
-      tile.append(value);
-      row.append(tile);
-    }
-    box.append(row);
-  }
-}
-
-function renderTelemetryPane(now = Date.now()) {
-  const pane = $('#telemetry-pane'), state = $('#telemetry-pane-state');
-  if (!pane || !state) return;
-  const r = telemetryPaneReading;
-  const live = Boolean(r && typeof QwMfd !== 'undefined' && QwMfd.feedHealth('telemetry', r, telemetryPaneAt, now) === 'live');
-  state.textContent = !r ? tx('Waiting for the app.')
-    : !r.enabled ? tx('Game telemetry is off. Turn it on in Settings → Game telemetry, and Quantum Wake can add the lines Star Citizen needs.')
-      : telemetryLine(r);
-  pane.hidden = !live;
-  if (!live) { telemetryPaneDrawn = null; return; }
-  if (!$('#telemetry-pane-pick')?.childNodes?.length) drawTelemetryPanePick();
-  const v = r.values || {};
-  // On foot the MFD's FLIGHT shows the pilot (1.2.124); here You already does.
-  const flyModel = QwMfd.instrument('fly', r, null, stepFlightFocus(r)), power = QwMfd.instrument('power', r);
-  const fly = flyModel?.kind === 'body' ? { message: tx('Not in a ship.') } : flyModel;
-  // WEAPONS (1.3) names the guns from the game's catalogue, asked for as the card does.
-  askInstrumentWeaponNames(QwMfd.weaponNamesWanted(r)).catch(() => {});
-  const weapons = QwMfd.instrument('weapons', r, instrumentsWeaponNames);
-  const rows = telemetryPaneRows(v);
-  const perf = telemetryPerfRows(v);
-  // Fifteen frames a second of the same reading are not fifteen redraws.
-  const key = JSON.stringify([fly, power, weapons, rows, perf]);
-  if (key === telemetryPaneDrawn) return;
-  telemetryPaneDrawn = key;
-
-  const drawn = (id, model, draw) => {
-    const figure = $(id);
-    figure.replaceChildren();
-    if (!model || model.message) {
-      figure.append(el('p', 'telemetry-pane-note', model?.message || tx('Nothing to draw.')));
-      return;
-    }
-    draw(figure, model);
-  };
-  drawn('#telemetry-pane-fly', fly, (figure, model) => {
-    const head = el('div', 'now-instruments-status');
-    head.append(el('span', 'state', model.status));
-    for (const m of model.modes || []) head.append(el('span', 'mode', m));
-    for (const w of model.warnings) head.append(el('span', 'warning', w));
-    figure.append(head);
-    QwMfdDraw.drawFlightInstruments(figure, model);
-    QwMfdDraw.drawQuantumLine(figure, model);
-  });
-  drawn('#telemetry-pane-power', power, (figure, model) => {
-    QwMfdDraw.drawPowerInstruments(figure, model);
-    QwMfdDraw.drawHullLine(figure, model);
-    const lamps = el('div', 'now-instruments-lamps');
-    for (const l of model.lamps) lamps.append(el('span', `now-instruments-lamp ${l.state}`, l.label));
-    figure.append(lamps);
-    if (model.off) figure.append(el('p', 'now-instruments-off', model.off));
-  });
-  drawn('#telemetry-pane-weapons', weapons, (figure, model) => QwMfdDraw.drawWeaponInstruments(figure, model));
-  telemetryPaneInShip = Boolean(v['vehicle.state.class_name']);
-  applyTelemetryPanePick();
-  const list = (id, lines, empty) => {
-    const box = $(id);
-    box.replaceChildren();
-    if (!lines.length) { box.append(el('dt', null, empty), el('dd', null, '')); return; }
-    for (const [k, value] of lines) box.append(el('dt', null, k), el('dd', null, value));
-  };
-  list('#telemetry-pane-ship', rows.ship, tx('Not in a ship.'));
-  drawTelemetryYou($('#telemetry-pane-you'), rows.you);
-  const perfList = $('#telemetry-pane-perf'), perfOff = $('#telemetry-pane-perf-off');
-  if (perfList && perfOff) {
-    perfList.hidden = !perf?.length;
-    if (perf?.length) list('#telemetry-pane-perf', perf, '');
-    else perfList.replaceChildren();
-    perfOff.hidden = Boolean(perf?.length);
-    perfOff.textContent = perf?.length ? '' : TELEMETRY_PERF_OFF();
-  }
-}
-
-/** How to get the performance figures, said where they would be (1.4.7). */
-const TELEMETRY_PERF_OFF = () => tx('The game sends its frame rate, frame times, video memory, ping and server rate only while its debug info is on: in Star Citizen, Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Debug Info → Yes, or the line server.game.telemetry.debug.displayinfo = 1 in user.cfg. Star Citizen 5.0 or later.');
-
-setInterval(() => { if (telemetryPaneWanted()) refreshTelemetryPane(); }, 500);
-
-function popInstrumentsCard(landing, now) {
-  const card = $('#now-instruments-card');
-  if (!card) return;
-  const wanted = landing && (!isOverlay || (overlayApplied?.cards || []).includes('instruments'));
-  const view = $('#tabs button.active[data-view]')?.dataset.view || 'now';
-  const { memory, go, first } = targetPopStep(instrumentsPop, { want: wanted, view, now });
-  instrumentsPop = memory;
-  card.classList.toggle('card-popped', instrumentsPop.popped);
-  if (go && isOverlay) showView(go);
-  if (first && isOverlay) card.scrollIntoView?.({ block: 'nearest' });
-}
-
-for (const name of INSTRUMENT_PAGES) {
-  $(`#now-instruments-${name}`)?.addEventListener('click', () => {
-    instrumentsChosen = name;
-    instrumentsPickedIn = nowSituation;
-    try { localStorage.setItem(INSTRUMENTS_PAGE_KEY, name); } catch { /* the choice lasts this visit */ }
-    renderNowInstruments();
-  });
-}
-
 /**
  * The Now page's Fracture card: where the charge stands against the laser's
  * optimal window while a rock is being cracked, the crack's progress, and
@@ -48618,7 +48188,7 @@ async function postLiveVoice(event, body) {
   }
 }
 
-$('#live-voice')?.addEventListener('change', (event) => postLiveVoice(event, { enabled: event.target.checked }));
+
 
 /**
  * Identifying targets: its own agreement (1.2.47), posted on its own from the
@@ -48678,12 +48248,6 @@ $('#live-fights')?.addEventListener('change', async (event) => {
     if (line) line.textContent = tx('The change did not save.');
   }
 });
-$('#live-voice-combat')?.addEventListener('change', (event) =>
-  postLiveVoice(event, { enabled: Boolean(liveState?.voice), combat: event.target.checked }));
-$('#live-voice-mining')?.addEventListener('change', (event) =>
-  postLiveVoice(event, { enabled: Boolean(liveState?.voice), mining: event.target.checked }));
-$('#live-voice-missions')?.addEventListener('change', (event) =>
-  postLiveVoice(event, { enabled: Boolean(liveState?.voice), missions: event.target.checked }));
 
 /** Settings → Voice & callouts' groups, in the order the Log page lists their switches. */
 const CALLOUT_GROUPS = [
@@ -48870,10 +48434,6 @@ $('#settings-callouts')?.addEventListener('click', (event) => {
   const kind = event.target?.dataset?.calloutHear ?? event.target?.closest?.('[data-callout-hear]')?.dataset?.calloutHear;
   if (!kind) return;
   fetch(`/api/live/voice/test?kind=${encodeURIComponent(kind)}`, { method: 'POST' }).catch(() => { /* only a sample */ });
-});
-
-$('#live-voice-test')?.addEventListener('click', () => {
-  fetch('/api/live/voice/test', { method: 'POST' }).catch(() => { /* the button is only a sample */ });
 });
 
 $('#live-enabled')?.addEventListener('change', (event) => {
@@ -49364,7 +48924,7 @@ async function boot() {
   initNavigationMenuBounds();
   initNowCardCollapsers();
   initNowLayouts();
-  initCurrentStatusConfiguration();
+  initNowReadings();
   initPageStatsCollapsers();
 
   if (isOverlay) {
@@ -49393,12 +48953,11 @@ async function boot() {
 
   initMap();
 
-  // The current location on Now flies to the map like every other place name.
-  $('#now-location').classList.add('now-jump');
-  $('#now-location').title = tx('Show on the map');
-  $('#now-location').addEventListener('click', () => {
-    const name = $('#now-location').textContent.trim();
-    if (name && name !== '—') jumpToPlace(name);
+  // The place in Now's headline flies to the map like every other place name.
+  $('#now-where').title = tx('Show on the map');
+  $('#now-where').addEventListener('click', (event) => {
+    const place = event.target?.closest?.('.now-jump') && nowState?.where?.place;
+    if (place) jumpToPlace(place);
   });
 
   try {
@@ -49469,8 +49028,6 @@ async function boot() {
   loadWipe().catch(() => { /* Settings shows it on its next visit */ });
   // The page's one reading of the telemetry, paced inside by what is on screen.
   setInterval(() => tickTelemetry().catch(() => {}), 500);
-  // The Map's live layer (1.4.67): paced inside, twice a second only in a jump.
-  setInterval(() => refreshMapLive().catch(() => {}), 500);
   // Read once at start, so a build without telemetry (1.2.112) drops it from
   // Now and Settings before the pilot can reach either.
   loadTelemetry().catch(() => { /* taken as offered until it answers */ });
@@ -50599,7 +50156,7 @@ async function loadStreamDeck() {
   status.textContent = tx('Reading control mappings…');
   $('#deck-download').disabled = true;
   try {
-    deckTelemetry = await getJson('/api/telemetry').catch(() => null);
+    deckTelemetry = await readTelemetry();
     const data = await getJson('/api/streamdeck?defaults=' + ($('#deck-source').value === 'defaults'));
     deckLiveSamples = (await getJson('/api/streamdeck/live').catch(() => null))?.samples || deckLiveSamples;
     deckCommands = data.commands || [];

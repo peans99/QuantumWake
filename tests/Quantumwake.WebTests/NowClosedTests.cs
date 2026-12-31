@@ -40,9 +40,9 @@ public class NowClosedTests
     {
         var page = Now($"gameState:'closed', {LastSession}");
 
-        Assert.Equal("02:15:00", page.NodeText("#now-clock"));
-        Assert.Equal("Last session", page.NodeText("#now-session-label"));
-        Assert.Equal("Where you left off", page.NodeText("#now-location-label"));
+        Assert.Equal("02:15:00", page.NodeText("#now-session-clock"));
+        Assert.Equal("Last session", page.NodeText("#now-session-word"));
+        Assert.Equal("Where you left off", page.Text("nowReadingsModel(nowState).session[0][0]"));
         Assert.Equal("Feed from the last session", page.NodeText("#now-feed-label"));
     }
 
@@ -52,7 +52,7 @@ public class NowClosedTests
     {
         var page = Now($"gameState:'closed', travelling:true, travellingTo:'Hurston', {LastSession}");
 
-        Assert.True(page.Truth("__dom.node('#now-travel').hidden"));
+        Assert.True(page.Truth("__dom.node('#console-quantum').hidden"));
     }
 
     [Fact]
@@ -61,8 +61,8 @@ public class NowClosedTests
         var page = Now($"gameState:'playing', {LastSession}");
 
         Assert.True(page.Truth("__dom.node('#now-closed').hidden"));
-        Assert.Equal("Session", page.NodeText("#now-session-label"));
-        Assert.Equal("Location", page.NodeText("#now-location-label"));
+        Assert.Equal("Session", page.NodeText("#now-session-word"));
+        Assert.Equal("Place", page.Text("nowReadingsModel(nowState).session[0][0]"));
     }
 
     /// <summary>

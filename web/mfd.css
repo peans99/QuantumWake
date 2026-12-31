@@ -401,7 +401,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
 
 /* The drawn instruments (1.2.84). Cyan for a reading, amber for a caution,
    the frame's dim blue for scales and tracks. The pictures' own colours are
-   in mfd-draw.css (1.2.113), shared with the dashboard's Instruments card;
+   in mfd-draw.css (1.2.113), shared with the dashboard;
    what is here is how the frame lays them out. */
 #instrument svg.instruments { width: 100%; height: auto; max-height: 34cqh; display: block; overflow: visible;
   font-family: inherit; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -458,7 +458,7 @@ h1 { font-size: clamp(15px, 5cqmin, 38px); letter-spacing: .015em; margin: 0 0 2
    than lines: a glass panel lit from above, legends drawn as keycaps, gauges
    with a gradient and a glow, lamps that look lit. WebView2 is a whole
    browser, so filters and animation are fine here - unlike the Stream Deck.
-   Scoped to the frame: the dashboard's Instruments card keeps its own look.
+   Scoped to the frame: the dashboard's guns keep their own look.
    Colours keep their meaning: cyan a reading, green on, amber a caution,
    red now. */
 html, body { background: radial-gradient(120% 85% at 50% 0%, #0b1a22 0%, var(--void) 62%); }

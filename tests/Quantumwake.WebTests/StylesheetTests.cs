@@ -41,14 +41,12 @@ public class StylesheetTests
     /// needs its own <c>[hidden]</c> rule or it never goes away. The command
     /// palette covered the dashboard on every load that way; the rest were
     /// found by hooking the <c>hidden</c> setter in a real browser and asking
-    /// which elements stayed displayed: an empty focus strip, a gap where no
-    /// ship logo is, the crack calculator beside its own "not ready" note, the
+    /// which elements stayed displayed: an empty focus strip, the crack calculator beside its own "not ready" note, the
     /// goal form still open under a goal already set.
     /// </summary>
     [Theory]
     [InlineData("command-palette")]
     [InlineData("now-focus")]
-    [InlineData("now-ship-logo")]
     [InlineData("statline")]
     [InlineData("mining-salvage-brief")]
     [InlineData("crack")]

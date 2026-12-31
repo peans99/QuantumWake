@@ -30,14 +30,14 @@ public sealed class NowConsoleTests
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
             nowState = { {{Here}}, seat: {{seat}} };
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{Flying}}, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{Flying}}, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
             """);
         return page;
     }
 
     private static string Tile(Page page, string id, string field) =>
-        page.Text($"(nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).tiles.find((t) => t.id === '{id}') || {{}}).{field}");
+        page.Text($"(nowConsoleModel(nowState, telemetryReading, telemetryReadAt).tiles.find((t) => t.id === '{id}') || {{}}).{field}");
 
     [Fact]
     public void A_ship_streaming_fills_the_tiles_from_the_stream()
@@ -91,7 +91,7 @@ public sealed class NowConsoleTests
     public void A_stale_frame_is_no_reading()
     {
         var page = Live();
-        page.Do("instrumentsReadAt = Date.now() - 60000; instrumentsReading.ageMs = 60000;");
+        page.Do("telemetryReadAt = Date.now() - 60000; telemetryReading.ageMs = 60000;");
 
         Assert.Equal("", Tile(page, "altitude", "value"));
         Assert.Equal("", Tile(page, "shields", "value"));
@@ -102,12 +102,12 @@ public sealed class NowConsoleTests
     {
         var page = Live();
 
-        Assert.Equal("Stanton,Hurston,Lorville", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).where.join()"));
-        Assert.Equal("high confidence", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).confidence"));
-        Assert.Equal("FLYING,SCM,GEAR UP", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).states.map((s) => s.text).join()"));
-        Assert.Equal("Baijini Point", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).quantum.destination"));
-        Assert.Equal("4:05", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).quantum.eta"));
-        Assert.Equal("Pilot=nekron", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).facts.map(([k, v]) => `${k}=${v}`).join()"));
+        Assert.Equal("Stanton,Hurston,Lorville", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).where.join()"));
+        Assert.Equal("high confidence", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).confidence"));
+        Assert.Equal("FLYING,SCM,GEAR UP", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).states.map((s) => s.text).join()"));
+        Assert.Equal("Baijini Point", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).quantum.destination"));
+        Assert.Equal("4:05", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).quantum.eta"));
+        Assert.Equal("Pilot=nekron", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).facts.map(([k, v]) => `${k}=${v}`).join()"));
     }
 
     /// <summary>
@@ -119,11 +119,11 @@ public sealed class NowConsoleTests
     {
         var page = Live();
         page.Do("""
-            instrumentsReading.values = Object.assign({}, instrumentsReading.values, { 'vehicle.state.annunciators.shld': 'MINOR_ON',
+            telemetryReading.values = Object.assign({}, telemetryReading.values, { 'vehicle.state.annunciators.shld': 'MINOR_ON',
               'vehicle.state.annunciators.wpn': 'MINOR_ON', 'vehicle.state.annunciators.misl': 'NOMINAL' });
             var lampsT0 = Date.now();
-            var lampsFirst = nowConsoleModel(nowState, instrumentsReading, lampsT0, lampsT0);
-            var lampsLater = nowConsoleModel(nowState, instrumentsReading, lampsT0 + 151000, lampsT0 + 151000);
+            var lampsFirst = nowConsoleModel(nowState, telemetryReading, lampsT0, lampsT0);
+            var lampsLater = nowConsoleModel(nowState, telemetryReading, lampsT0 + 151000, lampsT0 + 151000);
             """);
 
         Assert.Equal("2 warning lights lit", page.Text("lampsFirst.nominal.text"));
@@ -162,7 +162,7 @@ public sealed class NowConsoleTests
         var page = Live();
         page.Do("nowState = { ...nowState, gameState: 'closed', where: null };");
 
-        Assert.Equal("Game closed", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).where.join()"));
+        Assert.Equal("Game closed", page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).where.join()"));
         Assert.Equal("Last session", Tile(page, "session", "label"));
         Assert.Equal("", Tile(page, "speed", "value"));
     }
@@ -184,12 +184,11 @@ public sealed class NowConsoleTests
     }
 
     [Fact]
-    public void Every_overlay_layout_but_full_leads_with_the_console_instead_of_the_status_parts()
+    public void Every_overlay_layout_but_full_leads_with_the_console()
     {
         var page = new Page();
         Assert.Equal("flight,mining,combat,trading,minimal",
             page.Text("Object.entries(OVERLAY_PRESETS).filter(([, p]) => p && p.cards.includes('console')).map(([n]) => n).join()"));
-        Assert.Equal("", page.Text("Object.entries(OVERLAY_PRESETS).filter(([, p]) => p && p.cards.some((c) => OVERLAY_STATUS_PARTS.includes(c))).map(([n]) => n).join()"));
     }
 
     [Fact]

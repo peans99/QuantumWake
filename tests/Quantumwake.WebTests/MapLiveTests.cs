@@ -21,13 +21,13 @@ public class MapLiveTests
             nodeAt.set('nyx1', { x: 100, y: 0 });
             hereId = 'levski';
             var jumpTo = (state, extra = {}, leg = {}) => {
-              mapLiveReading = { available: true, enabled: true, link: 'streaming', ageMs: 100, lit: {}, figures: {},
+              telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 100, lit: {}, figures: {},
                 quantumLeg: { from: 'Levski', system: 'Nyx', to: 'Nyx I',
                   startedAt: new Date(Date.now() - 60000).toISOString(), travelledAt: new Date(Date.now() - 50000).toISOString(),
                   startMetres: 40e9, startEta: 120, ...leg },
                 values: { 'vehicle.state.class_name': 'RSI_Zeus_CL', 'vehicle.state.quantum_travel.state': state,
                   'vehicle.state.quantum_travel.destination.display_name': 'Nyx I', ...extra } };
-              mapLiveAt = Date.now();
+              telemetryReadAt = Date.now();
             };
             """);
         return page;
@@ -223,7 +223,7 @@ public class MapLiveTests
         var page = Loaded();
         page.Do("""
             jumpTo('TRAVELING', { 'vehicle.state.quantum_travel.eta_seconds': 75, 'vehicle.state.quantum_travel.remaining_distance_m': 10e9 });
-            mapLiveAt = Date.now() - 5000;
+            telemetryReadAt = Date.now() - 5000;
             renderMapLive();
             """);
 

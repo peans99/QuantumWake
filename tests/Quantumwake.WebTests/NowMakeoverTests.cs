@@ -33,9 +33,9 @@ public sealed class NowMakeoverTests
             nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'},
               confidence:'high', ship:'Drake Clipper', situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
               {{Clipper}}, seat: {{seat}} {{extra}} };
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
-            globalThis.__model = () => nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt);
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
+            globalThis.__model = () => nowConsoleModel(nowState, telemetryReading, telemetryReadAt);
             globalThis.__head = () => nowHeadlineModel(nowState, __model());
             """);
         return page;

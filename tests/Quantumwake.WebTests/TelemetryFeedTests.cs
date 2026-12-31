@@ -40,7 +40,29 @@ public sealed class TelemetryFeedTests
         // A hidden page asks nothing and does not keep the old frame as current.
         page.Do("nowState = { seat: { where: 'ship' } }; document.visibilityState = 'hidden'; telemetryAskedAt = 0; await tickTelemetry(20000);");
         Assert.Equal(2, Asked(page));
-        Assert.True(page.Truth("instrumentsReading === null"));
+        Assert.True(page.Truth("telemetryReading === null"));
+    }
+
+    [Fact]
+    public void On_foot_it_asks_less_often_and_a_build_without_telemetry_never()
+    {
+        var page = Now("{ where: 'on-foot' }");
+        Assert.Equal(2000, page.Number("telemetryPace()"));
+        page.Do("telemetryState = { available: false }; await refreshNowTelemetry(); telemetryAskedAt = 0; await tickTelemetry(10000);");
+        Assert.Equal(0, Asked(page));
+    }
+
+    /// <summary>Map, Settings and the Ledger follow the page's one reading instead of asking for their own.</summary>
+    [Fact]
+    public void Every_page_sets_the_pace_of_the_one_reading()
+    {
+        var page = Now();
+        Assert.Equal(2000, page.Number("(shownView = 'map', telemetryPace())"));
+        Assert.Equal(500, page.Number("(mapLiveModel = { phase: 'travelling' }, telemetryPace())"));
+        Assert.Equal(2000, page.Number("(shownView = 'ledger', telemetryPace())"));
+        Assert.True(page.Truth("(shownView = 'settings', telemetryPace() === null)"));
+        Assert.Equal(1000, page.Number("(__dom.node('#settings-telemetry-group').open = true, telemetryPace())"));
+        Assert.True(page.Truth("(shownView = 'market', telemetryPace() === null)"));
     }
 
     [Fact]

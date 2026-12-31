@@ -294,20 +294,20 @@ const GROUPS = {
   '.view': ['#view-now', '#view-about', '#view-help', '#view-data', '#view-fleet', '#view-garage', '#view-mining', '#view-jobs', '#view-itinerary'],
   '#tabs .tab-group': [],
   '#view-now .card[data-card]': [
-    '#now-status-card', '#now-briefing-card', '#now-feed-card',
+    '#now-readings-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
   ],
   // The grid's own cards, which the layouts (1.4.13) arrange.
   '#view-now .now-grid .card[data-card]': [
-    '#now-status-card', '#now-briefing-card', '#now-feed-card',
+    '#now-readings-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
   ],
   // The overlay layout sweeps the same cards by a looser selector, and the
-  // console's parts and the instruments with them (1.4.19).
+  // console's parts with them (1.4.19).
   '#view-now [data-card]': [
-    '#now-status-card', '#now-briefing-card', '#now-feed-card',
+    '#now-readings-card', '#now-briefing-card', '#now-feed-card',
     '#now-job-card', '#now-checklist-card', '#now-trip-card', '#trade-advice-card',
-    '#now-contract-card', '#now-gauges-flight', '#console-status', '#now-instruments-card',
+    '#now-contract-card', '#now-gauges-flight', '#console-status',
     '#now-tonight-card', '#now-money-card',
   ],
 };
@@ -404,7 +404,7 @@ node('#side-sell').dataset.side = 'sell';
 node('#side-buy').dataset.side = 'buy';
 
 for (const [selector, card] of [
-  ['#now-status-card', 'status'], ['#now-briefing-card', 'briefing'],
+  ['#now-readings-card', 'readings'], ['#now-briefing-card', 'briefing'],
   ['#now-feed-card', 'feed'],
   ['#now-job-card', 'job'], ['#now-checklist-card', 'checklist'], ['#now-trip-card', 'trip'], ['#trade-advice-card', 'trade'],
 ]) node(selector).dataset.card = card;
@@ -414,7 +414,6 @@ node('#now-gauges-flight').dataset.card = 'gauges-flight';
 node('#now-gauges-flight').dataset.overlay = 'gauges';
 node('#console-status').dataset.card = 'lamps';
 node('#console-status').dataset.overlay = 'console';
-node('#now-instruments-card').dataset.card = 'instruments';
 node('#now-tonight-card').dataset.card = 'tonight';
 node('#now-money-card').dataset.card = 'money';
 

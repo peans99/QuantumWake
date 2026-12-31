@@ -8,25 +8,13 @@ public sealed class NowFollowTests
     {
         var page = new Page();
 
-        Assert.Equal("fracture|instruments|trade|briefing|feed|job",
-            page.Text("nowFollowedOrder(['briefing', 'instruments', 'feed', 'trade', 'fracture', 'job'], 'mining').join('|')"));
-        Assert.Equal("briefing|job|instruments",
-            page.Text("nowFollowedOrder(['instruments', 'briefing', 'job'], 'foot').join('|')"));
+        Assert.Equal("fracture|trade|briefing|readings|feed|job",
+            page.Text("nowFollowedOrder(['briefing', 'readings', 'feed', 'trade', 'fracture', 'job'], 'mining').join('|')"));
+        Assert.Equal("briefing|job|readings",
+            page.Text("nowFollowedOrder(['readings', 'briefing', 'job'], 'foot').join('|')"));
         // No situation, or following off: the pilot's order untouched.
-        Assert.Equal("instruments|briefing", page.Text("nowFollowedOrder(['instruments', 'briefing'], null).join('|')"));
-        Assert.Equal("instruments|briefing|job", page.Text("nowFollowedOrder(['instruments', 'briefing', 'job'], 'foot', false).join('|')"));
-    }
-
-    [Fact]
-    public void Instruments_follow_the_fight_until_the_pilot_picks_a_page()
-    {
-        var page = new Page();
-
-        Assert.Equal("weapons", page.Text("instrumentsPageFor('power', 'combat', null)"));
-        Assert.Equal("fly", page.Text("instrumentsPageFor('power', 'flight', null)"));
-        Assert.Equal("power", page.Text("instrumentsPageFor('power', 'combat', 'combat')"));
-        Assert.Equal("power", page.Text("instrumentsPageFor('power', 'mining', null)"));
-        Assert.Equal("power", page.Text("instrumentsPageFor('power', 'combat', null, false)"));
+        Assert.Equal("readings|briefing", page.Text("nowFollowedOrder(['readings', 'briefing'], null).join('|')"));
+        Assert.Equal("readings|briefing|job", page.Text("nowFollowedOrder(['readings', 'briefing', 'job'], 'foot', false).join('|')"));
     }
 
     [Fact]

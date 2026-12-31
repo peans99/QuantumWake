@@ -1262,7 +1262,7 @@ function drawInstrument(showing, visibleExtra) {
 }
 
 /* The drawn instruments live in mfd-draw.js (1.2.113), shared with the
-   dashboard's Instruments card. */
+   dashboard. */
 const { drawPipLine, drawQuantumLine, drawHullLine, drawShieldLine, svgPart, dialPoint, dialArc, drawDial, drawFlightInstruments, drawShieldInstruments, drawRing, drawPowerInstruments, drawWeaponInstruments, drawBodyInstruments } = QwMfdDraw;
 
 /* Target's range, as the panel read it over the last few seconds, for the

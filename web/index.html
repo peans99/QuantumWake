@@ -54,7 +54,6 @@
     <div class="tab-group">
       <button type="button" class="group-btn" data-glyph="↗">Flight<span class="caret">▾</span></button>
       <div class="group-menu">
-        <button data-view="telemetry">Telemetry</button>
         <button data-view="logbook">Logbook</button>
         <button data-view="sessions">Sessions</button>
         <button data-view="servers">Servers</button>
@@ -451,8 +450,48 @@
         <ul class="now-money-sources" id="now-money-sources"></ul>
         <p class="now-own-note" id="now-money-note" hidden></p>
       </article>
-      <!-- The game's performance (1.4.7's Telemetry card, on Now from
-           1.4.12): only while the game sends its debug figures. -->
+      <!-- Everything the game and the log say that the console above has no
+           gauge for: the ship's switches, each gun, the whole body and the
+           air, the session. Folded; it stands in for the Telemetry page and
+           the Current status and Instruments cards. Drawn by renderNowReadings. -->
+      <article class="card now-readings" id="now-readings-card" data-card="readings" data-title="All readings">
+        <details id="now-readings">
+          <summary>
+            <span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span>
+            <b>All readings</b>
+            <span class="now-readings-what">The ship&rsquo;s switches, each gun, you and the air, and this session</span>
+          </summary>
+          <div class="now-readings-body">
+            <section id="now-readings-ship-part" hidden>
+              <h3>Ship</h3>
+              <dl class="now-readings-list" id="now-readings-ship"></dl>
+            </section>
+            <section id="now-readings-guns-part" hidden>
+              <h3>Weapons</h3>
+              <div class="now-readings-figure" id="now-readings-guns"></div>
+            </section>
+            <section id="now-readings-you-part" hidden>
+              <h3>You</h3>
+              <div class="telemetry-you" id="now-readings-you"></div>
+              <!-- The air the game reports and the worn suit against it (1.2.78). -->
+              <div class="now-env" id="now-env" hidden></div>
+            </section>
+            <section>
+              <h3 id="now-health-label">This session</h3>
+              <dl class="now-readings-list" id="now-readings-session"></dl>
+              <div class="now-readings-hurt">
+                <div class="card-source source-slot" id="now-stats-source" data-sources="logs" data-source-qualifier="INFERRED"></div>
+                <div class="statline"><span>Deaths</span><b id="now-deaths">0</b></div>
+                <div class="statline"><span>Incapacitations</span><b id="now-incaps">0</b></div>
+                <div class="note" id="combat-note"></div>
+              </div>
+            </section>
+          </div>
+          <p class="now-readings-note" id="now-readings-perf" hidden>Frame rate, frame times, ping and server figures are on the Performance card: Edit layout, then Add a card.</p>
+        </details>
+      </article>
+      <!-- The game's performance (1.4.7, on Now from 1.4.12): only while the
+           game sends its debug figures. -->
       <article class="card now-perf" id="now-perf-card" data-card="perf" data-title="Performance">
         <header class="now-card-head"><span class="now-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 12l4-4M12 7v1M7 12h1M16 12h1"></path></svg></span><span>Performance</span></header>
         <dl class="telemetry-now now-perf-list" id="now-perf-list"></dl>
@@ -506,91 +545,6 @@
         <div class="muted now-target-detail" id="now-target-detail"></div>
         <div class="muted now-target-detail" id="now-target-odds" hidden></div>
         <ul class="feed now-target-calls" id="now-target-calls"></ul>
-      </article>
-
-      <!-- The MFD's FLIGHT and POWER pictures, for a pilot with no Cougar to
-           put them on (1.2.113): the same drawings from the game's telemetry.
-           Hidden unless a ship is streaming. -->
-      <article class="card span2 now-instruments" id="now-instruments-card" data-card="instruments" data-title="Instruments" hidden>
-        <div class="card-label">Instruments</div>
-        <div class="now-instruments-pick" role="group" aria-label="Instrument">
-          <button type="button" class="ghost" id="now-instruments-fly" data-instruments-page="fly" aria-pressed="true">Flight</button>
-          <button type="button" class="ghost" id="now-instruments-power" data-instruments-page="power" aria-pressed="false">Power</button>
-          <button type="button" class="ghost" id="now-instruments-weapons" data-instruments-page="weapons" aria-pressed="false">Weapons</button>
-        </div>
-        <div class="now-instruments-figure" id="now-instruments-figure"></div>
-      </article>
-
-      <article class="card now-status-card" id="now-status-card" data-card="status" data-title="Current status">
-        <div class="card-label">Current status</div>
-        <button class="now-status-config now-card-action" id="now-status-config" type="button"
-                title="Configure current status" aria-label="Configure current status"
-                aria-expanded="false" aria-controls="now-status-options">⚙</button>
-        <div class="now-status-readings">
-          <section class="now-status-field now-status-location" data-status-field="location">
-            <div class="now-status-label" id="now-location-label">Location</div>
-            <div class="card-source source-slot" id="now-location-source" data-sources="logs"></div>
-            <div class="hero-value" id="now-location">—</div>
-            <div class="hero-sub" id="now-location-sub"></div>
-            <div class="confidence" id="now-confidence"></div>
-            <div class="travel" id="now-travel" hidden>
-              <span class="travel-arrow">▸</span>
-              <span id="now-travel-to"></span>
-            </div>
-          </section>
-          <section class="now-status-field" data-status-field="ship">
-            <div class="now-status-label">Ship</div>
-            <div class="card-source source-slot" id="now-ship-source" data-sources="logs"></div>
-            <div class="now-ship-summary">
-              <div class="now-ship-logo" id="now-ship-logo" hidden></div>
-              <div class="value" id="now-ship">—</div>
-            </div>
-            <!-- The air the game reports and the worn suit against it (1.2.78). -->
-            <div class="sub now-env" id="now-env" hidden></div>
-          </section>
-          <section class="now-status-field" data-status-field="session">
-            <div class="now-status-label" id="now-session-label">Session</div>
-            <div class="card-source source-slot" id="now-session-source" data-sources="logs"></div>
-            <div class="value" id="now-clock">—</div>
-            <div class="sub" id="now-mode"></div>
-          </section>
-          <section class="now-status-field" data-status-field="handle">
-            <div class="now-status-label">Pilot</div>
-            <div class="value" id="now-handle">—</div>
-            <div class="sub" id="now-version"></div>
-          </section>
-          <section class="now-status-field now-status-health" data-status-field="health">
-            <div class="now-status-label" id="now-health-label">This session</div>
-            <div class="card-source source-slot" id="now-stats-source" data-sources="logs" data-source-qualifier="INFERRED"></div>
-            <div class="statline"><span>Deaths</span><b id="now-deaths">0</b></div>
-            <div class="statline"><span>Incapacitations</span><b id="now-incaps">0</b></div>
-            <div class="note" id="combat-note"></div>
-          </section>
-          <section class="now-status-field now-status-respawn" data-status-field="respawn" data-status-available="false" hidden>
-            <div class="now-status-label">Wake up at</div>
-            <div class="value" id="now-respawn">—</div>
-            <div class="sub" id="now-respawn-sub"></div>
-            <div class="sub" id="now-respawn-bed"></div>
-          </section>
-          <!-- What the game's telemetry says about the ship and body you are
-               in (1.2.95). Hidden while nothing streams. -->
-          <section class="now-status-field now-status-seat" data-status-field="seat" data-status-available="false" hidden>
-            <div class="now-status-label" id="now-seat-label">In the seat</div>
-            <dl class="now-seat" id="now-seat"></dl>
-            <div class="sub now-seat-lamps" id="now-seat-lamps"></div>
-          </section>
-        </div>
-        <div class="now-status-options" id="now-status-options" hidden>
-          <span>Show</span>
-          <label><input type="checkbox" data-status-field-toggle="location" checked> <span>Location</span></label>
-          <label><input type="checkbox" data-status-field-toggle="ship" checked> <span>Ship</span></label>
-          <label><input type="checkbox" data-status-field-toggle="session" checked> <span>Session</span></label>
-          <label><input type="checkbox" data-status-field-toggle="handle" checked> <span>Pilot</span></label>
-          <label><input type="checkbox" data-status-field-toggle="health" checked> <span>Session health</span></label>
-          <label><input type="checkbox" data-status-field-toggle="respawn" checked> <span>Wake up at</span></label>
-          <label><input type="checkbox" data-status-field-toggle="seat" checked> <span>In the seat (game telemetry)</span></label>
-        </div>
-        <div class="note" id="now-status-empty" hidden>Choose at least one reading to show in this card.</div>
       </article>
 
       <article class="card span2 now-briefing" id="now-briefing-card" data-card="briefing" data-title="What to do next" hidden>
@@ -1452,50 +1406,6 @@
     <div id="checklists-list"></div>
   </section>
 
-  <!-- CASUALTIES -->
-  <section id="view-telemetry" class="view">
-    <div class="section-bar">
-      <div class="page-title">
-        <span class="page-kicker">Flight</span>
-        <h2>Telemetry</h2>
-      </div>
-    </div>
-    <p class="muted caption">
-      What Star Citizen's telemetry stream says about your ship and yourself,
-      as it arrives: the same pictures as the MFD's FLIGHT and POWER pages, and
-      the readings beside them. Only what the game sends is shown; a line it
-      leaves out is not guessed.
-    </p>
-    <p class="telemetry-pane-state" id="telemetry-pane-state" aria-live="polite"></p>
-    <div class="telemetry-pane" id="telemetry-pane" hidden>
-      <div class="telemetry-pane-pick" id="telemetry-pane-pick" role="group" aria-label="Show on this page"></div>
-      <p class="telemetry-pane-note telemetry-pane-none" id="telemetry-pane-none" hidden></p>
-      <article class="card telemetry-pane-card" id="telemetry-pane-fly-card"><h3>Flight</h3><div class="now-instruments-figure" id="telemetry-pane-fly"></div></article>
-      <article class="card telemetry-pane-card" id="telemetry-pane-power-card"><h3>Power</h3><div class="now-instruments-figure" id="telemetry-pane-power"></div></article>
-      <article class="card telemetry-pane-card" id="telemetry-pane-weapons-card"><h3>Weapons</h3><div class="now-instruments-figure" id="telemetry-pane-weapons"></div></article>
-      <article class="card telemetry-pane-card" id="telemetry-pane-ship-card"><h3>Ship</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-ship"></dl></article>
-      <article class="card telemetry-pane-card" id="telemetry-pane-you-card"><h3>You</h3><div class="telemetry-you" id="telemetry-pane-you"></div></article>
-      <!-- The game's own performance figures (1.4.7), sent only while its
-           debug info is on; otherwise a line on how to turn it on. -->
-      <article class="card telemetry-pane-card" id="telemetry-pane-perf-card"><h3>Performance</h3><dl class="telemetry-now telemetry-pane-list" id="telemetry-pane-perf"></dl><p class="telemetry-pane-note" id="telemetry-pane-perf-off" hidden></p></article>
-    </div>
-    <!-- The logbook (1.4.2): what changed, kept for looking back. Shown
-         whether or not the stream is up, since it is history. Drawn by
-         renderTelemetryLogbook. -->
-    <article class="card telemetry-logbook" id="telemetry-logbook">
-      <div class="telemetry-logbook-head">
-        <h3>Logbook</h3>
-        <select id="telemetry-logbook-days" class="select" aria-label="How far back">
-          <option value="1">Last day</option>
-          <option value="7">Last 7 days</option>
-          <option value="30">Last 30 days</option>
-        </select>
-      </div>
-      <p class="muted" id="telemetry-logbook-state" aria-live="polite"></p>
-      <ol class="telemetry-logbook-list" id="telemetry-logbook-list"></ol>
-    </article>
-  </section>
-
   <section id="view-crew" class="view" data-voice="own">
     <div class="section-bar">
       <div class="page-title">
@@ -1897,26 +1807,9 @@
             <summary>What the reader saw this week</summary>
             <div id="live-frames-body" class="muted"></div>
           </details>
-          <!-- Its own switch: reading the screen is one agreement, a voice in
-               the headset another, and the first never turns on the second. -->
-          <div class="live-voice" id="live-voice-row" hidden>
-            <label class="toggle">
-              <input type="checkbox" id="live-voice">
-              <span>
-                Speak callouts
-                <em class="muted">&ldquo;Target identified&rdquo;, &ldquo;Hostile&rdquo;, &ldquo;Missile inbound&rdquo;, mission objectives, the charge window and the radar ping, said by a voice carried in the app. Each sound has its own switch in Settings &rarr; Voice &amp; callouts. Nothing is sent anywhere.</em>
-              </span>
-            </label>
-            <button type="button" class="ghost tiny" id="live-voice-test">Hear it</button>
-          </div>
-          <!-- One activity quieted without the other: mining calls in a fight
-               that started at a rock are noise. -->
-          <div class="live-voice-kinds" id="live-voice-kinds" hidden>
-            <label class="toggle"><input type="checkbox" id="live-voice-combat"><span>Combat</span></label>
-            <label class="toggle"><input type="checkbox" id="live-voice-missions"><span>Missions</span></label>
-            <label class="toggle"><input type="checkbox" id="live-voice-mining"><span>Mining</span></label>
-          </div>
-          <p class="muted" id="live-voice-trouble" hidden></p>
+          <!-- The voice is another agreement and has one home: Settings, beside
+               every sound it can make. -->
+          <p class="muted" id="live-voice-where" hidden>The voice that says what it sees, and each thing it can say, is switched on in <a href="#settings" id="live-voice-go">Settings &rarr; Voice &amp; callouts</a>.</p>
           <!-- Its own agreement (1.2.47): a yes to reading was given when the
                question named only the mining scan panel. -->
           <label class="toggle live-targets" id="live-targets-row" hidden>
@@ -2089,6 +1982,21 @@
         <p class="muted" id="logbook-net-detail"></p>
       </article>
     </div>
+    <!-- The telemetry logbook (1.4.2): what changed, kept for looking back.
+         Folded above the timeline, which has no end. Shown whether or not the
+         stream is up, since it is history. Drawn by renderTelemetryLogbook. -->
+    <details class="card telemetry-logbook" id="telemetry-logbook">
+      <summary><b>From the game&rsquo;s telemetry</b> <span>Every change of ship, seat, place, activity and contract, and each warning, as it happened</span></summary>
+      <div class="telemetry-logbook-head">
+        <p class="muted" id="telemetry-logbook-state" aria-live="polite"></p>
+        <select id="telemetry-logbook-days" class="select" aria-label="How far back">
+          <option value="1">Last day</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </select>
+      </div>
+      <ol class="telemetry-logbook-list" id="telemetry-logbook-list"></ol>
+    </details>
     <section class="logbook-workspace" aria-labelledby="logbook-timeline-title">
       <div class="logbook-workspace-head">
         <div>
@@ -5425,9 +5333,9 @@
       </div>
     </details>
 
-    <!-- The voice itself, then every sound it can make. The two master
-         switches are the same ones as Log → Read from the game: that card
-         starts folded, and a pilot looking for the voice looks in Settings. -->
+    <!-- The voice itself, then every sound it can make. Reading the screen is
+         the same switch as Log → Read from the game: that card starts folded,
+         and most of what the voice says is read there. -->
     <details class="settings-group" id="settings-callouts-group">
       <summary>
         <span class="settings-group-index">03</span>
@@ -5442,7 +5350,7 @@
         <input type="checkbox" id="settings-live-enabled">
         <span>
           Read the game&rsquo;s screen live
-          <em class="muted">Needed for every callout: the voice only says what the screen shows. While Star Citizen is the window in front, a frame is read like a screenshot and thrown away. Nothing touches the game itself.</em>
+          <em class="muted">Where most callouts come from: the ship you target, missions, mining. The warnings about your own ship come from the game&rsquo;s telemetry and need no screen. While Star Citizen is the window in front, a frame is read like a screenshot and thrown away. Nothing touches the game itself.</em>
         </span>
       </label>
       <label class="toggle">

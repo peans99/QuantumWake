@@ -120,15 +120,15 @@ public sealed class RadarAltitudeTests
             telemetryState = { available: true, enabled: true };
             nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'New Babbage',chain:['New Babbage'],within:[],confidence:'High'}, situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
               ship:'RSI Constellation Mk V Centaurus', seat:{where:'ship',warnings:[],attention:[]} };
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
             """);
         // The Now page's console model: no altitude tile, no climb tile.
-        var tiles = page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).tiles.map(t => t.id).join()");
+        var tiles = page.Text("nowConsoleModel(nowState, telemetryReading, telemetryReadAt).tiles.map(t => t.id).join()");
         Assert.DoesNotContain("altitude", tiles);
         Assert.DoesNotContain("vertical", tiles);
         Assert.Contains("speed", tiles);
         // The cockpit display's model: no height either.
-        Assert.Equal("true", page.Text("String(QwDisplay.model({ state: nowState, telemetry: instrumentsReading, flight: QwMfd.flightIdle() }).fly.height === null)"));
+        Assert.Equal("true", page.Text("String(QwDisplay.model({ state: nowState, telemetry: telemetryReading, flight: QwMfd.flightIdle() }).fly.height === null)"));
     }
 }

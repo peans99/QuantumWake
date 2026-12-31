@@ -760,8 +760,8 @@ title says Body, the ship's switches around the page go blank and press
 nothing (gear and VTOL mean nothing on foot), and the picture fades across
 (380 ms) each way, so the pilot sees the page change face rather than
 wondering whether a button was pressed. A frame left on the old BODY page
-opens FLIGHT. The dashboard's Instruments card and Telemetry page keep
-FLIGHT as the ship's; they have You for the body. It was first asked for
+opens FLIGHT. On the dashboard the Now panel becomes
+the pilot the same way, and *All readings* lists the body in the seat too. It was first asked for
 as "if we are in telemetry on the Live, we should also switch to on foot
 stats". Health, oxygen, food and water are rings,
 coloured with the overlay strip's watch levels from `ReadingLevels.cs` (health 75%,
@@ -1266,9 +1266,8 @@ page. A moving picture was the Now panel's choice on a large screen; on a frame
 this size a still page reads faster. The picture takes whatever height the
 frame has left, as LOADOUT does, so lit lamps never make the page scroll.
 
-The dashboard's Instruments card and Flight → Telemetry draw the same model.
-They share one `flightStep` memory (`stepFlightFocus` in app.js), using the
-Target card's lock.
+The dashboard's console reads the same model with a `flightStep` memory of its
+own (`stepFlightFocus` in app.js), using the Target card's lock.
 
 **Also fixed.** On foot, FLIGHT's blank switch positions still drew their "on"
 box, empty, when the ship last reported a switch on. A blank switch now lights
@@ -1508,8 +1507,8 @@ anything: a glass panel lit from above with corner brackets, legends drawn as
 keycaps, a switch that is on lit green instead of a bare outline, gauges with a
 gradient (`#qw-arc` in `mfd.html`) and a glow, and caution lamps that look
 lit. The layout, class names and sizes are the ones above, so every placement
-test still holds. It is scoped to the frame; the dashboard's Instruments card
-keeps its own look. Colours keep their meaning: cyan a reading, green on,
+test still holds. It is scoped to the frame; the guns in the dashboard's
+*All readings* keep a plain look. Colours keep their meaning: cyan a reading, green on,
 amber a caution, red now. Danger readings beat once a second.
 
 Two behaviours came with it:

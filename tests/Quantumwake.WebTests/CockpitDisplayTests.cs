@@ -41,8 +41,8 @@ public sealed class CockpitDisplayTests
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
             nowState = {{state}};
-            instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
-            instrumentsReadAt = Date.now();
+            telemetryReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
+            telemetryReadAt = Date.now();
             globalThis.__reading = () => ({ available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} });
             globalThis.__model = (extra = {}) => QwDisplay.model({ state: nowState, telemetry: __reading(), flight: QwMfd.flightIdle(), ...extra });
             """);
@@ -69,7 +69,7 @@ public sealed class CockpitDisplayTests
     public void The_headline_says_what_the_Now_page_says()
     {
         var page = Display();
-        page.Do("globalThis.__now = () => nowHeadlineModel(nowState, nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt));");
+        page.Do("globalThis.__now = () => nowHeadlineModel(nowState, nowConsoleModel(nowState, telemetryReading, telemetryReadAt));");
         Assert.Equal("Flying the F7C Hornet Mk II", page.Text("QwDisplay.headline(nowState).text"));
         Assert.Equal(page.Text("__now().headline"), page.Text("QwDisplay.headline(nowState).text"));
         Assert.Equal("Anvil Aerospace", page.Text("QwDisplay.headline(nowState).maker"));

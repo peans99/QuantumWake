@@ -75,12 +75,12 @@ public class CombatPagesTests
 
     // ---- the voice ----
 
+    /// <summary>The voice has one home, Settings; the Log card points there where the app can speak at all.</summary>
     [Fact]
-    public void The_voice_switch_shows_only_under_a_yes_on_a_copy_that_can_speak()
+    public void The_log_card_points_at_the_voice_only_on_a_copy_that_can_speak()
     {
-        Assert.False(Loaded(Hostile).Truth("__dom.node('#live-voice-row').hidden"));
-        Assert.True(Loaded(Hostile.Replace("\"canSpeak\":true", "\"canSpeak\":false")).Truth("__dom.node('#live-voice-row').hidden"));
-        Assert.True(Loaded(Hostile.Replace("\"enabled\":true", "\"enabled\":false")).Truth("__dom.node('#live-voice-row').hidden"));
+        Assert.False(Loaded(Hostile).Truth("__dom.node('#live-voice-where').hidden"));
+        Assert.True(Loaded(Hostile.Replace("\"canSpeak\":true", "\"canSpeak\":false")).Truth("__dom.node('#live-voice-where').hidden"));
     }
 
     [Fact]
@@ -89,47 +89,13 @@ public class CombatPagesTests
         var page = Loaded(Hostile);
         page.Serve("/api/live/voice", Hostile.Replace("\"voice\":false", "\"voice\":true"));
         page.Do("""
-            const box = __dom.node('#live-voice');
+            const box = __dom.node('#settings-live-voice');
             box.checked = true;
             box.fire('change');
             await new Promise(r => setTimeout(r, 0));
             """);
 
         Assert.Contains("\"enabled\":true", page.BodyOf("/api/live/voice"));
-    }
-
-    [Fact]
-    public void The_kind_switches_show_under_a_voice_that_is_on()
-    {
-        Assert.True(Loaded(Hostile).Truth("__dom.node('#live-voice-kinds').hidden"));
-
-        var on = Loaded(Hostile.Replace("\"voice\":false", "\"voice\":true,\"voiceCombat\":true,\"voiceMining\":false"));
-        Assert.False(on.Truth("__dom.node('#live-voice-kinds').hidden"));
-        Assert.True(on.Truth("__dom.node('#live-voice-combat').checked"));
-        Assert.False(on.Truth("__dom.node('#live-voice-mining').checked"));
-
-        // An older server's answer has neither: it spoke both.
-        var older = Loaded(Hostile.Replace("\"voice\":false", "\"voice\":true"));
-        Assert.True(older.Truth("__dom.node('#live-voice-mining').checked"));
-    }
-
-    [Fact]
-    public void Quieting_mining_posts_that_kind_alone_and_keeps_the_voice_on()
-    {
-        var voiced = Hostile.Replace("\"voice\":false", "\"voice\":true");
-        var page = Loaded(voiced);
-        page.Serve("/api/live/voice", voiced.Replace("\"voice\":true", "\"voice\":true,\"voiceMining\":false"));
-        page.Do("""
-            const box = __dom.node('#live-voice-mining');
-            box.checked = false;
-            box.fire('change');
-            await new Promise(r => setTimeout(r, 0));
-            """);
-
-        var body = page.BodyOf("/api/live/voice");
-        Assert.Contains("\"enabled\":true", body);
-        Assert.Contains("\"mining\":false", body);
-        Assert.DoesNotContain("combat", body);
     }
 
     [Fact]
@@ -144,10 +110,10 @@ public class CombatPagesTests
     public void A_voice_that_could_not_speak_says_why()
     {
         var silent = Loaded(Hostile.Replace("\"voice\":false", "\"voice\":true,\"voiceTrouble\":\"the last callout could not be played (NoAudioDevice)\""));
-        Assert.False(silent.Truth("__dom.node('#live-voice-trouble').hidden"));
-        Assert.Contains("NoAudioDevice", silent.NodeText("#live-voice-trouble"));
+        Assert.False(silent.Truth("__dom.node('#settings-live-voice-trouble').hidden"));
+        Assert.Contains("NoAudioDevice", silent.NodeText("#settings-live-voice-trouble"));
 
-        Assert.True(Loaded(Hostile.Replace("\"voice\":false", "\"voice\":true")).Truth("__dom.node('#live-voice-trouble').hidden"));
+        Assert.True(Loaded(Hostile.Replace("\"voice\":false", "\"voice\":true")).Truth("__dom.node('#settings-live-voice-trouble').hidden"));
     }
 
     // ---- the MFD ----

@@ -1,8 +1,7 @@
-/* The drawn instruments, shared by the MFD panel and the dashboard's
-   Instruments card (1.2.113). Moved out of mfd.js so the overlay can show a
-   pilot without a Cougar the same FLIGHT and POWER pictures, drawn by the same
-   code, rather than a second copy that would drift from the first. Needs
-   mfd-core.js loaded first, for QwMfd. */
+/* The drawn instruments, shared by the MFD panel and the dashboard, which
+   draws its guns with them (1.2.113). Out of mfd.js so a second page draws
+   with the same code rather than a copy that would drift from the first.
+   Needs mfd-core.js loaded first, for QwMfd. */
 'use strict';
 window.QwMfdDraw = (() => {
   const say = QwMfd.say;

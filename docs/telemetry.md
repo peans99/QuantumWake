@@ -18,72 +18,68 @@ itself on an approach (docs/mfd-mode.md). The Now page sets the outside temperat
 against your suit, and says when you step out of its range. It has been seen working on this install, on foot and in a ship (below).
 A mock stands in for the game when it is not running.
 
-## Without a Cougar: the Instruments card (1.2.113)
+## On the page: the console and All readings
 
-Nicolas, 2026-12-03: the MFD's telemetry pages should have an equivalent in
-the overlay for pilots who have no MFD. The Now page, and so the overlay
-widget, has an **Instruments** card with the MFD's FLIGHT and POWER
-pictures. They come from the same model (`QwMfd.instrument`) and the same
-drawing code, moved out of `mfd.js` into `web/mfd-draw.js` and
-`web/mfd-draw.css` so the two cannot drift apart.
+Now is the telemetry page. The console draws the readings a pilot looks at
+in flight (docs/interface.md, *The Now console*); **All readings**, a folded
+card under the panel, lists the rest. Until this change there were three more
+places: *Flight → Telemetry* (1.2.118), which drew the MFD's FLIGHT, POWER and
+WEAPONS pictures and listed the ship and the pilot, the **Instruments** card
+(1.2.113), the same pictures one at a time, and the **Current status** card,
+the place, ship and session in words. What each showed, and where it is now:
 
-- The card shows only while the stream has a ship and its frame is current
-  (`seat.where` is `ship` on `/api/now`; feed health `live`). On foot, in
-  menus or with the switch off, it is hidden and the game is not asked.
-- It reads `/api/telemetry` every 500 ms, as the MFD does, and only while
-  the card can be seen: the Now view on the dashboard, or anywhere in the
-  overlay.
-- Flight or Power is the pilot's choice, kept in the browser. On an approach
-  (`QwMfd.landingWanted`) it turns to Flight and comes first in the grid. In
-  the overlay it also goes to Now and back afterwards, as the Target card
-  does on a lock.
-- On the 1.3 line it also has WEAPONS (1.3.16), drawn by the MFD's code,
-  with gun names from `/api/mfd/weapons` asked the same way: once per
-  loadout, then every 30 s while a gun is still unnamed.
-- It has no buttons: the overlay is not clicked in flight, and the MFD's
-  switches are already voice commands and Stream Deck keys.
-- It is a card in Settings → Overlay layout, switched on for existing
-  layouts as every new card is. In a build without telemetry its tick is
-  hidden (not dropped, so a save keeps the choice) and the card never
-  shows.
+| Was | Where it is |
+| --- | --- |
+| Speed, altitude, climb, G, shields and faces, hull, hydrogen, quantum fuel, boost, decoys and noise, warning lights, flight modes, gear, heading, quantum jump | The console: panel, gauge cards, chips. Unchanged. |
+| Lights, doors, transformation, guns ready of fitted, which systems are off, quantum drive state, landed and coupled in words | All readings, *Ship* |
+| WEAPONS: each gun by name with its state | All readings, *Weapons*, drawn by the MFD's own code |
+| Health, oxygen, food and water in the seat; body temperature, heart rate, gravity, outside temperature, air, role, intoxication, the balance to the aUEC | All readings, *You*. On foot the console draws health, heart, oxygen, food, water and outside too. |
+| The worn suit against the air, with its range | All readings, *You*; the panel's foot has the short of it |
+| The whole chain of places, with where it is from; game mode; game build; why "Wake up at" says what it says; deaths and downs | All readings, *This session*. It needs no telemetry. |
+| Performance | The Performance card (below) |
+| The telemetry logbook | Flight → Logbook, folded above the timeline |
 
-## The Telemetry view (1.2.118)
+- Only paths that arrived are listed, and the -273.15 °C loading placeholder
+  is not an outside temperature. Pressure is left out: its unit has not been
+  established. A gauge sent without a max is shown as the number the game
+  sent, with an empty ring, rather than a guessed share.
+- The body's rings take the overlay strip's watch levels from
+  `ReadingLevels.cs` (health 75%, oxygen 50%, nutrition and hydration 30%; red
+  under half of each), so a ring changes colour when the strip starts naming
+  it.
+- It starts folded, and is remembered per browser (`qw-now-readings-open`). A
+  browser that had the status or Instruments card on its page finds it open:
+  that is decided once, from the card list the page already kept.
+- **Old addresses.** `#telemetry` opens Now. A saved Now layout that names the
+  old cards is worn without them. In the overlay the Telemetry tab and the
+  retired cards leave their replacement on: All readings wherever one of
+  them was on, the console where the status card's parts were, the gauges
+  where the Instruments card was. A layout that had none of them grows no
+  card (`OverlayLayoutStore`).
+- In the overlay an approach still goes to Now and back afterwards, with the
+  flight gauges first; the Instruments card did that before.
 
-Flight → Telemetry is the whole reading on a page of its own, and the
-overlay offers it as a tab: Nicolas, 2026-12-04, "add dedicated pane call
-telemetry". FLIGHT and POWER (and WEAPONS on 1.3) are drawn together from the
-same `mfd-draw.js` as the card and the MFD, then two lists: the ship (gear, coupled, lights,
-doors, hydrogen, quantum fuel, boost, guns ready of fitted) and the pilot
-(where and role, health, oxygen, nutrition and hydration as a share of their
-max, body temperature, heart rate, gravity, outside temperature, breathable
-air, balance). Only paths that arrived are listed, and the -273.15 °C
-loading placeholder is not an outside temperature. Pressure is left out: its
-unit has not been established.
+**One reading for the page.** Now, the Map's live card, Settings and the
+Telemetry page each asked `/api/telemetry` on a timer of its own, with its own
+copy and its own age for it. They now follow one, and so does the Ledger's cash
+card (`followTelemetry` in `web/app.js`):
+each says how often it wants a frame, or that it wants none, and the page asks
+once at the pace of the most impatient.
 
-The You card (1.2.119) draws the four body gauges as rings, coloured with the
-overlay strip's watch levels from `ReadingLevels.cs` (health 75%, oxygen 50%,
-nutrition and hydration 30%; red under half of each), so a ring changes
-colour when the strip starts naming it. A gauge sent without a max is shown as
-the number the game sent, with an empty ring, rather than a guessed share.
+| Who | Pace |
+| --- | --- |
+| Now, in a ship, or with All readings open | 500 ms, as before |
+| Now, on foot | 2 s, for the balance; the body comes with the live snapshot |
+| Map, in a jump / otherwise | 500 ms / 2 s, as before |
+| Settings, with the group open | 1 s, as before |
+| Ledger | 2 s, new: the cash card follows the balance |
 
-Which parts the page shows is the pilot's pick (1.2.119), from the row of
-switches at its top. It is kept in `localStorage` under
-`qw-telemetry-pane-hidden`, not in the overlay layout, so the overlay's
-WebView and the dashboard's browser each keep their own; what is stored is
-the list of hidden parts, so a part added later arrives shown. POWER still
-(and WEAPONS on 1.3) goes away on foot whatever the pick.
-
-It asks `/api/telemetry` twice a second, only while it is the view on
-screen. The overlay layout records the tabs it offered (`KnownTabs`), so the
-view arrives switched on once in a layout saved before it existed, and a
-layout saved by a build without telemetry is not counted as having offered
-it. Rendered at 1700 px and inside a 360 px frame (headless Chrome will not
-make a window narrower than 500 px, so a 380 px window shot is a crop of a
-500 px layout, not the overlay).
+A hidden page asks nothing. The MFD and the cockpit display are pages of their
+own and keep their own poll.
 
 ### Performance (1.4.7)
 
-A sixth part of the page, *Performance*, shows `game.debug`: the game's own
+The *Performance* card on Now, waiting under *Edit layout → Add a card*, shows `game.debug`: the game's own
 frame rate and frame time, main and render thread times, GPU time, video
 memory used of its budget, ping and packet loss, the server's frame rate and
 hitches, and the shard. 5.0 sends the block only while *Game Telemetry Debug
@@ -480,7 +476,7 @@ the log and the frame was made late and many times, and the copies disagreed.
 - **Where you are** is `where` on `/api/now` (`NowWhere`): the game's place
   while a frame is fresh and names one, else the log's with its confidence,
   with `source` saying which. In the main menu or a loading screen it is
-  null. Now, its status card, the top line, the overlay strip, the cockpit
+  null. Now, the top line, the overlay strip, the cockpit
   display, the map's marker and the MFD's LOCATION rows all show it. The
   log's own `location` fields stay beside it: the briefing, the trade advice
   and the flight plan need the log's place id. In open space the game names
@@ -517,8 +513,8 @@ for every page, the deck's Location key and the quantum leg:
   reads as a place. No recording has shown a hierarchy ending at a planet; it
   is handled in case one does, and says "at", since the names do not tell
   orbit from ground.
-- For the first two, `lastKnown` is the log's last named place. Now, its
-  status card, the display and the MFD's LOCATION SOURCE row show it as "last
+- For the first two, `lastKnown` is the log's last named place. Now, the
+  display and the MFD's LOCATION SOURCE row show it as "last
   known Lorville, game log". The map keeps its marker there, labelled LAST
   KNOWN PLACE instead of YOU ARE HERE.
 - In a jump the place is still open space; the destination has its own line,
@@ -725,7 +721,7 @@ Now page until a real value arrives.
 ## In the seat (1.2.95)
 
 `SeatNow.From(frame)` turns a fresh frame into the Now page's **In the
-seat** reading (part of the Current status card, `seat` in the live
+seat** reading (`seat` in the live
 snapshot) and the overlay strip's fourth line. It is null without a fresh
 frame, so it hides itself when nothing streams.
 
@@ -1065,7 +1061,7 @@ for on 19 Dec, against LIVE 5.0.205.33738:
 **The lamps in the lists (1.4.25).** On the first real 5.0 evening the
 `lights` topic was 107 of the logbook's 247 lines, nearly all a steady
 caution coming and going, printed raw ("Warning lights: wpn MINOR_ON"). The
-file still keeps every change. The Telemetry page's logbook now shows only a
+file still keeps every change. The telemetry logbook now shows only a
 warning coming on, a lamp turning MAJOR or starting to flash, in words
 ("Proximity came on"): 38 lines that evening, proximity 19, thrusters 13,
 shields 5, weapons 1. Tonight so far keeps only a missile or hit warning, or
@@ -1159,9 +1155,9 @@ card still printed the server's lamp names ("Warning lights: MISL flashing,
 SHLD, WPN"). It now goes through `flightAlerts` like everything else
 (`seatLampAlerts` and `lampSentence` in `web/app.js`): with the frame to hand
 it uses the flight memory, so the steady caution and the two-second hold
-apply; without it (the overlay with no instruments card) the server's
+apply; without it the server's
 `warnings` are put back as the lamp states they were read from and said with
-no memory. The overlay strip's lamp item ("MISL") and the Telemetry page's
+no memory. The overlay strip's lamp item ("MISL") and Settings'
 Warnings line use the same words.
 
 Until 1.4.2 the app kept one thing from the stream, the balance; the rest was
@@ -1214,7 +1210,7 @@ be in the logbook.
 - **Read back:** `/api/telemetry/logbook?days=N` (1 to 90), newest first, at
   most 1,000, with `cut` saying when there were more; `&since=<Unix ms>`
   (1.4.52) gives everything from a moment on instead, up to 20,000, which is
-  how Tonight so far reads an evening. *Flight → Telemetry → Logbook* lists them. Leaving a ship
+  how Tonight so far reads an evening. *Flight → Logbook* lists them, under *From the game's telemetry*. Leaving a ship
   shows as one line: lights and countermeasures going with it are folded
   into "ship no longer sent".
 
