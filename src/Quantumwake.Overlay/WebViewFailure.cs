@@ -47,10 +47,10 @@ internal static class WebViewFailure
     /// Under the 255 characters a balloon holds.
     /// </summary>
     public static string Missing() =>
-        DesktopText.T("Quantum Wake's overlay, cockpit display and MFD windows need the Microsoft Edge WebView2 Runtime, which is not installed on this PC. Click here to get it from Microsoft. The dashboard still works in your browser.");
+        DesktopText.T("Quantum Wake's Overlay, Cockpit and MFD windows need the Microsoft Edge WebView2 Runtime, which is not installed on this PC. Click here to get it from Microsoft. The dashboard still works in your browser.");
 
     /// <summary>The balloon's words for a window that could not start its browser for another reason.</summary>
-    /// <param name="what">The window and what has become of it: "The cockpit display is turned off".</param>
+    /// <param name="what">The window and what has become of it: "The Cockpit is turned off".</param>
     public static string Explain(string what, Exception e) =>
         DesktopText.T("{what}: its browser could not start ({problem}). The dashboard still works in your browser.", ("what", what), ("problem", e.Message));
 

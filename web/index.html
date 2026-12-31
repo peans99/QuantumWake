@@ -33,6 +33,7 @@
        display:contents and keeps its own six-tab whitelist. -->
   <nav class="tabs" id="tabs">
     <button data-view="now" class="active">Now</button>
+    <button data-view="cockpit">Cockpit</button>
     <button data-view="actions">Actions</button>
     <button data-view="map">Map</button>
     <button data-view="itinerary">Itinerary</button>
@@ -742,6 +743,54 @@
         <ul class="advice" id="trade-advice"></ul>
       </article>
 
+    </div>
+  </section>
+
+  <!-- The Cockpit: the ship's own readings in windows, one big one or a widget
+       each. The widgets themselves are display.html; the windows are the
+       desktop app's. Drawn by cockpit.js. -->
+  <section id="view-cockpit" class="view">
+    <div class="section-bar">
+      <div>
+        <h2>Cockpit</h2>
+        <p class="muted caption">Your ship&rsquo;s own readings in windows, beside the game or over it. The Overlay is the other one: this dashboard&rsquo;s cards and pages in a panel, set up under Settings.</p>
+      </div>
+      <div class="cockpit-top"><span id="cockpit-state" role="status"></span><span id="cockpit-switches" class="controls"></span></div>
+    </div>
+    <p id="cockpit-away" class="cockpit-away" hidden></p>
+    <p id="cockpit-note" class="cockpit-note" role="status" aria-live="polite" hidden></p>
+
+    <div id="cockpit-shape" class="cockpit-block" hidden>
+      <h3 id="cockpit-shape-title">One big, or separate</h3>
+      <div id="cockpit-shape-cards" class="cockpit-shape-cards"></div>
+      <p id="cockpit-shape-note" class="muted"></p>
+    </div>
+
+    <div id="cockpit-now" class="cockpit-block" hidden>
+      <h3>On your screens</h3>
+      <div id="cockpit-pins" class="cockpit-pins"></div>
+      <div class="cockpit-now-grid">
+        <div class="cockpit-desk-stand"><div id="cockpit-desk" class="cockpit-desk"></div></div>
+        <ul id="cockpit-windows" class="cockpit-windows"></ul>
+      </div>
+    </div>
+
+    <div class="cockpit-block">
+      <h3 id="cockpit-gallery-title">Widgets</h3>
+      <p class="muted">Drawn from example readings, not yours. With the game running, put the mouse on one to see it with your own.</p>
+      <div id="cockpit-gallery" class="cockpit-gallery"></div>
+      <p id="cockpit-tablet" class="muted"></p>
+    </div>
+
+    <div id="cockpit-sets" class="cockpit-block" hidden>
+      <h3>Layouts</h3>
+      <p class="muted">A layout is a set of windows and where they stand. Changes are kept in the one you are wearing.</p>
+      <div class="cockpit-mine">
+        <div id="cockpit-layouts" class="cockpit-layouts"></div>
+        <form id="cockpit-save" hidden><input type="text" id="cockpit-name" class="search" maxlength="40" placeholder="Save these as&hellip;" aria-label="Name for this layout" autocomplete="off"><button class="ghost" id="cockpit-save-go">Save</button></form>
+      </div>
+      <div class="cockpit-ready-head"><h4>Ready-made</h4><label id="cockpit-screen-pick">Put it on <select id="cockpit-screen" class="select"></select></label></div>
+      <div id="cockpit-starters" class="cockpit-starters"></div>
     </div>
   </section>
 
@@ -4543,8 +4592,7 @@
         the tray icon, or with <code>Ctrl+Alt+O</code>. <code>Ctrl+Alt+←/→</code>
         changes page, <code>Ctrl+Alt+C</code> switches to a small status-only
         glance view, and <code>Ctrl+Alt+F</code> goes fullscreen. The choice is
-        remembered. <code>Ctrl+Alt+W</code> hides the cockpit widgets and brings
-        them back.
+        remembered.
       </p>
       <p class="muted overlay-unavailable" id="overlay-unavailable" hidden>
         Not available here: this dashboard is served by the bare server, which
@@ -4552,25 +4600,20 @@
       </p>
     </div>
 
-    <!-- The cockpit display (1.4.18, docs/plan-display.md): not the overlay.
-         Its own window, its own switch; also a page any browser can open. -->
+    <!-- The Cockpit is not the overlay and has a page of its own; the pointer
+         stays because this is where its switch was until it had one. -->
     <div class="option-block" id="option-display">
       <div class="option-head">
-        <h3>Cockpit display</h3>
+        <h3>Cockpit</h3>
         <button class="ghost" id="display-toggle" hidden>—</button>
-        <button class="ghost" id="display-pin" hidden>—</button>
+        <button class="ghost" id="cockpit-page-open" type="button">Open the Cockpit page</button>
       </div>
       <p class="muted">
-        Not the overlay. One big picture of your ship instead of the site's
-        cards: the ship from above inside its shield faces, speed and height,
-        shields, hull and countermeasures, fuel, the tracked contract and only
-        the warning lights that are lit. Made for a second monitor, a long
-        strip screen, a tablet or a phone, and it lays itself out for whichever
-        it is on. It reads the game's telemetry and presses nothing. In its own
-        window it can be pinned, here or from the tray, so it sits on top and
-        clicks go through it; the tray sets how see-through it is while pinned.
+        Not the overlay. Your ship&rsquo;s own readings &mdash; speed, shields, the jump, the
+        3D map, warning lights &mdash; in one big window or in separate widgets, on a
+        second monitor or over the game. Everything about it is on the <b>Cockpit</b> page,
+        beside Now.
       </p>
-      <p class="muted" id="display-where"></p>
     </div>
 
     <!--
@@ -5713,10 +5756,11 @@
         <details class="faq-item">
           <summary>Can I see it on a tablet, a phone or a second screen?</summary>
           <p>Yes. On <b>Actions → Tablets and phones</b>, tick <i>Let devices on this network open Quantum Wake</i> and start the app again (or start it with <code>start.ps1 -Lan</code>); it then listens on the network rather than only on this machine, and the panel shows the address to open. From another device the dashboard is read-only: everything that changes something — settings, the wipe line, installing labels — is refused off-machine, because there is no login and there should not need to be one. The one exception is pressing keys on the Actions page, from a device you have paired with a code the PC shows.</p>
+          <p>For your ship&rsquo;s readings on a second screen or over the game, open the <b>Cockpit</b> page: one big window, or a small widget for each.</p>
         </details>
         <details class="faq-item">
           <summary>Which keys do anything?</summary>
-          <p>In the dashboard the <b>left and right arrows</b> cycle through the views. For the overlay, <code>Ctrl+Alt+O</code> pins it or takes it back and <code>Ctrl+Alt+F</code> switches between widget size and full screen; both work while the game has focus. The Cougar MFD frames answer their own physical buttons once MFD mode is set up, and <code>Ctrl+Alt+M</code> opens MFD setup from anywhere.</p>
+          <p>In the dashboard the <b>left and right arrows</b> cycle through the views. For the overlay, <code>Ctrl+Alt+O</code> pins it or takes it back and <code>Ctrl+Alt+F</code> switches between widget size and full screen; both work while the game has focus. <code>Ctrl+Alt+W</code> hides the Cockpit&rsquo;s windows and brings them back. The Cougar MFD frames answer their own physical buttons once MFD mode is set up, and <code>Ctrl+Alt+M</code> opens MFD setup from anywhere.</p>
         </details>
         <details class="faq-item">
           <summary>Where does it keep my data?</summary>
@@ -6003,7 +6047,7 @@
       <div id="live-ask-telemetry-row">
         <label class="setup-feed">
           <input type="checkbox" id="live-ask-telemetry">
-          <div><b>Read the game&rsquo;s telemetry</b> <i class="setup-tag">Recommended</i><span>Star Citizen can tell programs on this PC how things stand, about 16 times a second. With it, Quantum Wake shows where you are and whose law holds there, your quantum destination and arrival time, the ship you are in with its speed, fuel, shields, hull and warning lights, and your balance to the aUEC. The MFD pages and the cockpit display fill from it, Stream Deck keys light up with the ship, and callouts can warn you. Without it there is only what the game writes in its logs: your place is an estimate, and those readings are missing.</span><span>This only reads, and what it reads stays on this PC. Letting Quantum Wake run actions in the game, such as the landing gear when you press a key or say a command, is a separate option you turn on in Star Citizen (Game Telemetry Actions).</span></div>
+          <div><b>Read the game&rsquo;s telemetry</b> <i class="setup-tag">Recommended</i><span>Star Citizen can tell programs on this PC how things stand, about 16 times a second. With it, Quantum Wake shows where you are and whose law holds there, your quantum destination and arrival time, the ship you are in with its speed, fuel, shields, hull and warning lights, and your balance to the aUEC. The Cockpit&rsquo;s widgets and the MFD pages fill from it, Stream Deck keys light up with the ship, and callouts can warn you. Without it there is only what the game writes in its logs: your place is an estimate, and those readings are missing.</span><span>This only reads, and what it reads stays on this PC. Letting Quantum Wake run actions in the game, such as the landing gear when you press a key or say a command, is a separate option you turn on in Star Citizen (Game Telemetry Actions).</span></div>
         </label>
         <label class="setup-feed" id="live-ask-cfg-row">
           <input type="checkbox" id="live-ask-cfg">
@@ -6103,6 +6147,10 @@
 <script src="/api/streamdeck/art.js"></script>
 <script src="mfd-core.js"></script>
 <script src="mfd-draw.js"></script>
+<!-- The widgets by name, size and use: the Cockpit page's gallery reads the
+     widget page's own table rather than a third copy of it. -->
+<script src="display-core.js"></script>
+<script src="cockpit.js"></script>
 <script src="app.js?v=0.21.9"></script>
 </body>
 </html>

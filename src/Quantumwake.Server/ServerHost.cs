@@ -597,7 +597,7 @@ public static partial class ServerHost
                     message = "No overlay in this process - the dashboard is running under the bare server."
                 }));
 
-        // The cockpit display's desktop window (1.4.18). The page itself is
+        // The cockpit's desktop windows (1.4.18). The page itself is
         // /display.html and needs none of this; these only open and close the
         // app's own window round it, and say whether there is one to open.
         app.MapGet("/api/display", (DisplayBridge display) => new
@@ -605,13 +605,15 @@ public static partial class ServerHost
             available = display.Available,
             visible = display.Visible,
             pinned = display.Pinned,
+            // Never on yet: Settings sends the pilot to the page that asks how.
+            fresh = display.Widgets?.State().Fresh ?? false,
             page = "/display.html"
         });
 
         app.MapPost("/api/display/pin", (DisplayBridge display, bool pinned) =>
             display.TryPin(pinned)
                 ? Results.Ok(new { pinned })
-                : Results.Conflict(new { message = "The cockpit display's window is not open, so there is nothing to pin." }));
+                : Results.Conflict(new { message = "The Cockpit is not on, so there is nothing to pin." }));
 
         app.MapPost("/api/display", (DisplayBridge display, bool visible) =>
             display.TrySet(visible)
@@ -633,6 +635,7 @@ public static partial class ServerHost
             {
                 null => Results.Ok(shell.State()),
                 { Missing: true } gone => Results.NotFound(new { message = gone.Message }),
+                { Taken: true } taken => Results.Conflict(new { message = taken.Message, taken = true }),
                 var refused => Results.BadRequest(new { message = refused.Message })
             };
         }
@@ -659,6 +662,13 @@ public static partial class ServerHost
 
         app.MapPost("/api/display/window-layouts/delete", (DisplayBridge display, DisplayWindowLayoutBody? body) =>
             Widgets(display, shell => shell.DeleteLayout(body?.Name)));
+
+        app.MapPost("/api/display/window-layouts/starter", (DisplayBridge display, DisplayStarterBody? body) =>
+            Widgets(display, shell => shell.ApplyStarter(body ?? new(null))));
+
+        // One big cockpit, or the same broken apart into separate widgets.
+        app.MapPost("/api/display/shape", (DisplayBridge display, DisplayShapeBody? body) =>
+            Widgets(display, shell => shell.SetShape(body?.Shape)));
 
         // MFD setup lives in the tray app, which alone can see the monitors and
         // the USB frames; the dashboard can only ask it to open. The bare

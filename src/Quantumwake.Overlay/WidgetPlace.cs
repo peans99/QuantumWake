@@ -177,6 +177,19 @@ internal static class WidgetPlace
     }
 
     /// <summary>
+    /// A size in a widget's own proportions: the larger of the two it could
+    /// mean, so dragging either edge out grows it, or the smaller where it
+    /// must stay within the room given.
+    /// </summary>
+    public static PixelRect Kept(PixelRect rect, double? aspect, bool within = false)
+    {
+        if (aspect is not { } a) return rect;
+        var byHeight = (int)Math.Round(rect.Height * a);
+        var width = within ? Math.Min(rect.Width, byHeight) : Math.Max(rect.Width, byHeight);
+        return rect with { Width = width, Height = (int)Math.Round(width / a) };
+    }
+
+    /// <summary>
     /// Neighbours touching or nearly so. A window the width of the desk away
     /// lines up with nothing the pilot is looking at, and catching on its edge
     /// feels like the mouse sticking.

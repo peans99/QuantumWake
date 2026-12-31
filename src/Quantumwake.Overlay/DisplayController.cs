@@ -36,6 +36,12 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Dictionary<string, DisplayWindow> _windows = [];
 
+    /// <summary>
+    /// The last window, closed by hand: kept for turning the cockpit back on,
+    /// but not brought back beside the widget the pilot picks instead.
+    /// </summary>
+    private string? _closedByHand;
+
     /// <summary>Windows whose page could not be kept alive: still in the layout, not opened again until the pilot asks.</summary>
     private readonly HashSet<string> _dead = [];
     private readonly DispatcherTimer _displays = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -51,6 +57,12 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
 
     /// <summary>Whether the display is on: its windows open, seen or put away.</summary>
     public bool Visible { get; private set; }
+
+    /// <summary>Never been on: whoever is about to turn it on asks first whether it is one big window or separate widgets.</summary>
+    public bool Fresh => _layouts.Fresh;
+
+    /// <summary>The hotkey pressed while there is nothing to bring and nothing chosen.</summary>
+    public event Action? ChoiceWanted;
 
     /// <summary>All put away for the moment. Not saved: nobody remembers across a restart that they pressed it.</summary>
     public bool PutAway { get; private set; }
@@ -77,7 +89,12 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
     {
         try
         {
-            if (File.Exists(_path) && WidgetLayouts.Parse(File.ReadAllText(_path)) is { } saved) return saved;
+            if (File.Exists(_path) && WidgetLayouts.Parse(File.ReadAllText(_path)) is { } saved)
+            {
+                var named = saved.Renamed();
+                if (named != saved) Save(named);
+                return named;
+            }
         }
         catch (JsonException)
         {
@@ -88,15 +105,19 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
 
         // Written at once, so it happens once: later the settings it is made
-        // from are only what an older version would read.
-        var first = WidgetLayouts.Migrate(settings, DisplayGeometry.Load(), _screens);
-        Save(first);
+        // from are only what an older version would read. Not for a pilot with
+        // nothing to carry over: they have not chosen yet, and the file would
+        // say that they had.
+        var first = WidgetLayouts.First(settings, DisplayGeometry.Load(), _screens);
+        if (!first.Fresh) Save(first);
         return first;
     }
 
     private void Save(WidgetLayouts layouts)
     {
         _layouts = layouts;
+        // Nothing chosen yet, so nothing to keep.
+        if (layouts.Fresh) return;
         try
         {
             LayoutFile.Write(_path, layouts.ToJson());
@@ -117,8 +138,10 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         {
             _dead.Clear();
             PutAway = false;
-            if (_layouts.Worn.Windows.Length == 0)
-                Save(_layouts.With(new WidgetWindow { Id = _layouts.NextId(), Widget = DisplayWidgets.Full }));
+            _closedByHand = null;
+            // Asked for without the question having been put, by a script or
+            // over the API: separate widgets, as the page suggests.
+            if (_layouts.Worn.Windows.Length == 0 && _layouts.Put(_layouts.Free(WidgetLayouts.SeparateName), Apart(null)) is { } made) Save(made);
         }
         else ReadPlaces();
         Visible = visible;
@@ -216,7 +239,12 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
     /// </summary>
     private void Drop(string id)
     {
-        if (_layouts.Worn.Windows.Length <= 1) { SetVisible(false); return; }
+        if (_layouts.Worn.Windows.Length <= 1)
+        {
+            SetVisible(false);
+            _closedByHand = id;
+            return;
+        }
         ReadPlaces();
         Save(_layouts.Without(id));
         Apply();
@@ -317,8 +345,9 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         {
             int minWidth = (int)(widget.MinWidth * was), minHeight = (int)(widget.MinHeight * was);
             var sized = start with { Width = Math.Max(minWidth, start.Width + dx), Height = Math.Max(minHeight, start.Height + dy) };
-            return reach == 0 ? sized : WidgetPlace.SnapSize(sized, false, false, true, true, Neighbours(window, true), areas,
+            if (reach != 0) sized = WidgetPlace.SnapSize(sized, false, false, true, true, Neighbours(window, true), areas,
                 (int)(Reach * was), minWidth, minHeight);
+            return WidgetPlace.Kept(sized, widget.Aspect);
         }
         var moved = start with { X = start.X + dx, Y = start.Y + dy };
         var now = WidgetPlace.On(moved, _screens).Scale;
@@ -400,7 +429,8 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         {
             if (msg != 0x0312 || wParam.ToInt32() != HotkeyId) return IntPtr.Zero;
             handled = true;
-            SetPutAway(Visible && !PutAway);
+            if (Fresh) ChoiceWanted?.Invoke();
+            else SetPutAway(Visible && !PutAway);
             return IntPtr.Zero;
         });
         _keysHeld = NativeWindowStyles.RegisterGlobalHotKey(_keys.Handle, HotkeyId, NativeWindowStyles.Modifiers.Control
@@ -412,12 +442,24 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
     private T Here<T>(Func<T> ask) => _dispatcher.CheckAccess() ? ask() : _dispatcher.Invoke(ask);
 
     public DisplayWidgetsState State() => Here(() => new DisplayWidgetsState(
-        true, Visible, PutAway, _keysHeld ? HotkeyName : null, _layouts.Current,
-        [.. DisplayWidgets.All.Select(w => new DisplayWidgetKind(w.Id, w.Name, w.Width, w.Height, w.MinWidth, w.MinHeight))],
+        true, Visible, PutAway, _keysHeld ? HotkeyName : null, Fresh ? "" : _layouts.Current,
+        [.. DisplayWidgets.All.Select(w => new DisplayWidgetKind(w.Id, w.Name, w.Width, w.Height, w.MinWidth, w.MinHeight, w.Aspect))],
         [.. _layouts.Worn.Windows.Select(Describe)],
-        [.. _layouts.Layouts.Select(l => new DisplayWindowLayoutName(l.Name, l.Name == _layouts.Current, l.Windows.Length))],
+        [.. _layouts.Layouts.Where(_ => !Fresh).Select(l => new DisplayWindowLayoutName(l.Name, l.Name == _layouts.Current, l.Windows.Length))],
         [.. _screens.OrderBy(s => WidgetPlace.Number(s, _screens)).Select(s => new DisplayScreen(
-            s.Id, WidgetPlace.Number(s, _screens), s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height, s.Primary, s.Scale))]));
+            s.Id, WidgetPlace.Number(s, _screens), s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height, s.Primary, s.Scale))])
+    {
+        Fresh = Fresh,
+        Shape = Fresh ? null : _layouts.IsOne ? "one" : "separate",
+        Starters = [.. WidgetSets.Starters.Select(s => new DisplayStarter(s.Id, s.Name, s.About, WidgetSets.ScreenFor(s, _screens).Id,
+            Taken(s.Name), s.SeeThrough, s.Pinned, s.OnlyWhenActive,
+            [.. WidgetSets.Lay(s, Nominal).Select(p => new DisplayStarterPiece(p.Widget, p.Rect.X, p.Rect.Y, p.Rect.Width, p.Rect.Height))]))]
+    });
+
+    /// <summary>The monitor a starter is drawn small on, whatever the pilot's own are.</summary>
+    private static readonly WidgetScreen Nominal = new("", new(0, 0, 1920, 1080), new(0, 0, 1920, 1032), true, 1);
+
+    private bool Taken(string name) => _layouts.Layouts.Any(l => l.Windows.Length > 0 && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
 
     private DisplayWidgetWindow Describe(WidgetWindow state)
     {
@@ -425,25 +467,31 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         var (resolved, displaced) = WidgetPlace.Resolve(state, _screens);
         var rect = open is { WindowState: WindowState.Normal } ? DisplayNative.Rect(open) ?? resolved : resolved;
         var on = WidgetPlace.On(rect, _screens);
+        var showing = open is not null && DisplayNative.IsOnScreen(open);
         return new(state.Id, state.Widget, DisplayWidgets.Find(state.Widget)!.Name, WidgetPlace.Hint(rect, _screens),
             on.Id, rect.X - on.Bounds.X, rect.Y - on.Bounds.Y, rect.Width, rect.Height,
             state.SeeThrough, state.Opacity, state.Pinned, state.OnlyWhenActive,
-            open is not null, open is not null && DisplayNative.IsOnScreen(open), open?.Active ?? true, displaced);
+            open is not null, showing, open?.Active ?? true, displaced, state.Still,
+            open is null ? "closed" : showing ? "showing" : !PutAway && state.OnlyWhenActive && !open.Active ? "waiting" : "put away");
     }
 
     public DisplayWidgetRefusal? Add(DisplayWidgetChange change) => Here<DisplayWidgetRefusal?>(() =>
     {
         if (DisplayWidgets.Find(change.Widget) is not { } widget) return new("There is no widget of that name.");
+        // The whole display is not one more widget but the other way to have
+        // the cockpit, and has a layout of its own.
+        if (widget.Id == DisplayWidgets.Full && !_layouts.IsOne) return SetShape("one");
         if (_layouts.Worn.Windows.Length >= WidgetLayouts.MaxWindows)
             return new($"A layout holds {WidgetLayouts.MaxWindows} widgets, and this one is full.");
         ReadPlaces();
-        var state = new WidgetWindow { Id = _layouts.NextId(), Widget = widget.Id };
+        if (!Visible && _closedByHand is { } closed && _layouts.Worn.Windows is [var last] && last.Id == closed) _layouts = _layouts.Without(closed);
+        var state = new WidgetWindow { Id = _layouts.NextId(), Widget = widget.Id, Still = WidgetSets.Still(widget.Id) };
         PixelRect[] taken = [.. _layouts.Worn.Windows.Select(w => WidgetPlace.Resolve(w, _screens).Rect)];
         // Beside the ones already out; the first goes on the second screen,
         // which is what these are for.
         var screen = change.Monitor is { } named ? _screens.FirstOrDefault(s => s.Id == named)
             : taken.Length > 0 ? WidgetPlace.On(taken[^1], _screens)
-            : _screens.FirstOrDefault(s => !s.Primary) ?? _screens[0];
+            : WidgetSets.Second(_screens);
         if (screen is null) return new("There is no monitor of that name.");
         state = WidgetPlace.Store(state, WidgetPlace.Free(widget, screen, taken), _screens);
         if (Changed(state, change) is not { } made) return new("There is no monitor of that name.");
@@ -475,7 +523,8 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
             SeeThrough = change.SeeThrough ?? state.SeeThrough,
             Opacity = WidgetWindow.ClampOpacity(change.Opacity ?? state.Opacity),
             Pinned = change.Pinned ?? state.Pinned,
-            OnlyWhenActive = change.OnlyWhenActive ?? state.OnlyWhenActive
+            OnlyWhenActive = change.OnlyWhenActive ?? state.OnlyWhenActive,
+            Still = change.Still ?? state.Still
         };
         if ((change.Monitor, change.X, change.Y, change.Width, change.Height) is (null, null, null, null, null)) return made;
         var rect = WidgetPlace.Resolve(state, _screens).Rect;
@@ -488,6 +537,10 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
             to.Bounds.X + Math.Clamp(change.X ?? rect.X - on.Bounds.X, -16384, 16384),
             to.Bounds.Y + Math.Clamp(change.Y ?? rect.Y - on.Bounds.Y, -16384, 16384),
             Size(change.Width, rect.Width, widget.MinWidth, to.Bounds.Width), Size(change.Height, rect.Height, widget.MinHeight, to.Bounds.Height));
+        // One side asked for brings the other with it.
+        if ((change.Width ?? change.Height) is not null)
+            rect = WidgetPlace.Kept(rect with { Width = change.Width is null && widget.Aspect is not null ? to.Bounds.Width : rect.Width, Height = change.Height is null && widget.Aspect is not null ? to.Bounds.Height : rect.Height },
+                widget.Aspect, within: true);
         // Whatever was asked, all of it on the monitor asked for: a page
         // getting its sums wrong should not put a window out of reach.
         return WidgetPlace.Store(made, WidgetPlace.Within(rect, to.Bounds), _screens);
@@ -531,6 +584,77 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
                 : new("There is no layout of that name.", Missing: true);
         Save(left);
         Apply();
+        return null;
+    });
+
+    /// <summary>
+    /// One big cockpit, or separate widgets. The first time, the one is made
+    /// of the other where it stands: the big window broken apart over its own
+    /// place, or the widgets gathered into one over theirs. After that each
+    /// is a layout of its own, and this goes from one to the other and finds
+    /// it as it was left.
+    /// </summary>
+    public DisplayWidgetRefusal? SetShape(string? shape) => Here<DisplayWidgetRefusal?>(() =>
+    {
+        if (shape is not ("one" or "separate")) return new("The Cockpit is \"one\" big window or \"separate\" widgets.");
+        var one = shape == "one";
+        ReadPlaces();
+        if (Fresh || _layouts.IsOne != one)
+        {
+            var there = _layouts.Back(one)
+                ?? _layouts.Put(_layouts.Free(one ? WidgetLayouts.OneName : WidgetLayouts.SeparateName), one ? [Gathered()] : Apart(_layouts.Worn));
+            if (there is null) return Full();
+            Save(there);
+        }
+        SetVisible(true);
+        return null;
+    });
+
+    private WidgetWindow Gathered()
+    {
+        var from = _layouts.Worn.Windows;
+        return WidgetPlace.Store(new WidgetWindow
+        {
+            SeeThrough = from.Length > 0 && from.All(w => w.SeeThrough), Pinned = from.Length > 0 && from.All(w => w.Pinned),
+            Opacity = from.Length > 0 ? from.Max(w => w.Opacity) : 100
+        }, WidgetSets.Gather([.. from.Select(w => WidgetPlace.Resolve(w, _screens).Rect)], _screens), _screens);
+    }
+
+    /// <summary>
+    /// The big window of a layout as separate widgets, set as it was set, and
+    /// whatever stood beside it left there. None of them waits for something
+    /// to show, since the big one did not: half of it gone at the first click
+    /// would look like a fault.
+    /// </summary>
+    private IEnumerable<WidgetWindow> Apart(WidgetLayout? from)
+    {
+        var big = from?.Windows.FirstOrDefault(w => w.Widget == DisplayWidgets.Full);
+        var rect = big is null ? WidgetSets.Whole(WidgetSets.Second(_screens)) : WidgetPlace.Resolve(big, _screens).Rect;
+        var on = WidgetPlace.On(rect, _screens);
+        if (big is not null && _windows.GetValueOrDefault(big.Id) is { WindowState: WindowState.Maximized }) rect = on.Work;
+        var pieces = WidgetSets.Break(rect, on).Select(p => Made(p, big ?? new())).ToArray();
+        return pieces.Concat(from?.Windows.Where(w => w.Widget != DisplayWidgets.Full && pieces.All(p => p.Widget != w.Widget)) ?? []);
+    }
+
+    private WidgetWindow Made((string Widget, PixelRect Rect) piece, WidgetWindow like) => WidgetPlace.Store(new WidgetWindow
+    {
+        Widget = piece.Widget, SeeThrough = like.SeeThrough, Opacity = like.Opacity, Pinned = like.Pinned, OnlyWhenActive = like.OnlyWhenActive,
+        Still = like.Still || WidgetSets.Still(piece.Widget)
+    }, piece.Rect, _screens);
+
+    private static DisplayWidgetRefusal Full() => new($"There is room for {WidgetLayouts.MaxLayouts} layouts. Delete one first.");
+
+    public DisplayWidgetRefusal? ApplyStarter(DisplayStarterBody asked) => Here<DisplayWidgetRefusal?>(() =>
+    {
+        if (WidgetSets.Starter(asked.Id) is not { } starter) return new("There is no ready-made layout of that name.", Missing: true);
+        var screen = asked.Monitor is { Length: > 0 } named ? _screens.FirstOrDefault(s => s.Id == named) : WidgetSets.ScreenFor(starter, _screens);
+        if (screen is null) return new("There is no monitor of that name.");
+        if (!asked.Replace && Taken(starter.Name)) return new($"You have a layout called {starter.Name}. This would replace it.", Taken: true);
+        ReadPlaces();
+        var like = new WidgetWindow { SeeThrough = starter.SeeThrough, Opacity = starter.Opacity, Pinned = starter.Pinned, OnlyWhenActive = starter.OnlyWhenActive };
+        if (_layouts.Put(starter.Name, WidgetSets.Lay(starter, screen).Select(p => Made(p, like))) is not { } made) return Full();
+        Save(made);
+        SetVisible(true);
         return null;
     });
 

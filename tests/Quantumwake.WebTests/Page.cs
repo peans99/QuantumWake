@@ -61,6 +61,9 @@ public sealed class Page
         // Loaded before app.js as index.html loads them, for the Instruments card (1.2.113).
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-core.js")), "mfd-core.js");
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-draw.js")), "mfd-draw.js");
+        // The Cockpit page, before app.js as index.html has it; the table of widgets
+        // it lists (display-core.js) is loaded by the tests that open the page.
+        Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "cockpit.js")), "cockpit.js");
         Run(WithoutAutoStart(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "app.js"))), "app.js");
     }
 

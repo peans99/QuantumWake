@@ -114,11 +114,11 @@ internal sealed class DisplayWindow : Window
         Displaced = displaced;
         var seeThrough = _seeThrough = state.SeeThrough;
         _framed = widget.Id == DisplayWidgets.Full && !seeThrough;
-        _url = $"{url}?widget={widget.Id}&key={state.Id}{(seeThrough ? "&clear=1" : "")}";
+        _url = $"{url}?widget={widget.Id}&key={state.Id}{(seeThrough ? "&clear=1" : "")}{(state.Still ? "&still=1" : "")}";
         _opacity = WidgetWindow.ClampOpacity(state.Opacity);
         _pinned = state.Pinned;
         _onlyWhenActive = state.OnlyWhenActive;
-        Title = "Quantum Wake · " + (widget.Id == DisplayWidgets.Full ? "Cockpit display" : widget.Name);
+        Title = "Quantum Wake · " + widget.Name;
         if (seeThrough)
         {
             var composed = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent };

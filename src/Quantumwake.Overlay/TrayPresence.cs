@@ -56,10 +56,10 @@ internal sealed class TrayPresence : IDisposable
     public event Action? QuitRequested;
 
     /// <summary>
-    /// The cockpit display's items, once there is a server for its windows to
-    /// show anything from. "Overlay" is the site's cards over the game and
-    /// "cockpit display" the ship's own picture; the menu never calls either
-    /// the other.
+    /// The Cockpit's items, once there is a server for its windows to
+    /// show anything from. "Overlay" is the dashboard's cards and pages in a
+    /// window and "Cockpit" the ship's own readings, in one big window or in
+    /// widgets; the menu never calls either the other.
     /// </summary>
     public WidgetMenu? Display { get; set; }
 

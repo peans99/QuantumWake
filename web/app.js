@@ -30,7 +30,7 @@ const isSnapshot = params.has('snapshot');
    index makes a long cockpit menu scannable without turning it into a set of
    branded game-style icons. */
 const PAGE_GLYPHS = Object.freeze({
-  now: '◉', actions: '⊕', map: '◎', itinerary: '◇', log: '▤',
+  now: '◉', cockpit: '⊚', actions: '⊕', map: '◎', itinerary: '◇', log: '▤',
   jobs: '◆', routes: '↝', contracts: '◈', reputation: '▲', checklists: '☑', blueprints: '▧', wikelo: '✦', events: '✧',
   logbook: '≡', sessions: '◷', servers: '⌘', places: '⌖', points: '✣', crew: '◌', casualties: '╳',
   spending: '¤', ledger: '▥', commodities: '▰', market: '◫',
@@ -528,6 +528,8 @@ function showView(name) {
   if (name === 'controls') loadControls().catch(() => {});
   if (name === 'streamdeck') loadStreamDeck();
   if (name === 'actions') loadActions().catch(() => {});
+  // Every change of view, since leaving it is what stops its timer (cockpit.js).
+  if (name === 'cockpit') loadCockpit().catch(() => {}); else followCockpit();
   if (name === 'jobs' || name === 'blueprints') loadJobs().catch(() => {});
   if (name === 'checklists') loadChecklists().catch(() => {});
   if (name === 'imports') loadImports().catch(() => {});
@@ -655,6 +657,9 @@ $('#tabs').addEventListener('click', (event) => {
   // :focus-within pins it open over the page.
   button.blur();
 });
+
+wireCockpit();
+$('#cockpit-page-open')?.addEventListener('click', () => showView('cockpit'));
 
 // Help belongs under About rather than in a crowded navigation strip. Its
 // fragment still works as a link, and About remains lit while it is open.
@@ -30918,12 +30923,9 @@ async function renderSettings() {
     }
   } catch { /* server unreachable; the page will retry on next visit */ }
 
-  // The cockpit display (1.4.18): a window only inside QuantumWake.exe, a page anywhere.
+  // The Cockpit: its switch here, everything else on its page.
   try {
-    const display = await getJson('/api/display');
-    let tablets = null;
-    try { tablets = await getJson('/api/tablets'); } catch { tablets = null; }
-    renderDisplayOption(display, tablets);
+    renderDisplayOption(await getJson('/api/display'));
   } catch { /* as above */ }
 
   // Community dataset.
@@ -32456,54 +32458,22 @@ $('#uex-send').addEventListener('click', async (e) => {
 });
 
 /**
- * The cockpit display's block on Settings → Overlay: the window's switch
- * when there is a window to switch, and always where the page is - in this
- * browser, and on a tablet when the PC is listening on the network.
+ * The Cockpit's block on Settings → Overlay: on, off, and the way to its
+ * page. Never on before, it only sends the pilot there: the page asks whether
+ * it is one big window or separate widgets, and a switch could not.
  */
-function renderDisplayOption(display, tablets) {
+function renderDisplayOption(display) {
   const toggle = $('#display-toggle');
-  if (toggle) {
-    toggle.hidden = !display?.available;
-    if (display?.available) {
-      toggle.textContent = display.visible ? tx('Cockpit display is on — close it') : tx('Show the cockpit display');
-      toggle.classList.toggle('on', Boolean(display.visible));
-      toggle.dataset.visible = String(Boolean(display.visible));
-    }
-  }
-  // The second way back to a pinned window, beside the tray.
-  const pin = $('#display-pin');
-  if (pin) {
-    pin.hidden = !(display?.available && display.visible);
-    pin.textContent = display?.pinned ? tx('Unpin it') : tx('Pin it (clicks reach the game)');
-    pin.dataset.pinned = String(Boolean(display?.pinned));
-  }
-  const where = $('#display-where');
-  if (!where) return;
-  const page = display?.page || '/display.html';
-  const here = el('a', null, tx('Open it in this browser'));
-  here.href = page;
-  here.target = '_blank';
-  here.rel = 'noopener';
-  const parts = [here];
-  if (tablets?.listening && tablets.addresses?.length) {
-    parts.push(document.createTextNode(' · ' + tx('On a tablet or phone: {addresses}',
-      { addresses: tablets.addresses.map((a) => a.replace(/\/$/, '') + page).join(tx(' or ')) })));
-  } else {
-    parts.push(document.createTextNode(' · ' + tx('For a tablet or phone, tick Let devices on this network open Quantum Wake on Actions → Tablets and phones first.')));
-  }
-  where.replaceChildren(...parts);
+  if (!toggle) return;
+  toggle.hidden = !display?.available;
+  toggle.dataset.fresh = String(Boolean(display?.fresh));
+  toggle.textContent = display?.fresh ? tx('Set it up') : display?.visible ? tx('The Cockpit is on — turn it off') : tx('Turn the Cockpit on');
+  toggle.classList.toggle('on', Boolean(display?.visible));
+  toggle.dataset.visible = String(Boolean(display?.visible));
 }
 
-$('#display-pin')?.addEventListener('click', async (e) => {
-  const next = e.currentTarget.dataset.pinned !== 'true';
-  try {
-    await fetch(`/api/display/pin?pinned=${next}`, { method: 'POST' });
-  } finally {
-    renderSettings();
-  }
-});
-
 $('#display-toggle')?.addEventListener('click', async (e) => {
+  if (e.currentTarget.dataset.fresh === 'true') { showView('cockpit'); return; }
   const next = e.currentTarget.dataset.visible !== 'true';
   try {
     await fetch(`/api/display?visible=${next}`, { method: 'POST' });

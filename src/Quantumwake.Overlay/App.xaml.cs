@@ -93,7 +93,7 @@ public partial class App : System.Windows.Application
         _settings = Settings.Load();
 
         _tray = new TrayPresence(_settings.ShowOverlay);
-        _tray.OpenDashboardRequested += OpenDashboard;
+        _tray.OpenDashboardRequested += () => OpenDashboard();
         _tray.OverlayToggled += SetOverlayVisible;
         _tray.OverlayPinned += pinned => _overlay?.SetPinned(pinned);
         _tray.SetInstallFolderRequested += PickInstallFolder;
@@ -112,7 +112,7 @@ public partial class App : System.Windows.Application
         // stands down, and the first is opened in its place.
         if (_server is null)
         {
-            _tray?.Notify(DesktopText.T("Quantum Wake is already running - opening the one that is. This copy is closing."), OpenDashboard);
+            _tray?.Notify(DesktopText.T("Quantum Wake is already running - opening the one that is. This copy is closing."), () => OpenDashboard());
             OpenDashboard();
             await Task.Delay(TimeSpan.FromSeconds(4));
             Quit();
@@ -136,7 +136,7 @@ public partial class App : System.Windows.Application
         if (_settings.ShowOverlay)
             _overlay.Show();
 
-        // The cockpit display (1.4.18): its own windows, its own switch. Off
+        // The Cockpit (1.4.18): its own windows, its own switch. Off
         // the same address as the MFD frames, which is the one the server
         // actually bound.
         _display = new DisplayController(mfdRoot + "display.html", _settings, DisplayFailed, DisplayChanged);
@@ -144,7 +144,16 @@ public partial class App : System.Windows.Application
         {
             AskName = suggested => NamePrompt.Ask(DesktopText.T("Save widget layout"), DesktopText.T("Name for this set of widgets:"), suggested)
         };
-        menu.ShowAsked += visible => _display?.SetVisible(visible);
+        // Never on before: the page asks how it should open, with a picture of
+        // each, where this could only choose for the pilot.
+        void AskHow() => OpenDashboard("#cockpit", mfdRoot);
+        menu.PageAsked += AskHow;
+        _display.ChoiceWanted += () => _tray?.Notify(DesktopText.T("The Cockpit is not set up yet. Click here to choose: one big cockpit, or separate widgets."), AskHow);
+        menu.ShowAsked += visible =>
+        {
+            if (visible && _display is { Fresh: true }) AskHow();
+            else _display?.SetVisible(visible);
+        };
         menu.PinAllAsked += pinned => _display?.SetPinned(pinned);
         menu.Refused += message => _tray?.Notify(message);
         _tray!.Display = menu;
@@ -365,7 +374,7 @@ public partial class App : System.Windows.Application
                 _tray?.Notify(
                     DesktopText.T("Quantum Wake {latest} is out. You have {current} - click here to open the dashboard and read what changed.",
                         ("latest", result.Latest), ("current", result.Current)),
-                    OpenDashboard);
+                    () => OpenDashboard());
             }
             else
             {
@@ -397,7 +406,7 @@ public partial class App : System.Windows.Application
         }
         if (!WebViewFailure.RuntimeMissing(error))
         {
-            _tray?.Notify(WebViewFailure.Explain(what, error), OpenDashboard);
+            _tray?.Notify(WebViewFailure.Explain(what, error), () => OpenDashboard());
             return;
         }
         if (_runtimeMissingSaid) return;
@@ -417,11 +426,13 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void OpenDashboard()
+    /// <param name="page">A page of it, as its address names it: "#cockpit".</param>
+    /// <param name="root">Where this copy serves it, when that is known not to be the usual port.</param>
+    private void OpenDashboard(string page = "", string root = DashboardUrl)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(DashboardUrl) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(root + page) { UseShellExecute = true });
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -459,7 +470,7 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// The cockpit display's windows changed, whoever changed them: the
+    /// The Cockpit's windows changed, whoever changed them: the
     /// dashboard is told, and whether they show is remembered. The tray asks
     /// for itself as it opens.
     /// </summary>
@@ -476,8 +487,8 @@ public partial class App : System.Windows.Application
 
     /// <summary>A widget's page would not start, or could not be kept, and its window has closed.</summary>
     private void DisplayFailed(Exception? error, bool last) => BrowserFailed(last
-        ? DesktopText.T("The cockpit display is turned off")
-        : DesktopText.T("A cockpit display widget closed"), error);
+        ? DesktopText.T("The Cockpit is turned off")
+        : DesktopText.T("A Cockpit widget closed"), error);
 
     private async void Quit()
     {

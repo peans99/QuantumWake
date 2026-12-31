@@ -45,6 +45,13 @@ internal sealed record WidgetWindow
     /// <summary>Hidden while the page says it has nothing to show: no jump, no contract, no lamp.</summary>
     public bool OnlyWhenActive { get; init; }
 
+    /// <summary>
+    /// Opened with nothing moving but the readings, whatever the page's own
+    /// setting is; false leaves that setting to decide. Only the ship and the
+    /// whole display have any motion.
+    /// </summary>
+    public bool Still { get; init; }
+
     /// <summary>Under 20% a pinned display is a smear; over 100 means nothing.</summary>
     public static int ClampOpacity(int percent) => Math.Clamp(percent, 20, 100);
 }
@@ -71,7 +78,14 @@ internal sealed record WidgetChanges(string[] Close, WidgetWindow[] Open, Widget
 /// </remarks>
 internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
 {
-    public const string FirstName = "Cockpit display";
+    /// <summary>The whole display in one window: the first layout of a pilot who comes from that version.</summary>
+    public const string OneName = "One big cockpit";
+
+    /// <summary>The same broken apart, and where a pilot who starts with widgets has them.</summary>
+    public const string SeparateName = "Separate widgets";
+
+    /// <summary>What 1.4.85 called the first, when it still was "the display".</summary>
+    private const string OldName = "Cockpit display";
     public const int MaxLayouts = 24;
 
     /// <summary>
@@ -83,6 +97,33 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
     public const int MaxName = 40;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    /// <summary>
+    /// The layout of each kind last worn, so that going from one big cockpit
+    /// to separate widgets and back is going between two arrangements and
+    /// makes neither over again.
+    /// </summary>
+    public string? LastOne { get; init; }
+
+    /// <inheritdoc cref="LastOne"/>
+    public string? LastSeparate { get; init; }
+
+    /// <summary>
+    /// For a pilot who has never had the display on. An empty layout and no
+    /// file: how it should open is asked, and a file would say it had been
+    /// answered.
+    /// </summary>
+    public static WidgetLayouts Untouched { get; } = new(SeparateName, [new(SeparateName, [])]);
+
+    /// <summary>Nothing has ever been put on a screen.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Fresh => Layouts is [{ Windows: [] }];
+
+    /// <summary>One big cockpit, by itself or with a widget beside it, rather than separate widgets.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOne => One(Worn);
+
+    private static bool One(WidgetLayout layout) => layout.Windows.Any(w => w.Widget == DisplayWidgets.Full);
 
     /// <summary>The layout worn now.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -125,7 +166,8 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
             if (layouts.Count == MaxLayouts) break;
         }
         if (layouts.Count == 0) return null;
-        return new(layouts.FirstOrDefault(l => Same(l.Name, read!.Current))?.Name ?? layouts[0].Name, [.. layouts]);
+        string? Named(string? name) => layouts.FirstOrDefault(l => Same(l.Name, name))?.Name;
+        return new(Named(read!.Current) ?? layouts[0].Name, [.. layouts]) { LastOne = Named(read.LastOne), LastSeparate = Named(read.LastSeparate) };
     }
 
     /// <summary>
@@ -138,6 +180,15 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
     /// turned the display on still sees nothing. The old place is in WPF's
     /// units, which are the main monitor's scale.
     /// </remarks>
+    /// <summary>
+    /// Whether that window was ever this pilot's: it is on, it was left
+    /// somewhere, or it was set to look some way. If not there is nothing to
+    /// carry over, and how the cockpit opens is theirs to say.
+    /// </summary>
+    public static WidgetLayouts First(Settings settings, DisplayGeometry? saved, IReadOnlyList<WidgetScreen> screens) =>
+        settings.ShowDisplay || saved is not null || settings.DisplaySeeThrough || settings.DisplayOpacity != 100
+            ? Migrate(settings, saved, screens) : Untouched;
+
     public static WidgetLayouts Migrate(Settings settings, DisplayGeometry? saved, IReadOnlyList<WidgetScreen> screens)
     {
         var window = new WidgetWindow
@@ -154,7 +205,24 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
             // main one, and still does.
             if (screens.Any(s => s.Bounds.Overlaps(rect))) window = WidgetPlace.Store(window, rect, screens);
         }
-        return new(FirstName, [new(FirstName, [window])]);
+        return new(OneName, [new(OneName, [window])]);
+    }
+
+    /// <summary>
+    /// 1.4.85 named the first layout after the thing it was a part of. By
+    /// itself in its layout it takes the name it has on the page; a layout
+    /// the pilot added to keeps the name they know it by.
+    /// </summary>
+    public WidgetLayouts Renamed()
+    {
+        if (Layouts.Any(l => Same(l.Name, OneName))) return this;
+        if (Layouts.FirstOrDefault(l => l.Name == OldName && l.Windows is [{ Widget: DisplayWidgets.Full }]) is not { } old) return this;
+        string? Now(string? name) => name == OldName ? OneName : name;
+        return this with
+        {
+            Current = Now(Current)!, LastOne = Now(LastOne), LastSeparate = Now(LastSeparate),
+            Layouts = [.. Layouts.Select(l => l == old ? l with { Name = OneName } : l)]
+        };
     }
 
     public WidgetWindow? Find(string id) => Worn.Windows.FirstOrDefault(w => w.Id == id);
@@ -180,7 +248,57 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
 
     /// <summary>Wears another layout. Null when there is none of that name.</summary>
     public WidgetLayouts? Switch(string? name) =>
-        Layouts.FirstOrDefault(l => Same(l.Name, name)) is { } layout ? this with { Current = layout.Name } : null;
+        Layouts.FirstOrDefault(l => Same(l.Name, name)) is { } layout ? Wearing(layout.Name) : null;
+
+    /// <summary>Another layout worn, the one left remembered as the last of its kind.</summary>
+    private WidgetLayouts Wearing(string name) => (this with
+    {
+        LastOne = One(Worn) ? Current : LastOne,
+        LastSeparate = !One(Worn) && Worn.Windows.Length > 0 ? Current : LastSeparate,
+        Current = name
+    });
+
+    /// <summary>
+    /// The arrangement to go back to when asked for one big cockpit or for
+    /// separate widgets: the last worn of that kind, if it still is one. Null
+    /// when there is none and it has to be made.
+    /// </summary>
+    public WidgetLayouts? Back(bool one)
+    {
+        var name = one ? LastOne : LastSeparate;
+        return Layouts.FirstOrDefault(l => l.Name == name && l.Windows.Length > 0 && One(l) == one) is { } there ? Wearing(there.Name) : null;
+    }
+
+    /// <summary>
+    /// Windows made elsewhere, under a name, and worn; in place of what that
+    /// name had. Null when there is no room for one more. The empty layout of
+    /// a pilot with nothing yet goes: it was never theirs.
+    /// </summary>
+    /// <param name="windows">Given ids here, that no layout uses.</param>
+    public WidgetLayouts? Put(string name, IEnumerable<WidgetWindow> windows)
+    {
+        var from = Fresh ? this with { Layouts = [] } : this;
+        if (from.Layouts.Length >= MaxLayouts && !from.Layouts.Any(l => Same(l.Name, name))) return null;
+        var used = Layouts.SelectMany(l => l.Windows).Select(w => w.Id).ToHashSet();
+        var n = 1;
+        var made = new WidgetLayout(name, [.. windows.Take(MaxWindows).Select(w =>
+        {
+            while (!used.Add("w" + n)) n++;
+            return w with { Id = "w" + n };
+        })]);
+        WidgetLayout[] all = from.Layouts.FirstOrDefault(l => Same(l.Name, name)) is { } there
+            ? [.. from.Layouts.Select(l => l == there ? made : l)]
+            : [.. from.Layouts, made];
+        return Fresh ? new(name, all) : Wearing(name) with { Layouts = all };
+    }
+
+    /// <summary>A name with nothing under it: "Separate widgets", then "Separate widgets 2".</summary>
+    public string Free(string name)
+    {
+        var free = name;
+        for (var n = 2; Layouts.Any(l => Same(l.Name, free) && l.Windows.Length > 0); n++) free = $"{name} {n}";
+        return free;
+    }
 
     /// <summary>
     /// The worn windows under another name, which is then the one worn: what
@@ -191,12 +309,11 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
     {
         if (CleanName(name) is not { } clean) return null;
         if (Layouts.FirstOrDefault(l => Same(l.Name, clean)) is { } there)
-            return this with
+            return Wearing(there.Name) with
             {
-                Current = there.Name,
                 Layouts = [.. Layouts.Select(l => l.Name == there.Name ? l with { Windows = Worn.Windows } : l)]
             };
-        return Layouts.Length >= MaxLayouts ? null : new(clean, [.. Layouts, new(clean, Worn.Windows)]);
+        return Layouts.Length >= MaxLayouts ? null : Wearing(clean) with { Layouts = [.. Layouts, new(clean, Worn.Windows)] };
     }
 
     /// <summary>
@@ -207,7 +324,7 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
     {
         var left = Layouts.Where(l => !Same(l.Name, name)).ToArray();
         if (left.Length == Layouts.Length || left.Length == 0) return null;
-        return new(left.Any(l => l.Name == Current) ? Current : left[0].Name, left);
+        return this with { Current = left.Any(l => l.Name == Current) ? Current : left[0].Name, Layouts = left };
     }
 
     /// <summary>What turns the open windows into the wanted ones, reloading as few pages as possible.</summary>
@@ -215,8 +332,9 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
     {
         var there = open.ToDictionary(w => w.Id);
         // AllowsTransparency is fixed before a window is shown, and the widget
-        // is in the page's address: neither can change under an open window.
-        bool Built(WidgetWindow w) => there.TryGetValue(w.Id, out var o) && o.Widget == w.Widget && o.SeeThrough == w.SeeThrough;
+        // and its stillness are in the page's address: none can change under
+        // an open window.
+        bool Built(WidgetWindow w) => there.TryGetValue(w.Id, out var o) && o.Widget == w.Widget && o.SeeThrough == w.SeeThrough && o.Still == w.Still;
         return new(
             [.. open.Where(o => wanted.All(w => w.Id != o.Id)).Select(o => o.Id)],
             [.. wanted.Where(w => !there.ContainsKey(w.Id))],

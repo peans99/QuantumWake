@@ -481,6 +481,19 @@ window.QwDisplay = (() => {
     return { state: sample, reading, flight, live, trail };
   }
 
+  /* The same for one widget, for the pictures on the Cockpit page: in the
+     situation that has most to show on it, and in a jump for the two that draw
+     one. The names are places on the map, so the line on it is a real one. */
+  function widgetExample(id, now = Date.now()) {
+    const footing = widgetNamed(id)?.footing;
+    const ex = example(footing === 'foot' ? 'foot' : ['target', 'guns', 'alerts'].includes(id) ? 'fight' : 'cruise', { now });
+    if (id === 'alerts') Object.assign(ex.reading.values, { 'vehicle.state.annunciators.cool': 'MINOR_ON' });
+    ex.state.where.system = 'Stanton';
+    const jump = id !== 'quantum' && id !== 'map' ? null : { kind: 'quantum', phase: 'travelling', drive: say('TRAVELLING'), from: 'Lorville', system: 'Stanton', to: 'Port Tressler',
+      progress: .42, eta: '1:12', left: '18.4 Gm', total: '31.7 Gm', took: null, spool: 100, calibration: 100, last: null };
+    return { ...ex, jump };
+  }
+
   /* ---------- widgets: one module, one small window (1.4.84) ----------
      "I would want them to be small widget one can have on a second screen
      either transparent or not but we should be able to spawn multiple small
@@ -491,7 +504,7 @@ window.QwDisplay = (() => {
      least it may be made. The desktop app keeps a copy of this table in C#, so
      it stays a plain literal: a changed number here is a changed number there. */
   const WIDGETS = [
-    { id: 'full', name: 'Full cockpit', about: 'Every module in one window, laid out by its shape.', w: 1280, h: 720, minW: 320, minH: 180, aspect: null, footing: 'both' },
+    { id: 'full', name: 'One big cockpit', about: 'Every module in one window, laid out by its shape.', w: 1280, h: 720, minW: 320, minH: 180, aspect: null, footing: 'both' },
     { id: 'head', name: 'Headline', about: 'What you are doing and where, the law there, and the session clock.', w: 520, h: 120, minW: 200, minH: 60, aspect: null, footing: 'both' },
     { id: 'contract', name: 'Tracked contract', about: 'The contract the game says you are tracking, its next step and time left.', w: 420, h: 140, minW: 200, minH: 70, aspect: null, footing: 'both' },
     { id: 'flight', name: 'Flight', about: 'Speed with the modes and gear under it; radar altitude and climb near the ground.', w: 300, h: 260, minW: 110, minH: 60, aspect: null, footing: 'ship' },
@@ -669,6 +682,6 @@ window.QwDisplay = (() => {
   }
 
   return { shape, STRIP_FROM, SQUARE_BELOW, SMALL_BELOW, TALL_BELOW, telemetryNow, sessionClock, shipWords, headline, contract, endsIn, suitLine, motionInput, model, DOING,
-    SITUATIONS, MODULES, DEFAULTS, SQUEEZE, modulesFor, situationOf, selection, isDefault, grid, targetCard, powerCard, example,
+    SITUATIONS, MODULES, DEFAULTS, SQUEEZE, modulesFor, situationOf, selection, isDefault, grid, targetCard, powerCard, example, widgetExample,
     WIDGETS, FEEDS, EXPLAIN_MS, widgetNamed, feedEvery, widgetSays, widgetStep, widgetBoxes, widgetFit, quantumCard };
 })();

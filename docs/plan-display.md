@@ -596,7 +596,8 @@ second screen either transparent or not but we should be able to spawn
 multiple small windows rethink that". The display stops being one page in one
 window: each widget fills a small window, as many as the pilot wants, each
 solid or see-through, on any screen, and the set is saved as a named layout.
-Today's whole display is one of the widgets, *Full cockpit*. This section is
+The whole display is one of the widgets, *One big cockpit* (*Full cockpit* in
+1.4.85). This section is
 the shell's half, the windows; the page's half is what `?widget=` draws.
 
 ### What was built
@@ -615,7 +616,7 @@ the shell's half, the windows; the page's half is what `?widget=` draws.
   when the two tables differ.
 - **No title bar on a widget**, solid or see-through, pinned or not. On a
   window 90 px high the bar and borders are a third of it, and stacked widgets
-  would hide each other's readings behind their bars. *Full cockpit*, solid,
+  would hide each other's readings behind their bars. *One big cockpit*, solid,
   stays the ordinary window it was: title bar, taskbar, maximise.
 - **The handle** (`WidgetHandle`) is a strip with the name, solid/see-through,
   pin and close, and a grip at the lower right corner. It is there while the
@@ -626,7 +627,7 @@ the shell's half, the windows; the page's half is what `?widget=` draws.
   anything WPF puts on it. Taking hold of it does not take the game's focus.
 - **Snapping**, within 10 px at 100%: to touching neighbours' edges, and to
   the work area of the monitor, while moving or sizing. Alt held turns it off.
-  *Full cockpit* snaps the same under its own title bar.
+  *One big cockpit* snaps the same under its own title bar.
 - **Places** are pixels from the monitor's corner, with the monitor's name,
   size and scale. The monitor is found again by the MFD frames' rule
   (`MfdLayout.Locate`: the name while the size still fits, else the one
@@ -690,29 +691,32 @@ under a new name and wears the copy. Up to 24 layouts of 16 windows.
 ```
 
 **From 1.4.84:** with no such file, `DisplayOpacity`, `DisplaySeeThrough` and
-`display-window.json` become one window, *Full cockpit*, where it was, in a
-layout called *Cockpit display*. `ShowDisplay` still says whether anything
+`display-window.json` become one window, *One big cockpit*, where it was, in a
+layout of that name (1.4.85 called it *Cockpit display*, and that name is
+brought up to date). This is for a pilot who had the display on, left it
+somewhere or set how it looks; anyone else is asked, see *The Cockpit page*. `ShowDisplay` still
+says whether anything
 shows. Those settings and that file are left as they were for an older
 version to find. What does change for that pilot: the pin is remembered over
 a restart, and a see-through display has the handle in place of the 24 px bar.
 
 **The last window of a layout is not removed.** Closing it turns the display
-off and keeps it, as closing the one window always did, so *Show cockpit
-display* has something to bring back.
+off and keeps it, as closing the one window always did, so *Show the
+Cockpit* has something to bring back. A widget picked after that opens without
+it.
 
 ### The tray
 
 ```
-Show cockpit display
-Pin cockpit display (clicks reach the game)              } only while the
-Cockpit display opacity when pinned >                    } layout has one
-See-through cockpit display (the game shows behind it)   } window
-Cockpit widgets >
-   Add widget >            the fifteen
-   Open widgets (4) >
+Show the Cockpit
+Cockpit >
+   Open the Cockpit page
+   One big cockpit / Separate widgets
+   Add widget >            the fourteen
+   Open now (4) >
       Quantum travel · screen 2, top left, waiting >
          Solid / See-through / Opacity when pinned >
-         Pinned / Only when it has something to show
+         Pinned / Only when it has something to show / Still
          Close
    Layouts >               the names, Save as…, Delete >
    Pin all / Unpin all, to move them
@@ -731,8 +735,8 @@ another app has the keys nothing is said, and the tray shows no shortcut.
 
 ### The control API
 
-For a *Widgets* page in the dashboard, not built yet. The channel is the one
-Settings already uses for the display: the server's endpoints, answered by
+For the *Cockpit* page in the dashboard. The channel is the one Settings
+already uses for the display: the server's endpoints, answered by
 the shell in the same process (`DisplayBridge.Widgets`, an `IDisplayWidgets`).
 Off this PC every write is refused, as all are (LanGuard). Bodies are JSON.
 
@@ -746,11 +750,14 @@ Off this PC every write is refused, as all are (LanGuard). Bodies are JSON.
 | `POST /api/display/window-layouts/switch` | `{ name }` | Wears a layout; turns the display on |
 | `POST /api/display/window-layouts/save` | `{ name }` | Saves the windows under a name and wears it; a name in use is replaced |
 | `POST /api/display/window-layouts/delete` | `{ name }` | Deletes one; the worn one hands over to the first left |
-| `POST /api/display?visible=true\|false` | | As before: all of it on or off |
+| `POST /api/display/window-layouts/starter` | `{ id, monitor?, replace? }` | Lays a ready-made layout on a screen, saves it under its name and wears it; no `monitor` is the one it is meant for |
+| `POST /api/display/shape` | `{ shape: "one"\|"separate" }` | One big cockpit, or separate widgets: the arrangement last worn of that kind, else made of the other. Turns the display on |
+| `POST /api/display?visible=true\|false` | | As before: all of it on or off. Never on before, it opens separate widgets |
 | `POST /api/display/pin?pinned=true\|false` | | As before, and now every window |
 
 A **change** is any of `seeThrough`, `opacity` (20 to 100), `pinned`,
-`onlyWhenActive`, `monitor` (a screen's `id`), `x`, `y`, `width`, `height`.
+`onlyWhenActive`, `still`, `monitor` (a screen's `id`), `x`, `y`, `width`,
+`height`. One side given for a widget with an `aspect` brings the other.
 What is left out stays as it is. Places are the monitor's own pixels from its
 top left corner, and are kept whole on that monitor and no smaller than the
 widget's smallest.
@@ -758,28 +765,41 @@ widget's smallest.
 Every write answers `200` with the whole state; `400 { message }` for a widget
 or monitor that is none, a name that is empty, a layout that is full, or the
 only layout there is; `404 { message }` for a window or layout that is not
-there; `409 { message }` under the bare server.
+there; `409 { message }` under the bare server, and `409 { message, taken: true }`
+for a starter whose name the pilot has a layout under, without `replace`.
+Adding `full` while the widgets are separate is asking for `shape: "one"`.
 
 ```json
 {
   "available": true, "visible": true, "hidden": false,
   "hotkey": "Ctrl+Alt+W",
   "layout": "Second screen",
-  "widgets": [{ "id": "quantum", "name": "Quantum travel", "width": 420, "height": 180, "minWidth": 210, "minHeight": 90 }],
+  "widgets": [{ "id": "quantum", "name": "Quantum travel", "width": 420, "height": 180, "minWidth": 200, "minHeight": 86, "aspect": null }],
   "windows": [{
     "id": "w3", "widget": "quantum", "name": "Quantum travel",
     "place": "screen 2, top left", "monitor": "\\\\.\\DISPLAY2",
     "x": 1000, "y": 120, "width": 420, "height": 180,
     "seeThrough": false, "opacity": 90, "pinned": true, "onlyWhenActive": true,
-    "open": true, "showing": false, "active": false, "displaced": false
+    "open": true, "showing": false, "active": false, "displaced": false,
+    "still": false, "status": "waiting"
   }],
   "layouts": [{ "name": "Second screen", "current": true, "windows": 4 }],
-  "screens": [{ "id": "\\\\.\\DISPLAY2", "number": 2, "x": 3440, "y": 374, "width": 1920, "height": 1080, "primary": false, "scale": 1 }]
+  "screens": [{ "id": "\\\\.\\DISPLAY2", "number": 2, "x": 3440, "y": 374, "width": 1920, "height": 1080, "primary": false, "scale": 1 }],
+  "shape": "separate", "fresh": false,
+  "starters": [{
+    "id": "deck", "name": "Flight deck", "about": "Speed, the ship…", "screen": "\\\\.\\DISPLAY2", "taken": false,
+    "seeThrough": false, "pinned": false, "onlyWhenActive": false,
+    "pieces": [{ "widget": "flight", "x": 480, "y": 512, "width": 300, "height": 360 }]
+  }]
 }
 ```
 
 `widgets` sizes are CSS pixels; times a screen's `scale` for its own. `hotkey`
-is null when another app holds the keys. A window that is `open` and not
+is null when another app holds the keys. `status` is the one word the tray and
+the page both use: `showing`, `waiting` (for something to show), `put away`,
+`closed`. `fresh` is a cockpit that has never been on, with `shape` null and no
+layouts; `GET /api/display` carries it too. A starter's `pieces` are where it
+would stand on a 1920x1080 monitor, for drawing it small. A window that is `open` and not
 `showing` has been put away or is waiting for something to show; `displaced`
 is standing in on another monitor. Nothing is pushed: a page asks again.
 `/api/display/layouts` is something else, the modules inside the page (stage
@@ -880,5 +900,144 @@ was 1% of a core.
   system-DPI aware, so a widget on a monitor of another scale should come out
   the right size but softer.
 - A monitor really unplugged while widgets are on it.
-- By hand: Alt held while dragging, dragging *Full cockpit* by its title bar,
+- By hand: Alt held while dragging, dragging *One big cockpit* by its title bar,
   the three buttons on the handle, and the tray's *Save as* box.
+
+## The Cockpit page
+
+"I cant find the widget I thought that was gonna be the cockpit" (Nicolas,
+2026-12-31, with 1.4.85 installed). The widgets could only be reached from the
+tray, the dashboard said nothing of them, and turning the display on opened
+the one big window as before. Then, the same day: "I think I want the two type
+the cockpit and the overlay the cockpit should be the widget and should be
+breakable in different one or just one big one".
+
+So there are two things beside or over the game. **The Cockpit** is the ship's
+own readings in windows, one big one or a widget each. **The Overlay** is the
+dashboard's cards and pages in a panel. No text calls one by the other's name.
+
+### What was built
+
+- **Where**: *Cockpit* in the navigation, between Now and Actions, `#cockpit`.
+  Not in a menu: it was looked for and not found once already. Settings keeps
+  the switch and a button to the page.
+- **One big, or separate** is the first thing on it, two pictures and one
+  click. The first time, the one is made of the other where it stands; after
+  that each is a layout of its own and the switch goes between them, so
+  neither is made over (`lastOne` and `lastSeparate` in `widget-layouts.json`).
+- **Breaking apart** (`WidgetSets.Break`): headline on top, contract at its
+  right, speed with the jump under it at the left, the ship in the middle,
+  protection right, gauges under, lights at the foot. Three drawings, for a
+  wide window, a tall one and a strip; the one that covers most of the window
+  is fitted into it. It is larger than the window only where a widget would be
+  under its smallest size, and always inside the work area. Solid or
+  see-through, opacity and pin are the big window's. A widget that stood
+  beside the big one stays there. **Gathering** is one window over what the
+  widgets cover on the monitor that holds most of them.
+- **On your screens**: the monitors as they stand on the desk with the windows
+  on them, the same windows as a list, and the controls of the one picked, with
+  what each does beside it. With anything pinned, *Unpin all, to move them* is
+  the button that stands out.
+- **The gallery**: the fourteen widgets, name and words from
+  `QwDisplay.WIDGETS`, which the dashboard now loads (`display-core.js`), so
+  there is no third copy. A click opens one, or finds it when it is out;
+  *Open another* is a button of its own.
+- **The pictures** are the widgets' own pages with `&example=1`: drawn once
+  from example readings, asking for nothing but the map's places. Live ones
+  would mostly have said that the game is closed or that there is no jump.
+  They load as they come into view and go when the page is left. With the game
+  running and the mouse on a card, its live page replaces the picture once it
+  has something to show.
+- **Layouts**: the pilot's, and four ready-made ones.
+- **Without the desktop app, or from a tablet**, the gallery is all there is
+  and a card opens a tab. The page says which of the two it is.
+- **One timer**, 1.5 s, while the page is up and the tab is visible, since the
+  tray, the hotkey and a widget's handle change the windows too.
+
+### Ready-made layouts
+
+`WidgetSets.Starters`, in one drawing each and fitted whole, so what touches in
+the drawing touches on the screen. The drawn size is CSS pixels, made smaller
+only where the monitor is too small for it.
+
+| Name | Widgets, as drawn | Set | Where |
+| --- | --- | --- | --- |
+| Flight deck | flight 300x360, ship 360x360 still, protection 300x360, gauges 600x160, lights 360x160 | solid | second monitor, bottom middle |
+| Navigation | map 480x480, headline 420x120, quantum 420x180, contract 420x180 | solid | second monitor, middle |
+| Over the game | contract 360x120, quantum 360x155, lights 360x104, flight 240x228 | see-through, 90%, pinned, only when active | main monitor: top left, top, top right, bottom right |
+| Second screen | headline 1000x136, contract 600x136, flight 380x300, protection 380x256, ship 556x556 still, map 664x556, gauges 640x208, quantum 520x208, lights 440x208 | solid | second monitor, up to twice the size to fill it |
+
+- **The ship opens still** wherever the app puts it, broken apart included:
+  about a quarter of a core against 1% (stage 7), and nobody who pressed one
+  button for a set asked for that. *Still* is a switch on the window, new here,
+  kept in the layout. It is not in *Over the game* at all.
+- **The second monitor** is the largest that is not the main one, not the next
+  one: that may be the small panel behind the MFD frames.
+- **A starter is a layout like any other** once it is on. It never replaces one
+  of the same name without asking.
+- There is no ready-made layout of the big window: that is the switch.
+
+### The first time
+
+With no `widget-layouts.json`, `ShowDisplay` off, no `display-window.json` and
+the look never changed, the display has never been this pilot's
+(`WidgetLayouts.First`). No file is written, and turning it on asks: the page
+puts *How do you want your Cockpit?* on top, *Separate widgets* suggested; the
+tray and Settings open that page; Ctrl+Alt+W says so in a balloon, since a
+browser coming up over the game is not what a hotkey is for. Asked over the
+API with no question put, it is separate widgets. Everyone else keeps what they
+had. A folder 1.4.85 has already run on has a layout in it and counts as that.
+
+### Two things left over
+
+- *Ship and shields* stays square while it is sized: `aspect` is in the shell's
+  table too, held to the page's by the same test.
+- The tray and the page say the same words, because the shell works them out.
+
+### What the pictures cost
+
+Headless Chrome, the page scrolled to the gallery, LogSim's flight streaming,
+the page's header with its moving ships hidden, 15 s each. The game was
+running on the same PC, so these are for comparing with each other only.
+
+| Gallery | CPU, share of a core | All of Chrome |
+| --- | --- | --- |
+| No pictures | 5.5% | 437 MB |
+| Fourteen examples | 11% | 462 MB |
+| Fourteen live widgets | 18% | 444 MB |
+
+Opening the page and its pictures took 0.7 s of processor time more than
+opening it without. The header's ships, which every titled page has, cost
+more than all of the pictures: with them the page stood at 30% with no
+picture on it, and Points and Stream Deck were no lower.
+
+### Checked
+
+- `CockpitPageTests`: the question and that nothing is turned on before it is
+  answered, the switch both ways, every card and what a click sends, each
+  control's body, a refusal in the app's words, a starter that would replace a
+  layout, the two ways of having no windows here, one timer and its end, and
+  that every example has something to show.
+- `WidgetSetsTests`: every ready-made layout, and the big window broken apart
+  from eight places and shapes, on ten monitors (1366x768 to 3840x2160, at
+  100%, 125% and 150%, one upright): inside the work area, no two overlapping,
+  none under its smallest size. Gathered, one window over the same place.
+- `WidgetLayoutsTests`: who is asked and who keeps their window, going back and
+  forth with both arrangements changed on the way and through the file, the
+  1.4.85 name. `DisplayWidgetEndpointTests`: the new routes and the 409.
+- Rendered at 1700 and 900 wide, clicked through against the real server with
+  a stand-in for the shell that used the real layouts and arrangements: the
+  question, apart, one big, back, a starter, one that asks first, a tablet and
+  the bare server. That is what found the control texts drawn as boxes, by a
+  class name the stylesheet already had.
+
+### Unverified
+
+- **The desktop app itself has not been run with any of this**: Star Citizen
+  was running on the only PC for all of the work. The controller, the tray and
+  the balloon are built, and their arithmetic tested, but no window has been
+  broken apart, gathered or laid out by a starter on a real screen.
+- Whether *Over the game* keeps clear of the game's own HUD: it was placed by
+  leaving the middle free, not against the running game.
+- Sizing *Ship and shields* by hand, now that it stays square.
+- What `still=1` saves inside WebView2; it was measured in Chrome.

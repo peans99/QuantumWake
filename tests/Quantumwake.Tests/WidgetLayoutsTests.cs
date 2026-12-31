@@ -45,7 +45,8 @@ public class WidgetLayoutsTests
             """{ "ShowOverlay": false, "ShowDisplay": true, "DisplayOpacity": 75, "DisplaySeeThrough": true }""")!;
         var layouts = WidgetLayouts.Migrate(settings, new DisplayGeometry(3540, 474, 1000, 600), Desk);
 
-        Assert.Equal("Cockpit display", layouts.Current);
+        Assert.Equal("One big cockpit", layouts.Current);
+        Assert.True(layouts.IsOne);
         var window = Assert.Single(Assert.Single(layouts.Layouts).Windows);
         Assert.Equal(("full", true, 75, false, false), (window.Widget, window.SeeThrough, window.Opacity, window.Pinned, window.OnlyWhenActive));
         Assert.Equal((new PixelRect(3540, 474, 1000, 600), false), WidgetPlace.Resolve(window, Desk));
@@ -71,6 +72,89 @@ public class WidgetLayoutsTests
             Assert.Equal("", window.Monitor);
             Assert.Equal(new PixelRect(1080, 336, 1280, 720), WidgetPlace.Resolve(window, Desk).Rect);
         }
+    }
+
+    /// <summary>
+    /// Whether the pilot is asked how the Cockpit should open, or keeps the
+    /// window they have. Turning it on used to open the one big window
+    /// whoever it was.
+    /// </summary>
+    [Fact]
+    public void Only_a_pilot_who_never_had_the_display_is_asked_how_it_should_open()
+    {
+        var fresh = WidgetLayouts.First(new Settings { ShowOverlay = true }, null, Desk);
+        Assert.True(fresh.Fresh);
+        Assert.Empty(fresh.Worn.Windows);
+
+        foreach (var (settings, place) in new (Settings, DisplayGeometry?)[]
+                 {
+                     (new() { ShowDisplay = true }, null), (new(), new(10, 10, 800, 500)),
+                     (new() { DisplaySeeThrough = true }, null), (new() { DisplayOpacity = 60 }, null)
+                 })
+        {
+            var kept = WidgetLayouts.First(settings, place, Desk);
+            Assert.False(kept.Fresh);
+            Assert.Equal("full", Assert.Single(kept.Worn.Windows).Widget);
+        }
+    }
+
+    [Fact]
+    public void The_first_widget_of_a_new_pilot_is_a_layout_of_separate_widgets()
+    {
+        var first = WidgetLayouts.Untouched.With(Window("w1", "flight"));
+        Assert.False(first.Fresh);
+        Assert.False(first.IsOne);
+        Assert.Equal("Separate widgets", first.Current);
+
+        // Something made for them takes the empty one's place.
+        var put = WidgetLayouts.Untouched.Put("Flight deck", [Window("", "flight"), Window("", "alerts")])!;
+        Assert.Equal(["Flight deck"], put.Layouts.Select(l => l.Name));
+        Assert.Equal(["w1", "w2"], put.Worn.Windows.Select(w => w.Id));
+    }
+
+    [Fact]
+    public void One_big_cockpit_and_separate_widgets_each_stay_as_they_were_left()
+    {
+        var one = WidgetLayouts.First(new Settings { ShowDisplay = true }, new(100, 100, 900, 506), Desk);
+        Assert.Null(one.Back(false));
+        var apart = one.Put(one.Free(WidgetLayouts.SeparateName), [Window("", "head"), Window("", "map", 500)])!;
+        // Moved, one closed, one added: the pilot's own arrangement by now.
+        apart = apart.With(apart.Worn.Windows[1] with { X = 1700 }).Without(apart.Worn.Windows[0].Id).With(Window("w9", "suit", 40));
+
+        var back = apart.Back(true)!;
+        Assert.Equal(one.Worn.Windows, back.Worn.Windows);
+        var moved = back.With(back.Worn.Windows[0] with { X = 7 });
+        // Through the file: the choice outlives a restart.
+        var again = WidgetLayouts.Parse(moved.ToJson())!.Back(false)!;
+        Assert.Equal(apart.Worn.Windows, again.Worn.Windows);
+        Assert.Equal(7, again.Back(true)!.Worn.Windows[0].X);
+        Assert.Equal(2, again.Layouts.Length);
+    }
+
+    [Fact]
+    public void Going_back_finds_the_set_last_worn_of_that_kind_and_only_while_it_is_one()
+    {
+        var layouts = WidgetLayouts.First(new Settings { ShowDisplay = true }, null, Desk)
+            .Put("Mining", [Window("", "map")])!.Put("Fight", [Window("", "guns")])!;
+        var one = layouts.Back(true)!;
+        Assert.Equal("Fight", one.Back(false)!.Current);
+        Assert.Null(one.Delete("Fight")!.Back(false));
+        // The big window closed out of its layout leaves no big cockpit to go to.
+        var emptied = one.With(Window("w7", "suit")).Without(one.Worn.Windows[0].Id);
+        Assert.Null(emptied.Switch("Mining")!.Back(true));
+        Assert.Equal("One big cockpit 2", emptied.Free("One big cockpit"));
+    }
+
+    [Fact]
+    public void The_name_1_4_85_gave_the_big_window_is_brought_up_to_date_and_a_pilots_own_is_not()
+    {
+        WidgetLayouts Named(params WidgetWindow[] windows) => new("Cockpit display", [new("Cockpit display", windows), new("Mine", [Window("w5", "map")])]);
+        var renamed = Named(Window("w1", "full")).Renamed();
+        Assert.Equal("One big cockpit", renamed.Current);
+        Assert.Equal(["One big cockpit", "Mine"], renamed.Layouts.Select(l => l.Name));
+
+        var added = Named(Window("w1", "full"), Window("w2", "map"));
+        Assert.Same(added, added.Renamed());
     }
 
     [Fact]
@@ -176,13 +260,13 @@ public class WidgetLayoutsTests
     }
 
     [Fact]
-    public void Only_the_build_and_the_widget_make_a_window_over_again()
+    public void Only_what_is_in_the_build_or_the_address_makes_a_window_over_again()
     {
         var open = new[] { Window("w1", "head"), Window("w2", "head"), Window("w3", "head"), Window("w4", "head") };
         var changes = WidgetLayouts.Compare(open,
-            [open[0] with { SeeThrough = true }, open[1] with { Pinned = true }, open[2] with { Widget = "map" }, open[3]]);
+            [open[0] with { SeeThrough = true }, open[1] with { Pinned = true }, open[2] with { Widget = "map" }, open[3] with { Still = true }]);
 
-        Assert.Equal(["w1", "w3"], changes.Rebuild.Select(w => w.Id));
+        Assert.Equal(["w1", "w3", "w4"], changes.Rebuild.Select(w => w.Id));
         Assert.Equal(["w2"], changes.Change.Select(w => w.Id));
         Assert.Empty(changes.Open);
         Assert.Empty(changes.Close);
@@ -218,8 +302,8 @@ public class WidgetLayoutsTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
         var page = File.ReadAllText(Path.Combine(dir!.FullName, "web", "display-core.js"));
         var rows = System.Text.RegularExpressions.Regex.Matches(page,
-            @"\{ id: '(\w+)', name: '([^']+)', about: '[^\n]*?', w: (\d+), h: (\d+), minW: (\d+), minH: (\d+), aspect:");
-        Assert.Equal(DisplayWidgets.All.Select(w => $"{w.Id}|{w.Name}|{w.Width}|{w.Height}|{w.MinWidth}|{w.MinHeight}"),
-            rows.Select(m => string.Join("|", Enumerable.Range(1, 6).Select(i => m.Groups[i].Value))));
+            @"\{ id: '(\w+)', name: '([^']+)', about: '[^\n]*?', w: (\d+), h: (\d+), minW: (\d+), minH: (\d+), aspect: (null|[\d.]+),");
+        Assert.Equal(DisplayWidgets.All.Select(w => $"{w.Id}|{w.Name}|{w.Width}|{w.Height}|{w.MinWidth}|{w.MinHeight}|{w.Aspect?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"}"),
+            rows.Select(m => string.Join("|", Enumerable.Range(1, 7).Select(i => m.Groups[i].Value))));
     }
 }

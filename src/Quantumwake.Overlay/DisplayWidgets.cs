@@ -8,7 +8,8 @@ namespace Quantumwake.Overlay;
 /// window sized down to a sliver by a slipped mouse is one the pilot cannot
 /// find again.
 /// </param>
-internal sealed record DisplayWidget(string Id, string Name, int Width, int Height, int MinWidth, int MinHeight);
+/// <param name="Aspect">Width over height it is kept to while sized, for one drawn in a square; null for one that fits any shape.</param>
+internal sealed record DisplayWidget(string Id, string Name, int Width, int Height, int MinWidth, int MinHeight, double? Aspect = null);
 
 /// <summary>
 /// The cockpit display's widgets, as the shell knows them.
@@ -27,12 +28,12 @@ internal static class DisplayWidgets
     public static readonly DisplayWidget[] All =
     [
         // The size that window could always be dragged down to; somebody has it there.
-        new(Full, "Full cockpit", 1280, 720, 320, 180),
+        new(Full, "One big cockpit", 1280, 720, 320, 180),
         new("head", "Headline", 520, 120, 200, 60),
         new("contract", "Tracked contract", 420, 140, 200, 70),
         new("flight", "Flight", 300, 260, 110, 60),
         new("quantum", "Quantum travel", 420, 180, 200, 86),
-        new("picture", "Ship and shields", 360, 360, 140, 140),
+        new("picture", "Ship and shields", 360, 360, 140, 140, 1),
         new("protection", "Protection", 300, 260, 130, 60),
         new("body", "Vitals", 300, 260, 150, 60),
         new("suit", "Suit", 300, 100, 140, 50),

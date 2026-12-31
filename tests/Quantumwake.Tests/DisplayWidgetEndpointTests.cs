@@ -33,7 +33,10 @@ public class DisplayWidgetEndpointTests : IClassFixture<ServerUnderTest>, IDispo
         public DisplayWidgetsState State() => new(true, true, false, "Ctrl+Alt+W", "Desk",
             [new("head", "Headline", 520, 120, 260, 60)],
             [new("w1", "head", "Headline", "screen 2, top left", "side", 0, 0, 520, 120, false, 100, false, false, true, true, true, false)],
-            [new("Desk", true, 1)], [new("side", 2, 3440, 374, 1920, 1080, false, 1)]);
+            [new("Desk", true, 1)], [new("side", 2, 3440, 374, 1920, 1080, false, 1)])
+        {
+            Shape = "separate", Starters = [new("deck", "Flight deck", "One cluster.", "side", true, false, false, false, [new("head", 0, 0, 520, 120)])]
+        };
         public DisplayWidgetRefusal? Add(DisplayWidgetChange change) => Ask($"add {change}");
         public DisplayWidgetRefusal? Update(string id, DisplayWidgetChange change) => Ask($"update {id} {change}");
         public DisplayWidgetRefusal? Remove(string id) => Ask($"remove {id}");
@@ -41,6 +44,8 @@ public class DisplayWidgetEndpointTests : IClassFixture<ServerUnderTest>, IDispo
         public DisplayWidgetRefusal? SwitchLayout(string? name) => Ask($"switch {name}");
         public DisplayWidgetRefusal? SaveLayout(string? name) => Ask($"save {name}");
         public DisplayWidgetRefusal? DeleteLayout(string? name) => Ask($"delete {name}");
+        public DisplayWidgetRefusal? SetShape(string? shape) => Ask($"shape {shape}");
+        public DisplayWidgetRefusal? ApplyStarter(DisplayStarterBody starter) => Ask($"starter {starter}");
     }
 
     [Fact]
@@ -71,12 +76,21 @@ public class DisplayWidgetEndpointTests : IClassFixture<ServerUnderTest>, IDispo
         await _server.Posted("/api/display/window-layouts/switch", new { name = "Over the game" });
         await _server.Posted("/api/display/window-layouts/save", new { name = "Mining" });
         await _server.Posted("/api/display/window-layouts/delete", new { name = "Mining" });
+        var one = await _server.Posted("/api/display/shape", new { shape = "one" });
+        await _server.Posted("/api/display/window-layouts/starter", new { id = "deck", monitor = "side", replace = true });
+        await _server.Posted("/api/display/widgets/w1", new { still = true });
+
+        Assert.Equal("separate", one.GetProperty("shape").GetString());
+        Assert.False(one.GetProperty("fresh").GetBoolean());
+        Assert.Equal("showing", one.GetProperty("windows")[0].GetProperty("status").GetString());
+        Assert.Equal(520, one.GetProperty("starters")[0].GetProperty("pieces")[0].GetProperty("width").GetInt32());
 
         Assert.Equal(
         [
             $"add {new DisplayWidgetChange("head", true, 60, X: 12)}",
             $"update w1 {new DisplayWidgetChange(Pinned: true, OnlyWhenActive: true)}",
-            "remove w1", "hide True", "switch Over the game", "save Mining", "delete Mining"
+            "remove w1", "hide True", "switch Over the game", "save Mining", "delete Mining",
+            "shape one", $"starter {new DisplayStarterBody("deck", "side", true)}", $"update w1 {new DisplayWidgetChange(Still: true)}"
         ], shell.Asked);
     }
 
@@ -91,5 +105,11 @@ public class DisplayWidgetEndpointTests : IClassFixture<ServerUnderTest>, IDispo
 
         shell.Answer = new("That widget is not open.", Missing: true);
         Assert.Equal(HttpStatusCode.NotFound, (await _server.Post("/api/display/widgets/w9", new { pinned = true })).StatusCode);
+
+        // The pilot's own layout is not written over without a yes.
+        shell.Answer = new("You have a layout called Flight deck.", Taken: true);
+        var taken = await _server.Post("/api/display/window-layouts/starter", new { id = "deck" });
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+        Assert.Contains("\"taken\":true", await taken.Content.ReadAsStringAsync());
     }
 }

@@ -15,6 +15,9 @@ const qww = {
   step: null, posted: null,
   asked: { now: 0, telemetry: 0, live: 0 }, busy: {}, okAt: 0, opened: 0,
   layout: '', fit: null, fitKey: '', shrink: 1,
+  /* Drawn once from example readings (&example=1), for the Cockpit page's
+     pictures: nothing is asked for after that but the map's places. */
+  example: false,
   beat: null,
   map: null,
 };
@@ -50,6 +53,7 @@ function showRegions(id, line) {
 }
 
 function widgetFrame(now) {
+  if (qww.example) return exampleFrame(now);
   const { m, telemetry } = frameModel(now);
   const id = qww.id;
   const quantum = id === 'quantum' || id === 'map' ? QwMfd.instrument('quantum', telemetry, null, null, now) : null;
@@ -58,6 +62,13 @@ function widgetFrame(now) {
   const lost = qww.okAt ? now - qww.okAt > STREAM_SILENT_MS : now - qww.opened > STREAM_SILENT_MS;
   const says = QwDisplay.widgetSays(id, { m, state: qwd.state, reading: qwd.reading, readAt: qwd.readAt, live: qwd.live, quantum: jump, map, lost, now });
   return { m, telemetry, jump, map, says };
+}
+
+function exampleFrame(now) {
+  const ex = QwDisplay.widgetExample(qww.id, now);
+  qwd.state = ex.state;
+  const m = QwDisplay.model({ state: ex.state, telemetry: ex.reading, flight: ex.flight, look: 'still', now, live: ex.live, trail: ex.trail, gunNames: qwd.gunNames });
+  return { m, telemetry: null, jump: ex.jump, map: qww.id === 'map' ? mapFrame(ex.jump) : null, says: { kind: 'shown', line: null } };
 }
 
 /* How many things there are to place, for the arrangement (widgetBoxes). */
@@ -104,7 +115,7 @@ function renderWidget() {
   // After the drawing: drawHead shows the contract whenever one is tracked,
   // and the headline's window is not the place for it.
   showRegions(id, says.line);
-  if (id === 'guns' && !says.line) askGunNames(QwMfd.weaponNamesWanted(telemetry));
+  if (id === 'guns' && !says.line && !qww.example) askGunNames(QwMfd.weaponNamesWanted(telemetry));
   keepInside();
 }
 
@@ -397,8 +408,13 @@ async function bootWidget(id) {
   makeWidgetNodes();
   $d('settings-open').hidden = true;
   if (id === 'map') await loadScript('map-scene.js');
+  qww.example = url.get('example') === '1';
   renderWidget();
   window.addEventListener('resize', () => { renderWidget(); refit3d(); });
+  if (qww.example) {
+    if (id === 'map') loadMapData().then(renderWidget);
+    return;
+  }
   document.addEventListener('visibilitychange', watchHidden);
   askWidget();
   if (document.hidden) watchHidden();

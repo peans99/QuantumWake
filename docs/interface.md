@@ -878,18 +878,30 @@ which show in each situation.
   choose between (a "minimal" or a "combat" look), rather than modules
   within this one; choosing where a module sits; the cards on foot.
 
-## The cockpit display as widgets
+## The Cockpit
 
 "I would want them to be small widget once can have on a second screen
 either transparent or not but we should be able to spawn multiple small
-windows" (Nicolas, 2026-12-31). The desktop app opens each widget in a small
-window of its own and keeps the set as a named layout; what was built, the
-tray, the endpoints and what it costs are in docs/plan-display.md, *Widgets in
-windows of their own*. What a pilot meets:
+windows", and then "the cockpit should be the widget and should be breakable in
+different one or just one big one" (Nicolas, 2026-12-31). **The Cockpit** is the
+ship's own readings in windows of the desktop app: one big window, or a small
+one for each. **The Overlay** is the other thing beside the game, the
+dashboard's cards and pages in a panel. What was built, the endpoints and what
+it costs are in docs/plan-display.md, *Widgets in windows of their own* and *The
+Cockpit page*. What a pilot meets:
 
-- **Tray → Cockpit widgets**: add, change, close, layouts, pin all.
-- **Ctrl+Alt+W** hides every widget and brings them back, beside Ctrl+Alt+O,
-  C, F and the arrows for the overlay and Ctrl+Alt+M for MFD setup.
+- **Cockpit**, beside Now in the navigation. *Separate widgets* or *One big
+  cockpit* on top, two pictures and one click; the windows drawn on the
+  pilot's own monitors, with the controls of the one picked; every widget as a
+  picture of itself, one click to open; the pilot's layouts and four
+  ready-made ones.
+- **The first time**, the page asks which of the two it should be, and nothing
+  opens until it is answered. Someone who had the one window keeps it.
+- **Tray → Show the Cockpit**, and **Tray → Cockpit**: open the page, one big
+  or separate, add, change, close, layouts, pin all. Its words for a window
+  that is not on the screen are the page's: *waiting*, *put away*, *closed*.
+- **Ctrl+Alt+W** hides every window of it and brings them back, beside
+  Ctrl+Alt+O, C, F and the arrows for the Overlay and Ctrl+Alt+M for MFD setup.
 - **Ctrl+Alt+O** pins the overlay and takes it back; it does not show or hide
   it, which is the tray's and Settings' to do. Pinned, clicks reach the game,
   the game shows through a little and there is no scrollbar. The pin, the
@@ -901,5 +913,5 @@ windows of their own*. What a pilot meets:
   scrolled meanwhile.
 - **The mouse on an unpinned widget** brings up its handle: a strip to drag,
   with solid or see-through, pin and close, and a grip to size it.
-- **One display and nothing added** is the display as it was, but that a pin
-  now survives a restart and really lets clicks through.
+- **Settings → Overlay** keeps a switch for it and the way to the page.
+- **A pin** survives a restart and lets clicks through.

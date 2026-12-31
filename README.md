@@ -451,8 +451,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.86
+### 1.4.87
 
+- **The Cockpit has its own page, beside Now.** Every widget is there as a picture of itself: click one and it opens. Until now the widgets could only be reached from the tray.
+- **One big cockpit, or separate widgets.** The first thing on the page, and the first thing asked when you turn the Cockpit on: one click breaks the big window apart where it stands, or gathers the widgets into one. Each way keeps its own arrangement, so you can go back and forth.
+- **Your windows drawn on your own monitors.** Pick one there and set it: solid or see-through, pinned, opacity, only when it has something to show, which screen. *Unpin all, to move them* is the button to look for when a pinned widget cannot be grabbed.
+- **Four ready-made layouts:** Flight deck, Navigation, Over the game (small, see-through, pinned, each showing only when it has something to say) and Second screen. A ready-made layout never replaces one of yours without asking.
+- **The ship can stand still,** which saves about a quarter of a processor core while you fly; it opens that way in the ready-made layouts. The *Ship and shields* widget also stays square when you size it.
+- **Not yet run in the desktop app.** The page was clicked through in a browser against a stand-in for the app's windows, and the geometry is tested on ten monitor sizes; real windows opening from the page have not been seen.
 - **Fixed: a pinned overlay lets clicks through to the game,** and the game shows through it a little, as was always intended. Pinned, it took the clicks and was fully opaque. The MFD frames let clicks through as well.
 - **The overlay stays pinned** when you hide it and bring it back, and after a restart. A strip comes back as a strip, where you left it; it used to come back as the full window in the default corner.
 - **After a lock or a landing the overlay goes back to where it was scrolled,** unless you scrolled it yourself. Pinned, it no longer shows a scrollbar it cannot use.

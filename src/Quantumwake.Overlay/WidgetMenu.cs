@@ -4,7 +4,7 @@ using Quantumwake.Server;
 namespace Quantumwake.Overlay;
 
 /// <summary>
-/// The tray's part for the cockpit display's widgets.
+/// The tray's part for the Cockpit: one big window, or separate widgets.
 /// </summary>
 /// <remarks>
 /// Made afresh each time the menu opens, from the same state the dashboard is
@@ -22,6 +22,9 @@ internal sealed class WidgetMenu
     public event Action<bool>? ShowAsked;
     public event Action<bool>? PinAllAsked;
 
+    /// <summary>The dashboard's Cockpit page, where all of this is with pictures.</summary>
+    public event Action? PageAsked;
+
     /// <summary>Asks the pilot for a name, given one to start from. Null for never mind.</summary>
     public Func<string, string?> AskName { get; set; } = _ => null;
 
@@ -31,34 +34,31 @@ internal sealed class WidgetMenu
     public WidgetMenu(IDisplayWidgets widgets) => _widgets = widgets;
 
     /// <summary>
-    /// The display's items for the tray menu. With one window they are the
-    /// ones it always had, acting on that window; with several those would
-    /// not say which they mean, and each window has its own under
-    /// "Cockpit widgets".
+    /// Two items: the switch, and everything else under one name. The pin, the
+    /// opacity and see-through of a cockpit of one window stood beside the
+    /// switch until there could be several, and then could not say which they
+    /// meant; every window has its own under "Open now".
     /// </summary>
     public ToolStripItem[] Items()
     {
         var state = _widgets.State();
-        var show = Tick(DesktopText.T("Show cockpit display"), state.Visible, on => ShowAsked?.Invoke(on));
-        if (state.Windows is not [var only])
-            return [show, Menu(DesktopText.T("Cockpit widgets"), Widgets(state))];
-        var pin = Tick(DesktopText.T("Pin cockpit display (clicks reach the game)"), only.Pinned && state.Visible, on => PinAllAsked?.Invoke(on));
-        pin.Enabled = state.Visible;
         return
         [
-            show, pin,
-            Opacity(only, DesktopText.T("Cockpit display opacity when pinned")),
-            Tick(DesktopText.T("See-through cockpit display (the game shows behind it)"), only.SeeThrough,
-                on => Ask(w => w.Update(only.Id, new(SeeThrough: on)))),
-            Menu(DesktopText.T("Cockpit widgets"), Widgets(state))
+            Tick(DesktopText.T("Show the Cockpit"), state.Visible, on => ShowAsked?.Invoke(on)),
+            Menu(DesktopText.T("Cockpit"), Widgets(state))
         ];
     }
 
     private IEnumerable<ToolStripItem> Widgets(DisplayWidgetsState state)
     {
-        yield return Menu(DesktopText.T("Add widget"), state.Widgets.Select(w =>
+        yield return Item(DesktopText.T("Open the Cockpit page"), () => PageAsked?.Invoke());
+        yield return new ToolStripSeparator();
+        yield return Choice(DesktopText.T("One big cockpit"), state.Shape == "one", () => Ask(w => w.SetShape("one")));
+        yield return Choice(DesktopText.T("Separate widgets"), state.Shape == "separate", () => Ask(w => w.SetShape("separate")));
+        yield return new ToolStripSeparator();
+        yield return Menu(DesktopText.T("Add widget"), state.Widgets.Where(w => w.Id != DisplayWidgets.Full).Select(w =>
             Item(DesktopText.T(w.Name), () => Ask(s => s.Add(new(w.Id))))));
-        yield return Menu(DesktopText.T("Open widgets ({count})", ("count", state.Windows.Count)), state.Windows.Select(One));
+        yield return Menu(DesktopText.T("Open now ({count})", ("count", state.Windows.Count)), state.Windows.Select(One));
         yield return Menu(DesktopText.T("Layouts"), Layouts(state));
         yield return new ToolStripSeparator();
         var pinnedAll = state.Windows.All(w => w.Pinned);
@@ -73,11 +73,11 @@ internal sealed class WidgetMenu
     private ToolStripMenuItem One(DisplayWidgetWindow window)
     {
         // Why it is not where the pilot is looking for it, when it is not.
-        var place = window switch
+        var place = window.Status switch
         {
-            { Open: false } => DesktopText.T("closed"),
-            { Showing: false, OnlyWhenActive: true, Active: false } => DesktopText.T("{place}, waiting", ("place", window.Place)),
-            _ => window.Place
+            "showing" => window.Place,
+            "closed" => DesktopText.T("closed"),
+            var status => $"{window.Place}, {DesktopText.T(status)}"
         };
         return Menu($"{DesktopText.T(window.Name)} · {place}",
         [
@@ -87,6 +87,8 @@ internal sealed class WidgetMenu
             new ToolStripSeparator(),
             Tick(DesktopText.T("Pinned (clicks reach the game)"), window.Pinned, on => Ask(w => w.Update(window.Id, new(Pinned: on)))),
             Tick(DesktopText.T("Only when it has something to show"), window.OnlyWhenActive, on => Ask(w => w.Update(window.Id, new(OnlyWhenActive: on)))),
+            .. window.Widget is DisplayWidgets.Full or "picture"
+                ? new ToolStripItem[] { Tick(DesktopText.T("Still (only the readings move)"), window.Still, on => Ask(w => w.Update(window.Id, new(Still: on)))) } : [],
             new ToolStripSeparator(),
             Item(DesktopText.T("Close"), () => Ask(w => w.Remove(window.Id)))
         ]);
