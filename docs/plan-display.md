@@ -462,3 +462,128 @@ built (docs/interface.md).
   it, and the tray says what is missing and links to it, once a run for
   every window. A renderer that dies is reloaded once; one that dies again
   within a minute closes the window.
+
+## Stage 7 (1.4.84): one module, one small window
+
+Nicolas, 2026-12-31: "the cockpit need improvement I think we should think of
+adding 3d map quantum travel I also wish it could be transparent I would want
+them to be small widget one can have on a second screen either transparent or
+not but we should be able to spawn multiple small windows". So the display
+becomes a set of widgets. This section is the page; the windows that hold them
+are the desktop app's.
+
+- **Address**: `/display.html?widget=<id>` draws one module filling its window
+  and nothing else: no settings, no stream, no other module. No `widget`, or
+  `widget=full`, is the display of the sections above. `widget=index`, and any
+  name nobody knows, is a list of them with links. `&clear=1` is see-through as
+  before, `&still=1` stops the motion, `&key=<window>` keeps the map's view per
+  window.
+- **Widgets** are the modules of stage 6 plus `full` and `map`, in
+  `QwDisplay.WIDGETS` with their opening and least sizes. The desktop app
+  copies that table, so a number changed in one is changed in the other.
+- **Where the code is**: `display-widget.js`, beside `display.js`. A module is
+  drawn by the function the whole display draws it with. Only the quantum
+  widget and the map have drawings of their own: the whole display's quantum
+  module is three lines under the speed.
+
+**Fitting.** `QwDisplay.widgetFit` holds what each needs in the display's unit
+for at most two arrangements, side by side and stacked, and wears the one that
+comes out larger. The warning lights are slots of one size, so a second lamp
+does not resize the first. Anything that spills all the same makes the unit
+smaller until the window changes.
+
+**Anything to say?** The window may be hidden while a widget has nothing on
+it. `QwDisplay.widgetSays` answers for each, `widgetStep` turns the answers
+into up or not, and the page posts `{type:'qw-widget', widget, active}` to
+WebView2 when it changes.
+
+| Widget | Up while |
+| --- | --- |
+| full | always, as it was |
+| head | the game is not closed |
+| contract | the game says one is tracked |
+| flight, protection, gauges, picture | in a ship (gauges and picture on foot too) |
+| quantum | lining up, travelling, 8 s after a jump, cooling down; not a drive that is ready or off |
+| body | on foot |
+| suit | on foot with a verdict on the air outside |
+| alerts | a lamp is lit |
+| target | a lock is read |
+| guns, power | in a ship that sends them |
+| map | a system is known, from the game or the logs |
+
+A closed game takes all but `full` down at once. Telemetry that is off or not
+coming, a screen reader that is off, the menu and a lost link are *said* first,
+in one line, for 20 s (`EXPLAIN_MS`), and then the window may go. Only a widget
+that was up says it, or a page just opened: otherwise every loading screen
+would bring all of them up to say the same thing. The page does not know
+whether it is pinned, so keeping an unpinned window up is the app's part.
+
+A window the app has hidden must go on listening or it could never come back.
+Its own timers slow to one a minute, so while hidden, and only with an app to
+tell, the beat comes from a worker once a second, and nothing is drawn. Hidden
+in a browser it asks for nothing.
+
+**No event stream.** A browser keeps six connections to one address for all
+its windows together, so six open streams would leave a seventh window waiting
+for ever, and the other six windows' requests with it. A widget asks
+`/api/now`, `/api/telemetry` and `/api/live` at the rates in
+`QwDisplay.FEEDS`, and only those it draws. The whole display, the MFD frames
+and the overlay still hold a stream each.
+
+**See-through.** The ground is gone and what is drawn carries its own: a flat
+plate (76%) behind the group, a hard outline on the letters, no blur, and the
+dim colours lifted, since they were picked against black. The ship stands on a
+disc. The map's plate is its whole window, being hairlines from edge to edge.
+
+**The map** is the Map page's 3D one (`map3d.js`), with the system, where you
+are and the jump as it happens. In open space the marker is LAST KNOWN PLACE;
+in a jump the ship on the line is you and the marker goes. A place with no
+name, or not on the map, draws no line and the words say so. What to draw comes
+from `web/map-scene.js`, lifted out of `app.js`, which still has its own copy:
+`CockpitWidgetTests` holds the two equal until `app.js` calls it. It looks a
+name up in the star map as well as the atlas, so a jump to a gateway has a line
+here that the Map page does not draw. The pilot's own turn or zoom is kept per
+window; a jump frames itself and then gives that view back. It draws on change
+only, at 30 frames a second while a view moves, with no turning by itself.
+
+**Cost**, headless Chrome on this machine's graphics card, the mock streaming,
+30 s, CPU of all of Chrome's processes together:
+
+| Page | CPU, 30 s | Share of a core |
+| --- | --- | --- |
+| Whole display, 1280x720, flying | 7.7 s | 26% |
+| Picture, flying | 7.4 s | 25% |
+| Picture, flying, `still=1` | 0.3 s | 1% |
+| Flight, flying | 0.5 s | 2% |
+| Flight, nothing changing | 0.3 s | 1% |
+| Quantum, in a jump | 0.4 s | 1.5% |
+| Map, at a station | 0.3 s | 1% |
+| Map, in a jump | 0.7 s | 2% |
+| Six widgets (flight, protection, gauges, lights, headline, guns), flying | 1.9 s | 6% |
+
+The picture's motion is nearly the whole cost, of the display as of the
+widget. It is the same CSS motion as before, and was not measured until now.
+The map loads three.js (about 700 kB); no other widget does, nor the ship
+viewer, unless the picture is set to 3D.
+
+Checked:
+
+- `CockpitWidgetTests`: each widget with only its module, the unknown name, up
+  or not across a ship, a fight, on foot, a jump, no telemetry and a closed
+  game, the 20 s, the fit at five shapes, the quantum card, and the map's
+  marker and line.
+- Rendered against the bench: every widget at its opening size, at half, as a
+  900x90 strip and a 160x480 sliver, and see-through over a striped bright
+  picture and over black; the map at a station, in open space, lining up, in a
+  jump, with no destination named and arrived. The lock was a stubbed answer:
+  the bench has no screen to read.
+- The whole display before and after at five sizes in a ship, a fight and on
+  foot: the same picture, but for one size whose rasterising varied from load
+  to load in the old page as well, with every box in the same place.
+- Hidden and shown again with a stand-in for WebView2: a jump beginning while
+  hidden was reported, and drawn once shown.
+
+Unverified: everything against the running game; inside a real WebView2 window,
+hidden by the app for longer than a few seconds; the look over the game itself;
+the map on a system other than Stanton; the pips and a gun list longer than
+four.

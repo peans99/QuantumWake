@@ -481,6 +481,194 @@ window.QwDisplay = (() => {
     return { state: sample, reading, flight, live, trail };
   }
 
+  /* ---------- widgets: one module, one small window (1.4.84) ----------
+     "I would want them to be small widget one can have on a second screen
+     either transparent or not but we should be able to spawn multiple small
+     windows" (Nicolas, 2026-12-31). /display.html?widget=<id> draws one module
+     filling its window; the desktop app opens as many as the pilot wants.
+
+     Sizes are CSS pixels at 100% scale: what a new window opens at, and the
+     least it may be made. The desktop app keeps a copy of this table in C#, so
+     it stays a plain literal: a changed number here is a changed number there. */
+  const WIDGETS = [
+    { id: 'full', name: 'Whole display', about: 'Every module in one window, laid out by its shape.', w: 1280, h: 720, minW: 320, minH: 180, aspect: null, footing: 'both' },
+    { id: 'head', name: 'Headline', about: 'What you are doing and where, the law there, and the session clock.', w: 520, h: 120, minW: 200, minH: 60, aspect: null, footing: 'both' },
+    { id: 'contract', name: 'Tracked contract', about: 'The contract the game says you are tracking, its next step and time left.', w: 420, h: 140, minW: 200, minH: 70, aspect: null, footing: 'both' },
+    { id: 'flight', name: 'Flight', about: 'Speed with the modes and gear under it; radar altitude and climb near the ground.', w: 300, h: 260, minW: 110, minH: 60, aspect: null, footing: 'ship' },
+    { id: 'quantum', name: 'Quantum travel', about: 'The jump from where it began to where it goes: distance, time to go, the drive and its fuel.', w: 420, h: 180, minW: 200, minH: 86, aspect: null, footing: 'ship' },
+    { id: 'picture', name: 'Ship picture', about: 'The hull from above with an arc for each shield face; on foot, you inside a ring for your health.', w: 360, h: 360, minW: 140, minH: 140, aspect: 1, footing: 'both' },
+    { id: 'protection', name: 'Protection', about: 'Shields and each face, the hull, decoys and noise.', w: 300, h: 260, minW: 130, minH: 60, aspect: null, footing: 'ship' },
+    { id: 'body', name: 'Vitals', about: 'Health, heart rate and body temperature; oxygen, the air outside and radiation.', w: 300, h: 260, minW: 150, minH: 60, aspect: null, footing: 'foot' },
+    { id: 'suit', name: 'Suit', about: 'Whether your suit is fine for the temperature outside.', w: 300, h: 100, minW: 140, minH: 50, aspect: null, footing: 'foot' },
+    { id: 'gauges', name: 'Gauges', about: 'Boost, hydrogen, quantum fuel (guns ready in a fight) and the G dial; on foot, food and water.', w: 520, h: 160, minW: 120, minH: 80, aspect: null, footing: 'both' },
+    { id: 'alerts', name: 'Warning lights', about: 'Lit lamps only, most serious first.', w: 360, h: 104, minW: 130, minH: 44, aspect: null, footing: 'both' },
+    { id: 'target', name: 'Target', about: 'The ship you have locked, read off the screen: who, how far, closing or opening, and how hurt it looks.', w: 320, h: 220, minW: 160, minH: 80, aspect: null, footing: 'ship' },
+    { id: 'guns', name: 'Guns', about: 'Each gun by name, ready, held or off, and how many are ready.', w: 300, h: 190, minW: 150, minH: 80, aspect: null, footing: 'ship' },
+    { id: 'power', name: 'Power', about: 'Which systems are switched on, and the pips when the power screen is read.', w: 300, h: 220, minW: 150, minH: 80, aspect: null, footing: 'ship' },
+    { id: 'map', name: '3D map', about: 'The system at true scale, where you are on it, and a jump as it happens.', w: 480, h: 480, minW: 220, minH: 200, aspect: null, footing: 'both' },
+  ];
+  const widgetNamed = id => WIDGETS.find(w => w.id === id) || null;
+
+  /* What each widget asks the app for, and how often in ms: a window beside
+     the game asks for no more than it draws. By plain requests, never the
+     event stream: a browser keeps six connections to one address for all its
+     windows together, so six open streams would leave a seventh window, and
+     every request of the other six, waiting for ever. */
+  const FEEDS = {
+    head: { now: 1000 }, contract: { now: 1000, telemetry: 3000 },
+    flight: { telemetry: 500, now: 3000 }, quantum: { telemetry: 500, now: 3000 },
+    picture: { telemetry: 500, now: 3000, live: 1500 }, protection: { telemetry: 500, now: 3000 },
+    body: { telemetry: 1000, now: 3000 }, suit: { telemetry: 1000, now: 1000 },
+    gauges: { telemetry: 500, now: 3000, live: 1500 }, alerts: { telemetry: 500, now: 3000 },
+    target: { live: 1000, telemetry: 1000, now: 3000 }, guns: { telemetry: 500, now: 3000 },
+    power: { telemetry: 1000, now: 3000, live: 3000 }, map: { now: 1000, telemetry: 500 },
+  };
+  /* How often to ask for one of them now. A source that is off, or a game
+     that is closed, is asked only to notice it coming back; the map asks for
+     the telemetry quickly only while there is a jump to move. */
+  function feedEvery(id, feed, { reading = null, live = null, closed = false, jumping = false } = {}) {
+    const every = FEEDS[id]?.[feed] || 0;
+    if (!every) return 0;
+    if (feed === 'now') return closed ? Math.max(every, 3000) : every;
+    if (closed) return 5000;
+    if (feed === 'telemetry') return reading && !reading.enabled ? 5000 : id === 'map' && !jumping ? 2000 : every;
+    return live && !live.enabled ? 12000 : every;
+  }
+
+  /* ---------- does it have anything to say ----------
+     The window behind a widget may be hidden while there is nothing on it, so
+     each answers one question, in one sentence when the answer is no:
+
+     - `shown`: there is something to draw;
+     - `nothing`: the source is fine and there is nothing on it - no lock, no
+       lamp, no contract, the drive idle, on foot for a ship's widget;
+     - `closed`: the game is closed;
+     - anything in TROUBLE: a source this widget needs is not arriving. That
+       one is never silent: see widgetStep.
+
+     The quantum drive has nothing to report when it is off or ready with no
+     jump in hand; lining up, travelling, the eight seconds after a jump
+     (QT_ARRIVED_SHOW) and cooling down are all something. */
+  const TROUBLE = new Set(['connecting', 'link', 'telemetry', 'out', 'screen']);
+  function widgetSays(id, { m, state = null, reading, readAt = null, live, quantum = null, map = null, lost = false, now = Date.now() } = {}) {
+    const no = (kind, line) => ({ kind, line });
+    const feeds = FEEDS[id];
+    if (!feeds || !m) return no('nothing', say('There is no widget by this name.'));
+    if (lost) return no('link', say('No link to Quantum Wake · reconnecting'));
+    if (!state && (feeds.now <= 1000 || reading === undefined)) return no('connecting', say('Connecting to Quantum Wake…'));
+    if (QwMfd.gameClosed(state)) return no('closed', say('The game is closed.'));
+    const shown = { kind: 'shown', line: null };
+    if (id === 'head') return shown;
+    const out = QwMfd.gameOut(state);
+    if (out) return no('out', out === 'menu' ? say('In the main menu.') : say('The game is loading.'));
+    if (id === 'map') return map ? shown : no('nothing', say('No place named yet, so there is no system to draw.'));
+    // From here on everything is the stream's.
+    if (reading === undefined) return no('connecting', say('Connecting to Quantum Wake…'));
+    const health = QwMfd.feedHealth('telemetry', reading, readAt, now);
+    if (reading?.available === false) return no('telemetry', say('This build has no game telemetry.'));
+    if (reading && !reading.enabled) return no('telemetry', say('Game telemetry is off. Settings turns it on.'));
+    // The contract is asked for less often than a frame stays fresh, so its
+    // own age is the server's word in the state, not this page's clock.
+    if (health !== 'live' && !(id === 'contract' && reading?.link === 'streaming')) return no('telemetry', health === 'stale' ? say('Game telemetry has stopped. Waiting for a frame.') : say('Waiting for the game’s telemetry.'));
+    if (id === 'contract') return m.contract ? shown : no('nothing', say('No contract tracked.'));
+    if (m.mode === 'none') return no('nothing', say('Not in a ship, and no vitals in the frame.'));
+    const footing = widgetNamed(id).footing;
+    if (footing === 'ship' && m.mode !== 'ship') return no('nothing', say('Not in a ship.'));
+    if (footing === 'foot' && m.mode !== 'foot') return no('nothing', say('In a ship. This one is for on foot.'));
+    if (id === 'quantum') return quantum && (quantum.phase !== 'idle' || quantum.drive === say('COOLDOWN')) ? shown
+      : no('nothing', quantum ? null : say('This ship sends no quantum drive.'));
+    if (id === 'alerts') return m.alerts.lit.length ? shown : no('nothing', null);
+    if (id === 'suit') return m.suit ? shown : no('nothing', say('No reading of the air outside.'));
+    if (id === 'guns') return m.guns?.guns?.length ? shown : no('nothing', say('No guns in the frame.'));
+    if (id === 'power') return m.power?.sent ? shown : no('nothing', say('This ship sends no power switches.'));
+    if (id === 'target') {
+      if (!live) return no('screen', say('Waiting for the screen reader.'));
+      if (!live.enabled) return no('screen', say('The lock is read off the game’s screen, which is off: Log → Read from the game.'));
+      return m.target?.state === 'locked' ? shown : no('nothing', say('Nothing locked.'));
+    }
+    return shown;
+  }
+
+  /* Whether the window should be up, from one answer to the next. A widget
+     that is showing, or a page just opened, says what is wrong for
+     EXPLAIN_MS before it lets the window go: a pilot whose telemetry is
+     switched off would otherwise see nothing at all and no reason. One that
+     was already hidden stays hidden, or every loading screen would bring all
+     of them up to say the same line. */
+  const EXPLAIN_MS = 20000;
+  function widgetStep(prev, says, now = Date.now()) {
+    if (!TROUBLE.has(says.kind)) return { kind: says.kind, active: says.kind === 'shown', since: null };
+    // Connecting is the page starting, not the trouble: the clock runs from
+    // the first answer. One kind of trouble turning into another carries on.
+    const going = prev && TROUBLE.has(prev.kind) && !(prev.kind === 'connecting' && says.kind !== 'connecting');
+    const since = going ? prev.since : !prev || prev.active ? now : null;
+    return { kind: says.kind, active: since !== null && now - since < EXPLAIN_MS, since };
+  }
+
+  /* ---------- fitting a widget to its window ----------
+     A widget is drawn in the display's one unit, --u, against the box it
+     needs in that unit, and the unit is the largest that fits: so nothing is
+     clipped at any size and one side is always filled. Each has at most two
+     arrangements, side by side (`row`) and stacked (`column`), and wears the
+     one that comes out larger. `parts` is what there is to place - how many
+     readings, guns or gauges - because a ship in space has one figure where
+     one near the ground has three. */
+  const box = (layout, w, h, extra) => ({ layout, w, h, ...extra });
+  function widgetBoxes(id, parts = 1) {
+    const n = Math.max(1, parts);
+    switch (id) {
+      case 'head': return [box('row', 62, 16), box('column', 34, 24)];
+      case 'contract': return [box('row', 54, 17), box('column', 34, 23)];
+      case 'flight': return n > 1 ? [box('column', 26, 35), box('row', 74, 16.5)] : [box('column', 25, 16)];
+      case 'quantum': return [box('row', 60, 25.5), box('column', 33, 38)];
+      case 'picture': return [box('column', 50, 50)];
+      case 'protection': return [box('column', 34, 31), box('row', 80, 14)];
+      case 'body': return [box('column', 46, 12 + 10.2 * (Math.ceil(n / 2) - 1) + 3), box('row', 22 * n, 14)];
+      case 'suit': return [box('row', 44, 11), box('column', 25, 15)];
+      case 'gauges': return [box('row', 16.5 * n + 1, 18), box('column', 34, 17.5 * Math.ceil(n / 2) + 1)];
+      // Slots, not lamps: a lamp lighting must not resize the ones already lit.
+      case 'alerts': return [[1, 4], [1, 5], [1, 6], [2, 2], [2, 3], [3, 2], [4, 1], [5, 1], [6, 1]].map(([cols, rows]) => box(cols > rows ? 'row' : 'column', 23.5 * cols + 1, 6.4 * rows + 1.2, { cols, rows }));
+      case 'target': return [box('column', 38, 25), box('row', 72, 14.5)];
+      case 'guns': return [box('column', 36, 7.5 + 3.3 * n), box('row', 74, 7.5 + 3.3 * Math.ceil(n / 2))];
+      case 'power': return n > 1 ? [box('column', 38, 36), box('row', 78, 24)] : [box('column', 38, 24), box('row', 78, 13)];
+      default: return [box('column', 46, 46)];
+    }
+  }
+  function widgetFit(id, width, height, parts) {
+    const w = Math.max(1, Number(width) || 1), h = Math.max(1, Number(height) || 1);
+    return widgetBoxes(id, parts).map(b => ({ ...b, u: Math.min(w / b.w, h / b.h) }))
+      .reduce((best, b) => (b.u > best.u ? b : best));
+  }
+
+  /* ---------- the quantum widget ----------
+     The MFD's QUANTUM page (QwMfd.instrument('quantum'), 1.4.65) as words and
+     shares, with the tank from the flight model. The page decides what a
+     jump is; this only says it. A start the game never named is open space,
+     a destination it never named is said to be unnamed, and quantum fuel is
+     null where the ship sends none. */
+  function quantumCard(q, fly = null) {
+    if (!q || q.kind !== 'quantum') return null;
+    const idle = q.phase === 'idle';
+    const open = system => (system ? say('Open space · {system}', { system }) : say('Open space'));
+    const leg = idle ? q.last : q;
+    const out = {
+      phase: q.phase, idle, drive: q.drive,
+      from: leg ? leg.from || open(idle ? null : q.system) : null,
+      to: leg ? leg.to || say('Not named') : null,
+      toNamed: !!leg?.to,
+      progress: q.progress, left: q.left, total: q.total,
+      bars: q.phase === 'aligning' ? [{ name: say('Spool'), p: q.spool }, { name: say('Calibration'), p: q.calibration }] : null,
+      fuel: fly?.quantumFuel || null, big: null, small: null, tone: '',
+    };
+    if (q.phase === 'travelling') { out.big = q.eta || '—'; out.small = q.eta ? say('to go') : say('ETA not sent'); out.tone = 'clock'; }
+    else if (q.phase === 'aligning') { out.big = say('ALIGNING'); out.small = say('Hold on the destination'); }
+    else if (q.phase === 'arrived') { out.big = say('ARRIVED'); out.small = q.took ? say('Jump took {t}', { t: q.took }) : null; out.tone = 'ok'; }
+    else if (q.phase === 'stopped') { out.big = say('STOPPED SHORT'); out.small = q.took ? say('Out of quantum after {t}', { t: q.took }) : null; out.tone = 'warn'; }
+    else { out.big = q.drive; out.small = q.last ? say('No jump in progress') : say('No jump yet this session'); out.tone = q.drive === say('READY') ? 'lit' : 'dim'; }
+    return out;
+  }
+
   return { shape, STRIP_FROM, SQUARE_BELOW, SMALL_BELOW, TALL_BELOW, telemetryNow, sessionClock, shipWords, headline, contract, endsIn, suitLine, motionInput, model, DOING,
-    SITUATIONS, MODULES, DEFAULTS, SQUEEZE, modulesFor, situationOf, selection, isDefault, grid, targetCard, powerCard, example };
+    SITUATIONS, MODULES, DEFAULTS, SQUEEZE, modulesFor, situationOf, selection, isDefault, grid, targetCard, powerCard, example,
+    WIDGETS, FEEDS, EXPLAIN_MS, widgetNamed, feedEvery, widgetSays, widgetStep, widgetBoxes, widgetFit, quantumCard };
 })();

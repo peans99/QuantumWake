@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.83
+### 1.4.84
 
+- **New quantum travel widget.** Where the jump began, where it goes, how far is left with a bar, and the time to go in large figures; outside a jump, the drive's state and its fuel.
+- **New 3D map widget.** The system at true scale, where you are on it, and the ship moving along the line during a jump. In open space the marker says it is your last known place. It draws only when something changes.
+- **Any module of the cockpit display can fill a small page of its own,** at whatever shape it is given: `display.html?widget=index` lists them, in a browser or on a tablet too. The whole display as it was is one of them, unchanged.
+- **See-through widgets keep a dark plate behind the figures,** so they read over a bright sky as well as over space. No blur.
 - **Telemetry is the first thing offered, marked recommended.** At first start and at the top of Settings, with what it gives said as it is on 5.0: where you are and whose law holds there, your quantum destination and arrival time, the ship with its fuel, shields, hull and warning lights, and your balance to the aUEC. It is still off until you turn it on.
 - **When there are no readings, Now says why.** Off, on but the game not set to send, the game running but silent, a refused passphrase: each has its own line, and where a button can fix it, *Set it up* does, saying that it adds two lines to Star Citizen's user.cfg. *Don't show this* puts the line away until the telemetry switch is next moved.
 - **Everything the game's telemetry says is on Now.** Open *All readings* under the panel for lights, doors, each gun by name, your body in the seat and this session. Flight → Telemetry is gone, and old links to it open Now. The *Current status* and *Instruments* cards are gone too: a layout that had either finds All readings open in their place.

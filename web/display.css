@@ -474,3 +474,183 @@ body.setting-below #display { transform: scale(var(--k, 1)); transform-origin: 5
 #settings .set-save { display: flex; gap: 6px; margin: 12px 0 6px; }
 #settings .set-save input { flex: 1; }
 #model3d.loading { visibility: hidden; }
+
+/* ---------- a widget: one module, one small window (1.4.84) ----------
+   The unit is set by the page for the window and the arrangement
+   (QwDisplay.widgetFit), so nothing here is in pixels but the outline. The
+   small print is larger against the figures than on the whole display: a
+   widget is a few hundred pixels wide, and a label at a quarter of its figure
+   would be nine of them. */
+#display[data-shape="widget"] { display: flex; align-items: center; justify-content: center; padding: calc(var(--u) * 1.2); gap: calc(var(--u) * 2); overflow: hidden;
+  background: radial-gradient(ellipse 70% 65% at 50% 48%, #0a1820 0%, rgba(10, 24, 32, 0) 75%), var(--void); }
+#display[data-shape="widget"] #message { max-width: 100%; padding: 0; border: 0; background: none; font-size: calc(var(--u) * 2.1); line-height: 1.3; }
+#display[data-shape="widget"] .reading .label, #display[data-shape="widget"] .gauge-cell .label { font-size: calc(var(--u) * 1.9); letter-spacing: .1em; }
+#display[data-shape="widget"] .reading .value small { font-size: calc(var(--u) * 2.5); }
+#display[data-shape="widget"] .reading .note { font-size: calc(var(--u) * 1.8); letter-spacing: .06em; white-space: normal; }
+#display[data-shape="widget"] .column { flex: none; max-width: 100%; justify-content: center; align-items: flex-start; text-align: left; gap: calc(var(--u) * 1.6); }
+#display[data-shape="widget"] #left .reading .value { justify-content: flex-start; }
+#display[data-shape="widget"][data-layout="row"] .column { flex-direction: row; align-items: flex-start; gap: calc(var(--u) * 4); }
+/* Headline and contract: the words take the width there is and the unit the height. */
+#display[data-shape="widget"] #head { flex: 1 1 auto; max-width: 100%; }
+#display[data-shape="widget"] #headline { flex: 1 1 auto; }
+#display[data-shape="widget"] .kicker { font-size: calc(var(--u) * 1.8); letter-spacing: .1em; }
+#display[data-shape="widget"] #headline .kicker { flex-wrap: wrap; gap: 0 calc(var(--u) * 1.6); }
+#display[data-shape="widget"] #headline .kicker span { white-space: nowrap; }
+#display[data-shape="widget"] #doing { font-size: calc(var(--u) * 3.5); }
+#display[data-shape="widget"] #maker { font-size: calc(var(--u) * 1.8); }
+#display[data-shape="widget"] #where { font-size: calc(var(--u) * 2); }
+#display[data-shape="widget"][data-layout="column"] #doing, #display[data-shape="widget"][data-layout="column"] #where { white-space: normal; }
+#display[data-shape="widget"] #contract { flex: 1 1 auto; }
+#display[data-shape="widget"] #contract .kicker { display: block; font-size: calc(var(--u) * 1.8); }
+#display[data-shape="widget"] #contract .title { font-size: calc(var(--u) * 2.9); line-height: 1.15; }
+#display[data-shape="widget"] #contract .next { font-size: calc(var(--u) * 2); }
+#display[data-shape="widget"] #contract .progress { font-size: calc(var(--u) * 1.8); }
+#display[data-shape="widget"] #contract .left { font-size: calc(var(--u) * 2.4); }
+/* Two lines of a long title in a narrow window, never three. */
+#display[data-shape="widget"][data-layout="column"] #contract .title, #display[data-shape="widget"][data-layout="column"] #contract .next { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Protection stacked: each face beside the level rather than under it. */
+#display[data-shape="widget"][data-widget="protection"] .reading.lead:has(.faces) { display: grid; grid-template-columns: auto auto; column-gap: calc(var(--u) * 3.4); }
+#display[data-shape="widget"][data-widget="protection"] .reading.lead .label { grid-column: 1 / -1; }
+#display[data-shape="widget"] .faces { align-self: center; margin-top: 0; font-size: calc(var(--u) * 2.9); gap: calc(var(--u) * .3) calc(var(--u) * 1.8); }
+#display[data-shape="widget"] .count small { font-size: calc(var(--u) * 2); }
+#display[data-shape="widget"] .count b { font-size: calc(var(--u) * 4); }
+/* The vitals: two columns side by side, or everything in one row. */
+#display[data-shape="widget"][data-widget="body"][data-layout="column"]:not([data-says="nothing"]) { display: grid; grid-template-columns: auto auto; justify-content: space-evenly; align-content: center; align-items: start; }
+#display[data-widget="body"] .column { grid-area: auto; }
+#display[data-shape="widget"] .reading.suit .value b { font-size: calc(var(--u) * 3.6); }
+#display[data-shape="widget"][data-widget="suit"][data-layout="column"] .reading.suit .value { white-space: normal; }
+/* The gauges, all in a row or two across. */
+#display[data-shape="widget"] #gauges { gap: calc(var(--u) * .8) calc(var(--u) * 1); }
+#display[data-shape="widget"][data-layout="column"] #gauges { display: grid; grid-template-columns: repeat(2, auto); }
+#display[data-shape="widget"] .gauge-cell { width: calc(var(--u) * 15.5); }
+#display[data-shape="widget"] .gauge-cell svg { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
+#display[data-shape="widget"] .gauge-cell .label { font-size: calc(var(--u) * 1.65); letter-spacing: .04em; }
+/* The lamps in slots of one size, so a second one lighting moves nothing. */
+#display[data-shape="widget"] #alerts { display: grid; grid-template-columns: repeat(var(--cols, 2), calc(var(--u) * 22.3)); grid-auto-rows: calc(var(--u) * 5.2); gap: calc(var(--u) * 1.2); justify-content: center; align-content: center; }
+#display[data-shape="widget"] .alert { min-width: 0; padding: 0 calc(var(--u) * .6); font-size: calc(var(--u) * 2.3); letter-spacing: .08em; }
+#display[data-shape="widget"] .alert.flash.warning { box-shadow: inset 0 0 0 calc(var(--u) * .3) #c93226, inset 0 0 0 calc(var(--u) * .45) #ffd2cc; }
+#display[data-shape="widget"] .alert.flash.caution { box-shadow: inset 0 0 0 calc(var(--u) * .3) rgba(8, 24, 32, .6), inset 0 0 0 calc(var(--u) * .45) var(--amber); }
+#display[data-shape="widget"] #alerts .quiet { grid-column: 1 / -1; justify-self: center; font-size: calc(var(--u) * 1.9); letter-spacing: .08em; text-align: center; }
+#display[data-shape="widget"] #ship-cell { container-type: normal; width: calc(var(--u) * 45); height: calc(var(--u) * 45); }
+#display[data-shape="widget"] #ship { width: 100%; height: 100%; }
+#display[data-shape="widget"] #ship-top { font-size: calc(var(--u) * 1.9); }
+/* The small cards have the window to themselves: the figures grow into it. */
+#display[data-shape="widget"] #extra { flex: 1 1 auto; max-width: calc(var(--u) * 60); width: 100%; }
+#display[data-shape="widget"][data-layout="row"] #extra { max-width: none; }
+#display[data-shape="widget"] .card .kicker { font-size: calc(var(--u) * 1.9); }
+#display[data-shape="widget"] .card .name { font-size: calc(var(--u) * 2.7); padding-right: calc(var(--u) * 9); }
+#display[data-shape="widget"] .card .hull-pic { width: calc(var(--u) * 8.5); height: calc(var(--u) * 8.5); }
+#display[data-shape="widget"] .card .big b { font-size: calc(var(--u) * 5.6); }
+#display[data-shape="widget"] .card .big small { font-size: calc(var(--u) * 2.4); }
+#display[data-shape="widget"] .card .closure, #display[data-shape="widget"] .card .line, #display[data-shape="widget"] .card .sig { font-size: calc(var(--u) * 1.9); }
+#display[data-shape="widget"] .gun-list { font-size: calc(var(--u) * 2.1); gap: calc(var(--u) * .5); }
+#display[data-shape="widget"][data-layout="row"] .gun-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(var(--u) * 3); }
+#display[data-shape="widget"] .card .sys { font-size: calc(var(--u) * 1.9); letter-spacing: .04em; }
+#display[data-shape="widget"] .card .systems { gap: calc(var(--u) * .8); }
+#display[data-shape="widget"] .pip-col small { font-size: calc(var(--u) * 1.5); }
+#display[data-shape="widget"][data-widget="target"][data-layout="row"] .card { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: calc(var(--u) * 3); align-items: center; padding-right: calc(var(--u) * 11); }
+#display[data-shape="widget"][data-widget="target"][data-layout="row"] .card .name { padding-right: 0; }
+
+/* Quantum travel: the time to go is the largest thing in the window. */
+#widget-quantum { flex: 1 1 auto; width: 100%; max-width: calc(var(--u) * 170); min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1.5); }
+.q-ends { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--u) * 1.4); min-width: 0; }
+.q-end { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; }
+.q-end.to { text-align: right; align-items: flex-end; }
+.q-end .label, .q-ready .label, .q-fuel .label { font-size: calc(var(--u) * 1.8); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.q-end.to .label { color: var(--glow); }
+.q-end b { max-width: 100%; font-size: calc(var(--u) * 2.7); font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A name the game never sent is a sentence of ours, and looks like one. */
+.q-end b.unnamed { font-style: italic; font-weight: 400; color: var(--muted); }
+.q-arrow { flex: none; font-style: normal; font-size: calc(var(--u) * 2.4); line-height: 1.3; color: var(--dim); }
+.q-way { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); }
+.q-bar { position: relative; flex: 1 1 auto; height: calc(var(--u) * .9); border-radius: 9px; background: #1a3340; }
+.q-bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--glow); }
+.q-bar.trip { margin: calc(var(--u) * .7) calc(var(--u) * 1.6) calc(var(--u) * .5) 0; }
+/* The far end, waiting: a ring until the ship is on it. */
+.q-bar.trip::after { content: ''; position: absolute; right: calc(var(--u) * -1.5); top: 50%; width: calc(var(--u) * 2); height: calc(var(--u) * 2); transform: translateY(-50%); border: calc(var(--u) * .35) solid var(--hot); border-radius: 50%; background: var(--void); }
+.q-bar .craft { position: absolute; z-index: 1; top: 50%; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.4); transform: translate(-50%, -50%); background: var(--hot); clip-path: polygon(0 0, 100% 50%, 0 100%, 26% 50%); }
+.q-figures { display: flex; align-items: baseline; gap: calc(var(--u) * 1); font-size: calc(var(--u) * 2); color: var(--muted); white-space: nowrap; }
+.q-figures:empty { display: none; }
+.q-figures b { font-size: calc(var(--u) * 2.5); font-weight: 600; color: var(--ink); }
+.q-share { margin-left: auto; }
+.q-ready { display: grid; grid-template-columns: calc(var(--u) * 15) minmax(0, 1fr) calc(var(--u) * 7); align-items: center; gap: calc(var(--u) * 1); }
+.q-ready b { font-size: calc(var(--u) * 2.5); font-weight: 600; text-align: right; }
+.q-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--u) * 3); }
+.q-clock { display: flex; align-items: baseline; gap: calc(var(--u) * 1.2); white-space: nowrap; min-width: 0; }
+.q-clock b { font-size: calc(var(--u) * 4.2); font-weight: 600; line-height: 1; letter-spacing: .02em; color: var(--hot); }
+.q-clock.clock b { font-size: calc(var(--u) * 9); }
+/* A word is not a clock: its sentence goes under it, clear of the fuel. */
+.q-clock:not(.clock) { flex-direction: column; align-items: flex-start; gap: calc(var(--u) * .5); }
+[data-phase="idle"] .q-clock b { font-size: calc(var(--u) * 6.4); }
+.q-clock.ok b { color: var(--green); }
+.q-clock.warn b { color: var(--amber); }
+.q-clock.dim b { color: var(--muted); }
+.q-clock small { font-size: calc(var(--u) * 2); color: var(--muted); }
+.q-fuel { flex: 0 1 calc(var(--u) * 20); min-width: calc(var(--u) * 13); display: flex; flex-direction: column; gap: calc(var(--u) * .5); }
+.q-fuel .label { display: flex; justify-content: space-between; gap: calc(var(--u) * 1); white-space: nowrap; letter-spacing: .04em; }
+.q-fuel .label b { color: var(--ink); }
+.q-fuel .q-bar { flex: none; }
+.q-fuel.warn .label b { color: var(--amber); }
+.q-fuel.warn .fill { background: var(--amber); }
+[data-layout="column"] #widget-quantum { gap: calc(var(--u) * 2.2); }
+[data-layout="column"] .q-ends { flex-direction: column; align-items: stretch; gap: calc(var(--u) * .8); }
+[data-layout="column"] .q-end.to { text-align: left; align-items: flex-start; }
+[data-layout="column"] .q-arrow { display: none; }
+[data-layout="column"] .q-foot { flex-direction: column; align-items: stretch; gap: calc(var(--u) * 1.6); }
+[data-layout="column"] .q-clock { flex-wrap: wrap; row-gap: calc(var(--u) * .4); }
+[data-layout="column"] .q-fuel { flex: none; }
+
+/* The map takes the whole window, under a line or three of words. */
+#display[data-widget="map"] { padding: 0; }
+#widget-map { position: absolute; inset: 0; display: flex; flex-direction: column; }
+#map-stage { position: relative; flex: 1 1 0; min-height: 0; --display: var(--face); }
+#map-stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+#map-stage .map3d-over { pointer-events: none; }
+#map-card { flex: none; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1.5); padding: max(4px, calc(var(--u) * .7)) max(8px, calc(var(--u) * 1.4)); background: rgba(4, 7, 12, .8); border-bottom: 1px solid var(--line); }
+.map-words { min-width: 0; display: flex; flex-direction: column; }
+.map-words > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-words .label { font-size: max(9px, calc(var(--u) * 1.2)); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--glow); }
+.map-words b { font-size: max(12px, calc(var(--u) * 1.9)); font-weight: 600; }
+.map-words em { font-style: normal; font-size: max(10px, calc(var(--u) * 1.3)); color: var(--muted); }
+.map-clock { flex: none; font-size: max(17px, calc(var(--u) * 3.6)); font-weight: 600; line-height: 1; color: var(--hot); }
+#map-problem { position: absolute; left: 50%; top: 55%; width: 80%; transform: translate(-50%, -50%); margin: 0; text-align: center; font-size: max(12px, calc(var(--u) * 1.6)); color: var(--muted); }
+
+/* See-through, a widget: the window's edges are the game's, and what is drawn
+   carries its own backing. A flat plate behind the group and a hard outline
+   on the letters, no blur: over a white station and over space the same
+   figure has to read. The dim colours are lifted, since they were chosen
+   against black and the plate is lighter than that. */
+html.clear.widget { --muted: #c3d5de; --dim: #a9bfca; --line: #3b5a68; --plate: rgba(4, 7, 12, .76); }
+html.clear.widget #display { background: none;
+  text-shadow: 1px 0 #04070c, -1px 0 #04070c, 0 1px #04070c, 0 -1px #04070c, 1px 1px #04070c, -1px -1px #04070c, 1px -1px #04070c, -1px 1px #04070c; }
+html.clear.widget #display:not([data-widget="picture"], [data-widget="map"], [data-widget="body"], [data-widget="alerts"]) > :is(#head, .column, #gauges, #extra, #widget-quantum),
+html.clear.widget #display[data-widget="alerts"] .quiet, html.clear.widget #display[data-widget] #message { position: relative; isolation: isolate; overflow: visible; }
+html.clear.widget #display:not([data-widget="picture"], [data-widget="map"], [data-widget="body"], [data-widget="alerts"]) > :is(#head, .column, #gauges, #extra, #widget-quantum)::before,
+html.clear.widget #display[data-widget="alerts"] .quiet::before, html.clear.widget #message::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--u) * -.9); border-radius: calc(var(--u) * 1.4); background: var(--plate); }
+/* The vitals are two groups on one plate. */
+html.clear.widget #display[data-widget="body"] { background: var(--plate); border-radius: calc(var(--u) * 1.4); }
+/* Fading to 40% over a bright sky lost the one lamp that matters most. */
+html.clear.widget .alert.flash:not(.pop) { animation-name: qwd-flash-clear; }
+@keyframes qwd-flash-clear { 50% { opacity: .75; } }
+html.clear.widget .alert.caution, html.clear.widget .alert.more.warning { background: rgba(8, 16, 22, .86); }
+html.clear.widget .card, html.clear.widget #contract { background: none; }
+/* The rose and the ring stand on a disc of the same shade. */
+html.clear.widget #ship::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--plate); }
+html.clear.widget .faces .disc { fill: none; }
+html.clear.widget #ship-cell .instruments text { paint-order: stroke; stroke: #04070c; stroke-width: 3px; }
+html.clear.widget .instruments text { paint-order: stroke; stroke: #04070c; stroke-width: 2.5px; }
+html.clear.widget #compass .lubber { paint-order: stroke; stroke: #04070c; stroke-width: 3px; }
+/* A map is hairlines and small names from edge to edge, so its plate is the window. */
+html.clear.widget #map-stage { background: rgba(4, 7, 12, .74); }
+
+/* The list of widgets, for a browser. */
+html.widget-index, html.widget-index body { height: auto; overflow: auto; }
+.index { max-width: 760px; margin: 0 auto; padding: 28px 20px 48px; font-size: 15px; line-height: 1.45; }
+.index h1 { margin: 0 0 6px; font-size: 24px; }
+.index p { margin: 0 0 18px; color: var(--muted); }
+.index p.warn { color: var(--amber); }
+.index ul { list-style: none; margin: 0; padding: 0; }
+.index li { display: grid; grid-template-columns: 170px 1fr auto; gap: 4px 16px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
+.index a { color: var(--hot); font-weight: 600; }
+.index small { color: var(--dim); white-space: nowrap; }
+@media (max-width: 560px) { .index li { grid-template-columns: 1fr; } }

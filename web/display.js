@@ -443,9 +443,11 @@ function drawShip(m) {
    outlined, a flashing one framed twice. A lamp that lights pops in; the
    ones already lit stay where they are, so nothing jumps under the eye. */
 const ALERT_SLOTS = { wide: 6, strip: 4, square: 4, tall: 4 };
+// A widget has the slots its window was measured for (QwDisplay.widgetFit).
+const alertSlots = () => (qwd.shape === 'widget' ? (qww.fit?.cols || 1) * (qww.fit?.rows || 4) : ALERT_SLOTS[qwd.shape] || 6);
 function drawAlerts(m) {
   const box = $d('alerts');
-  const slots = ALERT_SLOTS[qwd.shape] || 6;
+  const slots = alertSlots();
   const lit = m.alerts.lit;
   const shown = lit.length > slots ? lit.slice(0, slots - 1) : lit;
   const rest = lit.slice(shown.length);
@@ -806,7 +808,12 @@ async function pollLive() {
   const every = qwd.live && !qwd.live.enabled ? 12000 : 1500;
   if (Date.now() - liveAt < every - 250) return;
   liveBusy = true; liveAt = Date.now();
-  try { qwd.live = await getJson('/api/live', 4000); } catch { qwd.live = null; } finally { liveBusy = false; }
+  let live = null;
+  try { live = await getJson('/api/live', 4000); } catch { /* no reader, no lock */ } finally { liveBusy = false; }
+  takeLive(live);
+}
+function takeLive(live) {
+  qwd.live = live;
   // The lock's last ranges, for closing or opening (QwMfd.closure): kept
   // for the lock that is up, and let go when it goes.
   const km = qwd.live?.enabled ? qwd.live?.status?.combat?.target?.rangeKm : null;
@@ -1137,6 +1144,11 @@ function wireSettings() {
 }
 
 function bootDisplay() {
+  // One module in a window of its own (1.4.84, display-widget.js).
+  const widget = widgetAsked();
+  if (widget) { bootWidget(widget); return; }
+  // The whole display stays up whatever the game is doing, as it always has.
+  tellHost('full', true);
   loadSettings();
   loadLayoutChoice();
   wireSettings();

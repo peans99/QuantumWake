@@ -286,8 +286,12 @@ function sky() {
 /**
  * Puts the 3D map in an element and returns what drives it. Throws when the
  * browser gives no WebGL, and the page stays on the flat map.
+ *
+ * `fps` holds the moving moments - a flight, a drag settling - to that many
+ * frames a second, for the cockpit display's map widget beside the game. A
+ * still map draws nothing either way.
  */
-export function mount(host, on) {
+export function mount(host, on, { fps = 0 } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   const over = document.createElement('canvas');
   over.className = 'map3d-over';
@@ -325,6 +329,7 @@ export function mount(host, on) {
   let height = 0;
   let focalPixels = 0;
   let gone = false;
+  let drawnAt = 0;
 
   const draw = () => { if (!frameId && !gone) frameId = requestAnimationFrame(render); };
 
@@ -434,6 +439,8 @@ export function mount(host, on) {
   function render(now) {
     frameId = 0;
     if (gone) return;
+    if (fps && now - drawnAt < 1000 / fps - 2) { draw(); return; }
+    drawnAt = now;
     // A page switched away from has no size; the next draw comes with its return.
     if (host.clientWidth !== width || host.clientHeight !== height) resize();
     if (!width || !height || !scene) return;
@@ -1036,6 +1043,20 @@ export function mount(host, on) {
     },
     home(overhead = false) { if (scene) fly(homeStand(), overhead ? { x: 0, y: -0.18, z: 0.984 } : HOME); },
     zoom(s) { if (scene) { flight = null; zoom(s); } },
+    /** Where the eye stands, in plain numbers, so a window can come back to the view its pilot left. */
+    view: () => (scene ? { system: scene.system, focus: { ...focus }, distance: camera.position.length() * UNIT,
+      way: (({ x, y, z }) => ({ x, y, z }))(camera.position.clone().normalize()) } : null),
+    /** Puts the eye back there at once, on the same system's map only. */
+    stand(view) {
+      const way = view?.way;
+      if (!scene || view?.system !== scene.system || !(view.distance > 0) || ![way?.x, way?.y, way?.z, view.focus?.x, view.focus?.y, view.focus?.z].every(Number.isFinite)) return false;
+      flight = null;
+      focus = { x: view.focus.x, y: view.focus.y, z: view.focus.z };
+      camera.position.set(way.x, way.y, way.z).setLength(view.distance / UNIT);
+      controls.target.set(0, 0, 0);
+      draw();
+      return true;
+    },
     /** For the page's own checks: where things landed, and how far out the eye is. */
     where: (id) => { const p = placed.find((m) => m.id === id || m.name === id); return p ? project(p) : null; },
     state: () => ({ focus, distance: camera.position.length() * UNIT, drawn: hits.length, flying: !!flight }),
