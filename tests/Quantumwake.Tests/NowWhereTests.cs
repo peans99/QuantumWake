@@ -53,8 +53,66 @@ public sealed class NowWhereTests : IDisposable
         var where = Where(AtTressler, LogAt("RR_P3_L1"))!;
 
         Assert.Equal((NowWhere.FromGame, "Port Tressler", "Stanton System", null), (where.Source, where.Place, where.System, where.Confidence));
-        Assert.Equal(["Stanton System", "Stanton", "microTech", "Port Tressler"], where.Chain);
-        Assert.Equal(["microTech", "Stanton"], where.Within);
+        Assert.Equal(["Stanton System", "microTech", "Port Tressler"], where.Chain);
+        Assert.Equal(["microTech", "Stanton System"], where.Within);
+        Assert.Equal((NowWhere.AtPlace, null), (where.Kind, where.LastKnown));
+    }
+
+    private static TelemetryFrame Named(params string[] names) =>
+        F([("actor.state.locomotion", "SEATED"), .. names.Select((n, i) => ($"actor.state.location.hierarchy[{i}].display_name", (object)n))]);
+
+    /// <summary>Open space, as the stream says it: the system alone, or with its star. The log's station is offered as the last one, not as the place.</summary>
+    [Theory]
+    [InlineData("Nyx System")]
+    [InlineData("Stanton System", "Stanton")]
+    [InlineData("Stanton")]
+    public void The_system_alone_is_open_space_and_is_said_once(params string[] names)
+    {
+        var log = LogAt("RR_P3_L1");
+        var where = Where(Named(names), log)!;
+
+        Assert.Equal((NowWhere.FromGame, NowWhere.InSpace, "Open space", names[0]), (where.Source, where.Kind, where.Place, where.System));
+        Assert.Equal([names[0], "Open space"], where.Chain);
+        Assert.Equal([names[0]], where.Within);
+        Assert.Equal((log.Current!.DisplayName, null), (where.LastKnown, where.Confidence));
+        Assert.Null(Where(Named(names), PlayerLocation.Unknown)!.LastKnown);
+    }
+
+    [Theory]
+    [InlineData("microTech", "Stanton System", "Stanton", "microTech")]
+    [InlineData("Daymar", "Stanton System", "Stanton", "Crusader", "Daymar")]
+    [InlineData("Nyx I", "Nyx System", "Nyx", "Nyx I")]
+    public void A_planet_with_nothing_named_on_it_is_a_body_with_the_last_place_beside_it(string body, params string[] names)
+    {
+        var where = Where(Named(names), LogAt("RR_P3_L1"))!;
+
+        Assert.Equal((NowWhere.AtBody, body), (where.Kind, where.Place));
+        Assert.Equal(names[0], where.Within[^1]);
+        Assert.NotNull(where.LastKnown);
+    }
+
+    /// <summary>As deep as a planet, and not one: it is a place, and needs no last one.</summary>
+    [Theory]
+    [InlineData("Nyx System", "Nyx", "Stanton Gateway")]
+    [InlineData("Stanton", "Port Tressler")]
+    [InlineData("Port Tressler")]
+    public void A_station_at_the_star_or_without_its_system_is_a_place(params string[] names)
+    {
+        var where = Where(Named(names), LogAt("RR_P3_L1"))!;
+
+        Assert.Equal((NowWhere.AtPlace, names[^1], null), (where.Kind, where.Place, where.LastKnown));
+        Assert.Equal(where.Chain.Count, where.Chain.Distinct().Count());
+        Assert.DoesNotContain("Nyx", where.Chain);
+    }
+
+    /// <summary>The deck's Location key says it as Now does, and no page's rule parts from it.</summary>
+    [Fact]
+    public void The_deck_key_says_open_space_with_the_system_under_it()
+    {
+        LiveFace Key(params string[] names) => new StreamDeckLive().Faces(Named(names), T0)["location"];
+
+        Assert.Equal(("Open space", "Nyx System"), (Key("Nyx System").Text, Key("Nyx System").Sub));
+        Assert.Equal(("Port Tressler", null), (Key("Stanton System", "Stanton", "microTech", "Port Tressler").Text, Key("Stanton System", "Stanton", "microTech", "Port Tressler").Sub));
     }
 
     [Fact]
@@ -174,6 +232,19 @@ public sealed class NowWhereTests : IDisposable
             Assert.Equal(said, face.Level is not null);
             Assert.Equal(level < .1f ? "critical" : level < .2f ? "low" : null, face.Level);
         }
+    }
+
+    /// <summary>Boost turns at one figure on the live key, the command key and (OneAnswerTests) the MFD.</summary>
+    [Theory]
+    [InlineData(.35f, false)]
+    [InlineData(.21f, false)]
+    [InlineData(.19f, true)]
+    public void The_decks_two_boost_keys_turn_together(float reserve, bool low)
+    {
+        var frame = F(("vehicle.state.name", "Clipper"), ("vehicle.state.flight.instruments.boost.reserves", reserve));
+
+        Assert.Equal(low, new StreamDeckLive().Faces(frame, T0)["boost"].Level is not null);
+        Assert.Equal(low, StreamDeckState.Values(frame)["vehicle_driver/v_boost"].Warn);
     }
 
     private static async Task Until(Func<bool> done)

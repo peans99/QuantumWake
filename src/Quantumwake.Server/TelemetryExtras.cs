@@ -220,8 +220,9 @@ public sealed class TelemetryQuantumLeg
         // Held through the jump: the hierarchy shrinks to the system in flight.
         if (travelling) return;
         var system = names[0].EndsWith(" System", StringComparison.Ordinal) ? names[0][..^" System".Length] : names[0];
-        // System and star only: open space.
-        var place = names.Count > 2 ? names[^1] : null;
+        // System and star only: open space, by the page's own rule.
+        var (kind, chain) = NowWhere.Read(names);
+        var place = kind == NowWhere.InSpace ? null : chain[^1];
         // A jump that came with no destination is named by where it ended,
         // if the location says so soon after: later, the pilot has moved on.
         if (_leg is { EndedAt: { } ended, To: null, Arrived: true } && now - ended <= NamedWithin && place is not null && place != _leg.From)

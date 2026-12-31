@@ -483,8 +483,7 @@ the log and the frame was made late and many times, and the copies disagreed.
   display, the map's marker and the MFD's LOCATION rows all show it. The
   log's own `location` fields stay beside it: the briefing, the trade advice
   and the flight plan need the log's place id. In open space the game names
-  only the system, so the place is then "Stanton System", not the station
-  just left.
+  only the system (below).
 - **Closed, menu, loading or playing** is `gameState` (`GameStateNow`). A
   fresh frame proves the game runs, whatever the process check and the log
   say, and its game block beats the log's gamerules. With no frame it is the
@@ -493,8 +492,36 @@ the log and the frame was made late and many times, and the copies disagreed.
   the copies equal. Hydrogen and quantum fuel are low under 20% on the MFD,
   the display, Now, the deck and in the callouts (the deck had 25%).
   Hydrogen also has a *watch* level, 50%, where the strip starts naming it.
+  Since 1.4.76 boost is there too, low under 20% (the deck's live key had 40%
+  with no reason written down, above the 33.6% that ordinary flying reached
+  on 2026-11-29), and so are shields and hull, 50%, red under half of that.
 
 Checked by tests and against the mock, not in a live game.
+
+**Open space is a place of its own (1.4.76).** Out of any place's reach the
+hierarchy holds only the system ("Nyx System", seen in a jump on 2026-12-29)
+or the system and its star ("Stanton System > Stanton"). 1.4.74 showed that
+name as the system and again as the place. `NowWhere.Read` now says it once,
+for every page, the deck's Location key and the quantum leg:
+
+| The game names | `kind` | `place` | `chain` |
+| --- | --- | --- | --- |
+| the system, or the system and its star | `space` | Open space | Stanton System, Open space |
+| a planet or moon and nothing on it | `body` | microTech | Stanton System, microTech |
+| anything further in | `place` | Port Tressler | Stanton System, microTech, Port Tressler |
+
+- The star is dropped from the chain, since it carries the system's name.
+- A planet and a station at the star sit equally deep and the stream sends no
+  type, so planets and moons are known by name. One the app does not know
+  reads as a place. No recording has shown a hierarchy ending at a planet; it
+  is handled in case one does, and says "at", since the names do not tell
+  orbit from ground.
+- For the first two, `lastKnown` is the log's last named place. Now, its
+  status card, the display and the MFD's LOCATION SOURCE row show it as "last
+  known Lorville, game log". The map keeps its marker there, labelled LAST
+  KNOWN PLACE instead of YOU ARE HERE.
+- In a jump the place is still open space; the destination has its own line,
+  and leads on the top line, the strip and the MFD's Nav page.
 
 **Asked once at start (1.2.94).** The start question that offers screen
 reading and voice offers telemetry too, off unless ticked, with "Add the line
@@ -718,7 +745,7 @@ The strip line (`Attention`) is kept short on purpose:
 | HIT, MISL | lit at any level | always |
 | any other light except PROX and THR | MAJOR | always |
 | decoys and noise left | while HIT or MISL is lit | — |
-| hydrogen | below 0.50 | below 0.25 |
+| hydrogen | below 0.50 | below 0.20, where it is low (0.25 until 1.4.76) |
 | health | below 0.75 | below 0.375 |
 | oxygen | below 0.50 | below 0.25 |
 | hydration, nutrition | below 0.30 | below 0.15 |

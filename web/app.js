@@ -1440,6 +1440,7 @@ function nowFocus(state, briefing = pilotBriefing) {
   else if (differing) focus = { title: tx('Screenshot differs from the logs'), detail: differing, view: 'log', action: tx('Log'), urgency: 'attention' };
   else if (nextStop) focus = { title: tx('Next stop'), detail: nextStop.place || briefing.tripTitle || tx('Tracked flight plan'), view: 'map', action: tx('Map'), urgency: 'ready', placeId: nextStop.placeId, place: nextStop.place };
   else if (state?.contracts?.length) focus = { ...contractFocus(state.contracts), urgency: 'ready' };
+  else if (state?.where?.kind === 'space') focus = { title: tx('In open space'), detail: [state.where.system, QwMfd.lastKnownText(state.where)].filter(Boolean).join(' · '), view: 'map', action: tx('Map'), urgency: 'quiet', placeId: herePlaceId(state), place: state.where.lastKnown };
   else if (state?.where) focus = { title: tx('At location'), detail: state.where.place, view: 'map', action: tx('Map'), urgency: 'quiet', placeId: herePlaceId(state), place: state.where.place };
   return focus;
 }
@@ -1491,7 +1492,7 @@ function overlayStripLines(state, briefing, live, event, cash, head = null) {
       : state.travelling ? `${tx('In quantum')} → ${state.travellingTo || tx('Destination not identified')}`
         : told ? told.headline
         : state.where?.place || (QwMfd.gamePlaying(state) ? tx('Location unknown') : tx('In menus'));
-  const ship = told ? (place && !told.headline.includes(place) ? place : '')
+  const ship = told ? (place && !told.headline.toLowerCase().includes(place.toLowerCase()) ? place : '')
     : QwMfd.gamePlaying(state) && state.ship ? state.ship : '';
 
   // Travelling and "At location" are line one already; the strip does not say them twice.
@@ -1591,6 +1592,8 @@ function renderFlightTelemetry(state) {
   location.textContent = state.travelling
     ? (state.travellingTo || tx('In quantum'))
     : state.where?.place || tx('No current fix');
+  // One line in the top bar has no room for where the pilot was.
+  location.title = state.travelling ? '' : QwMfd.lastKnownText(state.where) || '';
   ship.textContent = state.ship || '—';
   // Said where it came from (1.2.76): the seat the game reports, or the log's
   // last ship retrieved, which is not always the one being flown.
@@ -1660,11 +1663,11 @@ function renderNow(state) {
   const phase = gamePhaseWords(state);
   const where = state.where;
   $('#now-location').textContent = where?.place || (phase?.out ? phase.where : closed || QwMfd.gamePlaying(state) ? tx('Unknown') : tx('In menus'));
-  $('#now-location-sub').textContent = (where?.within || []).join(' · ');
+  $('#now-location-sub').textContent = [...(where?.within || []), QwMfd.lastKnownText(where)].filter(Boolean).join(' · ');
 
   // The map follows the live feed, so the marker moves as the player does -
   // and shows the jump while it is happening, not only where it ended.
-  setHere(herePlaceId(state));
+  setHere(herePlaceId(state), Boolean(state.where?.kind && state.where.kind !== 'place') && !toldPlace(state));
   setTravel(state.travelling ? state.travellingToId : null);
   tripArrived(state.locationId);
 
@@ -34411,7 +34414,7 @@ function updateHereControl() {
   const here = currentMapLocation();
   control.disabled = !here;
   control.classList.toggle('located', !!here);
-  label.textContent = here ? tx('You · {place}', { place: here.name }) : tx('Location unknown');
+  label.textContent = !here ? tx('Location unknown') : hereIsLast ? tx('Last · {place}', { place: here.name }) : tx('You · {place}', { place: here.name });
 
   if (!here) control.title = tx('The game has not named your location yet');
   else if (mapMode() === 'network' || mapSystem() !== here.system)
@@ -34881,6 +34884,8 @@ try { followHere = localStorage.getItem('qw-map-follow') === '1'; } catch { /* p
 
 /** Where the player is, kept in step with the live feed. */
 let hereId = null;
+/** The game names no place now, so the marker is where the pilot was, and must say so. */
+let hereIsLast = false;
 
 // Muted families keep the map quiet; shape identifies the place and saturated
 // colour stays available for the player, search results and commodity prices.
@@ -35541,7 +35546,7 @@ function toldPlace(state) {
  * visit while the stream says Port Tressler all along, and the header already
  * believed the stream. In open space the stream names only the system, so the
  * last place stands, as it does with the log, rather than the marker going out
- * on every undocking.
+ * on every undocking; since 1.4.76 it is labelled as the last place.
  */
 function herePlaceId(state) {
   const logged = state.locationId || null;
@@ -35557,9 +35562,11 @@ function herePlaceId(state) {
  * Marks the player's current place, and is safe to call before the map has been
  * drawn - the marker is re-applied on every draw from {@link hereId}.
  */
-function setHere(rawId) {
+function setHere(rawId, last = false) {
   const changed = (rawId || null) !== hereId;
+  const reworded = last !== hereIsLast;
   hereId = rawId || null;
+  hereIsLast = last;
   if (changed) clearMapClosest();
 
   /*
@@ -35572,11 +35579,13 @@ function setHere(rawId) {
    * there the whole time and never appeared to pulse, which is worse than not
    * being drawn: it looks like a dead dot rather than a missing feature.
    */
-  if (changed || !$('#starmap').querySelector('.map-here'))
+  if (changed || reworded || !$('#starmap').querySelector('.map-here'))
     drawHere();
 
   updateHereControl();
-  if (changed) renderMapLive();
+  // The card is rebuilt only for another place; its heading changed here.
+  if (reworded) mapLiveShownKey = '';
+  if (changed || reworded) renderMapLive();
 
   // Follow mode: the map pans itself as the player moves, so a second monitor
   // shows the journey without being touched.
@@ -35741,7 +35750,7 @@ function drawNetworkHere(map) {
     x: point.x, y: point.y - point.radius - 26, 'text-anchor': 'middle',
     class: 'map-label here-label', style: `font-size:${labelSize(0.85)}px`,
   });
-  label.textContent = tx('YOU · {place}', { place: here.name });
+  label.textContent = hereIsLast ? tx('LAST · {place}', { place: here.name }) : tx('YOU · {place}', { place: here.name });
   group.append(label);
   map.append(group);
 }
@@ -35800,7 +35809,7 @@ function drawHere() {
   // The place already owns the node's usual label. A short, offset callout
   // makes the live marker legible without printing the same place name twice
   // on top of itself.
-  label.textContent = 'YOU ARE HERE';
+  label.textContent = hereIsLast ? tx('LAST KNOWN PLACE') : 'YOU ARE HERE';
   group.append(svgEl('line', {
     x1: point.x + ring * .62, y1: point.y - ring * .62,
     x2: point.x + ring + 10 * zoom, y2: point.y - ring - 11 * zoom,
@@ -35992,7 +36001,7 @@ function updateMapLiveJump(jump) {
 
 function mapLiveHereCard(host, here) {
   host.append(mapLiveClose());
-  host.append(el('div', 'map-live-kicker', tx('You are at')));
+  host.append(el('div', 'map-live-kicker', hereIsLast ? tx('Last known place') : tx('You are at')));
   host.append(el('div', 'map-live-title', here.name));
   const where = [here.body && here.body !== here.name ? here.body : null, here.system].filter(Boolean).join(' · ');
   if (where) host.append(el('div', 'map-live-sub', where));
@@ -36245,7 +36254,7 @@ function map3dLive() {
   if (mapLastFix && same(mapLastFix.system))
     points.push({ ...at3d(mapLastFix), fix: true, label: tx('LAST /SHOWLOCATION · {time}', { time: shortTimeOf(mapLastFix.at) }) });
   return {
-    here: here && { ...here, label: here.exact ? tx('YOU ARE HERE') : tx('YOU · somewhere on {body}', { body: here.body }) },
+    here: here && { ...here, label: hereIsLast ? tx('LAST KNOWN PLACE') : here.exact ? tx('YOU ARE HERE') : tx('YOU · somewhere on {body}', { body: here.body }) },
     travel: from && to && from !== to ? { from, to, share } : null,
     stops: (trip?.stops || []).map((stop, index) => ({ ...spots.get(stop.placeId), number: index + 1, done: stop.done, next: stop === next }))
       .filter((stop) => typeof stop.x === 'number'),
@@ -44145,10 +44154,10 @@ function nowHeadlineModel(state, model) {
   let headline;
   if (closed) headline = tx('Game closed');
   else if (phase?.out) headline = phase.where;
-  else if (onFoot) headline = knownPlace ? tx('On foot in {place}', { place: knownPlace }) : tx('On foot');
+  else if (onFoot) headline = knownPlace ? QwMfd.footText(s.where, knownPlace, seat?.where === 'eva') : tx('On foot');
   else if (inShip && ship && NOW_DOING[situation]) headline = tx(NOW_DOING[situation], { ship: ship.name });
   else if (inShip && ship) headline = tx('In the {ship}', { ship: ship.name });
-  else if (QwMfd.gamePlaying(s)) headline = knownPlace ? tx('At {place}', { place: knownPlace }) : tx('In the game');
+  else if (QwMfd.gamePlaying(s)) headline = knownPlace ? QwMfd.atText(s.where, knownPlace) : tx('In the game');
   else headline = tx('In the menus');
 
   // The ship's line: its maker when the headline names it; otherwise which
@@ -44182,6 +44191,7 @@ function nowHeadlineModel(state, model) {
     where: model.where,
     law: lawWord,
     armistice: model.armistice,
+    lastKnown: knownPlace ? QwMfd.lastKnownText(s.where) : null,
     picture,
     pictureLabel: onFoot ? tx('On foot') : ship ? ship.name : tx('No ship'),
   };
@@ -44827,7 +44837,7 @@ function renderNowConsole(now = Date.now()) {
     if (i) where.append(el('i', null, '›'));
     where.append(i === model.where.length - 1 ? el('b', null, part) : document.createTextNode(part));
   });
-  for (const extra of [head.law, head.armistice ? tx('Armistice') : null]) {
+  for (const extra of [head.law, head.armistice ? tx('Armistice') : null, head.lastKnown]) {
     if (extra) where.append(el('i', 'sep', '·'), el('span', null, extra));
   }
 

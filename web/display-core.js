@@ -106,10 +106,10 @@ window.QwDisplay = (() => {
     else if (closed) text = say('Game closed');
     else if (p?.out) text = p.where;
     else if (p?.arena) text = say('Arena: {mode}', { mode: p.arena });
-    else if (onFoot) text = place ? say('On foot in {place}', { place }) : say('On foot');
+    else if (onFoot) text = place ? QwMfd.footText(s.where, place, seat?.where === 'eva') : say('On foot');
     else if (inShip && ship && DOING[situation]) text = say(DOING[situation], { ship: ship.name });
     else if (inShip && ship) text = say('In the {ship}', { ship: ship.name });
-    else if (QwMfd.gamePlaying(s)) text = place ? say('At {place}', { place }) : say('In the game');
+    else if (QwMfd.gamePlaying(s)) text = place ? QwMfd.atText(s.where, place) : say('In the game');
     else text = say('In the menus');
 
     const law = says?.law ? (/\blaw\b|jurisdiction/i.test(says.law) ? says.law : say('{law} law', { law: says.law })) : null;
@@ -119,6 +119,7 @@ window.QwDisplay = (() => {
       maker: inShip && ship ? ship.maker : null,
       ship,
       where,
+      lastKnown: p?.out ? null : QwMfd.lastKnownText(s.where),
       law,
       armistice: Boolean(says?.armistice),
       crime: Number(says?.crimeStat) > 0 ? Number(says.crimeStat) : 0,

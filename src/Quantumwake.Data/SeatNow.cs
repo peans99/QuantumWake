@@ -134,7 +134,7 @@ public sealed record SeatNow
         if (seat.Warnings.Any(l => l.Name is "HIT" or "MISL") && (seat.Decoys is not null || seat.Noise is not null))
             list.Add(new("countermeasures", $"Decoys {seat.Decoys ?? 0} · Noise {seat.Noise ?? 0}", "warn"));
 
-        Gauge(list, "hydrogen", "Hydrogen", seat.Hydrogen, ReadingLevels.HydrogenWatch);
+        Gauge(list, "hydrogen", "Hydrogen", seat.Hydrogen, ReadingLevels.HydrogenWatch, ReadingLevels.HydrogenLow);
         Gauge(list, "health", "Health", seat.Health, ReadingLevels.HealthWatch);
         Gauge(list, "oxygen", "Oxygen", seat.Oxygen, ReadingLevels.OxygenWatch);
         Gauge(list, "hydration", "Hydration", seat.Hydration, ReadingLevels.FoodWatch);
@@ -142,11 +142,14 @@ public sealed record SeatNow
         return list;
     }
 
-    /// <summary>Below its watch level the strip shows the value; under half of that it turns red.</summary>
-    private static void Gauge(List<SeatAttention> list, string kind, string name, double? value, double watch)
+    /// <summary>
+    /// Below its watch level the strip shows the value, amber. It turns red
+    /// under <paramref name="red"/>, or under half of watch where none is given.
+    /// </summary>
+    private static void Gauge(List<SeatAttention> list, string kind, string name, double? value, double watch, double? red = null)
     {
         if (value is { } v && v < watch)
-            list.Add(new(kind, $"{name} {Math.Round(v * 100)}%", v < watch / 2 ? "danger" : "warn"));
+            list.Add(new(kind, $"{name} {Math.Round(v * 100)}%", v < (red ?? watch / 2) ? "danger" : "warn"));
     }
 
     private static List<SeatLamp> LitLamps(TelemetryFrame frame) =>

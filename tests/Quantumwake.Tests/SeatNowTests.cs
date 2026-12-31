@@ -95,8 +95,9 @@ public class SeatNowTests
 
     [Theory]
     [InlineData(0.42f, "Hydrogen 42%", "warn")]
-    [InlineData(0.2f, "Hydrogen 20%", "danger")]
-    public void Hydrogen_under_half_is_raised_and_under_a_quarter_is_red(float hydrogen, string text, string tone)
+    [InlineData(0.22f, "Hydrogen 22%", "warn")]
+    [InlineData(0.19f, "Hydrogen 19%", "danger")]
+    public void Hydrogen_under_half_is_raised_and_is_red_only_where_it_is_low(float hydrogen, string text, string tone)
     {
         var seat = SeatNow.From(Frame(HullB(v => v["vehicle.state.flight.instruments.hydrogen_fuel"] = hydrogen)))!;
 

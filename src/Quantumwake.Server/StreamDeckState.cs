@@ -135,7 +135,7 @@ public static class StreamDeckState
         if (frame.Sections.Contains("vehicle.state.flight.instruments.boost"))
         {
             var reserve = frame.Float("vehicle.state.flight.instruments.boost.reserves") ?? 0f;
-            values["vehicle_driver/v_boost"] = new KeyValue($"{Math.Round(reserve * 100)}%", reserve < 0.2f);
+            values["vehicle_driver/v_boost"] = new KeyValue($"{Math.Round(reserve * 100)}%", reserve < Quantumwake.Data.ReadingLevels.BoostLow);
         }
         // A pip or a shield face put into a system that has no power does
         // nothing the pilot can see, so those keys say OFF (1.2.115). The game

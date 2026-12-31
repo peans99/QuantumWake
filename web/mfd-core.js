@@ -798,6 +798,8 @@ window.QwMfd = (() => {
       // "Not a fix" reads as a caveat about the position, which is not what is
       // being disclaimed: the position is as good as the logs get. It is the
       // line and its distance that are direct rather than flown.
+      // In open space the marked body is the log's last, not where the ship is.
+      here && s.where?.kind === 'space' ? say('last known {body}', { body: here }) : null,
       here ? say('direct line, not the route flown') : say('body not identified'),
       elsewhere ? sayn(elsewhere, '{count} stop outside this system', '{count} stops outside this system') : null]
       .filter(Boolean).join(' · ');
@@ -896,7 +898,16 @@ window.QwMfd = (() => {
      names, held to it by a test, so the glass, the deck and the voice turn at
      the same figure. Fractions of full are "below", the count is "at or
      below"; a watch level is amber under it and red under half of it. */
-  const LEVELS = { hydrogenLow: .2, quantumFuelLow: .2, healthWatch: .75, oxygenWatch: .5, foodWatch: .3, countermeasuresLow: 3 };
+  const LEVELS = { hydrogenLow: .2, quantumFuelLow: .2, boostLow: .2, shieldWatch: .5, hullWatch: .5, healthWatch: .75, oxygenWatch: .5, foodWatch: .3, countermeasuresLow: 3 };
+  /* The words round the server's place (NowWhere, 1.4.76), one copy for Now
+     and the cockpit display. "On foot in Open space" is no sentence, and a
+     planet with nothing named on it is where you are at, not in. */
+  const footText = (where, place, eva) => where?.kind === 'space' ? (eva ? say('EVA in open space') : say('On foot in open space'))
+    : where?.kind === 'body' ? say('On foot at {place}', { place }) : say('On foot in {place}', { place });
+  const atText = (where, place) => (where?.kind === 'space' ? say('In open space') : say('At {place}', { place }));
+  /* The log's last named place, where the game names none now: said as where
+     the pilot was, and by whom. Null when there is a place to show. */
+  const lastKnownText = where => (where?.lastKnown ? say('last known {place}, game log', { place: where.lastKnown }) : null);
   /* The server's one answer to closed, menu, loading or playing (1.4.74,
      GameStateNow). Closed only when it says so: a server with no Game.log to
      follow says nothing, and nothing is not closed. */
@@ -1530,7 +1541,7 @@ window.QwMfd = (() => {
         height,
         climb: height ? l.climb : null,
         heading: Number.isFinite(heading) && has('vehicle.state.flight.instruments.heading') ? Math.round(heading) % 360 : null,
-        boost: fuelBar(v, say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2),
+        boost: fuelBar(v, say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', LEVELS.boostLow),
         hydrogen: fuelBar(v, say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', LEVELS.hydrogenLow),
         quantumFuel: fuelBar(v, say('QT FUEL'), 'vehicle.state.flight.instruments.quantum_fuel', LEVELS.quantumFuelLow),
         guns: guns ? { ready, count: guns } : null,
@@ -1570,7 +1581,7 @@ window.QwMfd = (() => {
         flash: /_FLASHING$/.test(v['vehicle.state.annunciators.' + k] || '') })),
       bars: [bar(say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', LEVELS.hydrogenLow),
         bar(say('QUANTUM'), 'vehicle.state.flight.instruments.quantum_fuel', LEVELS.quantumFuelLow),
-        bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2)].filter(Boolean),
+        bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', LEVELS.boostLow)].filter(Boolean),
       counts,
       off: off.length ? say('Off: {systems}', { systems: off.join(', ') }) : null,
       /* A gun that is out first: the row scrolls on a small opening, and the
@@ -1601,7 +1612,7 @@ window.QwMfd = (() => {
   // The hull as 5.0 reports it (1.3.44): amber under half, red under a quarter, where TelemetryWatch calls it.
   function hullOf(v) {
     const share = v['vehicle.state.health'] !== undefined ? asShare(Number(v['vehicle.state.health'])) : null;
-    return share && { ...share, level: share.ratio === null ? 'plain' : share.ratio < .25 ? 'danger' : share.ratio < .5 ? 'warn' : 'ok' };
+    return share && { ...share, level: share.ratio === null ? 'plain' : share.ratio < LEVELS.hullWatch / 2 ? 'danger' : share.ratio < LEVELS.hullWatch ? 'warn' : 'ok' };
   }
   function shieldsModel(v) {
     const power = v ? v['vehicle.state.power.shield_generators'] : undefined;
@@ -1780,12 +1791,15 @@ window.QwMfd = (() => {
          caption says so as the map's does. */
       const legs = map?.legs || [];
       const stop = (briefing?.stops || []).find(item => !item.done) || null;
+      // In open space the legs still start at the log's last body, the only
+      // one there are coordinates for: named as that, and as sure as the log.
+      const space = s.where?.kind === 'space';
       const nodes = legs.length
-        ? [{ name: map.here, gm: 0 }, ...legs.map(leg => ({ name: leg.to, gm: leg.gm }))]
+        ? [{ name: space ? say('Last: {body}', { body: map.here }) : map.here, gm: 0 }, ...legs.map(leg => ({ name: leg.to, gm: leg.gm }))]
         : [{ name: s.where?.place || null, gm: null }, ...(stop?.place ? [{ name: stop.place, gm: null }] : [])];
       if (!nodes[0].name && nodes.length < 2 && !s.travelling) return null;
       // The game's own word is a full fix; only the log's place is a guess.
-      const confidence = s.where?.source === 'game' ? 3 : { High: 3, Medium: 2, Low: 1 }[s.where?.confidence] || 0;
+      const confidence = s.where?.source === 'game' && !(space && legs.length) ? 3 : { High: 3, Medium: 2, Low: 1 }[space ? s.confidence : s.where?.confidence] || 0;
       return {
         kind: 'route',
         travelling: !!s.travelling,
@@ -2308,7 +2322,7 @@ window.QwMfd = (() => {
             : `${s.shardSeenName || s.shardShort || s.shard}${s.shardSeenName ? ` · ${s.shard}` : ''}`
               + (s.shardDisposition === 'avoid' ? ` · ${say('marked avoid')}` : s.shardDisposition === 'good' ? ` · ${say('marked good')}` : '')],
           ['SHIP', s.ship || say('No ship identified in the logs')],
-          ['LOCATION SOURCE', s.where?.source === 'game' ? say('From the game') : s.where ? say('{confidence} confidence · game logs', { confidence: say(s.where.confidence || 'Unknown') }) : say('Waiting for a location signal')]
+          ['LOCATION SOURCE', s.where?.source === 'game' ? [say('From the game'), lastKnownText(s.where)].filter(Boolean).join(' · ') : s.where ? say('{confidence} confidence · game logs', { confidence: say(s.where.confidence || 'Unknown') }) : say('Waiting for a location signal')]
         ];
       }
       case 'task': {
@@ -2883,7 +2897,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { quantumWanted, QT_SWITCH_FROM, QT_ARRIVED_SHOW, motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, telemetryValues, liveValues, FRESH_MS, LEVELS, gameClosed, gamePlaying, gameOut, arenaMode, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { footText, atText, lastKnownText, quantumWanted, QT_SWITCH_FROM, QT_ARRIVED_SHOW, motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, telemetryValues, liveValues, FRESH_MS, LEVELS, gameClosed, gamePlaying, gameOut, arenaMode, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

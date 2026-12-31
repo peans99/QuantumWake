@@ -504,11 +504,15 @@ picked alone stands on the first page. All six are opt-in, as Live was.
 | Game | fps, ping | number, graph |
 
 Low and critical are the MFD's: amber below the watch level, red below half
-of it (hull and shields .5, fuel .2 since 1.4.74, boost .4, health .75, oxygen .5, food
-and water .3). A share the game sends above 1 is shown as sent rather than
+of it (hull and shields .5, fuel .2 since 1.4.74, boost .2 since 1.4.76, health .75,
+oxygen .5, food and water .3). A share the game sends above 1 is shown as sent rather than
 as a percentage, as on the MFD. A reading the frame does not carry shows a
 dash, never a zero. The mission is kept per contract `revision`, so a frame
 that leaves the details out does not blank the key.
+
+Location says "Open space" with the system under it when the game names only
+the system (1.4.76), as Now does. Plugin **1.2.12.0** changed the boost key's
+description and nothing else.
 
 **States.**
 

@@ -293,13 +293,13 @@ public sealed class StreamDeckLive
             r => Gauge(r, "Hydrogen", Instruments + ".hydrogen_fuel", v => Share("HYDROGEN", v, ReadingLevels.HydrogenLow))),
         new(new("quantum-fuel", "Quantum fuel", "gauge", "bar", null, "quantum", "Quantum fuel left; amber under 20%, red under 10%."),
             r => Gauge(r, "Quantum fuel", Instruments + ".quantum_fuel", v => Share("QT FUEL", v, ReadingLevels.QuantumFuelLow))),
-        new(new("boost", "Boost reserve", "gauge", "ring", null, "engine", "Boost reserve; amber under 40%, red under 20%."),
-            r => r.Frame.Sections.Contains(Instruments + ".boost") ? Share("BOOST", Sent(r.Frame, Instruments + ".boost", Instruments + ".boost.reserves")!.Value, .4) : null),
+        new(new("boost", "Boost reserve", "gauge", "ring", null, "engine", "Boost reserve; amber under 20%, red under 10%."),
+            r => r.Frame.Sections.Contains(Instruments + ".boost") ? Share("BOOST", Sent(r.Frame, Instruments + ".boost", Instruments + ".boost.reserves")!.Value, ReadingLevels.BoostLow) : null),
         new(new("shields", "Shields", "gauge", "ring", "spaceship_power/v_power_toggle_shields", "shield",
                 "Shield level; amber under half, red under a quarter. Pressed, shield power."),
-            r => Gauge(r, "Shields", "vehicle.state.shields.level", v => Share("SHIELDS", v, .5))),
+            r => Gauge(r, "Shields", "vehicle.state.shields.level", v => Share("SHIELDS", v, ReadingLevels.ShieldWatch))),
         new(new("hull", "Hull", "gauge", "ring", null, "warning", "Hull health; amber under half, red under a quarter, as the Hull critical callout."),
-            r => Gauge(r, "Hull", "vehicle.state.health", v => Share("HULL", v, .5))),
+            r => Gauge(r, "Hull", "vehicle.state.health", v => Share("HULL", v, ReadingLevels.HullWatch))),
         new(new("decoys", "Decoys", "gauge", "number", "spaceship_defensive/v_weapon_countermeasure_decoy_launch", "countermeasures",
                 "Decoys left, amber at 3 or fewer. Pressed, launches one."),
             r => Count(r, "DECOYS", "DECOY")),
@@ -312,7 +312,7 @@ public sealed class StreamDeckLive
                 var f = r.Frame;
                 var bars = new[]
                 {
-                    Bar(f, "SHD", "vehicle.state.shields.level", .5), Bar(f, "HULL", "vehicle.state.health", .5),
+                    Bar(f, "SHD", "vehicle.state.shields.level", ReadingLevels.ShieldWatch), Bar(f, "HULL", "vehicle.state.health", ReadingLevels.HullWatch),
                     Bar(f, "H2", Instruments + ".hydrogen_fuel", ReadingLevels.HydrogenLow), Bar(f, "QT", Instruments + ".quantum_fuel", ReadingLevels.QuantumFuelLow),
                 }.OfType<LiveBar>().ToList();
                 return bars.Count == 0 ? null : new LiveFace("STATUS", Bars: bars,
@@ -371,9 +371,13 @@ public sealed class StreamDeckLive
                 var places = new List<string>();
                 for (var i = 0; r.Frame.Text($"actor.state.location.hierarchy[{i}].display_name") is { } name; i++) places.Add(name);
                 if (places.Count == 0) return null;
+                // The app's own reading of the names, so the key says "Open
+                // space" where Now does, with the system beneath it.
+                var (kind, chain) = NowWhere.Read(places);
                 var law = r.Frame.Text("actor.state.location.jurisdiction.display_name");
                 var armistice = r.Frame.Bool("actor.state.location.armistice_zone");
-                return new LiveFace("LOCATION", places[^1], armistice ? "ARMISTICE" + (law is null ? "" : " · " + law) : law);
+                return new LiveFace("LOCATION", chain[^1], armistice ? "ARMISTICE" + (law is null ? "" : " · " + law)
+                    : kind != NowWhere.InSpace ? law : law is null ? chain[0] : $"{chain[0]} · {law}");
             }),
         new(new("pilot", "Pilot", "text", "text", null, "seat", "CrimeStat, amber above 0, and your handle."),
             r =>

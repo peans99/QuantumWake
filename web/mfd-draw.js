@@ -315,7 +315,7 @@ window.QwMfdDraw = (() => {
   const SHIELD_WORD = { front: 'FRONT', back: 'REAR', left: 'LEFT', right: 'RIGHT' };
   const SHIELD_INITIAL = { front: 'F', back: 'B', left: 'L', right: 'R' };
   const SHIELD_AT = { front: 0, right: 90, back: 180, left: 270 };
-  const shieldTone = r => (r === null || r === undefined ? '' : r < .25 ? ' danger' : r < .5 ? ' warn' : '');
+  const shieldTone = r => (r === null || r === undefined ? '' : r < QwMfd.LEVELS.shieldWatch / 2 ? ' danger' : r < QwMfd.LEVELS.shieldWatch ? ' warn' : '');
   /* The hull from above: the game's own outline of this ship where the
      install has one, else the outline traced from its own 3D model (1.4.37,
      /api/fleet/outline), tinted through a mask as the Now page does, else
@@ -682,7 +682,7 @@ window.QwMfdDraw = (() => {
   }
   function drawShieldLine(figure, model) {
     if (!model.level && !model.faces?.length) return null;
-    const tone = r => r === null ? null : r < .25 ? 'danger' : r < .5 ? 'warn' : null;
+    const tone = r => r === null ? null : r < QwMfd.LEVELS.shieldWatch / 2 ? 'danger' : r < QwMfd.LEVELS.shieldWatch ? 'warn' : null;
     // Faces the picture already names (1.4.15) are not said twice; a count the
     // protos do not describe stays numbered here, in the stream's order.
     const numbered = (model.faces || []).filter(f => !f.name);

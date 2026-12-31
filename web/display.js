@@ -78,7 +78,7 @@ function changed(name, value) {
 }
 
 const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
-const tone = r => (r == null ? '' : r < .25 ? 'danger' : r < .5 ? 'warn' : '');
+const tone = r => (r == null ? '' : r < QwMfd.LEVELS.shieldWatch / 2 ? 'danger' : r < QwMfd.LEVELS.shieldWatch ? 'warn' : '');
 
 /* ---------- the headline and the contract ---------- */
 function drawHead(m) {
@@ -94,7 +94,7 @@ function drawHead(m) {
       if (i) where.append(dEl('i', 'sep', '›'));
       where.append(i === h.where.length - 1 ? dEl('b', null, part) : document.createTextNode(part));
     });
-    for (const extra of [h.law, h.armistice ? sayd('Armistice') : null]) if (extra) where.append(dEl('i', 'dot', '·'), dEl('span', null, extra));
+    for (const extra of [h.law, h.armistice ? sayd('Armistice') : null, h.lastKnown]) if (extra) where.append(dEl('i', 'dot', '·'), dEl('span', null, extra));
     if (h.crime) where.append(dEl('span', 'chip danger', sayd('CRIME STAT {n}', { n: h.crime })));
   }
   const c = m.contract;

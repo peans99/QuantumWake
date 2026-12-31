@@ -131,7 +131,7 @@ public sealed class TelemetryWatch(MissileWarnings? missiles = null)
     /// rather than a guessed one. A quarter is oxygen's line, chosen, not
     /// measured: nobody has yet watched a 5.0 hull fall in a frame.
     /// </remarks>
-    public const double HullLow = 0.25, HullRearm = 0.40;
+    public const double HullLow = ReadingLevels.HullLow, HullRearm = 0.40;
 
     /// <summary>Oxygen is low below <see cref="ReadingLevels.OxygenLow"/> of its max; the callout re-arms above this.</summary>
     public const double OxygenRearm = 0.50;

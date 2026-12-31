@@ -63,7 +63,7 @@ globalThis.SC_LIVE = [
   "title": "Boost reserve",
   "kind": "gauge",
   "style": "ring",
-  "description": "Boost reserve; amber under 40%, red under 20%."
+  "description": "Boost reserve; amber under 20%, red under 10%."
  },
  {
   "id": "shields",
