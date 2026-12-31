@@ -29,7 +29,7 @@ public sealed class NowGaugeFormTests
         var page = new Page();
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
-            nowState = { connected:true, inGame:true, gameRunning:true, location:'Lorville', locationBody:'Hurston', locationSystem:'Stanton',
+            nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'},
               confidence:'high', ship:'Anvil F7C-M Super Hornet Mk II', situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
               seat: {{seat}} {{extra}} };
             instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };

@@ -26,11 +26,11 @@ public sealed class CockpitDisplayTests
         """;
 
     private const string State = """
-        { connected:true, inGame:true, gameRunning:true, location:'Lorville', locationBody:'Hurston', locationSystem:'Stanton',
+        { connected:true, inGame:true, gameState:'playing', where:{source:'game',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton']},
           confidence:'high', ship:'Anvil F7C Hornet Mk II', situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
           shipFacts:{class:'ANVL_Hornet_F7C_Mk2', name:'Anvil F7C Hornet Mk II', maker:'Anvil Aerospace', makerFrom:'files', picture:true, kind:'Spaceship'},
           seat:{where:'ship',warnings:[],attention:[]},
-          gameSays:{place:['Stanton','Hurston','Lorville'], law:'Hurston Dynamics', armistice:true, crimeStat:0,
+          gameSays:{law:'Hurston Dynamics', armistice:true, crimeStat:0,
             contract:{title:'Deliver 12 SCU of medical supplies', giver:'Covalex', objective:'Pick up the cargo at HDMS-Edmond', done:1, total:3}} }
         """;
 
@@ -91,21 +91,24 @@ public sealed class CockpitDisplayTests
         Assert.Equal("0", page.Text("String(__model({ look: 'still' }).motion.band)"));
     }
 
+    /// <summary>
+    /// Until 1.4.74 the display trusted a frame over a server that said closed
+    /// and the Now page did not. The server weighs the frame now
+    /// (GameStateNow), so both pages take its one answer.
+    /// </summary>
     [Fact]
-    public void A_live_frame_outweighs_a_log_that_says_the_game_is_closed()
+    public void Closed_is_the_servers_word_here_and_on_the_Now_page()
     {
-        // The server's word is the game's process and its log; a frame
-        // streaming now is the game itself saying it runs.
         var page = Display();
-        page.Do("nowState.gameRunning = false;");
         Assert.Equal("ship", page.Text("__model().mode"));
         Assert.Equal("false", page.Text("String(__model().head.closed)"));
-        Assert.Equal("Deliver 12 SCU of medical supplies", page.Text("__model().contract.title"));
 
-        // With nothing streaming, closed is closed: no ship, no contract, and a sentence saying why.
-        Assert.Equal("none", page.Text("QwDisplay.model({ state: nowState, telemetry: { available: true, enabled: true, link: 'waiting', values: {} } }).mode"));
-        Assert.Contains("game is closed", page.Text("QwDisplay.model({ state: nowState, telemetry: { available: true, enabled: true, link: 'waiting', values: {} } }).message"));
-        Assert.Equal("null", page.Text("String(QwDisplay.model({ state: nowState, telemetry: { available: true, enabled: true, link: 'waiting', values: {} } }).contract)"));
+        page.Do("nowState.gameState = 'closed';");
+        Assert.Equal("none", page.Text("__model().mode"));
+        Assert.Contains("game is closed", page.Text("__model().message"));
+        Assert.Equal("null", page.Text("String(__model().contract)"));
+        Assert.Equal("Game closed", page.Text("__model().head.text"));
+        Assert.Equal("Game closed", page.Text("nowHeadlineModel(nowState, nowConsoleModel(nowState)).headline"));
     }
 
     [Fact]

@@ -504,7 +504,7 @@ picked alone stands on the first page. All six are opt-in, as Live was.
 | Game | fps, ping | number, graph |
 
 Low and critical are the MFD's: amber below the watch level, red below half
-of it (hull and shields .5, fuel .25, boost .4, health .75, oxygen .5, food
+of it (hull and shields .5, fuel .2 since 1.4.74, boost .4, health .75, oxygen .5, food
 and water .3). A share the game sends above 1 is shown as sent rather than
 as a percentage, as on the MFD. A reading the frame does not carry shows a
 dash, never a zero. The mission is kept per contract `revision`, so a frame
@@ -514,7 +514,7 @@ that leaves the details out does not blank the key.
 
 | State | When | The key |
 |---|---|---|
-| live | a frame under 5 s old | the reading |
+| live | a frame up to 2 s old (5 s until 1.4.74), as on every other surface | the reading |
 | stale | older, while the game is still connected (a menu, a load, a stall), for up to a minute | the last reading greyed, with STALE |
 | offline | telemetry off, no frame yet, the game gone, the reading over a minute old, or the app not answering | OFFLINE |
 

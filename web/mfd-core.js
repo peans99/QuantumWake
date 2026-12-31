@@ -884,6 +884,30 @@ window.QwMfd = (() => {
      "no ground". The height above sea level is left as sent. */
   const LAND_BELOW = 300, GEAR_WARN_BELOW = 100, NO_READING = 3e38, RADAR_CEILING = 250e3;
   const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
+  /* How long a frame is the game's state now: Freshness.Frame, held to it
+     by a test. The server already drops an older frame's values; this is
+     for a page whose last answer is itself getting old. One figure for every
+     page since 1.4.74. PIPS_STALE below is longer because it ages a look at
+     the screen, not a frame (Freshness.Screen). */
+  const FRESH_MS = 2000;
+  /* The values of a reading that is still the game's state, else null. */
+  const liveValues = (t, receivedAt, now = Date.now()) => feedHealth('telemetry', t, receivedAt, now) === 'live' ? telemetryValues(t) : null;
+  /* Where a reading starts to matter (1.4.74): ReadingLevels.cs under the same
+     names, held to it by a test, so the glass, the deck and the voice turn at
+     the same figure. Fractions of full are "below", the count is "at or
+     below"; a watch level is amber under it and red under half of it. */
+  const LEVELS = { hydrogenLow: .2, quantumFuelLow: .2, healthWatch: .75, oxygenWatch: .5, foodWatch: .3, countermeasuresLow: 3 };
+  /* The server's one answer to closed, menu, loading or playing (1.4.74,
+     GameStateNow). Closed only when it says so: a server with no Game.log to
+     follow says nothing, and nothing is not closed. */
+  const gameClosed = state => state?.gameState === 'closed';
+  const gamePlaying = state => state?.gameState === 'playing';
+  /* 'menu' or 'loading' when the game itself says so, else null. The log knows
+     the menus too, but less surely, and the pages word that differently. */
+  const gameOut = state => state?.game && ['menu', 'loading'].includes(state.gameState) ? state.gameState : null;
+  /* An Arena Commander mode's name out of its record name, or null in the universe. */
+  const arenaMode = state => /^EA_/.test(state?.game?.mode || '') && !gameClosed(state)
+    ? state.game.mode.slice(3).replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim() : null;
   /* Which live feed a menu legend depends on, and whether it is coming in:
      'on', 'off', or null for a page that reads the logs and has no feed to
      be on or off. A lamp on every legend that lit for any text at all was lit
@@ -906,8 +930,7 @@ window.QwMfd = (() => {
       return 'live';
     }
     if (!reading.enabled) return 'off';
-    // The server only offers values from frames up to two seconds old.
-    if (reading.link === 'stalled' || elapsed + (reading.ageMs ?? 0) >= 2000) return 'stale';
+    if (reading.link === 'stalled' || elapsed + (reading.ageMs ?? 0) > FRESH_MS) return 'stale';
     if (reading.link !== 'streaming' || reading.ageMs === null) return 'waiting';
     return 'live';
   }
@@ -1245,7 +1268,7 @@ window.QwMfd = (() => {
     const counts = [];
     for (let i = 0; has(`weapons.countermeasures[${i}].type`); i++) {
       const amount = Number(v[`weapons.countermeasures[${i}].amount`]) || 0;
-      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= 3 });
+      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= LEVELS.countermeasuresLow });
     }
     const preset = typeof v['weapons.preset_name'] === 'string' && v['weapons.preset_name'].trim() ? v['weapons.preset_name'].trim() : null;
     return {
@@ -1508,8 +1531,8 @@ window.QwMfd = (() => {
         climb: height ? l.climb : null,
         heading: Number.isFinite(heading) && has('vehicle.state.flight.instruments.heading') ? Math.round(heading) % 360 : null,
         boost: fuelBar(v, say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2),
-        hydrogen: fuelBar(v, say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', .2),
-        quantumFuel: fuelBar(v, say('QT FUEL'), 'vehicle.state.flight.instruments.quantum_fuel', .2),
+        hydrogen: fuelBar(v, say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', LEVELS.hydrogenLow),
+        quantumFuel: fuelBar(v, say('QT FUEL'), 'vehicle.state.flight.instruments.quantum_fuel', LEVELS.quantumFuelLow),
         guns: guns ? { ready, count: guns } : null,
         counts: countermeasures(v),
         // The drive's state whatever it is doing, for the space slot: QT_WORDS
@@ -1545,8 +1568,8 @@ window.QwMfd = (() => {
       // A lamp the game flashes flashes here too (1.3.59), as on the deck.
       lamps: LAMPS.map(k => ({ label: k.toUpperCase(), state: lampState(v['vehicle.state.annunciators.' + k]),
         flash: /_FLASHING$/.test(v['vehicle.state.annunciators.' + k] || '') })),
-      bars: [bar(say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', .2),
-        bar(say('QUANTUM'), 'vehicle.state.flight.instruments.quantum_fuel', .2),
+      bars: [bar(say('HYDROGEN'), 'vehicle.state.flight.instruments.hydrogen_fuel', LEVELS.hydrogenLow),
+        bar(say('QUANTUM'), 'vehicle.state.flight.instruments.quantum_fuel', LEVELS.quantumFuelLow),
         bar(say('BOOST'), 'vehicle.state.flight.instruments.boost.reserves', .2)].filter(Boolean),
       counts,
       off: off.length ? say('Off: {systems}', { systems: off.join(', ') }) : null,
@@ -1571,7 +1594,7 @@ window.QwMfd = (() => {
     const counts = [];
     for (let i = 0; v[`weapons.countermeasures[${i}].type`] !== undefined; i++) {
       const amount = Number(v[`weapons.countermeasures[${i}].amount`]) || 0;
-      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= 3 });
+      counts.push({ label: say(String(v[`weapons.countermeasures[${i}].type`])), value: String(amount), warn: amount <= LEVELS.countermeasuresLow });
     }
     return counts;
   }
@@ -1604,13 +1627,13 @@ window.QwMfd = (() => {
   }
 
   /* BODY (1.2.122): the overlay's You card on the glass. The four gauges are
-     rings coloured with the strip's watch levels (SeatNow.cs: health 75%,
+     rings coloured with the strip's watch levels (LEVELS: health 75%,
      oxygen 50%, food and water 30%; red under half of each), so a ring turns
      when the strip starts naming it. Food and water are the game's hunger
      and thirst, which count down from 100 as the pilot gets hungry. Only
      what the frame carried; a gauge without a max is the number as sent. */
-  const BODY_GAUGES = [['health', 'HEALTH', 'actor.vitals.health', .75], ['oxygen', 'OXYGEN', 'actor.vitals.oxygen', .5],
-    ['nutrition', 'FOOD', 'actor.vitals.hunger', .3], ['hydration', 'WATER', 'actor.vitals.thirst', .3]];
+  const BODY_GAUGES = [['health', 'HEALTH', 'actor.vitals.health', LEVELS.healthWatch], ['oxygen', 'OXYGEN', 'actor.vitals.oxygen', LEVELS.oxygenWatch],
+    ['nutrition', 'FOOD', 'actor.vitals.hunger', LEVELS.foodWatch], ['hydration', 'WATER', 'actor.vitals.thirst', LEVELS.foodWatch]];
   function bodyModel(v, { downed = false } = {}) {
     const has = k => v[k] !== undefined && v[k] !== null;
     const rings = [];
@@ -1759,14 +1782,15 @@ window.QwMfd = (() => {
       const stop = (briefing?.stops || []).find(item => !item.done) || null;
       const nodes = legs.length
         ? [{ name: map.here, gm: 0 }, ...legs.map(leg => ({ name: leg.to, gm: leg.gm }))]
-        : [{ name: s.location || null, gm: null }, ...(stop?.place ? [{ name: stop.place, gm: null }] : [])];
+        : [{ name: s.where?.place || null, gm: null }, ...(stop?.place ? [{ name: stop.place, gm: null }] : [])];
       if (!nodes[0].name && nodes.length < 2 && !s.travelling) return null;
-      const confidence = { High: 3, Medium: 2, Low: 1 }[s.confidence] || 0;
+      // The game's own word is a full fix; only the log's place is a guess.
+      const confidence = s.where?.source === 'game' ? 3 : { High: 3, Medium: 2, Low: 1 }[s.where?.confidence] || 0;
       return {
         kind: 'route',
         travelling: !!s.travelling,
         destination: s.travelling ? s.travellingTo || null : stop?.place || null,
-        here: s.location || null,
+        here: s.where?.place || null,
         nodes: nodes.slice(0, 5),
         more: Math.max(0, nodes.length - 5),
         gm: legs.length ? map.gm : null,
@@ -2279,12 +2303,12 @@ window.QwMfd = (() => {
               : briefingUnavailable ? say('Open the dashboard to check your route.')
                 : !briefing ? say('Loading your tracked plan…')
                   : stop?.place ? stop.place + reach : say('No outstanding stop in the tracked plan')],
-          ['LOCATION', s.location || say('Location not yet identified')],
+          ['LOCATION', s.where?.place || say('Location not yet identified')],
           ['SERVER', !s.shard ? say('Server not yet identified')
             : `${s.shardSeenName || s.shardShort || s.shard}${s.shardSeenName ? ` · ${s.shard}` : ''}`
               + (s.shardDisposition === 'avoid' ? ` · ${say('marked avoid')}` : s.shardDisposition === 'good' ? ` · ${say('marked good')}` : '')],
           ['SHIP', s.ship || say('No ship identified in the logs')],
-          ['LOCATION SOURCE', s.location ? say('{confidence} confidence · game logs', { confidence: say(s.confidence || 'Unknown') }) : say('Waiting for a location signal')]
+          ['LOCATION SOURCE', s.where?.source === 'game' ? say('From the game') : s.where ? say('{confidence} confidence · game logs', { confidence: say(s.where.confidence || 'Unknown') }) : say('Waiting for a location signal')]
         ];
       }
       case 'task': {
@@ -2733,7 +2757,7 @@ window.QwMfd = (() => {
         const plan = view.map;
         if (!plan?.bodies) return [['MAP', plan?.note || say('No system to draw yet')]];
         return [
-          ['LOCATION', s.location || plan.here || say('Not identified')],
+          ['LOCATION', s.where?.place || plan.here || say('Not identified')],
           ...(plan.focus ? [['RADAR LOCK', plan.focus]] : []),
           ...(plan.next ? [['NEXT STOP', plan.next + (plan.gm
             ? ` · ${plan.gm >= 100 ? plan.gm.toFixed(0) : plan.gm.toFixed(1)} Gm` : '')]] : [])
@@ -2859,7 +2883,7 @@ window.QwMfd = (() => {
         ? sayn(bed.times, 'A medical bed used {count} time · the game never states a regen point', 'A medical bed used {count} times · the game never states a regen point')
         : sayn(respawn.of, '{agreeing} of {count} death woke there · the game never states a regen point', '{agreeing} of {count} deaths woke there · the game never states a regen point', { agreeing: respawn.agreeing }) };
   }
-  return { quantumWanted, QT_SWITCH_FROM, QT_ARRIVED_SHOW, motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
+  return { quantumWanted, QT_SWITCH_FROM, QT_ARRIVED_SHOW, motion, flightStep, flightIdle, flightAlerts, CAUTION_NEWS, WARNING_HOLD, TERRAIN_SINK, TERRAIN_G, TERRAIN_HOLD, terrainCloses, LAMP_PLAIN, FIGHT_QUIET, LANDING_HOLD, powerPips, PIPS_STALE, loadoutPlan, stationWord, liveLine, BODY_ICON, flyIsBody, FOLLOW_TICKS, FOLLOW_SETTLE, followSwitches, cueCommand, cueBlinks, bodyWanted, bodyModel, feedHealth, telemetryValues, liveValues, FRESH_MS, LEVELS, gameClosed, gamePlaying, gameOut, arenaMode, liveFeed, pageInstrument, closure, rangeAt, RANGE_TOP, speedScale, altitudeAt, ALT_TOP, highScale, heightText, heightUnit, heightParts, RADAR_CEILING, gameActions, shieldFaces, shieldStep, pageGameActions, pageAlias, retired, switchState, switchFigure, instrument, weaponClass, weaponLabel, weaponNamesWanted, contextualSide, contextualRight, sideDefaults, rightDefaults, landingWanted, LAND_BELOW, targetSteps, targetModel, followWant, followStep, followIdle, followEvents, followRecordText, downedWanted, FOLLOW_RETURN, FOLLOW_HANDS_OFF, TARGET_GONE,
     calloutStep, calloutIdle, calloutShowing, calloutStrip, CALLOUT_SHOW, say, sayn, fit, inset, defaultInset, move, extent, action, effect, buttons, caption, icon, commands, defaults, mapView, radarFocus, radarHere, routeLine, panelRole, missionCard, makerOf, makers, dormant, actionLine, targetPicture, sameTask, taskId, rowIcon,
     groups, menuNodes, menuNode, parent, title, validScreen, menuItems, previewPage, trail, resolveCommand, restoreScreen, readingView,
     pages, pageIds, rows, tasks, describe, plannedLoad, elapsed, transferClock, transferChip, transferLine, wakeUpAt, clamp, dozed, DOZE, prettyItem, pageOf, pageStep, pageLabel, LEDGER_PAGE, BRIGHTNESS, brightnessLevel, brightnessAt,

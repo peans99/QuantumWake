@@ -49,14 +49,14 @@ globalThis.SC_LIVE = [
   "title": "Hydrogen fuel",
   "kind": "gauge",
   "style": "bar",
-  "description": "Hydrogen left; amber under 25%, red under 12%."
+  "description": "Hydrogen left; amber under 20%, red under 10%."
  },
  {
   "id": "quantum-fuel",
   "title": "Quantum fuel",
   "kind": "gauge",
   "style": "bar",
-  "description": "Quantum fuel left; amber under 25%, red under 12%."
+  "description": "Quantum fuel left; amber under 20%, red under 10%."
  },
  {
   "id": "boost",

@@ -64,7 +64,7 @@ public static class StreamDeckProfiles
     /// Stream Deck installs the bundled copy when an older one is in place.
     /// A test holds it to the packed manifest.
     /// </summary>
-    public const string PluginVersion = "1.2.10.0";
+    public const string PluginVersion = "1.2.11.0";
 
     /// <summary>The folder of keys that follow the pilot (1.3.71); see <see cref="StreamDeckSituation"/>.</summary>
     public const string FollowFolder = "Follow Me";
@@ -661,13 +661,14 @@ public static class StreamDeckProfiles
     /// </summary>
     private static string StateUrl(HttpContext http) => $"http://127.0.0.1:{http.Connection.LocalPort}/api/streamdeck/state";
 
-    /// <summary>A live key goes STALE after this long without a frame, greyed with its last reading.</summary>
-    public static readonly TimeSpan LiveStaleAfter = TimeSpan.FromSeconds(5);
+    /// <summary>A STALE key keeps its last reading, greyed, for this long.</summary>
     public static readonly TimeSpan LiveForgetAfter = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// How live keys are drawn (1.3.55): "live" on a frame under five seconds
-    /// old; "stale" past that while the game is still connected (frames
+    /// How live keys are drawn (1.3.55): "live" on a frame still
+    /// fresh (<see cref="Freshness.Frame"/>, 1.4.74: five seconds
+    /// before, so a key read as live for three seconds after the MFD and Now
+    /// had let the same frame go); "stale" past that while the game is still connected (frames
     /// stopped: a menu, a load, a stall), keeping the last reading greyed for
     /// a minute; "offline" with telemetry off, no frame yet, the game gone, or
     /// a reading older than that - greyed for ten minutes, it reads as now.
@@ -677,7 +678,7 @@ public static class StreamDeckProfiles
     public static string LiveStatus(bool enabled, TelemetryLink link, TimeSpan? age)
     {
         if (!enabled || age is null) return "offline";
-        if (age <= LiveStaleAfter) return "live";
+        if (Freshness.FrameIsFresh(age.Value)) return "live";
         return age <= LiveForgetAfter && link is TelemetryLink.Streaming or TelemetryLink.Stalled or TelemetryLink.Quiet ? "stale" : "offline";
     }
 

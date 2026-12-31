@@ -589,7 +589,7 @@ public class ScreenLogTests
     {
         var page = Panel();
         page.Do("""
-            renderNow({ connected:true, inGame:true, confidence:'None', recentEvents:[], location:'Everus Harbor',
+            renderNow({ connected:true, inGame:true, confidence:'None', recentEvents:[], where:{source:'log',place:'Everus Harbor',chain:['Everus Harbor'],within:[],confidence:'High'},
               sessionStarted: new Date(Date.now() - 3600000).toISOString(),
               screen: { shot:'ScreenShot-K.jpg', shotAt:'2026-09-10T20:53:54Z', kind:'Kiosk', summary:'a kiosk',
                 checks:[{subject:'Wallet',claim:'2,092,773 aUEC',belief:'4,061,566 aUEC from the ledger',verdict:'differs'}] } });
@@ -603,7 +603,7 @@ public class ScreenLogTests
     {
         var page = Panel();
         page.Do("""
-            renderNow({ connected:true, inGame:true, confidence:'None', recentEvents:[], location:'Everus Harbor',
+            renderNow({ connected:true, inGame:true, confidence:'None', recentEvents:[], where:{source:'log',place:'Everus Harbor',chain:['Everus Harbor'],within:[],confidence:'High'},
               sessionStarted: new Date(Date.now() - 7200000).toISOString(),
               screen: { shot:'ScreenShot-W.jpg', shotAt: new Date(Date.now() - 3600000).toISOString(), kind:'Map', summary:'a map',
                 checks:[{subject:'Wallet',claim:'x',belief:'y',verdict:'differs'}] } });

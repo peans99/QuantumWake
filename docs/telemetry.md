@@ -61,7 +61,7 @@ loading placeholder is not an outside temperature. Pressure is left out: its
 unit has not been established.
 
 The You card (1.2.119) draws the four body gauges as rings, coloured with the
-overlay strip's watch levels from `SeatNow.cs` (health 75%, oxygen 50%,
+overlay strip's watch levels from `ReadingLevels.cs` (health 75%, oxygen 50%,
 nutrition and hydration 30%; red under half of each), so a ring changes
 colour when the strip starts naming it. A gauge sent without a max is shown as
 the number the game sent, with an empty ring, rather than a guessed share.
@@ -466,6 +466,35 @@ without the change.
 A frame is offered as the game's state for 2 s only. After that a reader gets
 nothing, so a gear state from before the game went back to the menu is never
 acted on.
+
+**One freshness, one place, one set of levels (1.4.74).** The choice between
+the log and the frame was made late and many times, and the copies disagreed.
+
+- **Fresh is 2 s everywhere** (`Freshness.Frame`; `FRESH_MS` in
+  `mfd-core.js`). The deck's live keys had 5 s, the figure StarDeck uses, so a
+  key read as live for three seconds after Now and the MFD had let the same
+  frame go. The power pips keep 5 s (`Freshness.Screen`): they age a look at
+  the screen, taken at most every 0.9 s, not a frame. The wallet's 10 s and
+  the quantum leg's 30 s answer other questions and stay.
+- **Where you are** is `where` on `/api/now` (`NowWhere`): the game's place
+  while a frame is fresh and names one, else the log's with its confidence,
+  with `source` saying which. In the main menu or a loading screen it is
+  null. Now, its status card, the top line, the overlay strip, the cockpit
+  display, the map's marker and the MFD's LOCATION rows all show it. The
+  log's own `location` fields stay beside it: the briefing, the trade advice
+  and the flight plan need the log's place id. In open space the game names
+  only the system, so the place is then "Stanton System", not the station
+  just left.
+- **Closed, menu, loading or playing** is `gameState` (`GameStateNow`). A
+  fresh frame proves the game runs, whatever the process check and the log
+  say, and its game block beats the log's gamerules. With no frame it is the
+  process and the log, as before.
+- **Levels** are in `ReadingLevels.cs`, copied to `QwMfd.LEVELS`; tests hold
+  the copies equal. Hydrogen and quantum fuel are low under 20% on the MFD,
+  the display, Now, the deck and in the callouts (the deck had 25%).
+  Hydrogen also has a *watch* level, 50%, where the strip starts naming it.
+
+Checked by tests and against the mock, not in a live game.
 
 **Asked once at start (1.2.94).** The start question that offers screen
 reading and voice offers telemetry too, off unless ticked, with "Add the line
@@ -1058,7 +1087,7 @@ nothing). Rendered on a stand-in frame at 520 m sinking 104 m/s.
 **The hold is a height seen to fall, not a time spent looking (1.4.52).** A
 pre-release review found the 300 ms was counted in looks. The callout service
 looks every 150 ms at the newest frame, and a frame stays the newest for 2 s
-after the stream stalls (`TelemetryService.FreshFor`), so the one 21.7 m frame
+after the stream stalls (`Freshness.Frame`), so the one 21.7 m frame
 followed by a stall of 0.45 s - the game streaming a planet in on leaving
 quantum - was three looks inside and a spoken "Pull up". On the pages the Now
 page steps each reading on its 500 ms poll and again on its 1 s tick: the same

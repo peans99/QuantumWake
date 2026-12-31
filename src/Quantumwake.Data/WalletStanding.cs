@@ -60,7 +60,12 @@ public static class WalletStandings
             last.Balance + (long)Math.Round(moved));
     }
 
-    /// <summary>How recently the game must have confirmed the balance for it to be "live".</summary>
+    /// <summary>
+    /// How recently the game must have confirmed the balance for it to be
+    /// called live. Not the frame's freshness (<see cref="Freshness.Frame"/>,
+    /// 2 s): it is measured from the last confirmation, which is taken once a
+    /// second, and a balance does not drift while nobody spends.
+    /// </summary>
     public static readonly TimeSpan LiveFor = TimeSpan.FromSeconds(10);
 
     /// <summary>

@@ -19,7 +19,7 @@ public class FlightTelemetryTests
     {
         var page = Live();
 
-        page.Do("renderNow({ connected:true, inGame:true, locationSystem:'Stanton', location:'Port Tressler', ship:'ANVL Hornet F7CM Mk2', confidence:'High', recentEvents:[] });");
+        page.Do("renderNow({ connected:true, gameState:'playing', where:{source:'log',place:'Port Tressler',system:'Stanton',chain:['Stanton','Port Tressler'],within:['Stanton'],confidence:'High'}, ship:'ANVL Hornet F7CM Mk2', recentEvents:[] });");
 
         Assert.Equal("Stanton", page.NodeText("#telemetry-system"));
         Assert.Equal("Port Tressler", page.NodeText("#telemetry-location"));

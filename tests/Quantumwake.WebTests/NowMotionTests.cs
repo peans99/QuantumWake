@@ -27,7 +27,7 @@ public sealed class NowMotionTests
         var page = new Page();
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
-            nowState = { connected:true, inGame:true, gameRunning:true, location:'Lorville', locationBody:'Hurston', locationSystem:'Stanton',
+            nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'},
               confidence:'high', ship:'Anvil F7C Hornet Mk II', situation:'flight', deaths:0, incapacitations:0, recentEvents:[],
               shipFacts:{class:'ANVL_Hornet_F7C_Mk2', name:'Anvil F7C Hornet Mk II', maker:'Anvil Aerospace', makerFrom:'files', picture:true, kind:'Spaceship'},
               seat: {where:'ship',warnings:[],attention:[]} };

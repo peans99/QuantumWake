@@ -23,6 +23,22 @@ public sealed record NowState
     public string? LocationId { get; init; }
     public string Confidence { get; init; } = "None";
 
+    /// <summary>
+    /// The one answer to "where is the pilot" (1.4.74): the game's place while
+    /// a frame is fresh, else the log's with its confidence. This is what a
+    /// page shows; the Location fields above are the log's alone, kept for
+    /// what needs its place id. Null when neither knows, and in the main menu
+    /// or a loading screen.
+    /// </summary>
+    public NowWhere? Where { get; init; }
+
+    /// <summary>
+    /// The one answer to "closed, menu, loading or playing" (1.4.74), from
+    /// <see cref="GameStateNow"/>; null where nothing was asked, which is not
+    /// closed. <see cref="InGame"/> is the log's gamerules alone.
+    /// </summary>
+    public string? GameState { get; init; }
+
     public bool Travelling { get; init; }
     public string? TravellingTo { get; init; }
     public string? TravellingToId { get; init; }
@@ -159,7 +175,7 @@ public sealed record NowState
 
     /// <summary>
     /// Whether the game is running, or null where nothing was asked (no
-    /// Game.log to follow).
+    /// Game.log to follow). A fresh frame counts as proof since 1.4.74.
     /// </summary>
     /// <remarks>
     /// Game.log outlives the game: it keeps the last session until the next
@@ -846,6 +862,12 @@ public sealed partial class LiveSessionService : BackgroundService
             location.IsTravelling, location.TravellingTo?.DisplayName, location.TravellingTo?.RawId, location.AsOf,
             driveSaid: frame?.Text("vehicle.state.quantum_travel.state") is not null, _telemetry?.QuantumLeg());
 
+        // Decided here and nowhere else (1.4.74): the page used to weigh the
+        // frame against the log once per surface, and the surfaces disagreed.
+        var says = GameSays.From(frame, _telemetry?.Contract());
+        var phase = Quantumwake.Core.Telemetry.GamePhase.Of(frame);
+        var running = frame is not null || GameRunningNow(summary.EndedAt);
+
         return new NowState
         {
             Shard = shard,
@@ -866,6 +888,8 @@ public sealed partial class LiveSessionService : BackgroundService
             LocationSystem = location.Current?.System,
             LocationId = location.Current?.RawId,
             Confidence = location.Confidence.ToString(),
+            Where = NowWhere.Resolve(says, phase, location),
+            GameState = GameStateNow.Resolve(running, frame is not null, phase, location.InGame),
             Travelling = travel.Travelling,
             TravellingTo = travel.To,
             TravellingToId = travel.ToId,
@@ -879,8 +903,8 @@ public sealed partial class LiveSessionService : BackgroundService
                 _library.GameCommodities.Armoury.Climate ?? Quantumwake.Core.GameData.GameClimateData.Empty)),
             Seat = SeatNow.From(frame),
             Situation = StreamDeckSituation.Of(frame),
-            GameSays = GameSays.From(frame, _telemetry?.Contract()),
-            Game = Quantumwake.Core.Telemetry.GamePhase.Of(frame),
+            GameSays = says,
+            Game = phase,
             SessionStarted = summary.StartedAt == default ? null : summary.StartedAt,
             Incapacitations = summary.Incapacitations,
             Deaths = summary.Deaths,
@@ -896,7 +920,7 @@ public sealed partial class LiveSessionService : BackgroundService
             Party = ReadParty(summary.PartyNotes),
             PartyDisbanded = summary.PartyNotes.Count > 0
                 && summary.PartyNotes[^1].Moment == PartyMoment.Disbanded,
-            GameRunning = GameRunningNow(summary.EndedAt),
+            GameRunning = running,
             LastSeen = summary.EndedAt == default ? null : summary.EndedAt
         };
     }

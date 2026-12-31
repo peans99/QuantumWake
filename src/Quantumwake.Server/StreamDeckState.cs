@@ -109,9 +109,6 @@ public static class StreamDeckState
     /// <summary>A figure a key shows (1.2.82), and whether it is low.</summary>
     public sealed record KeyValue(string Text, bool Warn);
 
-    /// <summary>At or below this many, a countermeasure key turns amber.</summary>
-    public const int CountermeasuresLow = 3;
-
     /// <summary>
     /// Figures for keys whose action has one in the stream: how many decoys
     /// and noise are left on their launch keys, and the boost reserve on the
@@ -133,7 +130,7 @@ public static class StreamDeckState
                 _ => null,
             };
             if (action is not null)
-                values[action] = new KeyValue(count.ToString(System.Globalization.CultureInfo.InvariantCulture), count <= CountermeasuresLow);
+                values[action] = new KeyValue(count.ToString(System.Globalization.CultureInfo.InvariantCulture), count <= Quantumwake.Data.ReadingLevels.CountermeasuresLow);
         }
         if (frame.Sections.Contains("vehicle.state.flight.instruments.boost"))
         {

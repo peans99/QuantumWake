@@ -30,7 +30,7 @@ public sealed class NowMakeoverTests
         var page = new Page();
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
-            nowState = { connected:true, inGame:true, gameRunning:true, location:'Lorville', locationBody:'Hurston', locationSystem:'Stanton',
+            nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'},
               confidence:'high', ship:'Drake Clipper', situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
               {{Clipper}}, seat: {{seat}} {{extra}} };
             instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
@@ -60,7 +60,7 @@ public sealed class NowMakeoverTests
         Assert.DoesNotContain("from the game", page.Text("__head().kicker"));
         Assert.Contains("from the logs", page.Text("__head().kicker"));
 
-        page.Do("nowState = { ...nowState, gameSays: { place: ['Stanton', 'Hurston', 'Lorville'], law: 'Hurston Dynamics', armistice: true } };");
+        page.Do("nowState = { ...nowState, where: { source: 'game', place: 'Lorville', system: 'Stanton', chain: ['Stanton', 'Hurston', 'Lorville'], within: ['Hurston', 'Stanton'] }, gameSays: { law: 'Hurston Dynamics', armistice: true } };");
         Assert.Contains("from the game", page.Text("__head().kicker"));
         Assert.Equal("Hurston Dynamics law", page.Text("__head().law"));
     }

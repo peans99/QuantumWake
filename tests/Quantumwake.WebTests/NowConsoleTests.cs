@@ -21,8 +21,8 @@ public sealed class NowConsoleTests
          "weapons.countermeasures[1].type":"NOISE","weapons.countermeasures[1].amount":2}
         """;
 
-    private const string Here = "connected:true, inGame:true, gameRunning:true, location:'Lorville', locationBody:'Hurston', locationSystem:'Stanton', "
-        + "confidence:'high', ship:'Drake Clipper', handle:'nekron', deaths:1, incapacitations:2, recentEvents:[]";
+    private const string Here = "connected:true, inGame:true, gameState:'playing', "
+        + "where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'}, ship:'Drake Clipper', handle:'nekron', deaths:1, incapacitations:2, recentEvents:[]";
 
     private static Page Live(string seat = "{where:'ship',warnings:[],attention:[]}")
     {
@@ -160,7 +160,7 @@ public sealed class NowConsoleTests
     public void A_closed_game_is_a_record_not_a_reading()
     {
         var page = Live();
-        page.Do("nowState = { ...nowState, gameRunning: false, location: null, locationBody: null, locationSystem: null };");
+        page.Do("nowState = { ...nowState, gameState: 'closed', where: null };");
 
         Assert.Equal("Game closed", page.Text("nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt).where.join()"));
         Assert.Equal("Last session", Tile(page, "session", "label"));

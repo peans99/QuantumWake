@@ -7,8 +7,9 @@ be retired so the app stops maintaining two ways to know the same thing.
 The rule this applies is Nicolas's: telemetry is the strongly suggested
 setup, and when it brings a feature forward, the app uses it rather than a
 second technology. This document says, topic by topic, what each source
-gives, what would be lost, and what has to be seen working first. Nothing
-here has been changed yet; every retirement is a separate decision.
+gives, what would be lost, and what has to be seen working first. Every
+retirement is a separate decision; what has been done since is marked in the
+table and in the suggested order.
 
 ## Where the evidence stands
 
@@ -55,7 +56,7 @@ covers what it reads, the reader itself can go.
 | Ship you are in | Telemetry first, log fallback (`LiveSessionService.cs:844`) | `vehicle.state.class_name` | **Done.** Nothing to retire: the log's ship list is history. |
 | Wallet | Telemetry when newer (`WalletStanding.cs:48`); OCR readers of mobiGlas, kiosk and refinery balances (~400 lines) | `actor.state.uec_balance`, seen working, 240 changes | **Stop reading balances off the screen while a frame is fresh.** Keep `WalletSecondLook`'s shared helpers: Mining, Freight and the cargo clock use them (`MiningSecondLook.cs:53`). |
 | Crime stat | — | `actor.state.crime_stat` | Telemetry only already. |
-| Location (live) | Log state machine with confidence (`LocationStateMachine.cs`, `LocationResolver.cs`, ~1,300 lines) plus the map screen's footer as a cross-check | `actor.state.location`: hierarchy of names, jurisdiction, armistice zone | **Now, the console and the overlay take the stream's location when fresh**, with no confidence label needed. The log keeps building history and place ids. The map reader stays for coordinates only. *Waits on:* seeing what the hierarchy's ids look like, and whether they join the resolver's place ids. |
+| Location (live) | Log state machine with confidence (`LocationStateMachine.cs`, `LocationResolver.cs`, ~1,300 lines) plus the map screen's footer as a cross-check | `actor.state.location`: hierarchy of names, jurisdiction, armistice zone | **Done, decided once on the server since 1.4.74** (`NowWhere`): every surface shows the stream's location when fresh, with no confidence label, else the log's with its confidence. The log keeps building history and place ids, and the briefing, trade advice and flight plan still go by it. The map reader stays for coordinates only. *Open:* whether the hierarchy's ids join the resolver's place ids; the map matches by name. |
 | Armistice, jurisdiction | A guess by system (`TerminalPlaces.SecurityOfSystem`) and the screen's hostile-territory banner | `armistice_zone`, `jurisdiction` | **New on the console**, replacing the by-system guess live. The banner reader can go once armistice is seen. |
 | Quantum travel (live) | Log route and target lines (~110 lines) | state, destination, ETA, remaining distance | **Now's "travelling to" from the stream**, the log for jump history and origin. |
 | Deaths, downs, respawns (live) | Inferred from corpse item-recovery bursts (`SessionBuilder.cs:1209`); the downed page from telemetry already | `ACTOR_DEAD`, `ACTOR_DOWNED`, `ACTOR_RESPAWN`, `ACTOR_SPAWN` | **Count live deaths from the events**, the log for history and for "woke up at", since the respawn event names no place. *Waits on:* one death seen in a stream. |
@@ -123,6 +124,8 @@ beside Game.log, or `--telemetry-replay <file> --only <path>` for one field:
 1. Record the evening above. No code.
 2. Location, armistice and quantum travel on Now and the console from the
    stream (the biggest visible gain: no confidence guessing while it runs).
+   **Done**: shown since 1.4.4, one resolved answer for every surface since
+   1.4.74.
 3. Mining gate on operator mode; flight-HUD and screen-balance readers stand
    down while a frame is fresh (the maintenance and OCR saving).
 4. Live deaths and downs from events.

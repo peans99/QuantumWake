@@ -764,7 +764,7 @@ opens FLIGHT. The dashboard's Instruments card and Telemetry page keep
 FLIGHT as the ship's; they have You for the body. It was first asked for
 as "if we are in telemetry on the Live, we should also switch to on foot
 stats". Health, oxygen, food and water are rings,
-coloured with the overlay strip's watch levels from `SeatNow.cs` (health 75%,
+coloured with the overlay strip's watch levels from `ReadingLevels.cs` (health 75%,
 oxygen 50%, food and water 30%; amber under, red under half), so a ring turns
 when the strip starts naming it; heart rate (the heart beats at that rate),
 body temperature, gravity, outside temperature and the air are boxes, and a

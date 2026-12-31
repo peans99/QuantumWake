@@ -64,9 +64,6 @@ public sealed record SeatNow
 
     public IReadOnlyList<SeatAttention> Attention { get; init; } = [];
 
-    /// <summary>Below these the strip shows the value; under half of each it turns red.</summary>
-    public const double HydrogenWatch = 0.50, HealthWatch = 0.75, OxygenWatch = 0.50, FoodWatch = 0.30;
-
     private static readonly string[] Lamps = ["pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl"];
     private static readonly string[] Levels = ["MAJOR_FLASHING", "MAJOR_ON", "MINOR_FLASHING", "MINOR_ON"];
 
@@ -137,14 +134,15 @@ public sealed record SeatNow
         if (seat.Warnings.Any(l => l.Name is "HIT" or "MISL") && (seat.Decoys is not null || seat.Noise is not null))
             list.Add(new("countermeasures", $"Decoys {seat.Decoys ?? 0} · Noise {seat.Noise ?? 0}", "warn"));
 
-        Gauge(list, "hydrogen", "Hydrogen", seat.Hydrogen, HydrogenWatch);
-        Gauge(list, "health", "Health", seat.Health, HealthWatch);
-        Gauge(list, "oxygen", "Oxygen", seat.Oxygen, OxygenWatch);
-        Gauge(list, "hydration", "Hydration", seat.Hydration, FoodWatch);
-        Gauge(list, "nutrition", "Nutrition", seat.Nutrition, FoodWatch);
+        Gauge(list, "hydrogen", "Hydrogen", seat.Hydrogen, ReadingLevels.HydrogenWatch);
+        Gauge(list, "health", "Health", seat.Health, ReadingLevels.HealthWatch);
+        Gauge(list, "oxygen", "Oxygen", seat.Oxygen, ReadingLevels.OxygenWatch);
+        Gauge(list, "hydration", "Hydration", seat.Hydration, ReadingLevels.FoodWatch);
+        Gauge(list, "nutrition", "Nutrition", seat.Nutrition, ReadingLevels.FoodWatch);
         return list;
     }
 
+    /// <summary>Below its watch level the strip shows the value; under half of that it turns red.</summary>
     private static void Gauge(List<SeatAttention> list, string kind, string name, double? value, double watch)
     {
         if (value is { } v && v < watch)

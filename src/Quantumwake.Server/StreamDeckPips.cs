@@ -20,7 +20,6 @@ namespace Quantumwake.Server;
 /// </remarks>
 public static class StreamDeckPips
 {
-    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan ForgetAfter = TimeSpan.FromMinutes(1);
 
     private const string Pip = "spaceship_power/v_engineering_assignment_";
@@ -46,10 +45,10 @@ public static class StreamDeckPips
             "Every column of the ship's power screen, side by side as the game draws them, with OUTPUT. Needs the screen marked in Log → Read from the game."),
     ];
 
-    /// <summary>live under five seconds, stale to a minute, then offline - from the screen reading's own age.</summary>
+    /// <summary>live while <see cref="Freshness.Screen"/> says so, stale to a minute, then offline - from the screen reading's own age.</summary>
     public static string Status(LivePower power, DateTimeOffset now) =>
         power.Reading is null || power.ReadAt is not { } at ? "offline"
-        : now - at <= StaleAfter ? "live"
+        : now - at <= Freshness.Screen ? "live"
         : now - at <= ForgetAfter ? "stale" : "offline";
 
     /// <summary>The pip keys' faces. Always present, each with its own status: an offline one says why.</summary>

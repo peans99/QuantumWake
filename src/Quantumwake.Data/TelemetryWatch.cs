@@ -65,18 +65,6 @@ public sealed class TelemetryWatch
          CrimeKind, ArmisticeKind, ArrivalKind, QuantumFuelKind, ContractEndingKind, TerrainKind];
 
     /// <summary>
-    /// At or below this many, decoys or noise are low (1.3.67): the count at
-    /// which the MFD's rings and the deck's Live keys already turn amber, so
-    /// the voice and the screens agree on what "low" is.
-    /// </summary>
-    /// <remarks>
-    /// The stream sends counts with no capacity beside them. A quarter of the
-    /// most seen would call 48 decoys low at 12, but it would disagree with
-    /// every amber already drawn, and the most seen is only the full load if
-    /// the app was watching when the ship was spawned.
-    /// </remarks>
-    public const long CountermeasuresLow = 3;
-    /// <summary>
     /// Too cold or too hot for the worn suit (1.2.96), said in turn like the
     /// food lines, each opening with which way it is out so the warning comes
     /// before the joke.
@@ -127,8 +115,8 @@ public sealed class TelemetryWatch
     /// <summary>How long the air must be back within the suit's range before leaving it again is said again.</summary>
     public static readonly TimeSpan SuitRearm = TimeSpan.FromSeconds(20);
 
-    /// <summary>Below this fraction, hydrogen is low; it re-arms above <see cref="FuelRearm"/>.</summary>
-    public const double FuelLow = 0.20, FuelRearm = 0.30;
+    /// <summary>Hydrogen is low below <see cref="ReadingLevels.HydrogenLow"/>; the callout re-arms above this.</summary>
+    public const double FuelRearm = 0.30;
 
     /// <summary>
     /// Below this, the hull is critical; it re-arms above <see cref="HullRearm"/> (1.3.44).
@@ -143,19 +131,14 @@ public sealed class TelemetryWatch
     /// </remarks>
     public const double HullLow = 0.25, HullRearm = 0.40;
 
-    /// <summary>Below this fraction of max, oxygen is low; it re-arms above <see cref="OxygenRearm"/>.</summary>
-    public const double OxygenLow = 0.25, OxygenRearm = 0.50;
+    /// <summary>Oxygen is low below <see cref="ReadingLevels.OxygenLow"/> of its max; the callout re-arms above this.</summary>
+    public const double OxygenRearm = 0.50;
 
-    /// <summary>
-    /// Below this fraction, hydration or nutrition is low; it re-arms above
-    /// <see cref="FoodRearm"/>. The game's own threshold for its effects is not
-    /// in anything read here, so this is ours: a quarter left is about half an
-    /// hour of hydration at the 0.7 a minute measured on 2026-11-29.
-    /// </summary>
-    public const double FoodLow = 0.25, FoodRearm = 0.50;
+    /// <summary>Hydration and nutrition are low below <see cref="ReadingLevels.FoodLow"/>; each re-arms above this.</summary>
+    public const double FoodRearm = 0.50;
 
-    /// <summary>Below this fraction, quantum fuel is low (1.4.9): the MFD's amber line for the QUANTUM bar. It re-arms above <see cref="QuantumFuelRearm"/>.</summary>
-    public const double QuantumFuelLow = 0.20, QuantumFuelRearm = 0.30;
+    /// <summary>Quantum fuel is low (1.4.9) below <see cref="ReadingLevels.QuantumFuelLow"/>; the callout re-arms above this.</summary>
+    public const double QuantumFuelRearm = 0.30;
 
     /// <summary>How long before a tracked contract times out it is called (1.4.9).</summary>
     public static readonly TimeSpan ContractWarning = TimeSpan.FromMinutes(10);
@@ -342,7 +325,7 @@ public sealed class TelemetryWatch
 
             if (frame.Float("vehicle.state.flight.instruments.hydrogen_fuel") is { } hydrogen)
             {
-                if (!_fuelSaid && hydrogen < FuelLow)
+                if (!_fuelSaid && hydrogen < ReadingLevels.HydrogenLow)
                 {
                     _fuelSaid = true;
                     said.Add(new CombatCallout(at, FuelKind, FuelText));
@@ -357,7 +340,7 @@ public sealed class TelemetryWatch
             // 4.10.3 never sent it (docs/telemetry.md), so there this is silent.
             if (frame.Float("vehicle.state.flight.instruments.quantum_fuel") is { } quantum)
             {
-                if (!_quantumFuelSaid && quantum < QuantumFuelLow)
+                if (!_quantumFuelSaid && quantum < ReadingLevels.QuantumFuelLow)
                 {
                     _quantumFuelSaid = true;
                     said.Add(new CombatCallout(at, QuantumFuelKind, _quantumFuelPick.Pick(CalloutLines.QuantumFuelLow, Playful)));
@@ -378,7 +361,7 @@ public sealed class TelemetryWatch
         if (frame.Float("actor.vitals.oxygen.max") is > 0f and var max)
         {
             var oxygen = (frame.Float("actor.vitals.oxygen.current") ?? 0f) / max;
-            if (!_oxygenSaid && oxygen < OxygenLow)
+            if (!_oxygenSaid && oxygen < ReadingLevels.OxygenLow)
             {
                 _oxygenSaid = true;
                 said.Add(new CombatCallout(at, OxygenKind, OxygenLines[_oxygenNext]));
@@ -522,7 +505,7 @@ public sealed class TelemetryWatch
             if (frame.Float(path + ".max") is not (> 0f and var max))
                 return;
             var left = (frame.Float(path + ".current") ?? 0f) / max;
-            if (!_said && left < FoodLow)
+            if (!_said && left < ReadingLevels.FoodLow)
             {
                 _said = true;
                 said.Add(new CombatCallout(at, kind, lines[_next]));
@@ -537,7 +520,7 @@ public sealed class TelemetryWatch
 
     /// <summary>
     /// Decoys or noise left: said once when the count falls to
-    /// <see cref="CountermeasuresLow"/>, and again only after it has been
+    /// <see cref="ReadingLevels.CountermeasuresLow"/>, and again only after it has been
     /// above it, which in practice is a resupply.
     /// </summary>
     /// <remarks>
@@ -557,7 +540,7 @@ public sealed class TelemetryWatch
         {
             if (SeatNow.Countermeasure(frame, type) is not { } left)
                 return;
-            if (left > CountermeasuresLow)
+            if (left > ReadingLevels.CountermeasuresLow)
             {
                 _armed = true;
                 _said = false;

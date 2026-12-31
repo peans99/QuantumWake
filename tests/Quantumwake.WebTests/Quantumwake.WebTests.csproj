@@ -25,6 +25,8 @@
     silently test nothing.
   -->
   <ItemGroup>
+    <Compile Include="..\..\src\Quantumwake.Data\ReadingLevels.cs" Link="ReadingLevels.cs" />
+    <Compile Include="..\..\src\Quantumwake.Data\Freshness.cs" Link="Freshness.cs" />
     <None Include="..\..\web\app.js" Link="web\app.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\i18n.js" Link="web\i18n.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\locales\*.json" Link="web\locales\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

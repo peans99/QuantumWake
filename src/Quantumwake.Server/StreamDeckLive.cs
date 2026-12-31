@@ -1,5 +1,6 @@
 using System.Globalization;
 using Quantumwake.Core.Telemetry;
+using Quantumwake.Data;
 
 namespace Quantumwake.Server;
 
@@ -54,9 +55,6 @@ public sealed record LiveItem(string Id, string Title, string Kind, string Style
 /// </remarks>
 public sealed class StreamDeckLive
 {
-    /// <summary>The watch levels the MFD's BODY page and the strip use (SeatNow.cs): under it amber, under half of it red.</summary>
-    private const double HealthWatch = .75, OxygenWatch = .5, FoodWatch = .3;
-
     private const string Instruments = "vehicle.state.flight.instruments";
     private const string Vitals = "actor.vitals";
     private const string Contract = "actor.state.tracked_contract";
@@ -194,6 +192,7 @@ public sealed class StreamDeckLive
 
     private static string Percent(double ratio) => Whole(Math.Clamp(ratio, 0, 1) * 100) + "%";
 
+    /// <summary>Under its level "low", amber on the key; under half of it "critical", red (<see cref="ReadingLevels"/>).</summary>
     private static string? Below(double ratio, double watch) => ratio < watch / 2 ? "critical" : ratio < watch ? "low" : null;
 
     /// <summary>A share 0..1 as a gauge; larger is shown as sent, unscaled and unwarned.</summary>
@@ -244,7 +243,7 @@ public sealed class StreamDeckLive
             if (r.Frame.Text($"weapons.countermeasures[{i}].type") == type)
             {
                 var n = r.Frame.Long($"weapons.countermeasures[{i}].amount") ?? 0;
-                return new LiveFace(title, n.ToString(CultureInfo.InvariantCulture), Level: n <= StreamDeckState.CountermeasuresLow ? "low" : null, Number: n);
+                return new LiveFace(title, n.ToString(CultureInfo.InvariantCulture), Level: n <= ReadingLevels.CountermeasuresLow ? "low" : null, Number: n);
             }
         return null;
     }
@@ -290,10 +289,10 @@ public sealed class StreamDeckLive
             r => Gauge(r, "G force", Instruments + ".g_meter.current", v => new LiveFace("G FORCE", v.ToString("0.0", CultureInfo.InvariantCulture) + " G",
                 Ratio: Math.Clamp(Math.Abs(v) / 10, 0, 1), Level: Math.Abs(v) > 7 ? "critical" : null, Number: v))),
         // The ship.
-        new(new("hydrogen", "Hydrogen fuel", "gauge", "bar", null, "engine", "Hydrogen left; amber under 25%, red under 12%."),
-            r => Gauge(r, "Hydrogen", Instruments + ".hydrogen_fuel", v => Share("HYDROGEN", v, .25))),
-        new(new("quantum-fuel", "Quantum fuel", "gauge", "bar", null, "quantum", "Quantum fuel left; amber under 25%, red under 12%."),
-            r => Gauge(r, "Quantum fuel", Instruments + ".quantum_fuel", v => Share("QT FUEL", v, .25))),
+        new(new("hydrogen", "Hydrogen fuel", "gauge", "bar", null, "engine", "Hydrogen left; amber under 20%, red under 10%."),
+            r => Gauge(r, "Hydrogen", Instruments + ".hydrogen_fuel", v => Share("HYDROGEN", v, ReadingLevels.HydrogenLow))),
+        new(new("quantum-fuel", "Quantum fuel", "gauge", "bar", null, "quantum", "Quantum fuel left; amber under 20%, red under 10%."),
+            r => Gauge(r, "Quantum fuel", Instruments + ".quantum_fuel", v => Share("QT FUEL", v, ReadingLevels.QuantumFuelLow))),
         new(new("boost", "Boost reserve", "gauge", "ring", null, "engine", "Boost reserve; amber under 40%, red under 20%."),
             r => r.Frame.Sections.Contains(Instruments + ".boost") ? Share("BOOST", Sent(r.Frame, Instruments + ".boost", Instruments + ".boost.reserves")!.Value, .4) : null),
         new(new("shields", "Shields", "gauge", "ring", "spaceship_power/v_power_toggle_shields", "shield",
@@ -314,7 +313,7 @@ public sealed class StreamDeckLive
                 var bars = new[]
                 {
                     Bar(f, "SHD", "vehicle.state.shields.level", .5), Bar(f, "HULL", "vehicle.state.health", .5),
-                    Bar(f, "H2", Instruments + ".hydrogen_fuel", .25), Bar(f, "QT", Instruments + ".quantum_fuel", .25),
+                    Bar(f, "H2", Instruments + ".hydrogen_fuel", ReadingLevels.HydrogenLow), Bar(f, "QT", Instruments + ".quantum_fuel", ReadingLevels.QuantumFuelLow),
                 }.OfType<LiveBar>().ToList();
                 return bars.Count == 0 ? null : new LiveFace("STATUS", Bars: bars,
                     Level: bars.Any(b => b.Level == "critical") ? "critical" : bars.Any(b => b.Level == "low") ? "low" : null);
@@ -384,13 +383,13 @@ public sealed class StreamDeckLive
                 return new LiveFace("PILOT", cs > 0 ? $"CS {cs}" : "CLEAN", r.Frame.Text("actor.state.player_name"), Level: cs > 0 ? "low" : null, Number: cs);
             }),
         new(new("health", "Health", "gauge", "ring", null, "seat", "Your health; amber under 75%, red under 37%."),
-            r => Vital(r, "HEALTH", "health", HealthWatch)),
+            r => Vital(r, "HEALTH", "health", ReadingLevels.HealthWatch)),
         new(new("oxygen", "Oxygen", "gauge", "ring", null, "seat", "Suit oxygen; amber under 50%, red under 25%."),
-            r => Vital(r, "OXYGEN", "oxygen", OxygenWatch)),
+            r => Vital(r, "OXYGEN", "oxygen", ReadingLevels.OxygenWatch)),
         new(new("food", "Food", "gauge", "bar", null, "seat", "The game's hunger, counting down; amber under 30%, red under 15%."),
-            r => Vital(r, "FOOD", "hunger", FoodWatch)),
+            r => Vital(r, "FOOD", "hunger", ReadingLevels.FoodWatch)),
         new(new("water", "Water", "gauge", "bar", null, "seat", "The game's thirst, counting down; amber under 30%, red under 15%."),
-            r => Vital(r, "WATER", "thirst", FoodWatch)),
+            r => Vital(r, "WATER", "thirst", ReadingLevels.FoodWatch)),
         new(new("heart", "Heart rate", "gauge", "graph", null, "seat", "Heart rate in beats a minute."),
             r => Gauge(r, "Heart", Vitals + ".heart_rate", v => new LiveFace("HEART", Whole(v) + " bpm", Number: v))),
         new(new("balance", "aUEC", "gauge", "number", null, "inventory", "Money on hand, as the game reports it."),

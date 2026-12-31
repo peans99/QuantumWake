@@ -118,7 +118,7 @@ public sealed class RadarAltitudeTests
         page.Load("display-core.js");
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
-            nowState = { connected:true, inGame:true, gameRunning:true, location:'New Babbage', situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
+            nowState = { connected:true, inGame:true, gameState:'playing', where:{source:'log',place:'New Babbage',chain:['New Babbage'],within:[],confidence:'High'}, situation:'flight', handle:'Citizen', deaths:0, incapacitations:0, recentEvents:[],
               ship:'RSI Constellation Mk V Centaurus', seat:{where:'ship',warnings:[],attention:[]} };
             instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: {{values}}, lit: {}, figures: {} };
             instrumentsReadAt = Date.now();

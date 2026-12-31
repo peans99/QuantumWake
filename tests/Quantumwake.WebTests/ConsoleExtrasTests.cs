@@ -18,7 +18,7 @@ public sealed class ConsoleExtrasTests
         var page = new Page();
         page.Do($$"""
             telemetryState = { available: true, enabled: true };
-            nowState = { connected: true, inGame: true, gameRunning: true, location: 'Lorville', confidence: 'high', ship: 'Drake Clipper', seat: { where: 'ship', warnings: [], attention: [] } };
+            nowState = { connected: true, inGame: true, gameState: 'playing', where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'}, ship: 'Drake Clipper', seat: { where: 'ship', warnings: [], attention: [] } };
             instrumentsReading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values: { {{Flying}}{{extra}} }, lit: {}, figures: {} };
             instrumentsReadAt = Date.now();
             globalThis.__m = nowConsoleModel(nowState, instrumentsReading, instrumentsReadAt);

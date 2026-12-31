@@ -141,8 +141,9 @@ public static partial class McpTools
     private static readonly IReadOnlyList<McpTool> Core =
     [
         new("whats_happening", "What is happening now",
-            "The pilot's game right now, as their log tells it: whether Star Citizen is running, where they are "
-            + "(with how sure the app is), the ship they are in, their party and the contracts open in this session.",
+            "The pilot's game right now, from its telemetry when that is on and otherwise from their log: whether Star "
+            + "Citizen is running (gameState), where they are (where, with how sure the app is when only the log says), "
+            + "the ship they are in, their party and the contracts open in this session.",
             Schema(), false, Now),
 
         new("search", "Search everything",

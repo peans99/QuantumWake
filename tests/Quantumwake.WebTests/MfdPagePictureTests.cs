@@ -71,13 +71,13 @@ public class MfdPagePictureTests
         var e = Engine();
 
         var map = "{ here: 'Hurston', gm: 41.2, legs: [{ from: 'Hurston', to: 'Crusader', gm: 29.1 }, { from: 'Crusader', to: 'ArcCorp', gm: 12.1 }] }";
-        var m = $"pic('nav', {{ state: {{ location: 'Lorville', confidence: 'High' }}, map: {map} }})";
+        var m = $"pic('nav', {{ state: {{ where: {{ source: 'log', place: 'Lorville', confidence: 'High' }} }}, map: {map} }})";
         Assert.Equal("Hurston,Crusader,ArcCorp", e.Evaluate(m + ".nodes.map(n => n.name).join(',')").AsString());
         Assert.True(e.Evaluate(m + ".direct").AsBoolean());
         Assert.Equal(3, e.Evaluate(m + ".confidence").AsNumber());
 
         // No map legs: where you are and the next stop, with no distance.
-        var plain = "pic('nav', { state: { location: 'Port Tressler', confidence: 'Low' }, briefing: { stops: [{ place: 'Area18', done: false }] } })";
+        var plain = "pic('nav', { state: { where: { source: 'log', place: 'Port Tressler', confidence: 'Low' } }, briefing: { stops: [{ place: 'Area18', done: false }] } })";
         Assert.Equal("Port Tressler,Area18", e.Evaluate(plain + ".nodes.map(n => n.name).join(',')").AsString());
         Assert.Equal("null", Json(e, plain + ".gm"));
         Assert.False(e.Evaluate(plain + ".direct").AsBoolean());
@@ -149,7 +149,7 @@ public class MfdPagePictureTests
             extra.ledger = [{ at: new Date().toISOString(), amount: 25000 }, { at: new Date().toISOString(), amount: -4000 }];
             extra.jobs = [{ title: 'Fleet purchases', haveCount: 6, totalCount: 12 }];
             extra.hangar = { ships: [{ name: 'MISC Hull B', className: 'MISC_Hull_B', sorties: 51, hours: 3.8, length: 71, beam: 16.7, height: 10.7, icon: false }] };
-            state = { ...state, travelling: true, travellingTo: 'Area18', location: 'Port Tressler', confidence: 'Medium',
+            state = { ...state, travelling: true, travellingTo: 'Area18', where: { source: 'log', place: 'Port Tressler', confidence: 'Medium' },
               ship: 'MISC Hull B', sessionStarted: new Date(Date.now() - 3600000).toISOString(), inGame: true, deaths: 1,
               cargo: { boughtScu: 64, soldScu: 0 }, contracts: [{ name: 'Covalex delivery', steps: 4, stepsDone: 1, since: new Date().toISOString() }] };
             """);

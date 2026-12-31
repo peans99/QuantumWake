@@ -42,18 +42,14 @@ window.QwDisplay = (() => {
     return { telemetry, health };
   }
 
-  /* Closed only while no fresh frame says otherwise. The server's word comes
-     from the game's process and its log; a frame streaming now is the game
-     saying it is running, and telemetry is the source the app trusts first
-     (it may be a build whose log the app is not watching). */
-  const gameClosed = (state, streaming = false) => state?.gameRunning === false && !streaming;
+  const { gameClosed, telemetryValues } = QwMfd;
   const pad = n => String(n).padStart(2, '0');
   /* The session's length, still counting while flown and stopped at its last
      line once the game closes, as the Now page's pill counts it. */
-  function sessionClock(state, now = Date.now(), streaming = false) {
+  function sessionClock(state, now = Date.now()) {
     const from = Date.parse(state?.sessionStarted || '');
     if (!Number.isFinite(from)) return null;
-    const end = gameClosed(state, streaming) && state.lastSeen ? Date.parse(state.lastSeen) : now;
+    const end = gameClosed(state) && state.lastSeen ? Date.parse(state.lastSeen) : now;
     const secs = Math.max(0, ((Number.isFinite(end) ? end : now) - from) / 1000);
     return `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(Math.floor(secs % 60))}`;
   }
@@ -76,15 +72,10 @@ window.QwDisplay = (() => {
   /* What the game itself says it is doing (5.0's game block): the menu,
      loading, or an Arena Commander mode. Null when it said nothing. */
   function phase(state) {
-    const g = gameClosed(state) ? null : state?.game;
-    if (!g) return null;
-    if (g.state === 'FRONT_END' || g.mode === 'SC_Frontend') return { where: say('Main menu'), out: true };
-    if (g.state === 'LOADING') return { where: say('Loading'), out: true };
-    if (g.mode && /^EA_/.test(g.mode)) {
-      const mode = g.mode.slice(3).replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim();
-      return { where: null, arena: mode, out: false };
-    }
-    return null;
+    const out = QwMfd.gameOut(state);
+    if (out) return { where: out === 'menu' ? say('Main menu') : say('Loading'), out: true };
+    const arena = QwMfd.arenaMode(state);
+    return arena ? { where: null, arena, out: false } : null;
   }
 
   /* The headline's words are the Now page's (NOW_DOING in app.js): a test
@@ -95,10 +86,11 @@ window.QwDisplay = (() => {
   };
 
   /* One sentence for the moment, the maker, the place with its law, and
-     where the place came from: the game's own word (5.0) or the logs'. */
-  function headline(state, now = Date.now(), streaming = false) {
+     where the place came from: the game's own word (5.0) or the logs', as
+     the server decided it (NowWhere). */
+  function headline(state, now = Date.now()) {
     const s = state || {};
-    const closed = gameClosed(s, streaming);
+    const closed = gameClosed(s);
     const p = phase(s);
     const ship = shipWords(s);
     const seat = closed ? null : s.seat || null;
@@ -106,8 +98,7 @@ window.QwDisplay = (() => {
     const onFoot = !closed && !p?.out && (situation === 'foot' || Boolean(seat && seat.where !== 'ship'));
     const inShip = !closed && !p?.out && !onFoot && (seat?.where === 'ship' || Boolean(situation));
     const says = closed ? null : s.gameSays || null;
-    const told = says?.place?.length ? says.place.slice(-3) : null;
-    const where = p?.out ? [] : told || [s.locationSystem, s.locationBody, s.location].filter((x, i, all) => x && all.indexOf(x) === i);
+    const where = p?.out ? [] : (s.where?.chain || []).slice(-3);
     const place = where[where.length - 1] || null;
 
     let text;
@@ -118,20 +109,20 @@ window.QwDisplay = (() => {
     else if (onFoot) text = place ? say('On foot in {place}', { place }) : say('On foot');
     else if (inShip && ship && DOING[situation]) text = say(DOING[situation], { ship: ship.name });
     else if (inShip && ship) text = say('In the {ship}', { ship: ship.name });
-    else if (s.inGame) text = place ? say('At {place}', { place }) : say('In the game');
+    else if (QwMfd.gamePlaying(s)) text = place ? say('At {place}', { place }) : say('In the game');
     else text = say('In the menus');
 
     const law = says?.law ? (/\blaw\b|jurisdiction/i.test(says.law) ? says.law : say('{law} law', { law: says.law })) : null;
     return {
       text,
-      source: closed ? say('Game closed') : p?.out || told ? say('From the game') : s.location ? say('From the logs') : null,
+      source: closed ? say('Game closed') : p?.out || s.where?.source === 'game' ? say('From the game') : s.where ? say('From the logs') : null,
       maker: inShip && ship ? ship.maker : null,
       ship,
       where,
       law,
       armistice: Boolean(says?.armistice),
       crime: Number(says?.crimeStat) > 0 ? Number(says.crimeStat) : 0,
-      clock: sessionClock(s, now, streaming),
+      clock: sessionClock(s, now),
       closed,
       onFoot,
       inShip,
@@ -150,8 +141,8 @@ window.QwDisplay = (() => {
 
   /* The tracked contract, only while the game says one is tracked (5.0,
      ContractMemory on the server keeps its details between frames). */
-  function contract(state, now = Date.now(), streaming = false) {
-    if (gameClosed(state, streaming)) return null;
+  function contract(state, now = Date.now()) {
+    if (gameClosed(state)) return null;
     const c = state?.gameSays?.contract;
     if (!c?.title) return null;
     const total = Math.max(0, Number(c.total) || 0);
@@ -162,16 +153,14 @@ window.QwDisplay = (() => {
 
   /* The air outside against the suit, the Now panel's foot line: the
      server's verdict from the stream and the suit worn. */
-  function suitLine(state, streaming = false) {
-    const env = gameClosed(state, streaming) ? null : state?.environment;
+  function suitLine(state) {
+    const env = gameClosed(state) ? null : state?.environment;
     if (!env || env.outside == null) return null;
     const text = env.verdict === 'cold' ? say('Too cold for your suit') : env.verdict === 'hot' ? say('Too hot for your suit')
       : env.verdict === 'ok' ? say('Suit fine for outside') : null;
     const tone = env.verdict === 'cold' || env.verdict === 'hot' || env.breathable === false ? 'warn' : env.verdict === 'ok' ? 'ok' : null;
     return text ? { text, tone } : null;
   }
-
-  const telemetryValues = t => (t?.enabled && t.link === 'streaming' && t.values) || null;
 
   /* The motion's input from the flight model, as the Now page builds it:
      where the speed sits on the speed gauge's scale, the climb where a height
@@ -193,9 +182,8 @@ window.QwDisplay = (() => {
        the MFD raises beside them (gear up near the ground, body readings
        gone red), each with its level so the drawing can say it by shape. */
   function model({ state = null, telemetry = undefined, flight = null, look = '', now = Date.now(), live = undefined, trail = [], gunNames = null } = {}) {
-    const streaming = !!telemetryValues(telemetry);
-    const head = headline(state, now, streaming);
-    const out = { head, contract: contract(state, now, streaming), mode: 'none', message: null, fly: null, body: null,
+    const head = headline(state, now);
+    const out = { head, contract: contract(state, now), mode: 'none', message: null, fly: null, body: null,
       alerts: { sent: 0, lit: [] }, motion: null, suit: null, link: telemetry?.link || null, target: null, guns: null, power: null };
     if (telemetry === undefined) { out.message = say('Connecting to Quantum Wake…'); return out; }
     if (head.closed) { out.message = say('The game is closed. The ship and its readings come back when it streams again.'); return out; }
@@ -226,7 +214,7 @@ window.QwDisplay = (() => {
     if (body) {
       out.mode = 'foot';
       out.body = body;
-      out.suit = suitLine(state, streaming);
+      out.suit = suitLine(state);
       // The crime stat is the headline's; the rest are the body's own alarms.
       out.alerts = { sent: body.rings.length, lit: body.warnings.filter(w => !/^CS \d/.test(w)).map(w => ({ id: 'body-' + w, name: w, level: 'warning', flash: false })) };
       return out;
@@ -476,10 +464,11 @@ window.QwDisplay = (() => {
     });
     const reading = { available: true, enabled: true, link: 'streaming', ageMs: 30, values, lit: {}, figures: {} };
     const sample = {
-      connected: true, inGame: true, gameRunning: true, situation: foot ? 'foot' : situation === 'fight' ? 'combat' : 'flight',
+      connected: true, inGame: true, gameState: 'playing', situation: foot ? 'foot' : situation === 'fight' ? 'combat' : 'flight',
       ship: facts.name, shipFacts: facts, seat: { where: foot ? 'on-foot' : 'ship', warnings: [], attention: [] },
       sessionStarted: new Date(now - 47 * 60000).toISOString(),
-      gameSays: { place: foot ? ['Stanton', 'microTech', 'New Babbage'] : ['Stanton', 'Hurston', 'Lorville'], law: foot ? 'microTech' : 'Hurston Dynamics', armistice: foot, crimeStat: 0,
+      where: { source: 'game', chain: foot ? ['Stanton', 'microTech', 'New Babbage'] : ['Stanton', 'Hurston', 'Lorville'] },
+      gameSays: { law: foot ? 'microTech' : 'Hurston Dynamics', armistice: foot, crimeStat: 0,
         contract: { title: 'Deliver 12 SCU of medical supplies', giver: 'Covalex', objective: 'Drop off the cargo at HDMS-Edmond', done: 1, total: 3, endsAt: new Date(now + 64 * 60000).toISOString() } },
       environment: foot ? { outside: -38, verdict: 'ok', breathable: true } : null,
     };

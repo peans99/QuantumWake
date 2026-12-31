@@ -1440,7 +1440,7 @@ function nowFocus(state, briefing = pilotBriefing) {
   else if (differing) focus = { title: tx('Screenshot differs from the logs'), detail: differing, view: 'log', action: tx('Log'), urgency: 'attention' };
   else if (nextStop) focus = { title: tx('Next stop'), detail: nextStop.place || briefing.tripTitle || tx('Tracked flight plan'), view: 'map', action: tx('Map'), urgency: 'ready', placeId: nextStop.placeId, place: nextStop.place };
   else if (state?.contracts?.length) focus = { ...contractFocus(state.contracts), urgency: 'ready' };
-  else if (state?.location) focus = { title: tx('At location'), detail: state.location, view: 'map', action: tx('Map'), urgency: 'quiet', placeId: state.locationId, place: state.location };
+  else if (state?.where) focus = { title: tx('At location'), detail: state.where.place, view: 'map', action: tx('Map'), urgency: 'quiet', placeId: herePlaceId(state), place: state.where.place };
   return focus;
 }
 
@@ -1483,16 +1483,16 @@ function overlayStripLines(state, briefing, live, event, cash, head = null) {
   // said, rather than the log's last location and the ship's class name.
   // Only when the game said where: from the log alone the old line - the
   // last location and the ship - says more than "In the game" would.
-  const told = head && !closed && !phase?.out && !state?.travelling && state?.gameSays?.place?.length ? head : null;
+  const told = head && !closed && !phase?.out && !state?.travelling && state?.where?.source === 'game' ? head : null;
   const place = told?.where?.length ? told.where[told.where.length - 1] : null;
   const where = !state ? tx('Waiting for the game')
     : closed ? tx('Game closed')
       : phase?.out ? phase.where
       : state.travelling ? `${tx('In quantum')} → ${state.travellingTo || tx('Destination not identified')}`
         : told ? told.headline
-        : state.location || (state.inGame ? tx('Location unknown') : tx('In menus'));
+        : state.where?.place || (QwMfd.gamePlaying(state) ? tx('Location unknown') : tx('In menus'));
   const ship = told ? (place && !told.headline.includes(place) ? place : '')
-    : !closed && state?.inGame && state.ship ? state.ship : '';
+    : QwMfd.gamePlaying(state) && state.ship ? state.ship : '';
 
   // Travelling and "At location" are line one already; the strip does not say them twice.
   const focus = state && !closed ? nowFocus(state, briefing) : null;
@@ -1585,12 +1585,12 @@ function renderFlightTelemetry(state) {
   // carry invisible telemetry fields.
   if (!ribbon || !system || !location || !ship || !link) return;
 
-  // The game's own place (5.0, 1.4.4) when it says one: outermost is the system, innermost where you are.
-  const told = !gameClosed(state) && state.gameSays?.place?.length ? state.gameSays.place : null;
-  system.textContent = told?.[0] || state.locationSystem || (state.inGame ? tx('Unknown system') : tx('In menus'));
+  // The server's one answer (NowWhere, 1.4.74): the game's place, or the log's.
+  const closed = gameClosed(state);
+  system.textContent = state.where?.system || (closed ? tx('Game closed') : QwMfd.gamePlaying(state) ? tx('Unknown system') : tx('In menus'));
   location.textContent = state.travelling
     ? (state.travellingTo || tx('In quantum'))
-    : (told && told.length > 1 ? told[told.length - 1] : state.location || tx('No current fix'));
+    : state.where?.place || tx('No current fix');
   ship.textContent = state.ship || '—';
   // Said where it came from (1.2.76): the seat the game reports, or the log's
   // last ship retrieved, which is not always the one being flown.
@@ -1598,7 +1598,6 @@ function renderFlightTelemetry(state) {
     ? tx('The ship you are sitting in, from the game’s telemetry')
     : state.ship ? tx('The ship last retrieved, from the game log') : '';
   // Following a log is not the same as the game running: the log outlives it.
-  const closed = gameClosed(state);
   const phase = gamePhaseWords(state);
   if (phase?.out) {
     system.textContent = phase.where;
@@ -1614,7 +1613,7 @@ function renderFlightTelemetry(state) {
  * The vocabulary stays intentionally broad: a rare hull is still a ship, not
  * a missing silhouette, and systems outside the known set keep the cyan base. */
 function applyFlightAtmosphere(state) {
-  const system = (state.locationSystem || '').toLowerCase();
+  const system = (state.where?.system || '').toLowerCase();
   document.body.dataset.systemTone = system.includes('pyro') ? 'ember'
     : system.includes('nyx') ? 'violet'
       : system.includes('terra') ? 'blue'
@@ -1657,8 +1656,11 @@ function renderNow(state) {
   $('#link').title = state.connected ? tx('live') : tx('disconnected');
   renderFlightTelemetry(state);
 
-  $('#now-location').textContent = state.location || (state.inGame ? tx('Unknown') : tx('In menus'));
-  $('#now-location-sub').textContent = [state.locationBody, state.locationSystem].filter(Boolean).join(' · ');
+  const closed = gameClosed(state);
+  const phase = gamePhaseWords(state);
+  const where = state.where;
+  $('#now-location').textContent = where?.place || (phase?.out ? phase.where : closed || QwMfd.gamePlaying(state) ? tx('Unknown') : tx('In menus'));
+  $('#now-location-sub').textContent = (where?.within || []).join(' · ');
 
   // The map follows the live feed, so the marker moves as the player does -
   // and shows the jump while it is happening, not only where it ended.
@@ -1672,12 +1674,13 @@ function renderNow(state) {
 
   const confidence = $('#now-confidence');
   const CONFIDENCE = { none: tx('none confidence'), low: tx('low confidence'), medium: tx('medium confidence'), high: tx('high confidence') };
-  const level = (state.confidence || '').toLowerCase();
-  confidence.textContent = state.location ? (CONFIDENCE[level] || `${level} confidence`) : '';
-  confidence.className = `confidence ${(state.confidence || '').toLowerCase()}`;
+  // Only the log's place is a guess; the game's is said to be the game's.
+  const fromGame = where?.source === 'game';
+  const level = (where?.confidence || '').toLowerCase();
+  confidence.textContent = fromGame ? tx('from the game') : where ? (CONFIDENCE[level] || `${level} confidence`) : '';
+  confidence.className = `confidence ${fromGame ? 'game' : level || 'none'}`;
 
   // A log that ended mid-jump is not a pilot in quantum now.
-  const closed = gameClosed(state);
   const travel = $('#now-travel');
   travel.hidden = !state.travelling || closed;
   if (state.travelling) $('#now-travel-to').textContent = state.travellingTo || tx('Destination not identified');
@@ -1687,10 +1690,9 @@ function renderNow(state) {
   renderNowSeat(state.seat);
   $('#now-handle').textContent = state.handle || '—';
   $('#now-version').textContent = state.gameVersion || '';
-  const phase = gamePhaseWords(state);
   $('#now-mode').textContent = closed ? tx('game closed')
     : phase?.doing ? phase.doing
-      : state.inGame ? (state.gameRules || tx('in game')) : tx('frontend / menus');
+      : QwMfd.gamePlaying(state) ? (state.gameRules || tx('in game')) : tx('frontend / menus');
   $('#now-clock').textContent = nowClock(state);
   renderNowClosed(state);
   markEmptyStatusFields(state);
@@ -2717,11 +2719,8 @@ function renderPilotBriefing(briefing) {
 
 setInterval(() => { $('#now-clock').textContent = nowClock(nowState); renderNowConsole(); }, 1000);
 
-/**
- * True only when the server says the game is closed. An older server, or one
- * with no Game.log to follow, says nothing, and nothing is not closed.
- */
-function gameClosed(state) { return state?.gameRunning === false; }
+/** The server's one answer (GameStateNow, 1.4.74), shared with the cockpit display. */
+function gameClosed(state) { return QwMfd.gameClosed(state); }
 
 /**
  * What the game itself says it is doing (5.0's game block, 1.4.6): main
@@ -2734,12 +2733,11 @@ function gameClosed(state) { return state?.gameRunning === false; }
 function gamePhaseWords(state) {
   const g = gameClosed(state) ? null : state?.game;
   if (!g) return null;
-  const mode = g.mode && /^EA_/.test(g.mode)
-    ? g.mode.slice(3).replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim()
-    : null;
-  if (g.state === 'FRONT_END' || g.mode === 'SC_Frontend')
+  const mode = QwMfd.arenaMode(state);
+  const out = QwMfd.gameOut(state);
+  if (out === 'menu')
     return { where: tx('Main menu'), doing: tx('in the main menu'), chip: tx('MAIN MENU'), link: tx('In the menu'), out: true, menu: false };
-  if (g.state === 'LOADING')
+  if (out === 'loading')
     return { where: tx('Loading'), doing: tx('loading'), chip: tx('LOADING'), link: tx('Loading'), out: true, menu: false };
   if (mode)
     return { where: null, doing: tx('Arena: {mode}', { mode }), chip: tx('ARENA · {mode}', { mode: mode.toUpperCase() }), link: null, out: false, menu: !!g.menuOpen, arena: mode };
@@ -2782,7 +2780,7 @@ function renderNowClosed(state) {
   $('#now-closed-detail').textContent = [
     tx('{date} at {time}', { date: dateOf(state.lastSeen), time: shortTimeOf(state.lastSeen) }),
     length > 0 ? tx('{length} long', { length: duration(length) }) : null,
-    state.location ? tx('last at {place}', { place: state.location }) : null,
+    state.where ? tx('last at {place}', { place: state.where.place }) : null,
     state.ship ? tx('aboard {ship}', { ship: state.ship }) : null,
   ].filter(Boolean).join(' · ') + '. ' + tx('The cards below are where it left off; they go live when the game starts.');
 }
@@ -33248,7 +33246,7 @@ function renderNowSeat(seat) {
   }
 
   if (lamps && seat.where === 'ship') {
-    const said = lampSentence(seatLampAlerts(seat, instrumentsReading?.enabled && instrumentsReading.link === 'streaming' ? instrumentsReading.values : null, flightFocus));
+    const said = lampSentence(seatLampAlerts(seat, QwMfd.liveValues(instrumentsReading, instrumentsReadAt), flightFocus));
     lamps.textContent = said.text;
     lamps.classList.toggle('warn', said.tone === 'danger');
   }
@@ -35524,7 +35522,7 @@ let loggedHereId = null;
  * the chain also gives the body that settles it.
  */
 function toldPlace(state) {
-  const chain = gameClosed(state) ? null : state.gameSays?.place;
+  const chain = state.where?.source === 'game' ? state.where.chain : null;
   if (!chain?.length) return null;
   const words = chain.map((name) => name.trim().toLowerCase());
   const system = words[0].replace(/ system$/, '');
@@ -43748,21 +43746,21 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
   const seat = closed ? null : s.seat || null;
   const inShip = seat?.where === 'ship';
 
-  // The game's own word for the place (5.0, 1.4.4) beats the logs' inference:
-  // no confidence to state, so the line says where it came from instead.
+  // The place as the server decided it (NowWhere, 1.4.74). The game's own word
+  // has no confidence to state, so the line says where it came from instead.
   const says = closed ? null : s.gameSays || null;
-  const told = says?.place?.length ? says.place.slice(-3) : null;
-  const where = told || [s.locationSystem, s.locationBody, s.location].filter((p, i, all) => p && all.indexOf(p) === i);
-  const level = String(s.confidence || '').toLowerCase();
+  const told = s.where?.source === 'game';
+  const where = (s.where?.chain || []).slice(-3);
+  const level = String(s.where?.confidence || '').toLowerCase();
   const phase = gamePhaseWords(s);
   const doing = closed ? null : phase?.out ? null : NOW_SITUATION_WORDS[s.situation] || null;
   const model = {
-    where: phase?.out ? [phase.where] : where.length ? where : [closed ? tx('Game closed') : s.inGame ? tx('Unknown') : tx('In menus')],
+    where: phase?.out ? [phase.where] : where.length ? where : [closed ? tx('Game closed') : QwMfd.gamePlaying(s) ? tx('Unknown') : tx('In menus')],
     // In the menu or loading the place line is the game's word, not the log's fix: no confidence beneath it (1.4.8).
-    confidence: phase?.out ? tx('from the game') : told ? tx('from the game') : s.location ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
-    confidenceLevel: phase?.out || told ? 'game' : s.location ? level : '',
+    confidence: phase?.out ? tx('from the game') : told ? tx('from the game') : s.where ? tx(CONSOLE_CONFIDENCE[level] || `${level} confidence`) : '',
+    confidenceLevel: phase?.out || told ? 'game' : s.where ? level : '',
     ship: s.ship || null,
-    seat: phase?.out ? phase.doing : doing ? tx(doing) : phase?.arena ? phase.doing : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : s.inGame ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
+    seat: phase?.out ? phase.doing : doing ? tx(doing) : phase?.arena ? phase.doing : seat ? tx(SEAT_WHERE[seat.where] || 'In the seat') : closed ? tx('game closed') : QwMfd.gamePlaying(s) ? (s.gameRules || tx('in game')) : tx('frontend / menus'),
     law: says?.law || null,
     armistice: Boolean(says?.armistice),
     live: Boolean(live),
@@ -43891,7 +43889,7 @@ function nowConsoleModel(state, reading = null, readAt = null, now = Date.now())
     tiles.push({ ...consoleShareTile(id, label, bar.ratio, critical ? 'danger' : bar.warn ? 'warn' : null), note: critical ? tx('CRITICAL') : bar.warn ? tx('LOW') : null });
   }
   if (!power && inShip) {
-    if (seat.hydrogen != null) tiles.push(consoleShareTile('hydrogen', tx('Hydrogen'), seat.hydrogen, seat.hydrogen < .2 ? 'warn' : null));
+    if (seat.hydrogen != null) tiles.push(consoleShareTile('hydrogen', tx('Hydrogen'), seat.hydrogen, seat.hydrogen < QwMfd.LEVELS.hydrogenLow ? 'warn' : null));
     if (seat.boost != null) tiles.push(consoleShareTile('boost', tx('Boost'), seat.boost, null));
   }
   if (power?.counts?.length) {
@@ -44136,13 +44134,13 @@ function nowHeadlineModel(state, model) {
   const onFoot = !closed && !phase?.out && (situation === 'foot' || Boolean(seat && seat.where !== 'ship'));
   const inShip = !closed && !phase?.out && !onFoot && (seat?.where === 'ship' || Boolean(situation));
   const place = model.where[model.where.length - 1] || null;
-  const knownPlace = !closed && !phase?.out && (told || s.location) ? place : null;
+  const knownPlace = !closed && !phase?.out && s.where ? place : null;
 
   let kicker = tx('Now');
   if (closed) kicker = tx('Now · game closed');
   else if (phase?.out || told) kicker = tx('Now · from the game');
-  else if (s.location) kicker = tx('Now · from the logs · {confidence}', { confidence: model.confidence });
-  else if (s.inGame) kicker = tx('Now · from the logs');
+  else if (s.where) kicker = tx('Now · from the logs · {confidence}', { confidence: model.confidence });
+  else if (QwMfd.gamePlaying(s)) kicker = tx('Now · from the logs');
 
   let headline;
   if (closed) headline = tx('Game closed');
@@ -44150,7 +44148,7 @@ function nowHeadlineModel(state, model) {
   else if (onFoot) headline = knownPlace ? tx('On foot in {place}', { place: knownPlace }) : tx('On foot');
   else if (inShip && ship && NOW_DOING[situation]) headline = tx(NOW_DOING[situation], { ship: ship.name });
   else if (inShip && ship) headline = tx('In the {ship}', { ship: ship.name });
-  else if (s.inGame) headline = knownPlace ? tx('At {place}', { place: knownPlace }) : tx('In the game');
+  else if (QwMfd.gamePlaying(s)) headline = knownPlace ? tx('At {place}', { place: knownPlace }) : tx('In the game');
   else headline = tx('In the menus');
 
   // The ship's line: its maker when the headline names it; otherwise which
@@ -46027,7 +46025,7 @@ function nowStoryModel(state, book, evening, now = Date.now(), clock = storyCloc
   if (words?.cls && words.name) nowShipNamesSeen[words.cls] = words.name;
   const shipNames = { ...(book.ships || {}), ...nowShipNamesSeen };
   const feed = evening?.entries?.length ? evening.entries : state?.recentEvents || [];
-  const live = !!(instrumentsReading?.enabled && instrumentsReading.link === 'streaming');
+  const live = !!QwMfd.liveValues(instrumentsReading, instrumentsReadAt, now);
   const memo = [book, feed, since, live, JSON.stringify(shipNames), live ? Math.floor(now / 10000) : 0, clock, isOverlay];
   if (nowStoryMemo && memo.every((v, i) => v === nowStoryMemo.key[i])) return nowStoryMemo.story;
   const told = tonightStory(entries, feed, { since, now, live, shipNames, clock, cut: book.cut === true });
@@ -46295,7 +46293,7 @@ function renderNowPerf() {
   const list = $('#now-perf-list');
   const off = $('#now-perf-off');
   if (!list || !off) return;
-  const v = instrumentsReading?.available && instrumentsReading.values ? instrumentsReading.values : {};
+  const v = QwMfd.liveValues(instrumentsReading, instrumentsReadAt) || {};
   const rows = telemetryPerfRows(v);
   // It is asked every frame; the game refreshes these once a second.
   const key = JSON.stringify(rows);
@@ -48230,14 +48228,14 @@ function telemetryPaneYou(v) {
   if (dose) tags.push(tx(dose.text.charAt(0) + dose.text.slice(1).toLowerCase()));
   const balance = has('actor.state.uec_balance') ? Number(v['actor.state.uec_balance']).toLocaleString('en-US') : null;
 
-  // Amber under the strip's watch level, red under half of it (SeatNow.cs), so
+  // Amber under the strip's watch level, red under half of it (QwMfd.LEVELS), so
   // a ring turns colour exactly when the overlay strip starts mentioning it.
   const gauges = [];
   for (const [kind, label, path, watch] of [
-    ['health', tx('Health'), 'actor.vitals.health', 0.75],
-    ['oxygen', tx('Oxygen'), 'actor.vitals.oxygen', 0.50],
-    ['nutrition', tx('Nutrition'), 'actor.vitals.hunger', 0.30],
-    ['hydration', tx('Hydration'), 'actor.vitals.thirst', 0.30],
+    ['health', tx('Health'), 'actor.vitals.health', QwMfd.LEVELS.healthWatch],
+    ['oxygen', tx('Oxygen'), 'actor.vitals.oxygen', QwMfd.LEVELS.oxygenWatch],
+    ['nutrition', tx('Nutrition'), 'actor.vitals.hunger', QwMfd.LEVELS.foodWatch],
+    ['hydration', tx('Hydration'), 'actor.vitals.thirst', QwMfd.LEVELS.foodWatch],
   ]) {
     if (!has(`${path}.current`)) continue;
     const current = Number(v[`${path}.current`]), max = Number(v[`${path}.max`]);

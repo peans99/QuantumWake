@@ -65,7 +65,7 @@ public class MapLiveTests
               { rawId: 'd1', name: 'Derelict Outpost', system: 'Pyro', body: 'Monox', kind: 'Outpost' },
               { rawId: 'd2', name: 'Derelict Outpost', system: 'Pyro', body: 'Bloom', kind: 'Outpost' }
             ];
-            var at = (place, log = null) => herePlaceId({ connected: true, inGame: true, gameRunning: true, locationId: log, gameSays: { place } });
+            var at = (place, log = null) => herePlaceId({ connected: true, inGame: true, gameState: 'playing', locationId: log, where: place.length ? { source: 'game', place: place[place.length - 1], chain: place, within: [] } : null });
             var tressler = ['Stanton System', 'Stanton', 'microTech', 'Port Tressler'];
             """);
         return page;
@@ -101,7 +101,7 @@ public class MapLiveTests
 
         Assert.True(page.Truth("at(['Pyro System', 'Pyro', 'Derelict Outpost']) === null"));
         Assert.Equal("d2", page.Text("at(['Pyro System', 'Pyro', 'Bloom', 'Derelict Outpost'])"));
-        Assert.True(page.Truth("toldPlace({ gameRunning: true, gameSays: { place: ['Nyx System', 'Nyx', 'Port Tressler'] } }) === null"));
+        Assert.True(page.Truth("toldPlace({ where: { source: 'game', chain: ['Nyx System', 'Nyx', 'Port Tressler'] } }) === null"));
     }
 
     [Fact]

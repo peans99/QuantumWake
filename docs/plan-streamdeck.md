@@ -120,7 +120,7 @@ extended `/api/streamdeck/state`:
 - Pilot: CrimeStat and handle.
 - Game: connection, state and fps.
 
-Common states: OFFLINE, STALE after 5 s, and a dead tint. Every live key can
+Common states: OFFLINE, STALE after 5 s (2 s since 1.4.74), and a dead tint. Every live key can
 also press an action, so a shields gauge can still be the shield power key.
 
 ### S4. Pages that follow the pilot: built as Follow Me keys, 1.3.71

@@ -16,7 +16,7 @@ public class OverlayStripTests
         return page;
     }
 
-    private const string Here = "{ connected:true, inGame:true, location:'Port Tressler', ship:'ANVL Hornet F7CM Mk2', confidence:'High', recentEvents:[] }";
+    private const string Here = "{ connected:true, gameState:'playing', ship:'ANVL Hornet F7CM Mk2', recentEvents:[], where:{ source:'log', place:'Port Tressler', chain:['Port Tressler'], within:[], confidence:'High' } }";
 
     [Fact]
     public void Line_one_is_the_place_and_the_ship_and_nothing_else_is_said_twice()
@@ -35,7 +35,7 @@ public class OverlayStripTests
         // 1.4.19: the game told Lorville and the log only knew the last
         // location; the strip now speaks the headline and the game's place.
         var page = Live();
-        var told = Here.Replace("recentEvents:[]", "recentEvents:[], gameSays:{ place:['Stanton','Hurston','Lorville'] }");
+        var told = Here.Replace("source:'log', place:'Port Tressler', chain:['Port Tressler']", "source:'game', place:'Lorville', chain:['Stanton','Hurston','Lorville']");
         var head = "{ headline: 'Flying the F7C Hornet Mk II', where: ['Stanton', 'Hurston', 'Lorville'] }";
         Assert.Equal("Flying the F7C Hornet Mk II", page.Text($"overlayStripLines({told}, null, null, null, null, {head}).where"));
         Assert.Equal("Lorville", page.Text($"overlayStripLines({told}, null, null, null, null, {head}).ship"));

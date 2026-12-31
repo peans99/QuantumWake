@@ -35,8 +35,9 @@ public sealed class NowFollowTests
         var page = new Page();
 
         page.Do("""
-            globalThis.__m = nowConsoleModel({ inGame: true, gameRunning: true, location: 'Somewhere', confidence: 'Low', situation: 'foot',
-              gameSays: { place: ['Stanton', 'ArcCorp', 'Area18', 'Riker Memorial'], law: 'ArcCorp', armistice: true, crimeStat: 1,
+            globalThis.__m = nowConsoleModel({ inGame: true, gameState: 'playing', location: 'Somewhere', confidence: 'Low', situation: 'foot',
+              where: { source: 'game', place: 'Riker Memorial', system: 'Stanton', chain: ['Stanton', 'ArcCorp', 'Area18', 'Riker Memorial'], within: ['Area18', 'ArcCorp'] },
+              gameSays: { law: 'ArcCorp', armistice: true, crimeStat: 1,
                 contract: { title: 'Deliver supplies', giver: 'Covalex', objective: 'Pick up the crates', done: 1, total: 3, endsAt: '2026-12-19T21:30:00Z' } } },
               null, null, Date.parse('2026-12-19T20:05:00Z'));
             """);

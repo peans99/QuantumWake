@@ -7,12 +7,13 @@ namespace Quantumwake.WebTests;
 /// </summary>
 public sealed class GamePhasePageTests
 {
-    private const string Here = "connected:true, inGame:true, gameRunning:true, location:'Lorville', locationBody:'Hurston', locationSystem:'Stanton', "
-        + "confidence:'high', ship:'Drake Clipper', situation:'foot', seat:{where:'on-foot',attention:[]}";
+    private const string Here = "connected:true, inGame:true, "
+        + "where:{source:'log',place:'Lorville',system:'Stanton',chain:['Stanton','Hurston','Lorville'],within:['Hurston','Stanton'],confidence:'High'}, ship:'Drake Clipper', situation:'foot', seat:{where:'on-foot',attention:[]}";
 
-    private static string Model(Page page, string game, string expression)
+    private static string Model(Page page, string game, string expression, string gameState = "playing")
     {
-        page.Do($"globalThis.__m = nowConsoleModel({{ {Here}{(game.Length > 0 ? ", game: " + game : "")} }});");
+        // In the menu or loading the server sends no place (NowWhere).
+        page.Do($"globalThis.__m = nowConsoleModel({{ {Here}{(game.Length > 0 ? ", game: " + game : "")}, gameState: '{gameState}'{(gameState == "playing" ? "" : ", where: null")} }});");
         return page.Text(expression);
     }
 
@@ -31,13 +32,13 @@ public sealed class GamePhasePageTests
     {
         var page = new Page();
 
-        Assert.Equal("Main menu", Model(page, "{ state: 'FRONT_END' }", "__m.where.join('|')"));
+        Assert.Equal("Main menu", Model(page, "{ state: 'FRONT_END' }", "__m.where.join('|')", "menu"));
         Assert.Equal("in the main menu", page.Text("__m.seat"));
         Assert.Equal("MAIN MENU", page.Text("__m.states.map((c) => c.text).join('|')"));
         // The log's confidence belongs to the log's place, not to the menu.
         Assert.Equal("from the game", page.Text("__m.confidence"));
 
-        Assert.Equal("Loading", Model(page, "{ state: 'LOADING', mode: 'SC_Default' }", "__m.where.join('|')"));
+        Assert.Equal("Loading", Model(page, "{ state: 'LOADING', mode: 'SC_Default' }", "__m.where.join('|')", "loading"));
         Assert.Equal("loading", page.Text("__m.seat"));
         Assert.Equal("LOADING", page.Text("__m.states.map((c) => c.text).join('|')"));
     }
@@ -54,7 +55,7 @@ public sealed class GamePhasePageTests
         Model(page, "{ state: 'IN_GAME', mode: 'EA_VanduulSwarm' }", "1");
         Assert.Equal("ARENA · VANDUUL SWARM", page.Text("__m.states.map((c) => c.text).join('|')"));
         Assert.Equal("On foot", page.Text("__m.seat"));
-        Assert.Equal("Arena: Vanduul Swarm", page.Text("gamePhaseWords({ gameRunning: true, game: { state: 'IN_GAME', mode: 'EA_VanduulSwarm' } }).doing"));
+        Assert.Equal("Arena: Vanduul Swarm", page.Text("gamePhaseWords({ gameState: 'playing', game: { state: 'IN_GAME', mode: 'EA_VanduulSwarm' } }).doing"));
     }
 
     [Fact]
@@ -62,7 +63,7 @@ public sealed class GamePhasePageTests
     {
         var page = new Page();
 
-        Assert.Equal("null", page.Text("String(gamePhaseWords({ gameRunning: false, game: { state: 'FRONT_END' } }))"));
+        Assert.Equal("null", page.Text("String(gamePhaseWords({ gameState: 'closed', game: { state: 'FRONT_END' } }))"));
     }
 
     [Fact]

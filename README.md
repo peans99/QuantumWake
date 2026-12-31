@@ -450,8 +450,12 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.73
+### 1.4.74
 
+- **One place, the same everywhere.** With game telemetry on, the status card on Now could still show the log's last place with "low confidence" under a header naming the right one. Now, its status card, the top line, the overlay, the cockpit display, the map and the MFD's location rows show one answer: the game's place while telemetry is coming in, otherwise the log's guess with its confidence. In open space that is the system you are in, not the station you left. Without telemetry nothing changes.
+- **The game is not called closed while it is sending.** Now goes by the game's own telemetry before it goes by the log, as the cockpit display already did.
+- **Readings go stale together.** A live Stream Deck key turns STALE 2 seconds after the game stops sending, when the MFD, Now and the cockpit display let the same reading go. It used to wait 5. Power pips still wait 5 seconds, because they are read off the screen.
+- **Low fuel is 20% on every screen and in the voice.** The Stream Deck's hydrogen and quantum fuel keys, and their bars on the ship status key, turned amber at 25% and red at 12%. They now turn amber at 20%, when "Hydrogen low" is said, and red at 10%. The overlay strip still starts showing hydrogen at half a tank, as an early notice.
 - **Places instead of numbers.** Star Citizen 5.0's log gives quantum destinations as bare numbers such as `990872376970`, and the app showed them. The Now page takes the name from the game's telemetry when that is on, and otherwise says the destination is not identified. Past jumps take the name of the place you reached within 15 minutes, or are called unnamed, and the numbers are gone from your list of destinations. The first start after this update reads your logs again to do it.
 - **"In quantum" ends when you arrive.** It stayed until you opened an inventory at the destination. With telemetry on it now follows the quantum drive.
 - **AI assistants know blueprints.** An assistant connected to the app can now list every crafting blueprint by category - armour, personal weapons, ship weapons, ship components, mining and more - and narrow them by kind, size, material, whether you hold it, or whether a contract is known to pay it. It can also open one blueprint for its recipe, craft time, shop price and the contracts that pay it. If *Contracts, reputation and events* is closed in Settings, what you hold is left out.

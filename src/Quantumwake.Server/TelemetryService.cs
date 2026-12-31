@@ -41,15 +41,15 @@ public enum TelemetryLink
 /// log with "Client connected".
 /// </para>
 /// <para>
-/// A frame is offered as current for <see cref="FreshFor"/> only. After that a
+/// A frame is offered as current for <see cref="Freshness.Frame"/> only. After that a
 /// reader gets nothing rather than the last value, so a gear state from before
 /// the game went back to the menu is never acted on.
 /// </para>
 /// </remarks>
 public sealed class TelemetryService : BackgroundService
 {
-    /// <summary>How long a frame counts as the game's state now. The stream runs at 15-17 a second.</summary>
-    public static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(2);
+    /// <summary>Whether the frame held is still the game's state. Caller must hold the lock.</summary>
+    private bool HeldIsFresh() => _frame is not null && _frameAt is { } at && Freshness.FrameIsFresh(_clock.GetUtcNow() - at);
 
     private readonly TimeSpan _stallAfter;
     private static readonly TimeSpan RetryNotListening = TimeSpan.FromSeconds(3);
@@ -104,7 +104,6 @@ public sealed class TelemetryService : BackgroundService
 
     public TelemetryLink Link { get { lock (_gate) return _link; } }
 
-    /// <summary>The newest frame if it is still the game's state, else null.</summary>
     /// <summary>
     /// The last frame and when it came, fresh or not (1.3.55): a live deck key
     /// keeps showing it greyed as STALE rather than going blank.
@@ -124,20 +123,21 @@ public sealed class TelemetryService : BackgroundService
     public TrackedContract? Contract()
     {
         lock (_gate)
-            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _contract : null;
+            return HeldIsFresh() ? _contract : null;
     }
 
     /// <summary>The jump in hand or the last one; null without a fresh frame.</summary>
     public TelemetryQuantumLeg.Leg? QuantumLeg()
     {
         lock (_gate)
-            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _quantum.Now() : null;
+            return HeldIsFresh() ? _quantum.Now() : null;
     }
 
+    /// <summary>The newest frame if it is still the game's state, else null.</summary>
     public TelemetryFrame? Fresh()
     {
         lock (_gate)
-            return _frame is not null && _frameAt is { } at && _clock.GetUtcNow() - at <= FreshFor ? _frame : null;
+            return HeldIsFresh() ? _frame : null;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stopping)
@@ -347,7 +347,7 @@ public sealed class TelemetryService : BackgroundService
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            var fresh = _frame is not null && _frameAt is { } at && now - at <= FreshFor;
+            var fresh = HeldIsFresh();
             return new
             {
                 // Whether this build offers it at all (1.2.112): false leaves the

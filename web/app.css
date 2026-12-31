@@ -895,6 +895,8 @@ body.overlay .data-source { padding: 1px 3px; font-size: 7px; }
   background: var(--dim);
   vertical-align: middle;
 }
+/* The game named the place: not a guess, so it wears the surest colour. */
+.confidence.game::before,
 .confidence.high::before { background: var(--green); box-shadow: 0 0 7px var(--green); }
 .confidence.medium::before { background: var(--amber); box-shadow: 0 0 7px var(--amber); }
 .confidence.low::before { background: var(--red); box-shadow: 0 0 7px var(--red); }
