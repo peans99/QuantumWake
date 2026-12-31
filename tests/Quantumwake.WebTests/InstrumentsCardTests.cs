@@ -62,14 +62,15 @@ public sealed class InstrumentsCardTests
         Assert.True(page.Truth("__dom.node('#now-instruments-power').classList.contains('active')"));
     }
 
-    /// <summary>On foot there is no ship to draw, and the game is not even asked.</summary>
+    /// <summary>On foot there is no ship to draw; the frame is read only for the balance, and slower.</summary>
     [Fact]
-    public void On_foot_it_neither_asks_nor_shows()
+    public void On_foot_it_shows_nothing_and_asks_less_often()
     {
-        var page = Seated(Telemetry(Ship), where: "on-foot");
+        var page = Seated(Telemetry("""{"actor.state.locomotion":"ON_FOOT","actor.state.uec_balance":1000}"""), where: "on-foot");
 
         Assert.True(page.Truth("__dom.node('#now-instruments-card').hidden"));
-        Assert.DoesNotContain("GET /api/telemetry", page.Fetched());
+        Assert.Equal(2000, page.Number("nowTelemetryPace()"));
+        Assert.Equal(500, page.Number("(nowState = { seat: { where: 'ship' } }, nowTelemetryPace())"));
     }
 
     /// <summary>An old frame drawn as the ship now would be worse than none.</summary>

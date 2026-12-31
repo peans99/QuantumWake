@@ -853,8 +853,16 @@ public class MfdTests
         Assert.Contains("2,092,773 aUEC · from the last screenshot", fresh);
         Assert.DoesNotContain("estimate", fresh);
 
+        // The game's own figure is not a screenshot, and is live only while it streams.
+        string Told(string read) => Page(e, "money", "{}", "null",
+            "{extra:{" + earnings + ",wallet:{read:{source:'telemetry',balance:2092773,estimate:2081799," + read + "}}}}");
+        Assert.Contains("2,092,773 aUEC · live from the game", Told("live:true,movementsSince:0"));
+        Assert.Contains("2,092,773 aUEC · last read from the game", Told("live:false,movementsSince:0"));
+        Assert.Contains("2,092,773 aUEC from the game, 5 movements logged since", Told("live:false,movementsSince:5"));
+        Assert.DoesNotContain("screen", Told("live:false,movementsSince:5"));
+
         var never = Page(e, "money", "{}", "null", "{extra:{" + earnings + ",wallet:{}}}");
-        Assert.Contains("No screenshot has shown your balance yet", never);
+        Assert.Contains("the game’s telemetry gives it, or a screenshot of a kiosk", never);
         Assert.DoesNotContain("0 aUEC", never);
 
         Assert.DoesNotContain("CASH ON HAND", Page(e, "money", "{}", "null", "{extra:{" + earnings + "}}"));

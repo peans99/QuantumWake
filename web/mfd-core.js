@@ -2583,18 +2583,23 @@ window.QwMfd = (() => {
         const rate = money.basis === 'recent' ? money.window : money.lifetime;
 
         /* Cash on hand leads, because it is the figure a pilot at a kiosk
-           wants and the one Game.log never states. It comes from the last
-           screenshot that showed the balance, carried forward by the ledger;
+           wants and the one Game.log never states. It comes from the game's
+           telemetry, or without it from the last screenshot that showed the
+           balance, and the page says which; the ledger carries it forward,
            the carried figure is called an estimate, and no reading yet is a
            sentence rather than a zero. `wallet` absent is the fetch not back
            yet, and says nothing rather than "no reading". */
         const wallet = view.extra?.wallet;
         const cash = wallet === undefined ? []
-          : !wallet?.read ? [['CASH ON HAND', say('No screenshot has shown your balance yet - a kiosk prints it in full.')]]
+          : !wallet?.read ? [['CASH ON HAND', say('No balance yet - the game’s telemetry gives it, or a screenshot of a kiosk.')]]
           : wallet.read.movementsSince > 0
             ? [['CASH ON HAND', say('about {amount} · estimate', { amount: aUEC(wallet.read.estimate) })],
-               ['LAST READ', sayn(wallet.read.movementsSince, '{amount} on screen, {count} movement logged since', '{amount} on screen, {count} movements logged since', { amount: aUEC(wallet.read.balance) })]]
-            : [['CASH ON HAND', say('{amount} · from the last screenshot', { amount: aUEC(wallet.read.balance) })]];
+               ['LAST READ', wallet.read.source === 'telemetry'
+                 ? sayn(wallet.read.movementsSince, '{amount} from the game, {count} movement logged since', '{amount} from the game, {count} movements logged since', { amount: aUEC(wallet.read.balance) })
+                 : sayn(wallet.read.movementsSince, '{amount} on screen, {count} movement logged since', '{amount} on screen, {count} movements logged since', { amount: aUEC(wallet.read.balance) })]]
+            : [['CASH ON HAND', (wallet.read.source !== 'telemetry' ? say('{amount} · from the last screenshot', { amount: aUEC(wallet.read.balance) })
+                : wallet.read.live ? say('{amount} · live from the game', { amount: aUEC(wallet.read.balance) })
+                  : say('{amount} · last read from the game', { amount: aUEC(wallet.read.balance) }))]];
 
         return [
           ...cash,

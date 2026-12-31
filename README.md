@@ -450,8 +450,10 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.80
+### 1.4.81
 
+- **Your cash updates after a purchase while telemetry is on.** Since 1.4.77 the balance is no longer read off a kiosk while the game gives it, and the cash card only refreshed on that screen reading, so it stayed on the old figure until the page was reloaded. It now follows the game's balance.
+- **The MFD says where a balance came from:** "live from the game" or "last read from the game", where it said "from the last screenshot" whatever the source.
 - **Door keys are bound where 5.0 looks for them.** Voice, the MFD and Keyboard & mouse offered to bind the door commands under the map the game used before 5.0. They now use the seat map, as the Stream Deck already did. Keys built with the old names still light and still press.
 - **A Stream Deck key you placed by hand follows your bindings too,** and is run through the game where the game can run it, like the keys the app builds.
 - **Change a binding in Star Citizen and your Stream Deck follows it.** A deck key used to press the key its profile was built with; the app now looks the binding up as it is at the moment you press. No need to build the profile again.

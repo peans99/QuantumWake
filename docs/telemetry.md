@@ -768,6 +768,11 @@ keeping only the changes, up to 5,000, plus when it was last seen at all.
   it was confirmed in the last 10 s, and "Last read from the game's telemetry
   <when>" otherwise. As with a screenshot, ledger lines after it carry it
   forward as an estimate.
+  The card follows the balance in the page's own reading of the frame and is
+  drawn again a second or two after it changes. Before, only a balance read
+  off the screen redrew it, and since the screen is not read for one while
+  the game gives it, a purchase at a kiosk left the old figure standing
+  (seen against the mock: 1,250,000 shown while the server had 777,123).
 - **Money the logs did not record.** Each change in the game's balance is
   matched to ledger lines of the same amount within 20 s, one, two or three
   of them, nearest first, so a payout and a purchase a second apart are not

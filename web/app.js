@@ -4469,6 +4469,29 @@ async function loadLedgerWallet() {
   renderLedgerWallet(got.read, got.unlogged);
 }
 
+/*
+ * The cash card follows the game's balance. It was drawn at boot and again
+ * when a screen reading brought a balance; the screen is not read for one
+ * while the stream gives it, so a purchase at a kiosk left the card on the
+ * old figure until the page was loaded again. The server keeps the balance
+ * once a second, so the card is asked for on a reading at least that much
+ * after the change, not on the one that brought it. The stream stopping is a
+ * change too: the card then says "last read" and no longer "live".
+ */
+let cashBalanceSeen = null;
+let cashBalanceSince = null;
+function followCashBalance(reading, readAt, now = Date.now()) {
+  const balance = QwMfd.liveValues(reading, readAt, now)?.['actor.state.uec_balance'] ?? null;
+  if (balance !== cashBalanceSeen) {
+    cashBalanceSeen = balance;
+    cashBalanceSince = now;
+  } else if (cashBalanceSince !== null && now - cashBalanceSince >= 1200) {
+    cashBalanceSince = null;
+    return loadLedgerWallet().catch(() => {});
+  }
+  return null;
+}
+
 function renderLedgerWallet(read, unlogged = []) {
   renderNowCash(read);
 
@@ -4485,7 +4508,7 @@ function renderLedgerWallet(read, unlogged = []) {
   if (!read) {
     card.append(el('div', 'l', tx('Cash on hand')));
     card.append(el('div', 'muted',
-      tx('No screenshot has shown your balance yet. A commodity kiosk prints it in full — photograph one and the figure lands here.')));
+      tx('No balance yet. With the game’s telemetry on, the game gives it to the aUEC. Without it, a commodity kiosk prints it in full: photograph one and the figure lands here.')));
     return;
   }
 
@@ -17345,9 +17368,9 @@ function renderNowScreenCard(s) {
     renderScreenLog().catch(() => {});
   }
 
-  // The cash card is drawn once, at boot, and a kiosk photographed since is
-  // exactly the thing it is waiting for. Only a frame whose wallet actually
-  // read moves it, and only once per frame.
+  // Without telemetry a kiosk photographed since is what the cash card is
+  // waiting for (followCashBalance is the other half). Only a frame whose
+  // wallet actually read moves it, and only once per frame.
   if (s.shot !== ledgerWalletShot
     && (s.checks || []).some((c) => c.subject === 'Wallet' && c.verdict !== 'unchecked')) {
     ledgerWalletShot = s.shot;
@@ -24356,6 +24379,62 @@ function showTelemetryOffer() {
   const view = $('#tabs button[data-view="telemetry"]');
   if (view && !offered) view.hidden = true;
 }
+
+/* ---------- one reading of the game's telemetry for the page ----------
+   Each card that wanted the frame used to ask for it on its own timer, with
+   its own copy and its own idea of how old that was. Now they follow one
+   reading: each says how often it needs one, or null for not now, and the
+   page asks once, at the pace of the most impatient. Nobody wanting it, or a
+   page nobody can see, asks nothing. The MFD and the cockpit display are
+   pages of their own and keep theirs. */
+const telemetryFollowers = [];
+let telemetryAskedAt = 0;
+let telemetryAsking = null;
+
+/** `every` answers with milliseconds, or null while the frame is not wanted; `take` is told each reading, and null when they stop. */
+function followTelemetry(every, take) {
+  telemetryFollowers.push({ every, take });
+}
+
+function telemetryPace() {
+  if (typeof QwMfd === 'undefined' || !telemetryOffered() || document.visibilityState === 'hidden') return null;
+  const paces = telemetryFollowers.map((f) => f.every()).filter((ms) => ms != null);
+  return paces.length ? Math.min(...paces) : null;
+}
+
+/** Keeps a reading, from the poll or from the answer to a switch, and tells everyone. */
+function takeTelemetry(reading) {
+  instrumentsReading = reading;
+  instrumentsReadAt = reading ? Date.now() : null;
+  if (reading) stepFlightFocus(reading, instrumentsReadAt);
+  for (const follower of telemetryFollowers) follower.take(reading, instrumentsReadAt);
+}
+
+/** Asks now. Two askers at once share the one request. */
+function readTelemetry() {
+  if (!telemetryAsking) {
+    telemetryAsking = getJson('/api/telemetry').catch(() => null).then((reading) => {
+      telemetryAsking = null;
+      telemetryAskedAt = Date.now();
+      takeTelemetry(reading);
+      return reading;
+    });
+  }
+  return telemetryAsking;
+}
+
+async function tickTelemetry(now = Date.now()) {
+  const pace = telemetryPace();
+  if (pace === null) {
+    if (instrumentsReading) takeTelemetry(null);
+    return;
+  }
+  // A shade early rather than a whole tick late: the timer behind this is not exact.
+  if (now - telemetryAskedAt >= pace - 60) await readTelemetry();
+}
+
+// The Ledger's cash card; on Now the console's own pace carries it.
+followTelemetry(() => (shownView === 'ledger' && telemetryState?.enabled ? 2000 : null), (reading, readAt) => followCashBalance(reading, readAt));
 
 async function loadTelemetry() {
   try {
@@ -43583,7 +43662,6 @@ let instrumentsReading = null;
 // The console's "Wake up at" line, kept from the status card's own reading of /api/respawn.
 let nowRespawnPlace = null;
 let instrumentsReadAt = null;
-let instrumentsBusy = false;
 let instrumentsDrawn = null;
 let instrumentsPop = targetPopIdle();
 /*
@@ -43600,34 +43678,26 @@ function stepFlightFocus(reading, now = Date.now()) {
   return flightFocus;
 }
 
-/** Worth asking the game: telemetry in this build, a ship in the seat, and someone to see it. */
-function instrumentsWanted() {
-  if (typeof QwMfd === 'undefined' || typeof QwMfdDraw === 'undefined' || !telemetryOffered()) return false;
-  if (!$('#now-instruments-card') || nowState?.seat?.where !== 'ship') return false;
+/**
+ * How often Now wants the frame. In a ship the panel moves, so twice a
+ * second as the MFD does. Out of it the body's readings come with the live
+ * snapshot and only the balance is read from the frame, so slower does.
+ * Nothing streaming, nothing asked.
+ */
+function nowTelemetryPace() {
+  const where = nowState?.seat?.where;
+  if (typeof QwMfdDraw === 'undefined' || !$('#now-console') || !where) return null;
   // The console's tiles read the same frame (1.3.75), so either card is reason to ask.
-  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => ['instruments', 'console', 'gauges', 'perf'].includes(c))) return false;
+  if (isOverlay && overlayApplied && !(overlayApplied.cards || []).some((c) => ['instruments', 'console', 'gauges', 'perf'].includes(c))) return null;
   // The overlay asks off the Now view too: a landing brings it back there.
-  return (isOverlay || shownView === 'now') && document.visibilityState !== 'hidden';
+  if (!isOverlay && shownView !== 'now') return null;
+  return where === 'ship' ? 500 : 2000;
 }
+followTelemetry(nowTelemetryPace, () => renderNowInstruments());
 
 async function refreshInstruments() {
-  if (instrumentsBusy) return;
-  if (!instrumentsWanted()) {
-    instrumentsReading = null;
-    renderNowInstruments();
-    return;
-  }
-  instrumentsBusy = true;
-  try {
-    instrumentsReading = await getJson('/api/telemetry');
-    instrumentsReadAt = Date.now();
-    stepFlightFocus(instrumentsReading, instrumentsReadAt);
-  } catch {
-    instrumentsReading = null;
-  } finally {
-    instrumentsBusy = false;
-  }
-  renderNowInstruments();
+  if (telemetryPace() === null) takeTelemetry(null);
+  else await readTelemetry();
 }
 
 /** The picture the card would draw, or null to hide it: no current stream, no ship, nothing to draw. */
@@ -49397,9 +49467,8 @@ async function boot() {
   renderLanguageSettings().catch(() => { /* the page stays in the language it was served in */ });
 
   loadWipe().catch(() => { /* Settings shows it on its next visit */ });
-  // The Instruments card: asked as often as the MFD asks, and only while a
-  // ship is streaming and the card can be seen (1.2.113).
-  setInterval(() => refreshInstruments().catch(() => {}), 500);
+  // The page's one reading of the telemetry, paced inside by what is on screen.
+  setInterval(() => tickTelemetry().catch(() => {}), 500);
   // The Map's live layer (1.4.67): paced inside, twice a second only in a jump.
   setInterval(() => refreshMapLive().catch(() => {}), 500);
   // Read once at start, so a build without telemetry (1.2.112) drops it from

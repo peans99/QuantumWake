@@ -169,7 +169,7 @@ public class LedgerTests
     {
         var card = WithWallet("""{"read":null}""").NodeText("#ledger-wallet");
 
-        Assert.Contains("No screenshot has shown your balance", card);
+        Assert.Contains("With the game’s telemetry on, the game gives it to the aUEC", card);
         Assert.Contains("kiosk", card);
         Assert.DoesNotContain("0 aUEC", card);
     }
