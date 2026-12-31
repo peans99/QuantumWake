@@ -1662,7 +1662,7 @@ function renderNow(state) {
 
   // The map follows the live feed, so the marker moves as the player does -
   // and shows the jump while it is happening, not only where it ended.
-  setHere(state.locationId);
+  setHere(herePlaceId(state));
   setTravel(state.travelling ? state.travellingToId : null);
   tripArrived(state.locationId);
 
@@ -34414,7 +34414,7 @@ function updateHereControl() {
   control.classList.toggle('located', !!here);
   label.textContent = here ? tx('You · {place}', { place: here.name }) : tx('Location unknown');
 
-  if (!here) control.title = tx('The live log has not named your location yet');
+  if (!here) control.title = tx('The game has not named your location yet');
   else if (mapMode() === 'network' || mapSystem() !== here.system)
     control.title = tx('Show {place} in {system}', { place: here.name, system: here.system });
   else control.title = tx('Centre on {place}', { place: here.name });
@@ -35512,6 +35512,48 @@ function fitToHighlights(term) {
   });
 }
 
+/** The last place telemetry put the pilot at, until the log names another. */
+let toldHereId = null;
+let loggedHereId = null;
+
+/**
+ * The atlas place in the game's own chain, "Stanton System, Stanton, microTech,
+ * Port Tressler": the innermost one the map knows. Pyro has thirty places
+ * called Derelict Outpost, so a name shared inside a system counts only when
+ * the chain also gives the body that settles it.
+ */
+function toldPlace(state) {
+  const chain = gameClosed(state) ? null : state.gameSays?.place;
+  if (!chain?.length) return null;
+  const words = chain.map((name) => name.trim().toLowerCase());
+  const system = words[0].replace(/ system$/, '');
+  for (let i = words.length - 1; i > 0; i--) {
+    const hits = atlas.filter((l) => (l.system || '').toLowerCase() === system && (l.name || '').toLowerCase() === words[i]);
+    if (hits.length === 1) return hits[0];
+    const onBody = hits.filter((l) => l.body && words.includes(l.body.toLowerCase()));
+    if (onBody.length === 1) return onBody[0];
+    if (hits.length) return null;
+  }
+  return null;
+}
+
+/**
+ * Where the map puts the pilot (1.4.71). The log can be silent for a whole
+ * visit while the stream says Port Tressler all along, and the header already
+ * believed the stream. In open space the stream names only the system, so the
+ * last place stands, as it does with the log, rather than the marker going out
+ * on every undocking.
+ */
+function herePlaceId(state) {
+  const logged = state.locationId || null;
+  if (logged !== loggedHereId) {
+    loggedHereId = logged;
+    toldHereId = null;
+  }
+  toldHereId = toldPlace(state)?.rawId || toldHereId;
+  return toldHereId || logged;
+}
+
 /**
  * Marks the player's current place, and is safe to call before the map has been
  * drawn - the marker is re-applied on every draw from {@link hereId}.
@@ -36228,13 +36270,15 @@ function syncMap3d(locations) {
   const wanted = map3dWanted();
   const host = $('#map3d');
   if (!host) return;
-  $('#map-dim').hidden = isOverlay || mapMode() !== 'system';
+  // Shown on the jump network too, where it was once hidden and could not be found.
+  $('#map-dim').hidden = isOverlay;
   host.hidden = !wanted;
   $('#map3d-controls').hidden = !wanted;
   $('#view-map .map-wrap').classList.toggle('in-3d', wanted);
   for (const button of $$('#map-dim button')) {
-    button.classList.toggle('active', button.dataset.dim === mapDim);
-    button.setAttribute('aria-pressed', String(button.dataset.dim === mapDim));
+    const on = (button.dataset.dim === '3d') === wanted;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-pressed', String(on));
   }
   $('#map-hint').textContent = wanted
     ? tx('Drag to orbit · Right-drag to pan · Scroll to zoom · Click to explore')
@@ -36313,6 +36357,11 @@ const map3dLitSpots = () => (map3dScene ? [
 function setMapDim(dim, keep = true) {
   mapDim = dim === '3d' ? '3d' : 'flat';
   if (keep) try { localStorage.setItem(MAP_DIM_KEY, mapDim); } catch { /* private mode */ }
+  // The jump network has no coordinates to draw, so 3D means a system.
+  if (mapDim === '3d' && mapMode() !== 'system') {
+    $('#map-mode').value = 'system';
+    try { localStorage.setItem(MAP_MODE_KEY, 'system'); } catch { /* private mode */ }
+  }
   syncMapModeControls();
   drawMap();
 }

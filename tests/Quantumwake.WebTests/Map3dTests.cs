@@ -35,6 +35,17 @@ public class Map3dTests
     }
 
     [Fact]
+    public void The_switch_is_there_on_the_jump_network_and_3d_leaves_it()
+    {
+        var page = Loaded();
+        page.Do("$('#map-mode').value = 'network'; loadMap3d = () => new Promise(() => {}); syncMap3d(atlas);");
+        Assert.False(page.Truth("$('#map-dim').hidden"));
+
+        page.Do("setMapDim('3d', false);");
+        Assert.Equal("system", page.Text("mapMode()"));
+    }
+
+    [Fact]
     public void A_place_is_put_at_its_own_spot_height_and_all()
     {
         var page = Loaded();
@@ -187,7 +198,7 @@ public class Map3dModuleTests
         _engine.Execute(Viewer.ThreeStub);
         _engine.Modules.Add("map3d", Viewer.WithoutVendorImports(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "map3d.js")), "map3d.js",
-            "toPicture, hiddenBy, bulge, gather, flightAt, standFor, zoomed, groundAt, scaleBar"));
+            "toPicture, hiddenBy, bulge, gather, flightAt, standFor, zoomed, groundAt, scaleBar, nameSpot"));
         _engine.Modules.Import("map3d");
         _engine.Execute("var m = globalThis.__viewerModule;");
     }
@@ -285,6 +296,24 @@ public class Map3dModuleTests
         Assert.True(Truth("m.scaleBar(2400).label === '200 km'"));
         Assert.Equal(200000.0 / 2400, Number("m.scaleBar(2400).width"), 9);
         Assert.Equal(100, Number("m.scaleBar(1e4).width"), 9);
+    }
+
+    [Fact]
+    public void A_planets_name_takes_the_nearest_free_spot_and_is_never_dropped()
+    {
+        // Crowded close in, as microTech is by its two Lagrange stations.
+        _engine.Execute("var taken = [[380, 280, 480, 320]]; var s = m.nameSpot(400, 300, 70, 20, taken, 1000, 800);");
+        Assert.True(Truth("s.found"));
+        Assert.True(Truth("taken.every((o) => s.x - 35 >= o[2] || s.x + 35 <= o[0] || s.y - 10 >= o[3] || s.y + 10 <= o[1])"));
+        Assert.True(Truth("Math.hypot(s.x - 400, s.y - 300) < 110"));
+
+        // In a corner it stays in the picture.
+        _engine.Execute("s = m.nameSpot(995, 5, 70, 20, [], 1000, 800);");
+        Assert.True(Truth("s.found && s.x + 35 <= 996 && s.y - 10 >= 4"));
+
+        // No room anywhere: still a name.
+        _engine.Execute("s = m.nameSpot(400, 300, 70, 20, [[0, 0, 1000, 800]], 1000, 800);");
+        Assert.True(Truth("!s.found && s.x === 451 && s.y === 300"));
     }
 
     [Fact]

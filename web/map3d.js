@@ -125,6 +125,26 @@ export function zoomed(distance, step, radius) {
   return radius + Math.max((distance - radius) * step, radius * 0.02);
 }
 
+/**
+ * Where a name goes when the four spots against its mark are taken: the
+ * nearest free one round it, further out each turn. Never null, because a
+ * planet without its name is a dot; with no room at all it goes where it
+ * started and covers what is there.
+ */
+export function nameSpot(px, py, w, h, claimed, width, height) {
+  const boxAt = (cx, cy) => [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
+  const free = (b) => b[0] >= 4 && b[1] >= 4 && b[2] <= width - 4 && b[3] <= height - 4
+    && !claimed.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  for (let away = 16; away <= 96; away += 10) {
+    for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [1, 0], [-1, 0]]) {
+      const cx = px + dx * (away + w / 2);
+      const cy = py + dy * (away + h / 2);
+      if (free(boxAt(cx, cy))) return { x: cx, y: cy, found: true };
+    }
+  }
+  return { x: px + 16 + w / 2, y: py, found: false };
+}
+
 /** A rounded ruler at the focus plane, where the perspective scale is known. */
 export function scaleBar(metresPerPixel, maxWidth = 122) {
   const limit = metresPerPixel * maxWidth;
@@ -511,6 +531,28 @@ export function mount(host, on) {
       || text(words, x, y - off - 5, { ...options, align: 'center' });
   }
 
+  /** A planet's name: beside it if there is room, else on a leader to the nearest free spot. */
+  function planetLabel(words, x, y, off, options) {
+    if (label(words, x, y, off, options)) return;
+    pen.font = `${options.weight} ${options.size}px ${labelFont}`;
+    const w = pen.measureText(words).width + 14;
+    const h = options.size * 1.6;
+    const spot = nameSpot(x, y, w, h, claimed, width, height);
+    if (spot.found) {
+      // To the near edge of the plate, starting clear of the dot.
+      const ex = Math.max(spot.x - w / 2, Math.min(spot.x + w / 2, x));
+      const ey = Math.max(spot.y - h / 2, Math.min(spot.y + h / 2, y));
+      const reach = Math.hypot(ex - x, ey - y);
+      pen.beginPath();
+      pen.moveTo(x + (ex - x) * 9 / reach, y + (ey - y) * 9 / reach);
+      pen.lineTo(ex, ey);
+      pen.strokeStyle = '#7499b5b0';
+      pen.lineWidth = 1;
+      pen.stroke();
+    }
+    text(words, spot.x, spot.y, { ...options, align: 'center', force: true });
+  }
+
   const paths = new Map();
   const pathOf = (d) => { if (!paths.has(d)) paths.set(d, new Path2D(d)); return paths.get(d); };
 
@@ -746,7 +788,7 @@ export function mount(host, on) {
     for (const item of kept) {
       if (!item.body) continue;
       const lit = item.heldLit + (lost.get(item.body) || 0);
-      label(item.body.name + (lit ? ` · ${scene.words.lit(lit)}` : ''), item.px, item.py, Math.max(item.r, 5) + 13,
+      (item.body.moon ? label : planetLabel)(item.body.name + (lit ? ` · ${scene.words.lit(lit)}` : ''), item.px, item.py, Math.max(item.r, 5) + 13,
         { size: item.body.moon ? 11 : 12, colour: lit ? '#a9f5c9' : '#dce9f5', weight: 650, plate: !item.body.moon });
     }
     let budget = scene.density === 'all' ? Infinity : scene.density === 'quiet' ? 10 : 36;

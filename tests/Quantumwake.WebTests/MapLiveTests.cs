@@ -55,6 +55,55 @@ public class MapLiveTests
         Assert.Equal("75%", page.Text("mapLiveParts.fill.style.width"));
     }
 
+    private static Page Told()
+    {
+        var page = Loaded();
+        page.Do("""
+            atlas = [
+              { rawId: 'tress', name: 'Port Tressler', system: 'Stanton', body: 'microTech', kind: 'Station' },
+              { rawId: 'lor', name: 'Lorville', system: 'Stanton', body: 'Hurston', kind: 'City' },
+              { rawId: 'd1', name: 'Derelict Outpost', system: 'Pyro', body: 'Monox', kind: 'Outpost' },
+              { rawId: 'd2', name: 'Derelict Outpost', system: 'Pyro', body: 'Bloom', kind: 'Outpost' }
+            ];
+            var at = (place, log = null) => herePlaceId({ connected: true, inGame: true, gameRunning: true, locationId: log, gameSays: { place } });
+            var tressler = ['Stanton System', 'Stanton', 'microTech', 'Port Tressler'];
+            """);
+        return page;
+    }
+
+    [Fact]
+    public void The_stream_puts_you_on_the_map_when_the_log_has_not()
+    {
+        var page = Told();
+
+        Assert.Equal("tress", page.Text("at(tressler)"));
+        // A room inside it is still Port Tressler, and the stream beats an older log line.
+        Assert.Equal("tress", page.Text("at([...tressler, 'Habs'], 'lor')"));
+        page.Do("setHere(at(tressler)); renderMapLive();");
+        Assert.Contains("Port Tressler", page.NodeText("#map-live"));
+    }
+
+    [Fact]
+    public void Undocking_keeps_the_last_place_until_something_newer_is_named()
+    {
+        var page = Told();
+        page.Do("at(tressler);");
+
+        Assert.Equal("tress", page.Text("at(['Stanton System'])"));
+        Assert.Equal("lor", page.Text("at(['Stanton System'], 'lor')"));
+        Assert.Equal("lor", page.Text("at([], 'lor')"));
+    }
+
+    [Fact]
+    public void A_name_many_places_share_is_only_used_when_its_body_settles_it()
+    {
+        var page = Told();
+
+        Assert.True(page.Truth("at(['Pyro System', 'Pyro', 'Derelict Outpost']) === null"));
+        Assert.Equal("d2", page.Text("at(['Pyro System', 'Pyro', 'Bloom', 'Derelict Outpost'])"));
+        Assert.True(page.Truth("toldPlace({ gameRunning: true, gameSays: { place: ['Nyx System', 'Nyx', 'Port Tressler'] } }) === null"));
+    }
+
     [Fact]
     public void A_poll_between_jumps_does_not_redraw_the_travel_marker()
     {
