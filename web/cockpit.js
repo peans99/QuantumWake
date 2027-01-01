@@ -33,6 +33,9 @@ const cockpit = {
   pending: new Map(), sending: false, undo: new Map(),
   // The canvas's page, and what it has been told.
   canvas: null,
+  // The shelf beside the canvas: readings or keys, and for keys the Stream
+  // Deck's commands by folder, the folder on show and what is being looked for.
+  shelf: 'readings', keys: null, keysAsking: false, keysFailed: false, keyFolder: '', keyFind: '', keyShelf: null,
 };
 
 /** The windows can be changed from here: the desktop app is behind this page, and on this PC. */
@@ -49,6 +52,30 @@ async function loadCockpit() {
   cockpit.tablets = tablets;
   takeCockpit(state);
   followCockpit();
+  // Not waited for: the windows are drawn without the keys' names, and again with them.
+  loadCockpitKeys();
+}
+
+/* The keys there are to put in a window (1.4.89): the Stream Deck's commands,
+   as the Actions page has them, by the deck folder each is in. Asked once a
+   visit; a binding changed in the game is picked up by the window itself. */
+async function loadCockpitKeys() {
+  if (cockpit.keys || cockpit.keysAsking) return;
+  cockpit.keysAsking = true;
+  try {
+    const data = actionsPressable(await getJson('/api/streamdeck'));
+    if (Array.isArray(data?.commands)) cockpit.keys = cockpitKeyFolders(data);
+  } catch { /* said on the shelf */ }
+  cockpit.keysAsking = false;
+  cockpit.keysFailed = !cockpit.keys;
+  renderCockpit();
+}
+function cockpitKeyFolders(data) {
+  const titles = new Map((data.groups || []).map((g) => [g.name, g.title || g.name]));
+  // The deck's own keys; the live readings among them are the widgets' business here.
+  const presets = data.commands.filter((c) => c.preset && !c.live && c.action);
+  const folders = [...new Set(presets.map((c) => c.group))].map((id) => ({ id, title: titles.get(id) || id, commands: presets.filter((c) => c.group === id) }));
+  return { commands: data.commands, byId: new Map(data.commands.map((c) => [c.id, c])), folders };
 }
 
 /* The tray, the hotkey and a widget's own handle change the windows too, and
@@ -164,7 +191,8 @@ function renderCockpit() {
   // One window is always on the bench, while there is one.
   if (app && !s.windows.some((w) => w.id === cockpit.selected)) pickCockpitWindow(s.windows[0]?.id || null);
   const drawn = JSON.stringify([s, cockpit.lost, cockpit.tablets?.here, cockpit.selected, cockpit.note, cockpit.replacing, cockpit.deleting, cockpit.screen,
-    cockpit.cell, cockpit.armed, [...cockpit.pending], cockpit.undo.get(cockpit.selected)?.length, cockpitStageWidth()]);
+    cockpit.cell, cockpit.armed, [...cockpit.pending], cockpit.undo.get(cockpit.selected)?.length, cockpitStageWidth(),
+    cockpit.shelf, !!cockpit.keys, cockpit.keysFailed, cockpit.keyFolder, cockpit.keyFind]);
   if (drawn === cockpit.drawn) return;
   cockpit.drawn = drawn;
 
@@ -286,7 +314,22 @@ function cockpitSize(w) {
   return { w: w.width / scale, h: w.height / scale };
 }
 const cockpitStageWidth = () => $('#cockpit-stand')?.clientWidth || 900;
-const widgetName = (id) => tx(QwDisplay.widgetNamed(id)?.name || id);
+/** A command's name on one line. The game's own text for some has a written-out \n in it, which is no line break here. */
+const cockpitKeyLabel = (c) => (c ? c.label.replace(/\\n|\s+/g, ' ').trim() : '');
+/** What a thing in a window is called: a reading by its name, a key by its command's, or by the game's word for it until the list is in. */
+const widgetName = (id) => {
+  const key = QwPanel.keyOf(id);
+  if (!key) return tx(QwDisplay.widgetNamed(id)?.name || id);
+  return cockpitKeyLabel(cockpit.keys?.byId.get(key)) || key.split('/').pop().replace(/[_.]+/g, ' ');
+};
+/** A window for one thing alone: a reading has a window of its own kind, a key is a panel of one. */
+const cockpitAlone = (id) => (QwPanel.keyOf(id) ? cockpitPad([QwPanel.keyOf(id)]) : { widget: id });
+/** Keys as a window of their own, at a size that makes each a finger wide on the screen it goes to. */
+function cockpitPad(commands) {
+  const pad = QwPanel.pad(commands), on = cockpitPicked()?.monitor;
+  const scale = cockpit.state.screens.find((m) => m.id === on)?.scale || 1;
+  return { cells: pad.cells, width: Math.round(pad.width * scale), height: Math.round(pad.height * scale), ...(on ? { monitor: on } : {}) };
+}
 
 /* Sent one at a time and only the last of each window: the app saves every one
    it is given, and the arrow keys make ten in a second. */
@@ -319,7 +362,7 @@ const noRoom = (id) => tx('There is no room for {widget} there. Make something s
 function addCockpitWidget(id) {
   const w = cockpitPicked(), cells = w && cockpitCells(w);
   cockpit.armed = null;
-  if (!cells) return openCockpitWindow({ widget: id });
+  if (!cells) return openCockpitWindow(cockpitAlone(id));
   cockpit.cell = id;
   return arrangeCockpit(QwPanel.add(cells, id, cockpitSize(w)), noRoom(id));
 }
@@ -331,7 +374,7 @@ function takeCockpitWidget(id) {
 function pressCockpitWidget(id) {
   if (cockpit.dropped) { cockpit.dropped = false; return; }
   const cells = cockpitPicked() && cockpitCells(cockpitPicked());
-  if (!cells) return openCockpitWindow({ widget: id });
+  if (!cells) return openCockpitWindow(cockpitAlone(id));
   cockpit.note = '';
   if (cells.some((c) => c.widget === id)) { cockpit.cell = id; cockpit.armed = null; } else { cockpit.armed = cockpit.armed === id ? null : id; cockpit.cell = null; }
   renderCockpit();
@@ -489,10 +532,11 @@ function renderCockpitBench(s) {
   fillCockpit('#cockpit-controls', ...cockpitControls(s, w, cells));
 }
 
-/* What can be put in a window, by kind. One kind today; the Actions page's keys
-   are to be another (Nicolas, 2026-12-31). A piece has the id its cell will
-   have, a name, a sentence and the size it likes; a group says whether its
-   pieces can have a window of their own. */
+/* What can be put in a window, by kind: the readings here, each with its
+   picture, and the Actions page's keys on a shelf of their own beside them
+   (renderCockpitKeys), since there are hundreds and they are looked for by
+   name. A piece has the id its cell will have, a name, a sentence and the size
+   it likes; a group says whether its pieces can have a window of their own. */
 const cockpitGroups = () => [
   { id: 'readings', name: tx('Readings'), alone: true, pieces: QwDisplay.WIDGETS.filter((w) => w.id !== 'full') },
 ];
@@ -518,16 +562,32 @@ function renderCockpitPalette(cells) {
       card.cockpitGroup = group.id;
       return card;
     }));
-    box.replaceChildren(...groups.map((group) => {
+    const sections = groups.map((group) => {
       const section = el('section', 'cockpit-group');
       section.setAttribute('aria-label', group.name);
       // A heading over the only one would head nothing.
       if (groups.length > 1) section.append(el('h4', null, group.name));
       section.append(...cockpit.palette.filter((card) => card.cockpitGroup === group.id));
       return section;
-    }));
+    });
+    // Readings or keys, one shelf at a time: fourteen pictures would bury the keys under them.
+    const pick = el('div', 'seg cockpit-shelf');
+    const shelves = [['readings', tx('Readings')], ['keys', tx('Keys')]].map(([id, text]) => {
+      const button = cockpitButton(text, `shelf-${id}`, () => { cockpit.shelf = id; cockpit.armed = null; renderCockpit(); }, '');
+      pick.append(button);
+      return [id, button];
+    });
+    cockpit.keyShelf = { ...cockpitKeyShelf(), sections, shelves };
+    box.replaceChildren(pick, ...sections, cockpit.keyShelf.box);
     watchCockpitPreviews();
   }
+  for (const [id, button] of cockpit.keyShelf.shelves) {
+    button.className = cockpit.shelf === id ? 'active' : '';
+    button.setAttribute('aria-pressed', String(cockpit.shelf === id));
+  }
+  for (const section of cockpit.keyShelf.sections) section.hidden = cockpit.shelf !== 'readings';
+  cockpit.keyShelf.box.hidden = cockpit.shelf !== 'keys';
+  renderCockpitKeys(cells);
   for (const card of cockpit.palette) {
     const there = !!cells?.some((c) => c.widget === card.dataset.widget);
     card.classList.toggle('in', there);
@@ -535,6 +595,71 @@ function renderCockpitPalette(cells) {
     card.cockpitMain.setAttribute('aria-pressed', String(cockpit.armed === card.dataset.widget));
     card.cockpitIn.textContent = there ? tx('In this window') : '';
   }
+}
+
+/* ---------- the keys' shelf (1.4.89) ----------
+   "We need to bring the action button also to it ... drag widget button
+   resize them" (Nicolas, 2027-01-01). The Stream Deck's folders, one at a
+   time, or every action the game has by a word of its name; a key is picked
+   up and put down as a reading is, and is a cell like any other from there.
+   The box to type in is made once and kept: redrawn, it would lose the word
+   half typed. */
+function cockpitKeyShelf() {
+  const box = el('section', 'cockpit-group cockpit-keys');
+  box.setAttribute('aria-label', tx('Keys'));
+  const find = el('input', 'search');
+  find.type = 'search';
+  find.placeholder = tx('Search every action…');
+  find.dataset.cockpit = 'key-find';
+  find.setAttribute('aria-label', tx('Search every action'));
+  find.setAttribute('autocomplete', 'off');
+  find.addEventListener('input', () => { cockpit.keyFind = find.value; renderCockpit(); });
+  const folder = el('select', 'select');
+  folder.dataset.cockpit = 'key-folder';
+  folder.setAttribute('aria-label', tx('Stream Deck folder'));
+  folder.addEventListener('change', () => { cockpit.keyFolder = folder.value; renderCockpit(); });
+  const list = el('div', 'cockpit-keylist'), foot = el('div', 'cockpit-keys-foot');
+  box.append(find, folder, list, foot);
+  return { box, find, folder, list, foot, folders: null };
+}
+function renderCockpitKeys(cells) {
+  const shelf = cockpit.keyShelf, keys = cockpit.keys;
+  if (cockpit.shelf !== 'keys') return;
+  shelf.find.hidden = shelf.folder.hidden = !keys;
+  if (!keys) {
+    shelf.list.replaceChildren(el('p', 'muted', cockpit.keysFailed ? tx('The key bindings could not be read. Open the game once so it writes them, then come back.') : tx('Reading your key bindings…')));
+    shelf.foot.replaceChildren();
+    return;
+  }
+  if (shelf.folders !== keys.folders) {
+    shelf.folders = keys.folders;
+    shelf.folder.replaceChildren(...keys.folders.map((f) => { const option = el('option', null, `${f.title} · ${f.commands.length}`); option.value = f.id; return option; }));
+  }
+  if (!keys.folders.some((f) => f.id === cockpit.keyFolder)) cockpit.keyFolder = keys.folders[0]?.id || '';
+  shelf.folder.value = cockpit.keyFolder;
+  const query = cockpit.keyFind.trim();
+  // A word looks through every action the game has, whatever folder is on show.
+  shelf.folder.disabled = !!query;
+  const folder = keys.folders.find((f) => f.id === cockpit.keyFolder);
+  const found = query ? actionsFound(query, keys, []) : folder?.commands || [];
+  const there = new Set((cells || []).map((c) => c.widget));
+  const pieces = found.map((c) => {
+    const id = QwPanel.keyId(c.id), name = cockpitKeyLabel(c);
+    const piece = cockpitButton(null, `piece-${id}`, () => pressCockpitWidget(id), `cockpit-keypiece${there.has(id) ? ' in' : ''}${cockpit.armed === id ? ' armed' : ''}${c.problem ? ' unbound' : ''}`);
+    piece.dataset.widget = id;
+    piece.title = c.problem ? `${name} · ${tx(c.problem)}` : c.key ? `${name} · ${tx('Key {key}', { key: QWDeckArt.prettyKey(c.key) })}` : `${name} · ${tx('Run by the game')}`;
+    piece.setAttribute('aria-pressed', String(cockpit.armed === id));
+    piece.append(deckIcon(c.appearance || { icon: 'command', color: '#a6bad0' }), el('b', null, name),
+      // Which of them a click on this PC can press is worth knowing before a window is built of them.
+      el('em', null, there.has(id) ? tx('In this window') : c.problem ? tx('no key') : [query ? c.group : '', c.game ? '' : tx('by your key')].filter(Boolean).join(' · ')));
+    piece.addEventListener('pointerdown', (event) => grabCockpit(event, 'new', id));
+    return piece;
+  });
+  shelf.list.replaceChildren(...(pieces.length ? pieces : [el('p', 'muted', query ? tx('Nothing matches. Try a word from the game’s own name for it.') : tx('No keys in this folder.'))]));
+  const all = !query && folder?.commands.length > 1 && cockpitButton(tx('All {n} as a new window', { n: Math.min(folder.commands.length, QwPanel.MOST) }), 'key-pad',
+    () => openCockpitWindow(cockpitPad(folder.commands.map((c) => c.id))), 'ghost tiny');
+  if (all) all.title = tx('Opens a window with every key of {folder} in rows. Move and size them from there.', { folder: folder.title });
+  shelf.foot.replaceChildren(...[all].filter(Boolean));
 }
 
 /* The canvas is the window's own page at the window's own size, drawn smaller
@@ -565,7 +690,7 @@ function drawCockpitCanvas(w, cells) {
   frame.style.opacity = String(w.opacity / 100);
   paintCockpitCells(cells);
   tellCockpitCanvas(cells);
-  fillCockpit('#cockpit-empty', !cells.length && el('span', null, tx('An empty window. Drag widgets in, or')),
+  fillCockpit('#cockpit-empty', !cells.length && el('span', null, tx('An empty window. Drag readings and keys in, or')),
     !cells.length && cockpitButton(tx('fill it with a whole cockpit'), 'fill', () => arrangeCockpit(QwPanel.whole(size)), 'primary'));
   $('#cockpit-empty').hidden = cells.length > 0;
 }
@@ -596,6 +721,14 @@ function paintCockpitCells(cells) {
     node.style.left = `${c.x / columns * 100}%`; node.style.top = `${c.y / rows * 100}%`;
     node.style.width = `${c.w / columns * 100}%`; node.style.height = `${c.h / rows * 100}%`;
     node.className = `cockpit-cell${cockpit.cell === c.widget ? ' selected' : ''}${small.includes(c.widget) ? ' tight' : ''}`;
+    // A key is called by the game's word for it until the list of them is in.
+    const name = widgetName(c.widget);
+    if (node.cockpitNamed !== name) {
+      node.cockpitNamed = name;
+      node.setAttribute('aria-label', name);
+      node.cockpitLabel.textContent = name;
+      node.cockpitOut.setAttribute('aria-label', tx('Take {widget} out', { widget: name }));
+    }
     node.setAttribute('aria-pressed', String(cockpit.cell === c.widget));
   }
   for (const [id, node] of there) { if (cockpit.drag?.widget === id) node.className = 'cockpit-cell going'; else node.remove(); }
@@ -606,12 +739,10 @@ function cockpitCell(id) {
   node.dataset.cockpit = `cell-${id}`;
   node.tabIndex = 0;
   node.setAttribute('role', 'button');
-  node.setAttribute('aria-label', widgetName(id));
-  const out = cockpitButton('×', `out-${id}`, (event) => { event.stopPropagation(); return takeCockpitWidget(id); }, 'cockpit-out');
-  out.setAttribute('aria-label', tx('Take {widget} out', { widget: widgetName(id) }));
+  const out = node.cockpitOut = cockpitButton('×', `out-${id}`, (event) => { event.stopPropagation(); return takeCockpitWidget(id); }, 'cockpit-out');
   out.addEventListener('pointerdown', (event) => event.stopPropagation());
   out.addEventListener('keydown', (event) => event.stopPropagation());
-  node.append(el('span', null, widgetName(id)), ...COCKPIT_EDGES.map((edges) => {
+  node.append(node.cockpitLabel = el('span'), ...COCKPIT_EDGES.map((edges) => {
     const edge = el('i', edges.join(' '));
     edge.addEventListener('pointerdown', (event) => grabCockpit(event, 'size', id, edges));
     return edge;
@@ -638,8 +769,8 @@ function renderCockpitTools(w, cells) {
         ...[['◀', tx('Move left'), 'left'], ['▲', tx('Move up'), 'up'], ['▼', tx('Move down'), 'down'], ['▶', tx('Move right'), 'right']].map(([text, label, way]) => tool(text, label, `move-${way}`, move(way))),
         ...[[tx('Wider'), 'right'], [tx('Narrower'), 'left'], [tx('Taller'), 'down'], [tx('Shorter'), 'up']].map(([text, way]) => tool(text, text, `size-${way}`, () => sizeCockpitWidget(id, way))),
         cockpitButton(tx('Take it out'), 'take-out', () => takeCockpitWidget(id), 'ghost tiny danger'));
-    } else nodes.push(el('span', null, cells.length ? tx('Drag a widget in from the list. Drag one here to move it, by an edge to size it, off the window to take it out. Dropped on another it takes half of its place, and two in the window change places.')
-      : tx('Drag a widget in from the list, or click one and then click where it goes.')));
+    } else nodes.push(el('span', null, cells.length ? tx('Drag a reading or a key in from the list. Drag one here to move it, by an edge to size it, off the window to take it out. Dropped on another it takes half of its place, and two in the window change places.')
+      : tx('Drag a reading or a key in from the list, or click one and then click where it goes.')));
     if (cockpit.undo.get(w.id)?.length) nodes.push(cockpitButton(tx('Undo'), 'undo', () => {
       const past = cockpit.undo.get(w.id), before = past.pop();
       cockpit.cell = null;
@@ -702,9 +833,11 @@ function cockpitControls(s, w, cells) {
   range.addEventListener('change', () => { cockpit.sliding = false; cockpit.drawn = ''; return cockpitWindow(w.id, { opacity: Number(range.value) }); });
   slide.append(range, said);
   row(tx('Opacity'), slide, w.pinned ? tx('How much of all of it shows.') : tx('How much of all of it shows, once it is pinned.'));
-  row(tx('Pinned'), tick('pinned', tx('Pinned'), w.pinned, (pinned) => ({ pinned })), tx('Over the game, and clicks go through it to the game. It cannot be moved until it is unpinned.'));
+  const keyed = !!cells?.some((c) => QwPanel.keyOf(c.widget));
+  row(tx('Pinned'), tick('pinned', tx('Pinned'), w.pinned, (pinned) => ({ pinned })), keyed ? tx('Over the game and held where it is. Its keys still take a click or a touch, so clicks do not go through this one. It cannot be moved until it is unpinned.')
+    : tx('Over the game, and clicks go through it to the game. It cannot be moved until it is unpinned.'));
   if (w.widget !== 'full') row(tx('Only when it has something to show'), tick('only', tx('Only when it has something to show'), w.onlyWhenActive, (onlyWhenActive) => ({ onlyWhenActive })),
-    (cells?.length > 1 ? tx('Out of the way until one of its widgets has: a jump, a lit lamp. The headline and the map always have.') : tx('Out of the way until then: no jump, no contract, no lamp lit.')));
+    (keyed ? tx('A window with keys in it stays up whatever the readings say: a key is there to be pressed.') : cells?.length > 1 ? tx('Out of the way until one of its widgets has: a jump, a lit lamp. The headline and the map always have.') : tx('Out of the way until then: no jump, no contract, no lamp lit.')));
   if (!cells || cells.some((c) => c.widget === 'picture')) row(tx('Still'), tick('still', tx('Still'), w.still, (still) => ({ still })), tx('Only the readings move. The ship’s streaks and engine glow take about a quarter of one processor core while it flies.'));
   if (s.screens.length > 1) {
     const select = el('select', 'select');
@@ -715,6 +848,8 @@ function cockpitControls(s, w, cells) {
     select.addEventListener('change', () => cockpitWindow(w.id, { monitor: select.value }));
     row(tx('Screen'), select, tx('Moves it to the same place on another monitor.'));
   }
+  // Said where the keys are built, not found out in a fight.
+  if (keyed) nodes.push(el('p', 'cockpit-control-about', tx('About its keys: one the game runs itself works from this window. One that needs your keyboard binding is only taken while Star Citizen is the window in front, and a click or touch on this window takes the front, so that key says it was not pressed. On a tablet every key works.')));
   const last = s.windows.length === 1, sure = cockpit.deleting === `window ${w.id}`;
   const end = el('div', 'cockpit-controls-end');
   // Unpinned, or the copy would lie where the mouse cannot get it.

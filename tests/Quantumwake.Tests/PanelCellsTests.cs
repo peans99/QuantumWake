@@ -103,8 +103,26 @@ public class PanelCellsTests
         var window = WidgetLayouts.Parse(One(Panel("w1", key, Flight, folder)).ToJson())!.Worn.Windows[0];
         Assert.Equal([key, Flight, folder], window.Cells!);
         Assert.Equal("Flight and 2 more", DisplayWidgets.NameOf(window));
-        Assert.Equal("Something newer", DisplayWidgets.NameOf(Panel("w2", key)));
+        Assert.Equal("Something newer", DisplayWidgets.NameOf(Panel("w2", folder)));
         Assert.Empty(PanelCells.Of([new("", 0, 0, 4, 4), new("a\nb", 0, 0, 4, 4), new(new string('k', 129), 0, 0, 4, 4)]));
+    }
+
+    /// <summary>
+    /// A window of keys (1.4.89) is counted rather than named, and is the one
+    /// kind that must go on taking clicks when it is pinned.
+    /// </summary>
+    [Fact]
+    public void A_window_with_keys_in_it_says_so()
+    {
+        // Beside the flight widget, which has the left half: what overlaps is left out.
+        DisplayCell gear = new("key:preset/Flight/gear", 12, 0, 4, 6), lights = new("key:preset/Flight/lights", 16, 0, 4, 6), later = new("section:My guns", 20, 0, 4, 6);
+        Assert.True(Panel("w1", Flight, gear).Cells!.HasKeys);
+        Assert.False(Panel("w1", Flight, later).Cells!.HasKeys);
+        Assert.False(PanelCells.Empty.HasKeys);
+        // The word alone names no key.
+        Assert.False(PanelCells.IsKey("key:"));
+        Assert.Equal(["1 key", "2 keys", "2 keys and 1 more", "Flight and 2 more"],
+            new[] { Panel("w1", gear), Panel("w2", gear, lights), Panel("w3", gear, later, lights), Panel("w4", gear, Flight, lights) }.Select(DisplayWidgets.NameOf));
     }
 
     [Fact]

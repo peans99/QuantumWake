@@ -1066,13 +1066,13 @@ arranges itself.
   along. At least 3 by 2, no two overlapping, 48 at most and each thing once:
   two of one would say the same twice, and the page keeps one map and one
   ship's model.
-- **A cell may name what this version does not know.** The Actions page's keys
-  are to become widgets here (Nicolas, 2026-12-31), so `widget` is a telemetry
-  widget's plain id or an id with a word in front, such as `key:` or
-  `section:`. One nobody here knows is kept in the file with its place, can be
-  moved and taken out, and is drawn as a box that says it cannot be shown. A
-  panel holding one counts as active. Only the id and the place are kept: what
-  a key needs besides would be a field this version drops.
+- **A cell may name what this version does not know.** `widget` is a telemetry
+  widget's plain id, `key:` and a Stream Deck command's id for a key (1.4.89,
+  below), or another id with a word in front, such as `section:`. One nobody
+  here knows is kept in the file with its place, can be moved and taken out,
+  and is drawn as a box that says it cannot be shown. A panel holding one
+  counts as active. Only the id and the place are kept: what such a thing
+  needs besides would be a field this version drops.
 - **The rules are in two places**, `web/panel-core.js` and `PanelCells.cs`, as
   the widgets' table is, and tests hold the numbers equal and give both the
   same untidy list. What does not fit is moved inside, what cannot be used is
@@ -1141,14 +1141,60 @@ arranges itself and offers to be made into a panel of the same eight readings
 (`QwPanel.whole`) or broken into separate windows. The tray, the API and both
 remembered arrangements are as they were.
 
+### Keys in a window (1.4.89)
+
+"Cockpit good, it just we need to bring the action button also to it ... I
+want us to be able to drag widget button resize them" (Nicolas, 2027-01-01).
+
+- **A key is a cell**, `key:<command id>`, the id being the one
+  `/api/streamdeck` gives the command: a deck preset
+  (`preset/Flight/gear`) or any action of the game's catalogue. Nothing else
+  is stored. Its name, picture, binding and lamp are read when it is drawn, so
+  a key rebound in the game is the new key without the window being touched.
+- **The shelf beside the canvas** has two sides, *Readings* and *Keys*
+  (`renderCockpitKeys`). Keys are shown one deck folder at a time, or by a
+  word across every action the game has (`actionsFound`, the Actions page's
+  own search). A key is picked up, put down, moved, sized and taken out by the
+  same code as a reading; it opens at 112 by 92 pixels (`QwPanel.KEY_SIZE`).
+  *All n as a new window* makes a pad of a folder (`QwPanel.pad`): rows of
+  equal keys filling a window sized so each is that size.
+- **In the window** (`display-panel.js`) a key is one button, not a shadow
+  root: it has no parts to keep apart. Its lettering and picture are shares
+  of its box (CSS container units), so a key sized on the canvas is sized
+  whole, and one at least twice as wide as tall puts the picture beside the
+  name. The list is asked for once and every five minutes, the lamps
+  (`/api/streamdeck/state`) once a second and not while the page is hidden.
+- **A press** is the Actions page's: `POST /api/game/press` with the command's
+  action, and a paired tablet's secret when there is one. Only a press that
+  did not go is said: two words on the key and the reason in a line at the
+  foot of the window, for five seconds.
+- **A window with a key in it is always active**, so *Only when it has
+  something to show* never hides it, and the readings in it each say their
+  own trouble instead of one sentence across the keys.
+- **Pinned, such a window is not click-through** (`DisplayWindow.ApplyStyles`,
+  `PanelCells.HasKeys`): it is held in place at its opacity and keeps the
+  mouse. The no-activate style cannot be used to keep the focus on the game,
+  because a WebView2 in a window that cannot activate is given no clicks
+  (`NativeWindowStyles.SetClickThrough`).
+- **The cost, said on the page:** a click or touch on a window of this PC
+  takes the front from the game. A key the game runs itself (`game: true` in
+  the list, 5.0's actions) goes through; one that needs the pilot's keyboard
+  binding is refused by `WindowsGameKeyboard`, which only types while Star
+  Citizen is in front, and the key says so. Those are marked *by your key* on
+  the shelf. A tablet leaves the game in front.
+- The desktop app names such a window by its count, *3 keys*, when it holds
+  no reading: which command a key is, only the page knows.
+
 ### Not in it
 
 - A panel does not change with the situation. On foot the ship's widgets say
   *Not in a ship*; vitals have to be given a place of their own, or a window.
-- No keys yet. Nothing says a cell takes no input, and the list beside the
-  canvas is made of groups (`cockpitGroups`) with one in it. The pin is the
-  window's, though, and a pinned window lets every click through: a window of
-  keys has to be unpinned, or pinned another way, before they can be pressed.
+- The Actions page is as it was, a tab of its own: its folders that open
+  folders, the power pips, the live reading keys and *Your keys* are not
+  things a window can hold yet, and its layouts are not Cockpit layouts.
+- Handing the front back to the game after a click, so that a key bound to
+  the keyboard works from a window on the PC. Not tried: it has to be seen
+  with the game running.
 - No opacity per widget: it is the window's.
 - Building needs the desktop app, on its PC. Without it the page says so.
 
@@ -1166,6 +1212,11 @@ remembered arrangements are as they were.
 
 ### Unverified
 
+- **No key in a real Cockpit window has been pressed** (1.4.89). Drawn and
+  built in headless Chrome against a copy of a real install's 1,283 commands;
+  the press is the Actions page's route, tested against a stand-in. That a
+  pinned window with keys takes clicks, and what a click on it does to the
+  game's focus, are built and not seen.
 - **No window has been opened by the desktop app with any of this.** That the
   app's message reaches the page in WebView2, and that a real window follows
   the canvas without a flash, are built and not seen.

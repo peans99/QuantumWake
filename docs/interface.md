@@ -896,6 +896,10 @@ Cockpit page*. What a pilot meets:
   windows drawn on the pilot's own monitors; the pilot's layouts and five
   ready-made ones, *One big cockpit* among them. How the dragging works is in
   docs/plan-display.md, *Panels*.
+- **Keys beside the readings** (1.4.89): the list beside the canvas has a
+  *Keys* side, the Stream Deck's folders and a search over every action, and a
+  key is dragged in and sized as a reading is. In its window it is pressed as
+  on the Actions page. docs/plan-display.md, *Keys in a window*.
 - **The first time**, the page asks how it should be: a new window to build, or
   a ready-made one. Nothing opens until one is picked. Someone who had the one window keeps it.
 - **Tray → Show the Cockpit**, and **Tray → Cockpit**: open the page, one big

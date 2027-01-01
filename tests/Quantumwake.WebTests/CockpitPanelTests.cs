@@ -96,18 +96,108 @@ public class CockpitPanelTests
         Assert.Equal("true,true,false", page.Text("qwp.cells.map(c => c.host.classList.contains('quiet')).join()"));
     }
 
-    /// <summary>An honest empty box, and the window stays up for it: a later version's keys are there to be pressed.</summary>
+    /// <summary>An honest empty box, and the window stays up for it: what a later version put there may be there to be pressed.</summary>
     [Fact]
     public void What_this_version_cannot_draw_says_so_in_its_place()
     {
         foreach (var more in new[] { "", "&clear=1", "&example=1" })
         {
-            var page = Panel("target.0.0.12.24_key:landing-gear.12.0.12.24", "cruise", more);
+            var page = Panel("target.0.0.12.24_later:thing.12.0.12.24", "cruise", more);
             page.Do("__show(__x);");
-            Assert.Contains("cannot show “key:landing-gear”", page.Text("__in('key:landing-gear', 'message').textContent"));
-            Assert.False(page.Truth("qwp.cells[1].host.classList.contains('quiet') || __in('key:landing-gear', 'message').hidden"));
+            Assert.Contains("cannot show “later:thing”", page.Text("__in('later:thing', 'message').textContent"));
+            Assert.False(page.Truth("qwp.cells[1].host.classList.contains('quiet') || __in('later:thing', 'message').hidden"));
             Assert.Equal("true", page.Text("String(__posted.at(-1).active)"));
         }
+    }
+
+    // Keys (1.4.89): "we need to bring the action button also to it" (Nicolas, 2027-01-01).
+
+    private const string Deck = """
+        {"ready":true,"commands":[
+          {"id":"preset/Flight/gear","preset":true,"group":"Flight","label":"Landing\nGear","action":"spaceship_movement/v_toggle_landing_system","key":"n","appearance":{"icon":"gear","color":"#7fe3d8"}},
+          {"id":"preset/Flight/qt","preset":true,"group":"Flight","label":"Quantum","action":"spaceship_quantum/v_toggle_qdrive_engagement","key":"b","hold":1},
+          {"id":"preset/Combat/missile","preset":true,"group":"Combat","label":"Missile","action":"spaceship_missiles/v_weapon_launch_missile","problem":"No key bound"},
+          {"id":"player/flashlight","group":"On foot","label":"Flashlight","key":"t"}]}
+        """;
+
+    private static Page Keys(string cells, string more = "")
+    {
+        var page = Panel(cells, "cruise", more);
+        page.Serve("/api/streamdeck", Deck);
+        page.Serve("/api/streamdeck/state", """{"status":"live","lit":{"spaceship_movement/v_toggle_landing_system":"on"},"live":{}}""");
+        page.Do("""
+            globalThis.__key = id => qwp.cells.find(c => c.key === id);
+            globalThis.__presses = () => __fetch.calls.filter(c => c.method === 'POST').map(c => c.url + ' ' + c.body).join(' | ');
+            __fetch.calls.length = 0; await askKeys(); __show(__x);
+            """);
+        return page;
+    }
+
+    [Fact]
+    public void A_key_is_a_button_in_its_box_with_the_decks_name_picture_and_lamp()
+    {
+        var page = Keys("flight.0.0.12.24_key:preset~002fFlight~002fgear.12.0.6.8_key:preset~002fFlight~002fqt.18.0.6.8_key:preset~002fCombat~002fmissile.12.8.6.8_key:player~002fflashlight.18.8.6.8_key:gone~002faction.12.16.6.8");
+        Assert.Equal("/api/streamdeck,/api/streamdeck/state", page.Text("__fetch.calls.map(c => c.url).join()"));
+        // The reading beside them is drawn as it ever was, and asks for what it ever did.
+        Assert.Contains("1,240", page.Text("__in('flight', 'left').textContent"));
+        Assert.Equal("flight", page.Text("shownWidgets().join()"));
+        Assert.Equal("50%|0%|25%|33.33333333333333%", page.Text("(s => [s.left, s.top, s.width, s.height].join('|'))(__key('preset/Flight/gear').host.style)"));
+        // The name on one line, the lamp from the game, the picture in the command's colour.
+        Assert.Equal("Landing Gear|on|panel-key lamp-on|#7fe3d8", page.Text("(k => [k.name.textContent, k.word.textContent, k.button.className, k.icon.style.color].join('|'))(__key('preset/Flight/gear'))"));
+        Assert.Contains("<svg", page.Text("__key('preset/Flight/gear').icon.innerHTML"));
+        Assert.Equal("Quantum|hold|panel-key held", page.Text("(k => [k.name.textContent, k.word.textContent, k.button.className].join('|'))(__key('preset/Flight/qt'))"));
+        Assert.Equal("no key|panel-key unbound|true", page.Text("(k => [k.word.textContent, k.button.className, k.button.getAttribute('aria-disabled')].join('|'))(__key('preset/Combat/missile'))"));
+        // One from the whole catalogue presses its own action, and one the game no longer has says so.
+        Assert.Equal("player/flashlight", page.Text("qwk.byId.get('player/flashlight').action"));
+        Assert.Equal("action|not in this game", page.Text("(k => [k.name.textContent, k.word.textContent].join('|'))(__key('gone/action'))"));
+    }
+
+    [Fact]
+    public void A_window_with_a_key_in_it_stays_up_and_the_readings_do_not_speak_across_the_keys()
+    {
+        var page = Keys("target.0.0.8.24_guns.8.0.8.24_key:preset~002fFlight~002fgear.16.0.8.8");
+        // No lock: the target has nothing, and the window is up all the same.
+        Assert.Equal("true", page.Text("String(__posted.at(-1).active)"));
+        page.Do("__x.state.gameState = 'closed'; __show(__x);");
+        // Said once, in a reading's own box and not across the window, and the key is hidden under nothing.
+        Assert.True(page.Truth("qwp.words.hidden && !__key('preset/Flight/gear').host.classList.contains('quiet')"));
+        Assert.Equal("The game is closed.", page.Text("qwp.cells.filter(c => !c.key && !c.host.classList.contains('quiet')).map(c => c.root.getElementById('message').textContent).join()"));
+        Assert.Equal("true", page.Text("String(__posted.at(-1).active)"));
+    }
+
+    [Fact]
+    public void A_touch_is_one_press_of_the_keys_game_action_and_only_a_refusal_is_said()
+    {
+        var page = Keys("key:preset~002fFlight~002fgear.0.0.12.24_key:preset~002fCombat~002fmissile.12.0.12.24");
+        page.Serve("/api/game/press", """{"sent":true,"route":"game"}""");
+        page.Do("await __key('preset/Flight/gear').button.fire('click');");
+        Assert.Equal("""/api/game/press {"id":"spaceship_movement/v_toggle_landing_system"}""", page.Text("__presses()"));
+        Assert.True(page.Truth("qwp.says.hidden && !qwk.pressing.size"));
+
+        page.Serve("/api/game/press", """{"sent":false,"key":"N","why":"Star Citizen is not the window in front","word":"game not in front"}""");
+        page.Do("await __key('preset/Flight/gear').button.fire('click');");
+        Assert.Equal("game not in front|panel-key lamp-on refused", page.Text("(k => k.word.textContent + '|' + k.button.className)(__key('preset/Flight/gear'))"));
+        Assert.Equal("Landing Gear was not pressed: Star Citizen is not the window in front|false", page.Text("qwp.says.textContent + '|' + qwp.says.hidden"));
+        // Taken down when its time is up.
+        page.Do("qwk.said.get('preset/Flight/gear').at -= KEY_SAYS_MS; renderPanel();");
+        Assert.Equal("on|true|0", page.Text("__key('preset/Flight/gear').word.textContent + '|' + qwp.says.hidden + '|' + qwk.said.size"));
+
+        // One with no key asks the app for nothing and says why.
+        page.Do("__fetch.calls.length = 0; await __key('preset/Combat/missile').button.fire('click');");
+        Assert.Equal("", page.Text("__presses()"));
+        Assert.Equal("Missile was not pressed: No key bound", page.Text("qwp.says.textContent"));
+    }
+
+    [Fact]
+    public void A_picture_on_the_cockpit_page_has_the_names_and_presses_nothing()
+    {
+        var page = Panel("key:preset~002fFlight~002fgear.0.0.12.24", "cruise", "&example=1");
+        page.Serve("/api/streamdeck", Deck);
+        page.Serve("/api/game/press", """{"sent":true}""");
+        page.Do("__fetch.calls.length = 0; qwk.listAt = 0; await askKeys(); renderPanel(); await qwp.cells[0].button.fire('click');");
+        // The list and never the lamps: a picture is drawn once.
+        Assert.Equal("/api/streamdeck", page.Text("__fetch.calls.map(c => c.url).join()"));
+        Assert.Equal("Landing Gear|panel-key", page.Text("qwp.cells[0].name.textContent + '|' + qwp.cells[0].button.className"));
     }
 
     [Fact]
@@ -123,8 +213,8 @@ public class CockpitPanelTests
         // The same widget in another place: not made again, and not drawn again either.
         Assert.True(page.Truth("qwp.cells[0].host === __was && __in('flight', 'left').children[0] === __figure"));
         Assert.Equal("25%|320", page.Text("__was.style.left + '|' + qwp.cells[0].own.room[0]"));
-        // The words' line and the two.
-        Assert.Equal(3, page.Count("qwp.box.children.length"));
+        // The words' line, the line for a key that was not pressed, and the two.
+        Assert.Equal(4, page.Count("qwp.box.children.length"));
         // Something else's message is not taken for one.
         page.Do("__hears[0]({ data: { type: 'other', cells: [] } }); __hears[0]({ data: null });");
         Assert.Equal(2, page.Count("qwp.cells.length"));

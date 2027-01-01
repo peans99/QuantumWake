@@ -11,11 +11,14 @@ namespace Quantumwake.Overlay;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A cell names a telemetry widget by its plain id. Keys from the Actions page
-/// are to stand beside them (Nicolas, 2026-12-31), under ids with a word in
-/// front such as <c>key:</c>, so an id nobody here knows is not a mistake: it
-/// is kept with its place, and the page draws a box saying what it is. What a
-/// later version put in a window is still there when the pilot goes back to it.
+/// A cell names a telemetry widget by its plain id, or a key from the Actions
+/// page by <c>key:</c> and its Stream Deck command (1.4.89). Which command
+/// that is, is the page's business: the shell only has to know that a window
+/// has keys in it, because such a window must take a click
+/// (<see cref="HasKeys"/>). Any other id with a word in front is not a
+/// mistake: it is kept with its place, and the page draws a box saying what
+/// it is. What a later version put in a window is still there when the pilot
+/// goes back to it.
 /// </para>
 /// <para>
 /// On a grid that is a share of the window and not a size: sized, the window
@@ -51,6 +54,9 @@ internal sealed class PanelCells : IReadOnlyList<DisplayCell>, IEquatable<PanelC
     /// <summary>The longest id: a key's holds the name the game has for its action.</summary>
     private const int MaxId = 128;
 
+    /// <summary>What a key's id begins with, as <c>web/panel-core.js</c> writes it.</summary>
+    public const string Key = "key:";
+
     public static readonly PanelCells Empty = new([]);
 
     private readonly DisplayCell[] _cells;
@@ -76,6 +82,15 @@ internal sealed class PanelCells : IReadOnlyList<DisplayCell>, IEquatable<PanelC
         id is { Length: > 0 and <= MaxId } && id != DisplayWidgets.Full && id != DisplayWidgets.Panel.Id && !id.Any(char.IsControl);
 
     private static bool Overlap(DisplayCell a, DisplayCell b) => a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
+
+    public static bool IsKey(string? id) => id is not null && id.Length > Key.Length && id.StartsWith(Key, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Something in it is there to be pressed. Pinned, a window of readings
+    /// lets every click through to the game; one with keys cannot, or pinning
+    /// it would switch its keys off.
+    /// </summary>
+    public bool HasKeys => _cells.Any(c => IsKey(c.Widget));
 
     public DisplayCell this[int index] => _cells[index];
     public int Count => _cells.Length;

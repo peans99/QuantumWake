@@ -657,6 +657,51 @@ body.setting-below #display { transform: scale(var(--k, 1)); transform-origin: 5
 #panel-words { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px 20px; text-align: center; font-size: clamp(13px, 2.6vmin, 22px); line-height: 1.4; color: var(--muted); }
 .clear #panel-words { background: rgba(4, 7, 12, .76); }
 
+/* ---------- keys in a panel (1.4.89) ----------
+   A key is sized by its box and by nothing else: its letters and its picture
+   are shares of the box (container units), so one dragged to twice the size
+   on the Cockpit page is twice the key, and a long flat one lies down. The
+   look is the Actions page's, lamp and all. */
+.panel-cell.key { container-type: size; padding: 3px; box-sizing: border-box; }
+.panel-key {
+  position: relative; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 5cqmin 6cqmin; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4cqmin;
+  border: 1px solid #2f4a56; border-radius: 4px; background: linear-gradient(180deg, #0d1d25, #071015);
+  color: #9ab5bf; font: 700 clamp(9px, 13cqmin, 22px) var(--face); letter-spacing: .08em; text-transform: uppercase; text-align: center;
+  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.clear .panel-key { background: rgba(7, 16, 21, .84); }
+.panel-key-icon { flex: none; width: min(40cqh, 56cqw); aspect-ratio: 1; }
+.panel-key-icon svg { display: block; width: 100%; height: 100%; }
+.panel-key b { max-width: 100%; max-height: 2.4em; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; }
+.panel-key small { font-size: .72em; letter-spacing: .12em; font-weight: 600; color: #5f7b86; }
+.panel-key small[hidden] { display: none; }
+.panel-key::after { content: ""; position: absolute; top: 6cqmin; right: 6cqmin; width: clamp(5px, 6cqmin, 10px); aspect-ratio: 1; border-radius: 50%; background: #16262d; }
+.panel-key:hover { border-color: var(--glow); }
+.panel-key:active, .panel-key.pressing { background: linear-gradient(180deg, #123341, #0a1c24); border-color: #7fe4ff; }
+.panel-key.held { border-style: dashed; }
+.panel-key.lamp-on { color: #e3eef0; border-color: rgba(79, 212, 138, .6); background: linear-gradient(180deg, #0f2a22, #08140f); }
+.panel-key.lamp-on::after { background: var(--green); }
+.panel-key.lamp-on small { color: #84ebb0; }
+.panel-key.lamp-moving { border-color: rgba(255, 171, 61, .6); }
+.panel-key.lamp-moving::after { background: var(--amber); }
+.panel-key.unbound { opacity: .45; cursor: not-allowed; }
+.panel-key.refused { opacity: 1; border-color: var(--amber); }
+.panel-key.refused small { color: var(--amber); }
+/* Twice as wide as tall: the picture beside the name, not over it. */
+@container (min-aspect-ratio: 2 / 1) {
+  .panel-key { flex-direction: row; gap: 5cqmin; text-align: left; font-size: clamp(9px, 27cqmin, 22px); }
+  .panel-key-icon { width: min(62cqh, 30cqw); }
+  .panel-key b { max-height: 100%; }
+  .panel-key small { position: absolute; right: 6cqmin; bottom: 4cqmin; }
+}
+/* No room for three things: the word goes, then the picture. */
+@container (max-height: 52px) { .panel-key small { display: none; } }
+@container (max-height: 34px) and (max-aspect-ratio: 2 / 1) { .panel-key-icon { display: none; } }
+#panel-says { position: absolute; z-index: 2; left: 50%; bottom: 6px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100% - 12px); margin: 0; padding: 5px 12px;
+  border: 1px solid var(--amber); border-radius: 3px; background: rgba(22, 14, 4, .95); color: var(--amber); font-size: clamp(11px, 2.4vmin, 15px); line-height: 1.35; text-align: center; pointer-events: none; }
+#panel-says[hidden] { display: none; }
+
 /* The list of widgets, for a browser. */
 html.widget-index, html.widget-index body { height: auto; overflow: auto; }
 .index { max-width: 760px; margin: 0 auto; padding: 28px 20px 48px; font-size: 15px; line-height: 1.45; }

@@ -468,9 +468,18 @@ internal sealed class DisplayWindow : Window
         });
     }
 
+    /// <remarks>
+    /// A pinned window with keys in it (1.4.89) is held in place and drawn at
+    /// its opacity like any other, but keeps the mouse: click-through would
+    /// switch its keys off, and so would the no-activate style that goes with
+    /// it, since a WebView2 in a window that cannot activate is given no
+    /// clicks at all (<see cref="NativeWindowStyles.SetClickThrough"/>). The
+    /// cost is the one every key on this PC has: the click takes the front
+    /// from the game, so only what the game runs itself is pressed from here.
+    /// </remarks>
     private void ApplyStyles()
     {
-        NativeWindowStyles.SetClickThrough(this, _pinned);
+        NativeWindowStyles.SetClickThrough(this, _pinned && State.Cells?.HasKeys != true);
         if (State.Widget != DisplayWidgets.Full) NativeWindowStyles.MakeToolWindow(this);
     }
 }

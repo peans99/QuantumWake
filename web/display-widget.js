@@ -343,9 +343,10 @@ async function askFeed(feed, now) {
 async function askWidget() {
   const now = Date.now();
   // Answers that come together are drawn once.
-  const asked = await Promise.all([askFeed('now', now), askFeed('telemetry', now), askFeed('live', now), shownWidgets().includes('map') ? loadMapData() : null]);
+  const asked = await Promise.all([askFeed('now', now), askFeed('telemetry', now), askFeed('live', now), shownWidgets().includes('map') ? loadMapData() : null, qwp.on ? askKeys(now) : null]);
   const steps = qwp.on ? qwp.cells.map(c => c.own.step) : [qww.step];
-  if (asked.includes(true) || steps.some(step => step?.since && step.active)) renderWidget();
+  // A refusal on a key is taken down again when its time is up.
+  if (asked.includes(true) || steps.some(step => step?.since && step.active) || (qwp.on && qwk.said.size)) renderWidget();
 }
 /* Hidden in a browser, the page asks for nothing, as the whole display does.
    Hidden by the desktop app it has to go on listening, or it could never say
@@ -353,7 +354,7 @@ async function askWidget() {
    minute, so the beat comes from a worker, which nobody slows. */
 function watchHidden() {
   const hidden = document.hidden;
-  for (const cell of qwp.cells) inCell(cell, () => $d('display').classList.toggle('paused', hidden));
+  for (const cell of widgetCells()) inCell(cell, () => $d('display').classList.toggle('paused', hidden));
   if (!qwp.on) $d('display').classList.toggle('paused', hidden);
   if (!hidden) {
     qww.beat?.terminate(); qww.beat = null;

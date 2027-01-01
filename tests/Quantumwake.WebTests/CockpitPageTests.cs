@@ -32,9 +32,9 @@ public class CockpitPageTests
         """;
 
     /// <summary>The page opened as the tab opens it, on what the app answers.</summary>
-    internal static Page Open(string state, string tablets = Here)
+    internal static Page Open(string state, string tablets = Here, Page? page = null)
     {
-        var page = new Page();
+        page ??= new Page();
         page.Load("display-core.js");
         page.Do("""
             globalThis.__timers = []; globalThis.__next = 1;

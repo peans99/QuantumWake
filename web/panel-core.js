@@ -8,9 +8,10 @@
    for what it saves (PanelCells.cs), and a test holds the numbers equal.
 
    A cell is { widget, x, y, w, h }, in grid units. `widget` is a telemetry
-   widget's plain id. Keys from the Actions page are to stand beside those
-   (Nicolas, 2026-12-31), under ids with a word in front, such as `key:`; so an
-   id nobody here knows is kept with its place, and nothing here looks into one.
+   widget's plain id, or `key:` and a Stream Deck command's id for a key from
+   the Actions page (1.4.89: "we need to bring the action button also to it",
+   Nicolas, 2027-01-01). Any other id with a word in front is a later
+   version's: kept with its place, and nothing here looks into one.
    No two cells overlap and none is in a panel twice, in and out of every
    function here. Each takes a
    list and answers with a new one, or null when what was asked cannot be done,
@@ -23,6 +24,12 @@ window.QwPanel = (() => {
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const inside = (c, x, y) => x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h;
   const named = id => typeof id === 'string' && id.length > 0 && id.length <= MAX_ID && id !== 'full' && id !== 'panel' && !/[\u0000-\u001f\u007f-\u009f]/.test(id);
+  /* A key's cell: `key:` and the command's id, as /api/streamdeck names it. */
+  const KEY = 'key:';
+  const keyOf = id => (typeof id === 'string' && id.startsWith(KEY) && id.length > KEY.length ? id.slice(KEY.length) : null);
+  const keyId = command => KEY + command;
+  /* What a key opens at: a finger's width and a little, as on the Actions page. */
+  const KEY_SIZE = { w: 112, h: 92 };
   const kept = c => {
     const w = clamp(c.w, GRID.minW, GRID.columns), h = clamp(c.h, GRID.minH, GRID.rows);
     return { widget: c.widget, x: clamp(c.x, 0, GRID.columns - w), y: clamp(c.y, 0, GRID.rows - h), w, h };
@@ -52,7 +59,7 @@ window.QwPanel = (() => {
   /* A widget at the size it opens at in a window of its own, in a window of
      `size` CSS pixels. */
   function span(id, size) {
-    const w = QwDisplay.widgetNamed(id) || { w: 120, h: 90 };
+    const w = keyOf(id) ? KEY_SIZE : QwDisplay.widgetNamed(id) || { w: 120, h: 90 };
     return { w: clamp(Math.round(w.w * GRID.columns / size.w), GRID.minW, GRID.columns), h: clamp(Math.round(w.h * GRID.rows / size.h), GRID.minH, GRID.rows) };
   }
 
@@ -213,5 +220,18 @@ window.QwPanel = (() => {
   };
   const whole = size => fromText(WHOLE[size.w / size.h >= 2.6 ? 'strip' : size.w / size.h < 1.1 ? 'tall' : 'wide']);
 
-  return { GRID, MOST, tidy, toText, fromText, span, drop, add, move, step, resize, remove, same, tight, whole, overlap };
+  /* Keys alone as a pad, for a folder put in a window at once: in rows, as
+     wide as they are many, every key the same size and the window full. The
+     window it wants is said with it, so a pad of four is not four keys the
+     size of a hand. */
+  function pad(commands) {
+    const keys = [...new Set(commands)].slice(0, MOST), n = keys.length;
+    if (!n) return { cells: [], width: 0, height: 0 };
+    const columns = Math.min(n, 8, Math.ceil(Math.sqrt(n * 1.5))), rows = Math.ceil(n / columns);
+    const w = Math.floor(GRID.columns / columns), h = Math.floor(GRID.rows / rows);
+    return { cells: tidy(keys.map((id, i) => ({ widget: keyId(id), x: (i % columns) * w, y: Math.floor(i / columns) * h, w, h }))),
+      width: Math.round(columns * KEY_SIZE.w * GRID.columns / (columns * w)), height: Math.round(rows * KEY_SIZE.h * GRID.rows / (rows * h)) };
+  }
+
+  return { GRID, MOST, KEY_SIZE, keyOf, keyId, pad, tidy, toText, fromText, span, drop, add, move, step, resize, remove, same, tight, whole, overlap };
 })();

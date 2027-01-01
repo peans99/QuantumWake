@@ -54,11 +54,17 @@ internal static class DisplayWidgets
 
     public static DisplayWidget? Find(string? id) => id == Panel.Id ? Panel : All.FirstOrDefault(w => w.Id == id);
 
-    /// <summary>What a window is called in the tray, on its handle and on the page: a panel by what was put in it first, or ten would have one name.</summary>
+    /// <summary>
+    /// What a window is called in the tray, on its handle and on the page: a
+    /// panel by what was put in it first, or ten would have one name. Keys are
+    /// counted, not named: which command a key is, only the page knows.
+    /// </summary>
     public static string NameOf(WidgetWindow window) => window.Cells switch
     {
         null => Find(window.Widget)?.Name ?? "",
         { Count: 0 } => "Empty window",
-        var cells => (cells.Select(c => Find(c.Widget)?.Name).FirstOrDefault(n => n is not null) ?? "Something newer") + (cells.Count == 1 ? "" : $" and {cells.Count - 1} more")
+        var cells when cells.Select(c => Find(c.Widget)?.Name).FirstOrDefault(n => n is not null) is { } first => first + (cells.Count == 1 ? "" : $" and {cells.Count - 1} more"),
+        var cells when cells.Count(c => PanelCells.IsKey(c.Widget)) is > 0 and var keys => (keys == 1 ? "1 key" : $"{keys} keys") + (keys == cells.Count ? "" : $" and {cells.Count - keys} more"),
+        _ => "Something newer"
     };
 }

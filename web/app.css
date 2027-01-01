@@ -10598,6 +10598,30 @@ button.cockpit-tab[aria-pressed="true"] { border-color: var(--cyan); background:
 /* A group is a heading and its pieces in the one list, whichever way that runs. */
 .cockpit-group { display: contents; }
 .cockpit-group h4 { align-self: center; }
+.cockpit-group[hidden] { display: none; }
+/* The keys' shelf (1.4.89): one line a key, since there are hundreds and they are read by name. */
+.cockpit-shelf { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); }
+.cockpit-shelf button { padding: 5px 4px; border: 0; background: none; color: var(--muted); font-size: 10.5px; }
+.cockpit-shelf button + button { border-left: 1px solid var(--rule); }
+.cockpit-shelf button.active { background: rgba(53, 200, 240, .13); color: var(--cyan-hot); }
+.cockpit-group.cockpit-keys { display: grid; gap: 6px; min-width: 0; }
+.cockpit-group.cockpit-keys[hidden] { display: none; }
+.cockpit-keys input.search, .cockpit-keys select.select { width: 100%; min-width: 0; box-sizing: border-box; font-size: 12px; }
+.cockpit-keys [hidden] { display: none; }
+.cockpit-keylist { display: grid; gap: 3px; }
+.cockpit-keylist p { margin: 4px 0; font-size: 12px; line-height: 1.45; }
+button.cockpit-keypiece { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; column-gap: 6px; width: 100%; padding: 4px 6px; border: 1px solid var(--rule); border-radius: 3px; clip-path: none;
+  background: var(--panel); color: var(--text); font-size: 11.5px; letter-spacing: 0; text-transform: none; text-align: left; cursor: grab; user-select: none; touch-action: pan-y; }
+.cockpit-keypiece .deck-command-icon { grid-row: span 2; width: 24px; height: 24px; }
+.cockpit-keypiece .deck-command-icon svg { width: 20px; height: 20px; }
+.cockpit-keypiece b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cockpit-keypiece em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 10.5px; color: var(--muted); }
+.cockpit-keypiece em:empty { display: none; }
+.cockpit-keypiece:hover { border-color: var(--cyan); }
+.cockpit-keypiece.in { cursor: pointer; } .cockpit-keypiece.in b { color: var(--muted); } .cockpit-keypiece.in em { color: var(--cyan); }
+.cockpit-keypiece.armed { border-color: var(--cyan); background: rgba(53, 200, 240, .14); }
+.cockpit-keypiece.unbound .deck-command-icon { opacity: .5; }
+.cockpit-keys-foot button.ghost { width: 100%; padding: 5px 6px; clip-path: none; font-size: 11.5px; letter-spacing: 0; text-transform: none; }
 .cockpit-piece { position: relative; }
 button.cockpit-piece-main { display: block; width: 100%; padding: 0 0 6px; border: 1px solid var(--rule); border-radius: 3px; clip-path: none; background: var(--panel); color: var(--muted); font-size: 11px; letter-spacing: 0; text-transform: none; text-align: left; cursor: grab; user-select: none; }
 .cockpit-piece .cockpit-stage { height: 84px; margin-bottom: 5px; }
@@ -10744,6 +10768,10 @@ a.cockpit-card-main:hover, a.cockpit-card-main:focus-visible { border-color: var
   /* The widgets become a row over the canvas, so both stay in sight. */
   .cockpit-bench { grid-template-columns: minmax(0, 1fr) 250px; }
   .cockpit-palette { grid-column: 1 / -1; grid-auto-flow: column; grid-auto-columns: 168px; max-height: none; overflow: auto hidden; padding: 0 0 6px; }
+  /* Lying along the top, the shelf is a strip: the keys scroll inside their own column. */
+  .cockpit-shelf { align-self: start; }
+  .cockpit-group.cockpit-keys { grid-auto-columns: auto; width: 230px; }
+  .cockpit-keylist { max-height: 240px; overflow-y: auto; scrollbar-width: thin; }
 }
 @media (max-width: 1000px) { .cockpit-top { justify-content: flex-start; } }
 @media (max-width: 760px) { .cockpit-bench { grid-template-columns: minmax(0, 1fr); } }

@@ -451,8 +451,14 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.88
+### 1.4.89
 
+- **Action keys in your Cockpit windows.** The list beside the canvas on the Cockpit page now has two sides, *Readings* and *Keys*. Keys are the Stream Deck's folders (Flight, Combat, Power, Doors, Mining and the rest), or any action the game has, found by a word of its name. Drag a key into a window, move it, pull an edge to make it larger or smaller: its picture and lettering grow with it, and a long flat key lies down. Keys and readings share a window, so your speed, your shields and the buttons you reach for can be one panel.
+- **A whole folder at once:** *All as a new window* opens a window with every key of the folder in rows, to rearrange from there.
+- **A key in a window works as on the Actions page:** its lamp is lit from the game, one touch is one press, and when a press does not go the key says so, with the reason in a line at the foot of the window.
+- **A pinned window with keys stays where it is and still takes clicks,** because letting them through would switch its keys off. A window of readings only lets them through as before.
+- **Know before you build:** on this PC, a click or touch on a Cockpit window takes the front from the game. Keys the game runs itself work anyway. A key that needs your keyboard binding says it was not pressed; those are marked *by your key* in the list. On a tablet every key works.
+- **Not yet run in the desktop app or the game.** Keys were built and drawn in a browser against a copy of a real install; no key in a real Cockpit window has been pressed with the game running, and a pinned window taking clicks has not been seen. The Actions tab is unchanged.
 - **Build your own Cockpit windows by dragging.** The Cockpit page now opens on a canvas: drag a reading in from the list, drag it about, pull an edge to size it, drag it off to take it out. Several readings share one window, and you can have as many windows as you like, up to 16 in a layout. Drop a widget on another and it takes half of its place; move one over another and the two change places.
 - **No need to drag:** click a widget and then click where it goes, or use the buttons and arrow keys. It works by touch as well. *Undo* takes back what you did.
 - **What you see is the window itself,** at its own shape, with example readings. A change is on your screen as soon as you let go, and is kept in the layout you are wearing. Widgets too small to read are pointed out.

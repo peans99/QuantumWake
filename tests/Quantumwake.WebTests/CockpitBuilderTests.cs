@@ -297,4 +297,109 @@ public class CockpitBuilderTests
         Assert.True(page.Truth("cockpit.canvas.frame === __frame"));
         Assert.Contains("flight.12.0.12.24_map.0.0.12.24", page.Text("__told.join(' ')"));
     }
+
+    // Keys (1.4.89): "we need to bring the action button also to it ... drag
+    // widget button resize them" (Nicolas, 2027-01-01).
+
+    [Fact]
+    public void A_key_is_a_cell_of_a_fingers_size_and_a_folder_of_them_is_a_pad_that_fills_its_window()
+    {
+        var page = Sums();
+        Assert.Equal("preset/Flight/gear|null|null|null", page.Text("[QwPanel.keyOf('key:preset/Flight/gear'), QwPanel.keyOf('flight'), QwPanel.keyOf('key:'), QwPanel.keyOf('section:key:x')].map(String).join('|')"));
+        // 112 by 92 of 960 by 540 is 3 by 4 of the grid, round the pointer.
+        Assert.Equal("key:a~002fb.11.10.3.4", page.Text("__t(QwPanel.drop([], 'key:a/b', 12.4, 12.9, __size))"));
+        // Moved and sized by the same sums as a reading, down to the same least size.
+        Assert.Equal("key:a.0.0.3.2_flight.12.0.12.24", page.Text("__t(QwPanel.resize(__p('key:a.0.0.12.24_flight.12.0.12.24'), 'key:a', { right: 1, bottom: 1 }))"));
+
+        page.Do("globalThis.__pad = n => QwPanel.pad(Array.from({ length: n }, (_, i) => 'k' + i));");
+        // Four are three and one, each 8 by 12 of the grid, in a window that makes each 112 by 92.
+        Assert.Equal("key:k0.0.0.8.12_key:k1.8.0.8.12_key:k2.16.0.8.12_key:k3.0.12.8.12|336|184", page.Text("(p => [__t(p.cells), p.width, p.height].join('|'))(__pad(4))"));
+        Assert.Equal("1|24|24|112|92", page.Text("(p => [p.cells.length, p.cells[0].w, p.cells[0].h, p.width, p.height].join('|'))(__pad(1))"));
+        // No more than a window holds, none twice, none on another.
+        Assert.Equal("48|48|896|552", page.Text("(p => [p.cells.length, QwPanel.tidy(p.cells).length, p.width, p.height].join('|'))(__pad(70))"));
+        Assert.Equal("1|0", page.Text("QwPanel.pad(['a', 'a']).cells.length + '|' + QwPanel.pad([]).cells.length"));
+    }
+
+    private const string Deck = """
+        {"ready":true,"groups":[{"name":"Flight","title":"Flight"},{"name":"Power","title":"Ship power"}],"commands":[
+          {"id":"preset/Flight/gear","preset":true,"group":"Flight","label":"Landing\nGear","action":"spaceship_movement/v_toggle_landing_system","key":"n"},
+          {"id":"preset/Flight/lights","preset":true,"group":"Flight","label":"Lights","action":"spaceship_lights/v_lights","key":"l"},
+          {"id":"preset/Flight/speed","preset":true,"group":"Flight","label":"Speed","live":"speed"},
+          {"id":"preset/Power/shields","preset":true,"group":"Power","label":"Shields","action":"spaceship_power/v_power_toggle_shields","problem":"No key bound"},
+          {"id":"player/flashlight","group":"On foot","label":"Flashlight","key":"t"}]}
+        """;
+
+    private static Page KeyBench(string cells = Two)
+    {
+        var state = CockpitPageTests.State(CockpitPageTests.Window("w1", "panel", "Flight and 1 more", cells: cells));
+        var page = new Page();
+        page.Serve("/api/streamdeck", Deck);
+        page = CockpitPageTests.Open(state, page: page);
+        CockpitPageTests.Answer(page, "/api/display/widgets/w1", state);
+        CockpitPageTests.Answer(page, "/api/display/widgets", state);
+        page.Do("""
+            await loadCockpitKeys();
+            __fetch.calls.length = 0;
+            globalThis.__at = (x, y, more = {}) => ({ pointerId: 1, button: 0, clientX: x * 37.5, clientY: y * 700 / 24, pointerType: 'mouse', stopPropagation() {}, preventDefault() {}, ...more });
+            globalThis.__cells = i => { const c = __fetch.calls.filter(c => c.method === 'POST')[i]; return c ? c.url + ' ' + QwPanel.toText(JSON.parse(c.body).cells) : 'nothing'; };
+            globalThis.__shelf = () => cockpit.keyShelf.list.children.map(n => n.dataset.widget || n.textContent).join();
+            await __press('shelf-keys');
+            """);
+        return page;
+    }
+
+    [Fact]
+    public void The_shelf_has_the_decks_keys_by_folder_and_every_action_by_a_word()
+    {
+        var page = KeyBench();
+        // One shelf at a time, and the readings' pictures are kept for coming back to.
+        Assert.True(page.Truth("cockpit.keyShelf.sections.every(s => s.hidden) && !cockpit.keyShelf.box.hidden"));
+        Assert.Equal("Flight · 2,Ship power · 1", page.Text("cockpit.keyShelf.folder.children.map(o => o.textContent).join()"));
+        // The deck's own keys of the folder; its live reading is a widget's business.
+        Assert.Equal("key:preset/Flight/gear,key:preset/Flight/lights", page.Text("__shelf()"));
+        page.Do("cockpit.keyShelf.folder.value = 'Power'; await cockpit.keyShelf.folder.fire('change');");
+        Assert.Equal("key:preset/Power/shields", page.Text("__shelf()"));
+        Assert.Contains("no key", page.Text("cockpit.keyShelf.list.children[0].textContent"));
+        // A word looks past the folders, into everything the game has.
+        page.Do("cockpit.keyShelf.find.value = 'flash'; await cockpit.keyShelf.find.fire('input');");
+        Assert.Equal("key:player/flashlight|true", page.Text("__shelf() + '|' + cockpit.keyShelf.folder.disabled"));
+        page.Do("cockpit.keyShelf.find.value = 'zzz'; await cockpit.keyShelf.find.fire('input');");
+        Assert.Contains("Nothing matches", page.Text("__shelf()"));
+        page.Do("await __press('shelf-readings');");
+        Assert.True(page.Truth("cockpit.keyShelf.sections.every(s => !s.hidden) && cockpit.keyShelf.box.hidden"));
+    }
+
+    [Fact]
+    public void A_key_is_dragged_in_sized_and_taken_out_as_a_reading_is_and_called_by_its_name()
+    {
+        var page = KeyBench("""[{"widget":"flight","x":0,"y":0,"w":12,"h":24}]""");
+        page.Do("__button('piece-key:preset/Flight/gear').fire('pointerdown', __at(-5, 2)); document.fire('pointermove', __at(18, 12)); await document.fire('pointerup', __at(18, 12));");
+        // The stand-in's window is 300 by 260, where a key of 112 by 92 is 9 by 8 of the grid.
+        Assert.Equal("/api/display/widgets/w1 flight.0.0.12.24_key:preset~002fFlight~002fgear.14.8.9.8", page.Text("__cells(0)"));
+        Assert.Equal("Landing Gear", page.Text("widgetName('key:preset/Flight/gear')"));
+        // Before the list is in, by the game's own word for it.
+        Assert.Equal("gear", page.Text("(k => { cockpit.keys = null; const n = widgetName('key:preset/Flight/gear'); cockpit.keys = k; return n; })(cockpit.keys)"));
+
+        page = KeyBench("""[{"widget":"flight","x":0,"y":0,"w":12,"h":24},{"widget":"key:preset/Flight/gear","x":12,"y":0,"w":3,"h":4}]""");
+        Assert.Contains("In this window", page.Text("__button('piece-key:preset/Flight/gear').textContent"));
+        Assert.Equal("Landing Gear", page.Text("__button('cell-key:preset/Flight/gear').getAttribute('aria-label')"));
+        page.Do("""
+            const edge = __button('cell-key:preset/Flight/gear').children.find(n => n.className === 'bottom right');
+            edge.fire('pointerdown', __at(15, 4)); document.fire('pointermove', __at(20, 10)); await document.fire('pointerup', __at(20, 10));
+            await __press('out-key:preset/Flight/gear');
+            """);
+        Assert.Equal("/api/display/widgets/w1 flight.0.0.12.24_key:preset~002fFlight~002fgear.12.0.8.10", page.Text("__cells(0)"));
+        Assert.Equal("/api/display/widgets/w1 flight.0.0.12.24", page.Text("__cells(1)"));
+        // What is said about the window is said for one with keys in it.
+        Assert.Contains("Its keys still take a click", page.Text("$('#cockpit-controls').textContent"));
+        Assert.Contains("stays up whatever the readings say", page.Text("$('#cockpit-controls').textContent"));
+    }
+
+    [Fact]
+    public void A_whole_folder_opens_as_a_window_of_its_own_sized_for_its_keys()
+    {
+        var page = KeyBench();
+        page.Do("await __press('key-pad');");
+        Assert.Equal("""POST /api/display/widgets {"cells":[{"widget":"key:preset/Flight/gear","x":0,"y":0,"w":12,"h":24},{"widget":"key:preset/Flight/lights","x":12,"y":0,"w":12,"h":24}],"width":224,"height":92,"monitor":"side"}""", page.Text("__sent()"));
+    }
 }
