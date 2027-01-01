@@ -148,7 +148,7 @@ public partial class App : System.Windows.Application
         // each, where this could only choose for the pilot.
         void AskHow() => OpenDashboard("#cockpit", mfdRoot);
         menu.PageAsked += AskHow;
-        _display.ChoiceWanted += () => _tray?.Notify(DesktopText.T("The Cockpit is not set up yet. Click here to choose: one big cockpit, or separate widgets."), AskHow);
+        _display.ChoiceWanted += () => _tray?.Notify(DesktopText.T("The Cockpit is not set up yet. Click here to build it, or to start from a ready-made one."), AskHow);
         menu.ShowAsked += visible =>
         {
             if (visible && _display is { Fresh: true }) AskHow();

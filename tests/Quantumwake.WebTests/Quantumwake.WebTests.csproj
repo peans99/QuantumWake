@@ -45,6 +45,8 @@
     <None Include="..\..\web\mfd-draw.js" Link="web\mfd-draw.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\display-core.js" Link="web\display-core.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\display.js" Link="web\display.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\display-panel.js" Link="web\display-panel.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\web\panel-core.js" Link="web\panel-core.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\display-widget.js" Link="web\display-widget.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\map-scene.js" Link="web\map-scene.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\display.html" Link="web\display.html" CopyToOutputDirectory="PreserveNewest" />

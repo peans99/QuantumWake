@@ -87,7 +87,7 @@ internal sealed class WidgetMenu
             new ToolStripSeparator(),
             Tick(DesktopText.T("Pinned (clicks reach the game)"), window.Pinned, on => Ask(w => w.Update(window.Id, new(Pinned: on)))),
             Tick(DesktopText.T("Only when it has something to show"), window.OnlyWhenActive, on => Ask(w => w.Update(window.Id, new(OnlyWhenActive: on)))),
-            .. window.Widget is DisplayWidgets.Full or "picture"
+            .. window.Widget is DisplayWidgets.Full or "picture" || window.Cells?.Any(c => c.Widget == "picture") == true
                 ? new ToolStripItem[] { Tick(DesktopText.T("Still (only the readings move)"), window.Still, on => Ask(w => w.Update(window.Id, new(Still: on)))) } : [],
             new ToolStripSeparator(),
             Item(DesktopText.T("Close"), () => Ask(w => w.Remove(window.Id)))

@@ -45,5 +45,20 @@ internal static class DisplayWidgets
         new("map", "3D map", 480, 480, 220, 200),
     ];
 
-    public static DisplayWidget? Find(string? id) => All.FirstOrDefault(w => w.Id == id);
+    /// <summary>
+    /// A window of several widgets, arranged by the pilot (<see cref="PanelCells"/>).
+    /// Not in the table: it is no reading, and everything that lists the
+    /// widgets would have to leave it out again.
+    /// </summary>
+    public static readonly DisplayWidget Panel = new("panel", "Panel", 960, 540, 160, 60);
+
+    public static DisplayWidget? Find(string? id) => id == Panel.Id ? Panel : All.FirstOrDefault(w => w.Id == id);
+
+    /// <summary>What a window is called in the tray, on its handle and on the page: a panel by what was put in it first, or ten would have one name.</summary>
+    public static string NameOf(WidgetWindow window) => window.Cells switch
+    {
+        null => Find(window.Widget)?.Name ?? "",
+        { Count: 0 } => "Empty window",
+        var cells => (cells.Select(c => Find(c.Widget)?.Name).FirstOrDefault(n => n is not null) ?? "Something newer") + (cells.Count == 1 ? "" : $" and {cells.Count - 1} more")
+    };
 }

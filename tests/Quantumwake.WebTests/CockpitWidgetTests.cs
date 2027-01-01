@@ -187,6 +187,7 @@ public sealed class CockpitWidgetTests
         page.Load("display-core.js");
         page.Load("map-scene.js");
         page.Load("display-widget.js");
+        page.Load("display-panel.js");
         page.Load("display.js", "bootDisplay();");
         page.Do($$"""
             globalThis.__posted = [];
@@ -269,6 +270,7 @@ public sealed class CockpitWidgetTests
             page = new Page(search: search);
             page.Load("display-core.js");
             page.Load("display-widget.js");
+        page.Load("display-panel.js");
             Assert.Equal("null", page.Text("String(widgetAsked())"));
         }
     }
@@ -369,6 +371,7 @@ public sealed class CockpitWidgetTests
     {
         var page = Scene();
         page.Load("display-widget.js");
+        page.Load("display-panel.js");
         page.Do("""
             globalThis.qwd = { state: __where('place', 'Port Tressler', ['Stanton System', 'microTech', 'Port Tressler']) }; globalThis.sayd = QwMfd.say;
             mapw.data = __data;

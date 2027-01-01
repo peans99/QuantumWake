@@ -547,6 +547,12 @@ window.QwDisplay = (() => {
     if (feed === 'telemetry') return reading && !reading.enabled ? 5000 : id === 'map' && !jumping ? 2000 : every;
     return live && !live.enabled ? 12000 : every;
   }
+  /* The same for several drawn by one page: as often as the one that needs it
+     most, and not at all when none does. */
+  function feedsEvery(ids, feed, state) {
+    const wanted = ids.map(id => feedEvery(id, feed, state)).filter(Boolean);
+    return wanted.length ? Math.min(...wanted) : 0;
+  }
 
   /* ---------- does it have anything to say ----------
      The window behind a widget may be hidden while there is nothing on it, so
@@ -556,6 +562,7 @@ window.QwDisplay = (() => {
      - `nothing`: the source is fine and there is nothing on it - no lock, no
        lamp, no contract, the drive idle, on foot for a ship's widget;
      - `closed`: the game is closed;
+     - `unknown`: no telemetry widget, so this version has nothing to draw it with;
      - anything in TROUBLE: a source this widget needs is not arriving. That
        one is never silent: see widgetStep.
 
@@ -566,7 +573,8 @@ window.QwDisplay = (() => {
   function widgetSays(id, { m, state = null, reading, readAt = null, live, quantum = null, map = null, lost = false, now = Date.now() } = {}) {
     const no = (kind, line) => ({ kind, line });
     const feeds = FEEDS[id];
-    if (!feeds || !m) return no('nothing', say('There is no widget by this name.'));
+    // In a window a later version filled: said in its place, never dropped.
+    if (!feeds || !m) return no('unknown', say('This version of Quantum Wake cannot show “{id}”.', { id }));
     if (lost) return no('link', say('No link to Quantum Wake · reconnecting'));
     if (!state && (feeds.now <= 1000 || reading === undefined)) return no('connecting', say('Connecting to Quantum Wake…'));
     if (QwMfd.gameClosed(state)) return no('closed', say('The game is closed.'));
@@ -632,10 +640,10 @@ window.QwDisplay = (() => {
     switch (id) {
       case 'head': return [box('row', 62, 16), box('column', 34, 24)];
       case 'contract': return [box('row', 54, 17), box('column', 34, 23)];
-      case 'flight': return n > 1 ? [box('column', 26, 35), box('row', 74, 16.5)] : [box('column', 25, 16)];
+      case 'flight': return n > 1 ? [box('column', 26, 35), box('row', 74, 16.5)] : [box('column', 27, 16)];
       case 'quantum': return [box('row', 60, 25.5), box('column', 33, 38)];
       case 'picture': return [box('column', 50, 50)];
-      case 'protection': return [box('column', 34, 31), box('row', 80, 14)];
+      case 'protection': return [box('column', 37, 31), box('row', 80, 14)];
       case 'body': return [box('column', 46, 12 + 10.2 * (Math.ceil(n / 2) - 1) + 3), box('row', 22 * n, 14)];
       case 'suit': return [box('row', 44, 11), box('column', 25, 15)];
       case 'gauges': return [box('row', 16.5 * n + 1, 18), box('column', 34, 17.5 * Math.ceil(n / 2) + 1)];
@@ -683,5 +691,5 @@ window.QwDisplay = (() => {
 
   return { shape, STRIP_FROM, SQUARE_BELOW, SMALL_BELOW, TALL_BELOW, telemetryNow, sessionClock, shipWords, headline, contract, endsIn, suitLine, motionInput, model, DOING,
     SITUATIONS, MODULES, DEFAULTS, SQUEEZE, modulesFor, situationOf, selection, isDefault, grid, targetCard, powerCard, example, widgetExample,
-    WIDGETS, FEEDS, EXPLAIN_MS, widgetNamed, feedEvery, widgetSays, widgetStep, widgetBoxes, widgetFit, quantumCard };
+    WIDGETS, FEEDS, EXPLAIN_MS, widgetNamed, feedEvery, feedsEvery, widgetSays, widgetStep, widgetBoxes, widgetFit, quantumCard };
 })();

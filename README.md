@@ -451,10 +451,18 @@ project and is not affiliated with or endorsed by Cloud Imperium Games.
 
 Releases before 1.0 are in [docs/release-history.md](docs/release-history.md).
 
-### 1.4.87
+### 1.4.88
 
-- **The Cockpit has its own page, beside Now.** Every widget is there as a picture of itself: click one and it opens. Until now the widgets could only be reached from the tray.
-- **One big cockpit, or separate widgets.** The first thing on the page, and the first thing asked when you turn the Cockpit on: one click breaks the big window apart where it stands, or gathers the widgets into one. Each way keeps its own arrangement, so you can go back and forth.
+- **Build your own Cockpit windows by dragging.** The Cockpit page now opens on a canvas: drag a reading in from the list, drag it about, pull an edge to size it, drag it off to take it out. Several readings share one window, and you can have as many windows as you like, up to 16 in a layout. Drop a widget on another and it takes half of its place; move one over another and the two change places.
+- **No need to drag:** click a widget and then click where it goes, or use the buttons and arrow keys. It works by touch as well. *Undo* takes back what you did.
+- **What you see is the window itself,** at its own shape, with example readings. A change is on your screen as soon as you let go, and is kept in the layout you are wearing. Widgets too small to read are pointed out.
+- **How each window looks is set beside it:** solid or see-through, an opacity slider, pinned over the game, only when it has something to show, which screen, duplicate, delete.
+- **One big cockpit is still there,** among the ready-made layouts. It changes its readings by itself when you fight, land or walk; a window you build does not. One button turns it into a window you can rearrange, another breaks it into separate ones. Your windows from before open as they were.
+- **On a tablet,** the Cockpit page lists the windows you built on the PC, and each opens there too.
+- **Fixed:** in some window shapes the *Protection* widget cut off the percent sign and the *Flight* widget the end of its unit.
+- **Fixed:** switching your only Cockpit window between solid and see-through could stop every solid window opened after it from appearing until the app was restarted. Present since 1.4.85.
+- **Not yet run in the desktop app.** Building was tried in a browser with a mouse and touch, against a stand-in for the app's windows. Real windows following the canvas, and a window of several readings over the running game, have not been seen. If you go back to an older version, it drops the windows you built.
+- **The Cockpit has its own page, beside Now.** Until now its windows could only be reached from the tray. Every widget is there as a picture of itself.
 - **Your windows drawn on your own monitors.** Pick one there and set it: solid or see-through, pinned, opacity, only when it has something to show, which screen. *Unpin all, to move them* is the button to look for when a pinned widget cannot be grabbed.
 - **Four ready-made layouts:** Flight deck, Navigation, Over the game (small, see-through, pinned, each showing only when it has something to say) and Second screen. A ready-made layout never replaces one of yours without asking.
 - **The ship can stand still,** which saves about a quarter of a processor core while you fly; it opens that way in the ready-made layouts. The *Ship and shields* widget also stays square when you size it.

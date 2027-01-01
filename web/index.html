@@ -746,40 +746,56 @@
     </div>
   </section>
 
-  <!-- The Cockpit: the ship's own readings in windows, one big one or a widget
+  <!-- The Cockpit: the ship's own readings in windows, arranged by the pilot, or a widget
        each. The widgets themselves are display.html; the windows are the
        desktop app's. Drawn by cockpit.js. -->
   <section id="view-cockpit" class="view">
     <div class="section-bar">
       <div>
         <h2>Cockpit</h2>
-        <p class="muted caption">Your ship&rsquo;s own readings in windows, beside the game or over it. The Overlay is the other one: this dashboard&rsquo;s cards and pages in a panel, set up under Settings.</p>
+        <p class="muted caption">Your ship&rsquo;s own readings in windows you build yourself, beside the game or over it. The Overlay is the other one: this dashboard&rsquo;s cards and pages in a panel, set up under Settings.</p>
       </div>
       <div class="cockpit-top"><span id="cockpit-state" role="status"></span><span id="cockpit-switches" class="controls"></span></div>
     </div>
     <p id="cockpit-away" class="cockpit-away" hidden></p>
     <p id="cockpit-note" class="cockpit-note" role="status" aria-live="polite" hidden></p>
 
-    <div id="cockpit-shape" class="cockpit-block" hidden>
-      <h3 id="cockpit-shape-title">One big, or separate</h3>
-      <div id="cockpit-shape-cards" class="cockpit-shape-cards"></div>
-      <p id="cockpit-shape-note" class="muted"></p>
+    <!-- The bench (1.4.88): a window on a canvas, the widgets to drag into it
+         on one side and how it is set on the other. Drawn by cockpit.js. -->
+    <div id="cockpit-build" class="cockpit-block" hidden>
+      <h3 id="cockpit-build-title">Your windows</h3>
+      <p id="cockpit-build-about" class="muted"></p>
+      <div id="cockpit-strip" class="cockpit-strip"></div>
+      <div id="cockpit-bench" class="cockpit-bench" hidden>
+        <div id="cockpit-palette" class="cockpit-palette" role="group" aria-label="Widgets to put in this window"></div>
+        <div class="cockpit-middle">
+          <div id="cockpit-stand" class="cockpit-stand">
+            <div id="cockpit-canvas" class="cockpit-canvas">
+              <div id="cockpit-canvas-page" class="cockpit-canvas-page" aria-hidden="true"></div>
+              <div id="cockpit-cells" class="cockpit-cells"></div>
+              <div id="cockpit-empty" class="cockpit-empty" hidden></div>
+            </div>
+          </div>
+          <div id="cockpit-whole" class="cockpit-whole" hidden></div>
+          <div id="cockpit-tools" class="cockpit-tools"></div>
+          <p id="cockpit-tight" class="cockpit-why" hidden></p>
+          <p class="muted cockpit-example">Example readings, not yours. Your window shows your own.</p>
+        </div>
+        <div id="cockpit-controls" class="cockpit-controls"></div>
+      </div>
     </div>
 
     <div id="cockpit-now" class="cockpit-block" hidden>
       <h3>On your screens</h3>
       <div id="cockpit-pins" class="cockpit-pins"></div>
-      <div class="cockpit-now-grid">
-        <div class="cockpit-desk-stand"><div id="cockpit-desk" class="cockpit-desk"></div></div>
-        <ul id="cockpit-windows" class="cockpit-windows"></ul>
-      </div>
+      <div class="cockpit-desk-stand"><div id="cockpit-desk" class="cockpit-desk"></div></div>
     </div>
 
-    <div class="cockpit-block">
-      <h3 id="cockpit-gallery-title">Widgets</h3>
+    <div id="cockpit-widgets" class="cockpit-block">
+      <h3>Widgets</h3>
+      <div id="cockpit-yours" class="cockpit-yours" hidden></div>
       <p class="muted">Drawn from example readings, not yours. With the game running, put the mouse on one to see it with your own.</p>
       <div id="cockpit-gallery" class="cockpit-gallery"></div>
-      <p id="cockpit-tablet" class="muted"></p>
     </div>
 
     <div id="cockpit-sets" class="cockpit-block" hidden>
@@ -792,6 +808,7 @@
       <div class="cockpit-ready-head"><h4>Ready-made</h4><label id="cockpit-screen-pick">Put it on <select id="cockpit-screen" class="select"></select></label></div>
       <div id="cockpit-starters" class="cockpit-starters"></div>
     </div>
+    <p id="cockpit-tablet" class="muted"></p>
   </section>
 
   <!-- ACTIONS (1.3.76): the Stream Deck's folders as touch keys, for a
@@ -4610,7 +4627,7 @@
       </div>
       <p class="muted">
         Not the overlay. Your ship&rsquo;s own readings &mdash; speed, shields, the jump, the
-        3D map, warning lights &mdash; in one big window or in separate widgets, on a
+        3D map, warning lights &mdash; in windows you arrange yourself, on a
         second monitor or over the game. Everything about it is on the <b>Cockpit</b> page,
         beside Now.
       </p>
@@ -5756,7 +5773,7 @@
         <details class="faq-item">
           <summary>Can I see it on a tablet, a phone or a second screen?</summary>
           <p>Yes. On <b>Actions → Tablets and phones</b>, tick <i>Let devices on this network open Quantum Wake</i> and start the app again (or start it with <code>start.ps1 -Lan</code>); it then listens on the network rather than only on this machine, and the panel shows the address to open. From another device the dashboard is read-only: everything that changes something — settings, the wipe line, installing labels — is refused off-machine, because there is no login and there should not need to be one. The one exception is pressing keys on the Actions page, from a device you have paired with a code the PC shows.</p>
-          <p>For your ship&rsquo;s readings on a second screen or over the game, open the <b>Cockpit</b> page: one big window, or a small widget for each.</p>
+          <p>For your ship&rsquo;s readings on a second screen or over the game, open the <b>Cockpit</b> page: drag the readings you want into a window, as many windows as you like, solid or see-through.</p>
         </details>
         <details class="faq-item">
           <summary>Which keys do anything?</summary>
@@ -6150,6 +6167,7 @@
 <!-- The widgets by name, size and use: the Cockpit page's gallery reads the
      widget page's own table rather than a third copy of it. -->
 <script src="display-core.js"></script>
+<script src="panel-core.js"></script>
 <script src="cockpit.js"></script>
 <script src="app.js?v=0.21.9"></script>
 </body>

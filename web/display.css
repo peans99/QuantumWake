@@ -620,28 +620,42 @@ body.setting-below #display { transform: scale(var(--k, 1)); transform-origin: 5
    on the letters, no blur: over a white station and over space the same
    figure has to read. The dim colours are lifted, since they were chosen
    against black and the plate is lighter than that. */
-html.clear.widget { --muted: #c3d5de; --dim: #a9bfca; --line: #3b5a68; --plate: rgba(4, 7, 12, .76); }
-html.clear.widget #display { background: none;
+.clear.widget { --muted: #c3d5de; --dim: #a9bfca; --line: #3b5a68; --plate: rgba(4, 7, 12, .76); }
+.clear.widget #display { background: none;
   text-shadow: 1px 0 #04070c, -1px 0 #04070c, 0 1px #04070c, 0 -1px #04070c, 1px 1px #04070c, -1px -1px #04070c, 1px -1px #04070c, -1px 1px #04070c; }
-html.clear.widget #display:not([data-widget="picture"], [data-widget="map"], [data-widget="body"], [data-widget="alerts"]) > :is(#head, .column, #gauges, #extra, #widget-quantum),
-html.clear.widget #display[data-widget="alerts"] .quiet, html.clear.widget #display[data-widget] #message { position: relative; isolation: isolate; overflow: visible; }
-html.clear.widget #display:not([data-widget="picture"], [data-widget="map"], [data-widget="body"], [data-widget="alerts"]) > :is(#head, .column, #gauges, #extra, #widget-quantum)::before,
-html.clear.widget #display[data-widget="alerts"] .quiet::before, html.clear.widget #message::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--u) * -.9); border-radius: calc(var(--u) * 1.4); background: var(--plate); }
+.clear.widget #display:not([data-widget="picture"], [data-widget="map"], [data-widget="body"], [data-widget="alerts"]) > :is(#head, .column, #gauges, #extra, #widget-quantum),
+.clear.widget #display[data-widget="alerts"] .quiet, .clear.widget #display[data-widget] #message { position: relative; isolation: isolate; overflow: visible; }
+.clear.widget #display:not([data-widget="picture"], [data-widget="map"], [data-widget="body"], [data-widget="alerts"]) > :is(#head, .column, #gauges, #extra, #widget-quantum)::before,
+.clear.widget #display[data-widget="alerts"] .quiet::before, .clear.widget #message::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--u) * -.9); border-radius: calc(var(--u) * 1.4); background: var(--plate); }
 /* The vitals are two groups on one plate. */
-html.clear.widget #display[data-widget="body"] { background: var(--plate); border-radius: calc(var(--u) * 1.4); }
+.clear.widget #display[data-widget="body"] { background: var(--plate); border-radius: calc(var(--u) * 1.4); }
 /* Fading to 40% over a bright sky lost the one lamp that matters most. */
-html.clear.widget .alert.flash:not(.pop) { animation-name: qwd-flash-clear; }
+.clear.widget .alert.flash:not(.pop) { animation-name: qwd-flash-clear; }
 @keyframes qwd-flash-clear { 50% { opacity: .75; } }
-html.clear.widget .alert.caution, html.clear.widget .alert.more.warning { background: rgba(8, 16, 22, .86); }
-html.clear.widget .card, html.clear.widget #contract { background: none; }
+.clear.widget .alert.caution, .clear.widget .alert.more.warning { background: rgba(8, 16, 22, .86); }
+.clear.widget .card, .clear.widget #contract { background: none; }
 /* The rose and the ring stand on a disc of the same shade. */
-html.clear.widget #ship::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--plate); }
-html.clear.widget .faces .disc { fill: none; }
-html.clear.widget #ship-cell .instruments text { paint-order: stroke; stroke: #04070c; stroke-width: 3px; }
-html.clear.widget .instruments text { paint-order: stroke; stroke: #04070c; stroke-width: 2.5px; }
-html.clear.widget #compass .lubber { paint-order: stroke; stroke: #04070c; stroke-width: 3px; }
+.clear.widget #ship::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--plate); }
+.clear.widget .faces .disc { fill: none; }
+.clear.widget #ship-cell .instruments text { paint-order: stroke; stroke: #04070c; stroke-width: 3px; }
+.clear.widget .instruments text { paint-order: stroke; stroke: #04070c; stroke-width: 2.5px; }
+.clear.widget #compass .lubber { paint-order: stroke; stroke: #04070c; stroke-width: 3px; }
 /* A map is hairlines and small names from edge to edge, so its plate is the window. */
-html.clear.widget #map-stage { background: rgba(4, 7, 12, .74); }
+.clear.widget #map-stage { background: rgba(4, 7, 12, .74); }
+
+/* ---------- a panel: several widgets in one window (1.4.88) ----------
+   Each is the page above in miniature, inside a shadow root with these same
+   rules (display-panel.js), so what is here is only the box it has. */
+#panel { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: var(--void); }
+.clear #panel { background: none; }
+.panel-cell { position: absolute; overflow: hidden; }
+.panel-cell.quiet { visibility: hidden; }
+.in-panel { width: 100%; height: 100%; }
+.in-panel > #display { width: 100%; height: 100%; }
+/* No pool of light behind each: eight of them side by side read as stains. */
+.in-panel:not(.clear) > #display { background: none; }
+#panel-words { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px 20px; text-align: center; font-size: clamp(13px, 2.6vmin, 22px); line-height: 1.4; color: var(--muted); }
+.clear #panel-words { background: rgba(4, 7, 12, .76); }
 
 /* The list of widgets, for a browser. */
 html.widget-index, html.widget-index body { height: auto; overflow: auto; }

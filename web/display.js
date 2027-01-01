@@ -32,7 +32,11 @@ const qwd = {
   trail: [],
   gunNames: {},
 };
-const $d = id => document.getElementById(id);
+/* Where an id is looked for: the page, or the one widget of a panel that is
+   being drawn (display-panel.js inCell). Whatever outlives a draw - a promise,
+   a listener - takes its node first and keeps it. */
+let qwScope = document;
+const $d = id => qwScope.getElementById(id);
 const sayd = QwMfd.say;
 const { svgPart } = QwMfdDraw;
 
@@ -332,9 +336,6 @@ let model3d = null, viewerLoading = null;
 function loadViewer() {
   if (window.QW3D) return Promise.resolve(window.QW3D);
   viewerLoading ??= new Promise((resolve, reject) => {
-    const css = document.createElement('link');
-    css.rel = 'stylesheet'; css.href = 'viewer3d.css';
-    document.head.append(css);
     window.addEventListener('qw3d-ready', () => resolve(window.QW3D), { once: true });
     const script = document.createElement('script');
     script.type = 'module'; script.src = 'viewer3d.js';
@@ -356,7 +357,14 @@ function draw3d(cls) {
   drop3d();
   if (!wanted) return;
   const mine = model3d = { cls: wanted, view: null };
-  const host = $d('model3d');
+  const host = $d('model3d'), figure = $d('ship');
+  // Once wherever it is drawn: a panel's widget sees no style from outside it.
+  if (!figure.dataset.viewer) {
+    figure.dataset.viewer = '1';
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = 'viewer3d.css';
+    (qwScope === document ? document.head : qwScope).append(css);
+  }
   // Laid out but unseen while it loads: the viewer sizes its canvas from the
   // host, and a host left display:none measures nothing and draws at 1x1.
   host.hidden = false;
@@ -365,7 +373,7 @@ function draw3d(cls) {
     if (model3d !== mine) { view.dispose(); return; }
     mine.view = view;
     host.classList.remove('loading');
-    $d('ship').classList.add('modelled');
+    figure.classList.add('modelled');
   }).catch(() => {
     if (model3d !== mine) return;
     model3d = { cls: wanted, view: null, failed: true };

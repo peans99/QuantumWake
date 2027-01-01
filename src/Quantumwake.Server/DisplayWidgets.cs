@@ -22,7 +22,18 @@ public sealed record DisplayWidgetKind(string Id, string Name, int Width, int He
 public sealed record DisplayWidgetWindow(
     string Id, string Widget, string Name, string Place, string Monitor, int X, int Y, int Width, int Height,
     bool SeeThrough, int Opacity, bool Pinned, bool OnlyWhenActive, bool Open, bool Showing, bool Active, bool Displaced,
-    bool Still = false, string Status = "showing");
+    bool Still = false, string Status = "showing")
+{
+    /// <summary>What a panel holds, empty for one with nothing in it yet; null for a window of one widget.</summary>
+    public IReadOnlyList<DisplayCell>? Cells { get; init; }
+}
+
+/// <summary>
+/// One thing in a panel, and its place on a grid of 24 by 24 laid over the
+/// whole window, whatever size that has.
+/// </summary>
+/// <param name="Widget">A telemetry widget's id, or one with a word in front (<c>key:</c>) for what is no telemetry; one not known is kept.</param>
+public sealed record DisplayCell(string Widget, int X, int Y, int W, int H);
 
 public sealed record DisplayWindowLayoutName(string Name, bool Current, int Windows);
 
@@ -64,12 +75,19 @@ public sealed record DisplayWidgetsState(
 }
 
 /// <summary>Body of an add or an update. A field left out is left as it is, or at its default in a new window.</summary>
-/// <param name="Widget">Only for an add; a window shows one widget for as long as it exists.</param>
+/// <param name="Widget">Only for an add: a window shows one widget for as long as it exists, or "panel".</param>
 /// <param name="X">Pixels from the monitor's left edge, as in <see cref="DisplayWidgetWindow"/>.</param>
 public sealed record DisplayWidgetChange(
     string? Widget = null, bool? SeeThrough = null, int? Opacity = null, bool? Pinned = null, bool? OnlyWhenActive = null,
     string? Monitor = null, int? X = null, int? Y = null, int? Width = null, int? Height = null,
-    bool? Still = null);
+    bool? Still = null)
+{
+    /// <summary>
+    /// The whole arrangement of a panel, never a part of one. Given to a
+    /// window of one widget, it makes that window a panel.
+    /// </summary>
+    public IReadOnlyList<DisplayCell?>? Cells { get; init; }
+}
 
 /// <summary>Body of the three layout routes.</summary>
 public sealed record DisplayWindowLayoutBody(string? Name);

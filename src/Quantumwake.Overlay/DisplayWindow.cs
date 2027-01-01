@@ -91,6 +91,13 @@ internal sealed class DisplayWindow : Window
     /// </summary>
     public event Action<Exception?>? BrowserFailed;
 
+    /// <summary>
+    /// Its browser has been made, or could not be: either way the window it
+    /// stands in for need not be kept any longer (see the rebuild in
+    /// <c>DisplayController.Apply</c>).
+    /// </summary>
+    public event Action? Settled;
+
     /// <summary>What it is showing and how, as it was last told.</summary>
     public WidgetWindow State { get; private set; }
 
@@ -118,7 +125,7 @@ internal sealed class DisplayWindow : Window
         _opacity = WidgetWindow.ClampOpacity(state.Opacity);
         _pinned = state.Pinned;
         _onlyWhenActive = state.OnlyWhenActive;
-        Title = "Quantum Wake · " + widget.Name;
+        Title = "Quantum Wake · " + DisplayWidgets.NameOf(state);
         if (seeThrough)
         {
             var composed = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent };
@@ -205,6 +212,10 @@ internal sealed class DisplayWindow : Window
                 Quantumwake.Data.DiagnosticTrace.Failed("webview display", e);
                 GiveUp(e);
             }
+            finally
+            {
+                Settled?.Invoke();
+            }
         };
         Closed += (_, _) => { _closed = true; ((IDisposable)_browser).Dispose(); };
     }
@@ -282,6 +293,26 @@ internal sealed class DisplayWindow : Window
         catch (JsonException) { }
     }
 
+    /// <summary>
+    /// The panel's page told what it holds now: <c>{ type: 'qw-cells', cells }</c>.
+    /// One that has not loaded yet misses it and loses nothing, since a page
+    /// starting asks the server for its window's cells by its key. That is
+    /// also why they are not in its address: reloaded after a crash, it would
+    /// come back as it was first opened.
+    /// </summary>
+    private void Tell(PanelCells cells)
+    {
+        Title = "Quantum Wake · " + DisplayWidgets.NameOf(State);
+        try
+        {
+            _browser.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "qw-cells", cells }, JsonSerializerOptions.Web));
+        }
+        catch (Exception e) when (e is InvalidOperationException or COMException)
+        {
+            // A browser on its way out; Revive or GiveUp deals with it.
+        }
+    }
+
     private void SetActive(bool active)
     {
         if (_active == active) return;
@@ -312,7 +343,9 @@ internal sealed class DisplayWindow : Window
     public void Set(WidgetWindow state, PixelRect? rect, bool displaced)
     {
         var unpinned = _pinned && !state.Pinned;
+        var refilled = state.Cells is not null && !state.Cells.Equals(State.Cells);
         State = state;
+        if (refilled) Tell(state.Cells!);
         _pinned = state.Pinned;
         _opacity = WidgetWindow.ClampOpacity(state.Opacity);
         _onlyWhenActive = state.OnlyWhenActive;

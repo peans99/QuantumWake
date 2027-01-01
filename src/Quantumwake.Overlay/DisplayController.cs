@@ -172,7 +172,25 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
     {
         WidgetWindow[] wanted = Visible ? [.. _layouts.Worn.Windows.Where(w => !_dead.Contains(w.Id))] : [];
         var changes = WidgetLayouts.Compare([.. _windows.Values.Select(w => w.State)], wanted);
-        foreach (var id in changes.Close.Concat(changes.Rebuild.Select(w => w.Id)).ToArray()) CloseWindow(id);
+        foreach (var id in changes.Close) CloseWindow(id);
+        // A window made again is kept, out of sight, until the one in its
+        // place has its browser. Closed first, the only window there is left
+        // the browser with none for a moment, and the browser that came out
+        // of that refused every solid window opened afterwards (0x8007139F)
+        // until the app was started again: see-through switched on for a
+        // pilot's one window, then a widget added, and the widget never came.
+        var leaving = new Dictionary<string, DisplayWindow>();
+        foreach (var state in changes.Rebuild)
+        {
+            if (!_windows.Remove(state.Id, out var old)) continue;
+            if (_handle?.On == old) _handle.Leave();
+            if (PutAway) old.Close();
+            else
+            {
+                old.Hide();
+                leaving[state.Id] = old;
+            }
+        }
         foreach (var state in changes.Change)
         {
             var window = _windows[state.Id];
@@ -180,7 +198,11 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
             var (rect, displaced) = WidgetPlace.Resolve(state, _screens);
             window.Set(state, moved ? rect : null, displaced);
         }
-        foreach (var state in changes.Rebuild.Concat(changes.Open)) Open(state);
+        foreach (var state in changes.Rebuild.Concat(changes.Open))
+        {
+            var made = Open(state);
+            if (leaving.TryGetValue(state.Id, out var old)) made.Settled += old.Close;
+        }
         foreach (var window in _windows.Values) window.SetPutAway(PutAway);
 
         if (_handle?.On is { } on && !Handled(on)) _handle.Leave();
@@ -197,7 +219,7 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         (a.Monitor, a.MonitorWidth, a.MonitorHeight, a.Scale, a.X, a.Y, a.Width, a.Height)
         == (b.Monitor, b.MonitorWidth, b.MonitorHeight, b.Scale, b.X, b.Y, b.Width, b.Height);
 
-    private void Open(WidgetWindow state)
+    private DisplayWindow Open(WidgetWindow state)
     {
         var (rect, displaced) = WidgetPlace.Resolve(state, _screens);
         var window = new DisplayWindow(_url, state, rect, displaced);
@@ -221,6 +243,7 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
             Drop(window.State.Id);
         };
         if (!PutAway) window.Show();
+        return window;
     }
 
     private bool Known(DisplayWindow window) => _windows.TryGetValue(window.State.Id, out var known) && ReferenceEquals(known, window);
@@ -468,24 +491,26 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
         var rect = open is { WindowState: WindowState.Normal } ? DisplayNative.Rect(open) ?? resolved : resolved;
         var on = WidgetPlace.On(rect, _screens);
         var showing = open is not null && DisplayNative.IsOnScreen(open);
-        return new(state.Id, state.Widget, DisplayWidgets.Find(state.Widget)!.Name, WidgetPlace.Hint(rect, _screens),
+        return new(state.Id, state.Widget, DisplayWidgets.NameOf(state), WidgetPlace.Hint(rect, _screens),
             on.Id, rect.X - on.Bounds.X, rect.Y - on.Bounds.Y, rect.Width, rect.Height,
             state.SeeThrough, state.Opacity, state.Pinned, state.OnlyWhenActive,
             open is not null, showing, open?.Active ?? true, displaced, state.Still,
-            open is null ? "closed" : showing ? "showing" : !PutAway && state.OnlyWhenActive && !open.Active ? "waiting" : "put away");
+            open is null ? "closed" : showing ? "showing" : !PutAway && state.OnlyWhenActive && !open.Active ? "waiting" : "put away") { Cells = state.Cells };
     }
 
     public DisplayWidgetRefusal? Add(DisplayWidgetChange change) => Here<DisplayWidgetRefusal?>(() =>
     {
-        if (DisplayWidgets.Find(change.Widget) is not { } widget) return new("There is no widget of that name.");
+        // Cells by themselves are a panel: there is nothing else they could be.
+        if (DisplayWidgets.Find(change.Widget ?? (change.Cells is null ? null : DisplayWidgets.Panel.Id)) is not { } widget) return new("There is no widget of that name.");
         // The whole display is not one more widget but the other way to have
         // the cockpit, and has a layout of its own.
         if (widget.Id == DisplayWidgets.Full && !_layouts.IsOne) return SetShape("one");
         if (_layouts.Worn.Windows.Length >= WidgetLayouts.MaxWindows)
-            return new($"A layout holds {WidgetLayouts.MaxWindows} widgets, and this one is full.");
+            return new($"A layout holds {WidgetLayouts.MaxWindows} windows, and this one is full.");
         ReadPlaces();
         if (!Visible && _closedByHand is { } closed && _layouts.Worn.Windows is [var last] && last.Id == closed) _layouts = _layouts.Without(closed);
-        var state = new WidgetWindow { Id = _layouts.NextId(), Widget = widget.Id, Still = WidgetSets.Still(widget.Id) };
+        var state = new WidgetWindow { Id = _layouts.NextId(), Widget = widget.Id, Still = WidgetSets.Still(widget.Id) || widget == DisplayWidgets.Panel };
+        if (widget == DisplayWidgets.Panel) state = state with { Cells = PanelCells.Empty };
         PixelRect[] taken = [.. _layouts.Worn.Windows.Select(w => WidgetPlace.Resolve(w, _screens).Rect)];
         // Beside the ones already out; the first goes on the second screen,
         // which is what these are for.
@@ -493,7 +518,14 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
             : taken.Length > 0 ? WidgetPlace.On(taken[^1], _screens)
             : WidgetSets.Second(_screens);
         if (screen is null) return new("There is no monitor of that name.");
-        state = WidgetPlace.Store(state, WidgetPlace.Free(widget, screen, taken), _screens);
+        // The room looked for is that of the size asked for, or a copy of a
+        // large window would be put where a small one fits.
+        var sized = widget with
+        {
+            Width = Math.Max(widget.MinWidth, change.Width is { } wide ? (int)(wide / screen.Scale) : widget.Width),
+            Height = Math.Max(widget.MinHeight, change.Height is { } high ? (int)(high / screen.Scale) : widget.Height)
+        };
+        state = WidgetPlace.Store(state, WidgetPlace.Free(sized, screen, taken), _screens);
         if (Changed(state, change) is not { } made) return new("There is no monitor of that name.");
         Save(_layouts.With(made));
         // On with it, if it was off: nobody adds a widget so as not to see it.
@@ -507,7 +539,7 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
     {
         ReadPlaces();
         if (_layouts.Find(id) is not { } state) return new("That widget is not open.", Missing: true);
-        if (change.Widget is { } other && other != state.Widget) return new("A window keeps its widget. Close it and add the other one.");
+        if (change.Widget is { } other && other != state.Widget && !(other == DisplayWidgets.Panel.Id && change.Cells is not null)) return new("A window keeps its widget. Close it and add the other one.");
         if (Changed(state, change) is not { } made) return new("There is no monitor of that name.");
         Save(_layouts.With(made));
         Apply();
@@ -526,6 +558,13 @@ internal sealed class DisplayController : IDisplayWidgets, IDisposable
             OnlyWhenActive = change.OnlyWhenActive ?? state.OnlyWhenActive,
             Still = change.Still ?? state.Still
         };
+        if (change.Cells is { } cells)
+        {
+            // Made a panel, it opens still as every panel does; one that had
+            // the ship in it already was asked, and keeps the answer.
+            if (state.Cells is null && change.Still is null && state.Widget is not (DisplayWidgets.Full or "picture")) made = made with { Still = true };
+            made = made with { Widget = DisplayWidgets.Panel.Id, Cells = PanelCells.Of(cells) };
+        }
         if ((change.Monitor, change.X, change.Y, change.Width, change.Height) is (null, null, null, null, null)) return made;
         var rect = WidgetPlace.Resolve(state, _screens).Rect;
         var on = WidgetPlace.On(rect, _screens);

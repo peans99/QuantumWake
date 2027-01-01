@@ -1,5 +1,7 @@
-/* The Cockpit page: the ship's own readings in windows, one big one or a
-   widget each (docs/plan-display.md).
+/* The Cockpit page: the ship's own readings in windows, and the bench they are
+   built on (docs/plan-display.md): a window on a canvas, the widgets beside it
+   to drag in, and what else can be set about it. The sums of a drag are
+   panel-core.js's; the picture on the canvas is the window's own page.
 
    Loaded before app.js, which opens this view while it is still running its
    own last line; nothing here runs until then, and $, el, tx and shownView
@@ -10,7 +12,8 @@
 'use strict';
 
 const COCKPIT_EVERY = 1500;
-const COCKPIT_OPACITIES = [100, 90, 75, 60, 45, 30];
+/* The canvas at most, in pixels; a window smaller than that is shown larger, so there is something to take hold of. */
+const COCKPIT_CANVAS_HIGH = 520, COCKPIT_CANVAS_ZOOM = 2.5;
 
 const cockpit = {
   state: null, drawn: '', lost: false,
@@ -22,7 +25,14 @@ const cockpit = {
   // Waiting for a second press: a starter that would replace a layout, a layout to delete.
   replacing: null, deleting: null,
   screen: '',
-  watcher: null, gallery: '',
+  watcher: null, gallery: '', palette: null,
+  // The bench: the widget picked on the canvas, the one picked up beside it to
+  // be put down, and what the pointer has hold of.
+  cell: null, armed: null, drag: null, dropped: false, sliding: false,
+  // Arrangements on their way to the app, by window, and the ones before them.
+  pending: new Map(), sending: false, undo: new Map(),
+  // The canvas's page, and what it has been told.
+  canvas: null,
 };
 
 /** The windows can be changed from here: the desktop app is behind this page, and on this PC. */
@@ -52,7 +62,8 @@ function followCockpit() {
 }
 
 async function askCockpit() {
-  if (cockpit.asking) return;
+  // Not under the pilot's hand: an answer draws the page again.
+  if (cockpit.asking || cockpit.drag || cockpit.sliding) return;
   cockpit.asking = true;
   try { takeCockpit(await getJson('/api/display/widgets').catch(() => null)); } finally { cockpit.asking = false; }
 }
@@ -83,22 +94,13 @@ async function changeCockpit(url, { method = 'POST', body } = {}) {
 
 const cockpitWindow = (id, change) => changeCockpit(`/api/display/widgets/${encodeURIComponent(id)}`, { body: change });
 
-/** A widget picked from the gallery, or shown where it is when it is already out. */
-async function openCockpitWidget(id, another = false) {
-  const out = cockpit.state.windows.filter((w) => w.widget === id && w.open);
-  if (out.length && !another) {
-    cockpit.selected = out[0].id;
-    // One put away or waiting is not on the screen to be found.
-    cockpit.note = out[0].status === 'showing' ? '' : cockpitWhy(out[0]);
-    renderCockpit();
-    $('#cockpit-now')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    return;
-  }
-  const before = new Set(cockpit.state.windows.map((w) => w.id));
-  const done = await changeCockpit('/api/display/widgets', { body: { widget: id } });
+/** A new window with what is asked for in it, and that one picked. */
+async function openCockpitWindow(body) {
+  const before = new Set((cockpit.state?.windows || []).map((w) => w.id));
+  const done = await changeCockpit('/api/display/widgets', { body });
   if (!done.ok) return;
-  const made = done.state.windows.find((w) => w.widget === id && !before.has(w.id)) || done.state.windows.filter((w) => w.widget === id).pop();
-  cockpit.selected = made?.id || null;
+  const made = done.state.windows.find((w) => !before.has(w.id)) || done.state.windows.at(-1);
+  pickCockpitWindow(made?.id || null);
   cockpit.note = made ? tx('{widget} is open on {place}.', { widget: tx(made.name), place: made.place }) : '';
   renderCockpit();
 }
@@ -158,29 +160,33 @@ function cockpitButton(text, key, act, className = 'ghost') {
 
 function renderCockpit() {
   if (!$('#view-cockpit')) return;
-  const drawn = JSON.stringify([cockpit.state, cockpit.lost, cockpit.tablets?.here, cockpit.selected, cockpit.note, cockpit.replacing, cockpit.deleting, cockpit.screen]);
+  const s = cockpit.state, app = cockpitInApp();
+  // One window is always on the bench, while there is one.
+  if (app && !s.windows.some((w) => w.id === cockpit.selected)) pickCockpitWindow(s.windows[0]?.id || null);
+  const drawn = JSON.stringify([s, cockpit.lost, cockpit.tablets?.here, cockpit.selected, cockpit.note, cockpit.replacing, cockpit.deleting, cockpit.screen,
+    cockpit.cell, cockpit.armed, [...cockpit.pending], cockpit.undo.get(cockpit.selected)?.length, cockpitStageWidth()]);
   if (drawn === cockpit.drawn) return;
   cockpit.drawn = drawn;
 
-  const s = cockpit.state, app = cockpitInApp();
   $('#cockpit-note').textContent = cockpit.lost ? tx('No answer from Quantum Wake. Asking again.') : cockpit.note;
   $('#cockpit-note').hidden = !(cockpit.lost || cockpit.note);
   $('#cockpit-away').hidden = app || !s;
   if (!app && s) $('#cockpit-away').textContent = cockpit.tablets?.here === false
     ? tx('The Cockpit’s windows are on the PC, and only the PC can change them. A widget picked here opens on this screen, in a tab of its own.')
-    : tx('Windows that stay on top of the game need the desktop app: this dashboard is served without it. Run QuantumWake.exe to get them. In the browser each widget opens in a tab of its own.');
-  for (const id of ['#cockpit-shape', '#cockpit-sets']) $(id).hidden = !app;
+    : tx('Windows that stay on top of the game need the desktop app, and so does building them: this dashboard is served without it. Run QuantumWake.exe to get them. In the browser each widget opens in a tab of its own.');
+  $('#cockpit-build').hidden = $('#cockpit-sets').hidden = !app;
   $('#cockpit-now').hidden = !app || s.fresh || !s.windows.length;
+  $('#cockpit-widgets').hidden = app;
   if (app) {
     renderCockpitSwitches(s);
-    renderCockpitShape(s);
-    if (!$('#cockpit-now').hidden) { renderCockpitDesk(s); renderCockpitWindows(s); }
+    renderCockpitBench(s);
+    if (!$('#cockpit-now').hidden) renderCockpitDesk(s);
     renderCockpitSets(s);
   } else {
     fillCockpit('#cockpit-switches');
     $('#cockpit-state').textContent = '';
+    renderCockpitGallery(s);
   }
-  renderCockpitGallery(app);
   renderCockpitTablet();
 }
 
@@ -194,41 +200,14 @@ function renderCockpitSwitches(s) {
       () => changeCockpit(`/api/display?visible=${!s.visible}`), s.visible ? 'ghost on' : 'primary'));
 }
 
-/* The two ways to have it, as two pictures of the same readings. Plain boxes:
-   what differs is the windows, and that has to be seen from across the room. */
+/* The one big cockpit as a picture. Plain boxes: it is laid out by its window's shape, so no one drawing would be it. */
 const COCKPIT_ZONES = [['head', 'Headline'], ['contract', 'Contract'], ['flight', 'Speed'], ['picture', 'Ship'], ['protection', 'Shields'], ['gauges', 'Gauges'], ['alerts', 'Lights']];
-function cockpitPicture(shape) {
-  const picture = el('span', `cockpit-picture ${shape}`);
+function cockpitPicture() {
+  const picture = el('span', 'cockpit-picture');
   picture.setAttribute('aria-hidden', 'true');
   for (const [id, name] of COCKPIT_ZONES) picture.append(el('i', id, tx(name)));
   return picture;
 }
-function renderCockpitShape(s) {
-  $('#cockpit-shape-title').textContent = s.fresh ? tx('How do you want your Cockpit?') : tx('One big, or separate');
-  const card = (shape, name, about) => {
-    const on = s.shape === shape;
-    const button = cockpitButton(null, `shape-${shape}`, async () => {
-      const done = await changeCockpit('/api/display/shape', { body: { shape } });
-      if (done.ok) { cockpit.selected = null; renderCockpit(); }
-    }, `cockpit-shape-card ${shape}${s.fresh && shape === 'separate' ? ' suggested' : ''}`);
-    button.setAttribute('aria-pressed', String(on));
-    const words = el('span', 'cockpit-shape-words');
-    const title = el('b', null, name);
-    if (on || (s.fresh && shape === 'separate')) title.append(el('em', null, on ? tx('This is how it is now') : tx('Suggested')));
-    words.append(title, el('span', null, about));
-    button.append(cockpitPicture(shape), words);
-    return button;
-  };
-  fillCockpit('#cockpit-shape-cards',
-    card('separate', tx('Separate widgets'), s.shape === 'one' ? tx('Breaks the big window apart where it stands: each reading in a small window you can move, size and close.')
-      : tx('Each reading in a small window of its own. Move them, size them, close the ones you do not need, add others.')),
-    card('one', tx('One big cockpit'), s.shape === 'separate' ? tx('Gathers them into one window that lays itself out by its shape.')
-      : tx('Everything in one window that lays itself out by its shape.')));
-  $('#cockpit-shape-note').textContent = s.fresh ? tx('It opens on your second monitor when there is one. You can change your mind at any time.')
-    : s.shape === 'one' ? tx('Which readings it shows when flying, fighting, landing or on foot is set in the big window itself: the ⚙ in its lower right corner, while it is not pinned.')
-      : tx('Each way keeps its own arrangement, so you can go back and forth.');
-}
-
 /* The monitors as they stand on the desk, with the windows on them. */
 function renderCockpitDesk(s) {
   const pinned = s.windows.filter((w) => w.pinned).length;
@@ -237,8 +216,8 @@ function renderCockpitDesk(s) {
   fillCockpit('#cockpit-pins',
     el('span', null, !s.visible ? tx('The Cockpit is off. These are the windows it opens with.')
       : pinned ? (pinned === s.windows.length ? (pinned === 1 ? tx('Pinned: clicks go through it to the game, so the mouse cannot take hold of it.') : tx('Pinned: clicks go through to the game, so the mouse cannot take hold of them.')) : tx('{n} of {all} are pinned: clicks go through those to the game, so the mouse cannot take hold of them.', { n: pinned, all: s.windows.length }))
-        : s.shape === 'one' && s.windows.length === 1 && !s.windows[0].seeThrough ? tx('Move it by its title bar and size it by its edges. Pin it when it is in place, so clicks reach the game.')
-          : tx('Put the mouse on a widget and a strip comes up to drag it by, with a corner to size it. Pin them when they are in place, so clicks reach the game.')),
+        : s.windows.length === 1 && s.windows[0].widget === 'full' && !s.windows[0].seeThrough ? tx('Move it by its title bar and size it by its edges. Pin it when it is in place, so clicks reach the game.')
+          : tx('Put the mouse on a window and a strip comes up to drag it by, with a corner to size it. Pin them when they are in place, so clicks reach the game.')),
     s.visible && pinned > 0 && cockpitButton(s.windows.length === 1 ? tx('Unpin it, to move it') : tx('Unpin all, to move them'), 'unpin', () => changeCockpit('/api/display/pin?pinned=false'), 'primary'),
     s.visible && pinned < s.windows.length && cockpitButton(s.windows.length === 1 ? tx('Pin it') : tx('Pin all'), 'pin', () => changeCockpit('/api/display/pin?pinned=true')));
 
@@ -266,58 +245,446 @@ function renderCockpitDesk(s) {
     node.title = `${tx(w.name)} · ${w.place}`;
     node.setAttribute('aria-label', node.title);
     node.append(el('span', null, tx(w.name)));
+    // What is where in it, so two panels can be told apart.
+    for (const c of w.cells || []) {
+      const mark = el('i');
+      mark.style.left = `${c.x / 0.24}%`; mark.style.top = `${c.y / 0.24}%`; mark.style.width = `${c.w / 0.24}%`; mark.style.height = `${c.h / 0.24}%`;
+      node.prepend(mark);
+    }
     return at(node, m.x + w.x, m.y + w.y, w.width, w.height);
   });
   fillCockpit('#cockpit-desk', ...screens, ...windows);
 }
 
-function selectCockpit(id) {
-  cockpit.selected = cockpit.selected === id ? null : id;
+/** Onto the bench with it. */
+function pickCockpitWindow(id) {
+  if (id !== cockpit.selected) { cockpit.cell = null; cockpit.armed = null; cockpit.deleting = null; }
+  cockpit.selected = id;
+}
+function selectCockpit(id, show = true) {
+  pickCockpitWindow(id);
+  cockpit.note = '';
+  renderCockpit();
+  if (show) $('#cockpit-build')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+}
+
+/* ---------- the bench: one window, and the widgets to put in it ----------
+   "A bit like the action page we can drag and build" (Nicolas, 2026-12-31).
+   What is asked of the app is the window's whole arrangement, when the pointer
+   is let go; while it is down, only the canvas is told. */
+
+/** What a window holds: the app's answer, unless a newer one is on its way there. Null for the one big cockpit, which has no arrangement. */
+function cockpitCells(w) {
+  if (cockpit.pending.has(w.id)) return cockpit.pending.get(w.id);
+  if (w.cells) return w.cells;
+  return w.widget === 'full' ? null : [{ widget: w.widget, x: 0, y: 0, w: QwPanel.GRID.columns, h: QwPanel.GRID.rows }];
+}
+const cockpitPicked = () => cockpit.state?.windows.find((w) => w.id === cockpit.selected) || null;
+/** Its size as its page sees it: a monitor at 150% makes the same widgets of half as many pixels again. */
+function cockpitSize(w) {
+  const scale = cockpit.state.screens.find((m) => m.id === w.monitor)?.scale || 1;
+  return { w: w.width / scale, h: w.height / scale };
+}
+const cockpitStageWidth = () => $('#cockpit-stand')?.clientWidth || 900;
+const widgetName = (id) => tx(QwDisplay.widgetNamed(id)?.name || id);
+
+/* Sent one at a time and only the last of each window: the app saves every one
+   it is given, and the arrow keys make ten in a second. */
+async function sendCockpitCells() {
+  if (cockpit.sending) return;
+  cockpit.sending = true;
+  try {
+    while (cockpit.pending.size) {
+      const [id, cells] = [...cockpit.pending][0];
+      await cockpitWindow(id, { cells });
+      if (cockpit.pending.get(id) === cells) cockpit.pending.delete(id);
+    }
+  } finally { cockpit.sending = false; }
+  renderCockpit();
+}
+/** A change to what the window on the bench holds, or the reason there is none. */
+function arrangeCockpit(cells, refusal = '', undoing = false) {
+  const w = cockpitPicked(), before = w && cockpitCells(w);
+  cockpit.note = cells ? '' : refusal;
+  if (cells && before && !QwPanel.same(cells, before)) {
+    if (!undoing) cockpit.undo.set(w.id, [...(cockpit.undo.get(w.id) || []), before].slice(-40));
+    cockpit.pending.set(w.id, cells);
+    renderCockpit();
+    return sendCockpitCells();
+  }
+  renderCockpit();
+}
+const noRoom = (id) => tx('There is no room for {widget} there. Make something smaller first, or take it out.', { widget: widgetName(id) });
+
+function addCockpitWidget(id) {
+  const w = cockpitPicked(), cells = w && cockpitCells(w);
+  cockpit.armed = null;
+  if (!cells) return openCockpitWindow({ widget: id });
+  cockpit.cell = id;
+  return arrangeCockpit(QwPanel.add(cells, id, cockpitSize(w)), noRoom(id));
+}
+function takeCockpitWidget(id) {
+  cockpit.cell = null;
+  return arrangeCockpit(QwPanel.remove(cockpitCells(cockpitPicked()), id));
+}
+/** A card beside the canvas pressed: found when it is in the window, else picked up to be put down. */
+function pressCockpitWidget(id) {
+  if (cockpit.dropped) { cockpit.dropped = false; return; }
+  const cells = cockpitPicked() && cockpitCells(cockpitPicked());
+  if (!cells) return openCockpitWindow({ widget: id });
+  cockpit.note = '';
+  if (cells.some((c) => c.widget === id)) { cockpit.cell = id; cockpit.armed = null; } else { cockpit.armed = cockpit.armed === id ? null : id; cockpit.cell = null; }
+  renderCockpit();
+}
+
+/** Where on the grid a pointer is, and whether it is off the canvas altogether. */
+function cockpitSpot(event) {
+  const box = $('#cockpit-canvas').getBoundingClientRect(), { columns, rows } = QwPanel.GRID;
+  const [dx, dy] = [event.clientX - box.left, event.clientY - box.top];
+  return { x: dx / box.width * columns, y: dy / box.height * rows, in: dx >= 0 && dy >= 0 && dx < box.width && dy < box.height,
+    off: dx < -24 || dy < -24 || dx > box.width + 24 || dy > box.height + 24 };
+}
+/** The canvas pressed: an armed widget put down, a widget picked, or the picked one brought to an empty spot. */
+function pressCockpitCanvas(event, id = null) {
+  if (cockpit.dropped) { cockpit.dropped = false; return; }
+  const w = cockpitPicked(), cells = w && cockpitCells(w), spot = cockpitSpot(event);
+  if (!cells) return;
+  if (cockpit.armed) {
+    const armed = cockpit.armed;
+    cockpit.armed = null;
+    cockpit.cell = armed;
+    return arrangeCockpit(QwPanel.drop(cells, armed, spot.x, spot.y, cockpitSize(w)), noRoom(armed));
+  }
+  const held = cells.find((c) => c.widget === cockpit.cell);
+  if (!id && held) return arrangeCockpit(QwPanel.move(cells, held.widget, spot.x - held.w / 2, spot.y - held.h / 2));
+  cockpit.cell = id;
   cockpit.note = '';
   renderCockpit();
 }
 
-function renderCockpitWindows(s) {
-  fillCockpit('#cockpit-windows', ...s.windows.map((w) => {
-    const open = w.id === cockpit.selected;
-    const item = el('li', open ? 'open' : null);
-    const head = cockpitButton(null, `window-${w.id}`, () => selectCockpit(w.id), 'cockpit-window');
-    head.setAttribute('aria-expanded', String(open));
-    head.append(el('b', null, tx(w.name)), el('span', null, w.place));
-    // The app's own word, as in the tray; "closed" of all of them is only the Cockpit being off.
-    if (w.status !== 'showing' && s.visible) head.append(el('em', null, tx(w.status)));
-    if (w.pinned) head.append(el('em', 'pin', tx('pinned')));
-    item.append(head);
-    if (open) item.append(cockpitControls(s, w));
-    return item;
-  }));
+/* ---------- the pointer ----------
+   Pointer events, so a finger, a pen and a mouse are one path. As on the
+   Actions page, the mouse lifts a thing once it has moved a few pixels, and a
+   finger has to rest on it first, or the page could not be scrolled past it.
+   What is picked already, and an edge, a finger has at once. */
+function grabCockpit(event, kind, widget, edges = null) {
+  const w = cockpitPicked(), cells = w && cockpitCells(w);
+  if (event.button > 0 || cockpit.drag || (!cells && kind !== 'new')) return;
+  if (kind === 'new' && (!cells || cells.some((c) => c.widget === widget))) return;
+  event.stopPropagation?.();
+  cockpit.dropped = false;
+  const drag = cockpit.drag = { kind, widget, edges, id: event.pointerId, x: event.clientX, y: event.clientY, from: cockpitSpot(event), cells, result: null, size: cockpitSize(w),
+    lifted: false, slow: event.pointerType === 'touch' && kind !== 'size' && cockpit.cell !== widget, timer: 0, ghost: null };
+  if (drag.slow) drag.timer = setTimeout(() => { if (cockpit.drag === drag) liftCockpit(); }, ACTIONS_LIFT_MS);
+}
+function liftCockpit() {
+  const drag = cockpit.drag;
+  drag.lifted = true;
+  cockpit.armed = null;
+  $('#cockpit-bench').classList.add('dragging');
+  if (drag.kind === 'new') {
+    drag.ghost = el('div', 'cockpit-ghost', widgetName(drag.widget));
+    drag.ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(drag.ghost);
+  } else cockpit.cell = drag.widget;
+  paintCockpitCells(drag.cells);
+}
+/** What the window would hold if the pointer were let go here. */
+function cockpitUnder(drag, spot) {
+  const me = drag.cells.find((c) => c.widget === drag.widget);
+  const dx = spot.x - drag.from.x, dy = spot.y - drag.from.y;
+  if (drag.kind === 'new') return spot.in ? QwPanel.drop(drag.cells, drag.widget, spot.x, spot.y, drag.size) : null;
+  if (drag.kind === 'size') return QwPanel.resize(drag.cells, drag.widget, Object.fromEntries(drag.edges.map((edge) => [edge,
+    edge === 'left' ? me.x + dx : edge === 'right' ? me.x + me.w + dx : edge === 'top' ? me.y + dy : me.y + me.h + dy])));
+  if (spot.off) return QwPanel.remove(drag.cells, drag.widget);
+  const over = drag.cells.find((c) => spot.x >= c.x && spot.x < c.x + c.w && spot.y >= c.y && spot.y < c.y + c.h);
+  return QwPanel.move(drag.cells, drag.widget, me.x + dx, me.y + dy, over?.widget);
+}
+function dragCockpit(event) {
+  const drag = cockpit.drag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!drag.lifted) {
+    const moved = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+    // A finger that moves before it has rested is scrolling the page.
+    if (drag.slow) { if (moved > 10) endCockpitDrag(); return; }
+    if (moved < 5) return;
+    liftCockpit();
+  }
+  event.preventDefault?.();
+  const spot = cockpitSpot(event);
+  drag.result = cockpitUnder(drag, spot);
+  if (drag.ghost) {
+    drag.ghost.style.transform = `translate(${Math.round(event.clientX + 14)}px, ${Math.round(event.clientY + 10)}px)`;
+    drag.ghost.classList.toggle('no', spot.in && !drag.result);
+    // In the window it is on the canvas already, where it will be.
+    drag.ghost.hidden = !!drag.result;
+  }
+  const shown = drag.result || drag.cells;
+  paintCockpitCells(shown);
+  tellCockpitCanvas(shown);
+}
+function endCockpitDrag() {
+  const drag = cockpit.drag;
+  if (!drag) return null;
+  clearTimeout(drag.timer);
+  drag.ghost?.remove();
+  $('#cockpit-bench').classList.remove('dragging');
+  cockpit.drag = null;
+  // Painted and told since the page was last drawn.
+  if (drag.lifted) cockpit.drawn = '';
+  return drag;
+}
+function dropCockpit(event) {
+  if (!cockpit.drag || event.pointerId !== cockpit.drag.id) return;
+  const spot = cockpitSpot(event), drag = endCockpitDrag();
+  // Not lifted: a press, and the click that follows does it.
+  if (!drag.lifted) return;
+  cockpit.dropped = true;
+  setTimeout(() => { cockpit.dropped = false; }, 0);
+  const kept = (drag.result || drag.cells).some((c) => c.widget === drag.widget);
+  cockpit.cell = kept ? drag.widget : null;
+  return arrangeCockpit(drag.result || (drag.kind === 'new' && !spot.in ? drag.cells : null), noRoom(drag.widget));
+}
+/* Everything a drag does, the keys do: the arrows move the picked widget, with
+   Shift they size it, Delete takes it out. */
+function cockpitKey(event, id) {
+  const cells = cockpitCells(cockpitPicked());
+  const way = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[event.key];
+  if (way) { event.preventDefault?.(); cockpit.cell = id; return event.shiftKey ? sizeCockpitWidget(id, way) : arrangeCockpit(QwPanel.step(cells, id, way), ''); }
+  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault?.(); return takeCockpitWidget(id); }
+  if (event.key === 'Escape') { cockpit.cell = null; renderCockpit(); }
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault?.(); cockpit.cell = id; renderCockpit(); }
+}
+/** One step wider, narrower, taller or shorter: its right or lower edge, or the other where that one is at the end. */
+function sizeCockpitWidget(id, way) {
+  const cells = cockpitCells(cockpitPicked()), me = cells.find((c) => c.widget === id);
+  const across = way === 'left' || way === 'right', by = way === 'right' || way === 'down' ? 1 : -1;
+  const end = across ? me.x + me.w : me.y + me.h;
+  const first = QwPanel.resize(cells, id, across ? { right: end + by } : { bottom: end + by });
+  return arrangeCockpit(QwPanel.same(first, cells) ? QwPanel.resize(cells, id, across ? { left: me.x - by } : { top: me.y - by }) : first);
 }
 
-function cockpitControls(s, w) {
-  const box = el('div', 'cockpit-controls');
+/* ---------- drawing the bench ---------- */
+function renderCockpitBench(s) {
+  const w = cockpitPicked(), cells = w && cockpitCells(w);
+  $('#cockpit-build-title').textContent = s.fresh ? tx('How do you want your Cockpit?') : tx('Your windows');
+  $('#cockpit-build-about').textContent = s.fresh ? tx('Build it yourself: open a window and drag in the readings you want, as many windows as you like. Or start from a ready-made one below and change it. It opens on your second monitor when there is one.')
+    : tx('Pick a window to change what is in it and how it looks. Changes are on your screen at once and kept in the layout “{layout}”. Each window is a browser process of its own, some 40 MB, or 65 MB see-through; several widgets in one window cost one.', { layout: s.layout });
+  fillCockpit('#cockpit-strip', ...s.windows.map((one) => {
+    const tab = cockpitButton(null, `window-${one.id}`, () => selectCockpit(one.id, false), 'cockpit-tab');
+    tab.setAttribute('aria-pressed', String(one.id === cockpit.selected));
+    tab.append(el('b', null, tx(one.name)), el('span', null, one.place));
+    // The app's own word, as in the tray; "closed" of all of them is only the Cockpit being off.
+    if (one.status !== 'showing' && s.visible) tab.append(el('em', null, tx(one.status)));
+    if (one.pinned) tab.append(el('em', 'pin', tx('pinned')));
+    return tab;
+  }), cockpitButton(tx('+ New window'), 'new-window', () => openCockpitWindow({ cells: [] }), s.fresh ? 'primary' : 'ghost'));
+  $('#cockpit-bench').hidden = !w;
+  if (!w) { dropCockpitCanvas(); return; }
+  renderCockpitPalette(cells);
+  $('#cockpit-stand').hidden = !cells;
+  $('#cockpit-whole').hidden = !!cells;
+  if (cells) drawCockpitCanvas(w, cells); else { dropCockpitCanvas(); renderCockpitWhole(w); }
+  renderCockpitTools(w, cells);
+  fillCockpit('#cockpit-controls', ...cockpitControls(s, w, cells));
+}
+
+/* What can be put in a window, by kind. One kind today; the Actions page's keys
+   are to be another (Nicolas, 2026-12-31). A piece has the id its cell will
+   have, a name, a sentence and the size it likes; a group says whether its
+   pieces can have a window of their own. */
+const cockpitGroups = () => [
+  { id: 'readings', name: tx('Readings'), alone: true, pieces: QwDisplay.WIDGETS.filter((w) => w.id !== 'full') },
+];
+
+/* Made once and kept, as the gallery's cards are: they hold the pictures. */
+function renderCockpitPalette(cells) {
+  const box = $('#cockpit-palette');
+  if (!cockpit.palette) {
+    const groups = cockpitGroups();
+    cockpit.palette = groups.flatMap((group) => group.pieces.map((w) => {
+      const card = el('div', 'cockpit-piece');
+      card.dataset.widget = w.id;
+      const main = cockpitButton(null, `piece-${w.id}`, () => pressCockpitWidget(w.id), 'cockpit-piece-main');
+      main.title = tx(w.about);
+      const there = el('em');
+      main.append(cockpitStage(card, w, 156, 74), el('b', null, tx(w.name)), there);
+      main.addEventListener('pointerdown', (event) => grabCockpit(event, 'new', w.id));
+      const alone = cockpitButton(tx('Own window'), `alone-${w.id}`, () => openCockpitWindow({ widget: w.id }), 'ghost tiny');
+      alone.title = tx('Opens {widget} in a small window of its own', { widget: tx(w.name) });
+      card.append(main, ...(group.alone ? [alone] : []));
+      card.cockpitIn = there;
+      card.cockpitMain = main;
+      card.cockpitGroup = group.id;
+      return card;
+    }));
+    box.replaceChildren(...groups.map((group) => {
+      const section = el('section', 'cockpit-group');
+      section.setAttribute('aria-label', group.name);
+      // A heading over the only one would head nothing.
+      if (groups.length > 1) section.append(el('h4', null, group.name));
+      section.append(...cockpit.palette.filter((card) => card.cockpitGroup === group.id));
+      return section;
+    }));
+    watchCockpitPreviews();
+  }
+  for (const card of cockpit.palette) {
+    const there = !!cells?.some((c) => c.widget === card.dataset.widget);
+    card.classList.toggle('in', there);
+    card.classList.toggle('armed', cockpit.armed === card.dataset.widget);
+    card.cockpitMain.setAttribute('aria-pressed', String(cockpit.armed === card.dataset.widget));
+    card.cockpitIn.textContent = there ? tx('In this window') : '';
+  }
+}
+
+/* The canvas is the window's own page at the window's own size, drawn smaller
+   or larger as a whole: letters come out as small against their boxes as they
+   will on the screen. Example readings, since few pilots build one in a jump
+   with a lock on. The boxes to take hold of lie over it. */
+function drawCockpitCanvas(w, cells) {
+  const size = cockpitSize(w), page = `display.html?widget=panel&example=1&still=1${w.seeThrough ? '&clear=1' : ''}`;
+  const zoom = Math.min(cockpitStageWidth() / size.w, COCKPIT_CANVAS_HIGH / size.h, COCKPIT_CANVAS_ZOOM);
+  const box = $('#cockpit-canvas');
+  box.style.width = `${Math.round(size.w * zoom)}px`;
+  box.style.height = `${Math.round(size.h * zoom)}px`;
+  if (cockpit.canvas?.page !== page) {
+    const frame = el('iframe');
+    const canvas = cockpit.canvas = { page, frame, ready: false, told: '', want: cells };
+    frame.src = `${page}&cells=${QwPanel.toText(cells)}`;
+    frame.tabIndex = -1;
+    frame.title = '';
+    frame.setAttribute('aria-hidden', 'true');
+    // Whatever changed while it loaded.
+    frame.addEventListener('load', () => { canvas.ready = true; tellCockpitCanvas(canvas.want); });
+    $('#cockpit-canvas-page').replaceChildren(frame);
+  }
+  const { frame } = cockpit.canvas;
+  frame.style.width = `${Math.round(size.w)}px`;
+  frame.style.height = `${Math.round(size.h)}px`;
+  frame.style.transform = `scale(${zoom.toFixed(4)})`;
+  frame.style.opacity = String(w.opacity / 100);
+  paintCockpitCells(cells);
+  tellCockpitCanvas(cells);
+  fillCockpit('#cockpit-empty', !cells.length && el('span', null, tx('An empty window. Drag widgets in, or')),
+    !cells.length && cockpitButton(tx('fill it with a whole cockpit'), 'fill', () => arrangeCockpit(QwPanel.whole(size)), 'primary'));
+  $('#cockpit-empty').hidden = cells.length > 0;
+}
+function tellCockpitCanvas(cells) {
+  const canvas = cockpit.canvas;
+  if (!canvas) return;
+  canvas.want = cells;
+  const text = QwPanel.toText(cells);
+  if (!canvas.ready || canvas.told === text) return;
+  canvas.told = text;
+  canvas.frame.contentWindow?.postMessage({ type: 'qw-cells', cells }, location.origin);
+}
+function dropCockpitCanvas() {
+  cockpit.canvas = null;
+  $('#cockpit-canvas-page')?.replaceChildren();
+}
+/* Kept from one painting to the next: a finger's drag ends when the thing it
+   began on is taken out of the page. */
+const COCKPIT_EDGES = [['top'], ['bottom'], ['left'], ['right'], ['top', 'left'], ['top', 'right'], ['bottom', 'left'], ['bottom', 'right']];
+function paintCockpitCells(cells) {
+  const box = $('#cockpit-cells'), { columns, rows } = QwPanel.GRID;
+  const there = new Map([...box.children].map((node) => [node.dataset.widget, node]));
+  const small = QwPanel.tight(cells, cockpitSize(cockpitPicked()));
+  for (const c of cells) {
+    let node = there.get(c.widget);
+    if (!node) box.append(node = cockpitCell(c.widget));
+    there.delete(c.widget);
+    node.style.left = `${c.x / columns * 100}%`; node.style.top = `${c.y / rows * 100}%`;
+    node.style.width = `${c.w / columns * 100}%`; node.style.height = `${c.h / rows * 100}%`;
+    node.className = `cockpit-cell${cockpit.cell === c.widget ? ' selected' : ''}${small.includes(c.widget) ? ' tight' : ''}`;
+    node.setAttribute('aria-pressed', String(cockpit.cell === c.widget));
+  }
+  for (const [id, node] of there) { if (cockpit.drag?.widget === id) node.className = 'cockpit-cell going'; else node.remove(); }
+}
+function cockpitCell(id) {
+  const node = el('div');
+  node.dataset.widget = id;
+  node.dataset.cockpit = `cell-${id}`;
+  node.tabIndex = 0;
+  node.setAttribute('role', 'button');
+  node.setAttribute('aria-label', widgetName(id));
+  const out = cockpitButton('×', `out-${id}`, (event) => { event.stopPropagation(); return takeCockpitWidget(id); }, 'cockpit-out');
+  out.setAttribute('aria-label', tx('Take {widget} out', { widget: widgetName(id) }));
+  out.addEventListener('pointerdown', (event) => event.stopPropagation());
+  out.addEventListener('keydown', (event) => event.stopPropagation());
+  node.append(el('span', null, widgetName(id)), ...COCKPIT_EDGES.map((edges) => {
+    const edge = el('i', edges.join(' '));
+    edge.addEventListener('pointerdown', (event) => grabCockpit(event, 'size', id, edges));
+    return edge;
+  }), out);
+  node.addEventListener('pointerdown', (event) => grabCockpit(event, 'move', id));
+  node.addEventListener('click', (event) => { event.stopPropagation(); return pressCockpitCanvas(event, id); });
+  node.addEventListener('keydown', (event) => cockpitKey(event, id));
+  return node;
+}
+
+/** Under the canvas: what to do next, and for the widget picked the buttons that do what a drag does. */
+function renderCockpitTools(w, cells) {
+  const nodes = [];
+  if (cells) {
+    const picked = cells.find((c) => c.widget === cockpit.cell);
+    const tool = (text, label, key, act) => { const b = cockpitButton(text, key, act, 'ghost tiny'); b.setAttribute('aria-label', label); b.title = label; return b; };
+    if (cockpit.armed) {
+      nodes.push(el('span', null, tx('{widget}: click where it goes on the canvas, or', { widget: widgetName(cockpit.armed) })),
+        cockpitButton(tx('put it where there is room'), 'armed-add', () => addCockpitWidget(cockpit.armed), 'primary'),
+        cockpitButton(tx('Never mind'), 'armed-off', () => { cockpit.armed = null; renderCockpit(); }));
+    } else if (picked) {
+      const id = picked.widget, move = (way) => () => arrangeCockpit(QwPanel.step(cells, id, way), '');
+      nodes.push(el('b', null, widgetName(id)),
+        ...[['◀', tx('Move left'), 'left'], ['▲', tx('Move up'), 'up'], ['▼', tx('Move down'), 'down'], ['▶', tx('Move right'), 'right']].map(([text, label, way]) => tool(text, label, `move-${way}`, move(way))),
+        ...[[tx('Wider'), 'right'], [tx('Narrower'), 'left'], [tx('Taller'), 'down'], [tx('Shorter'), 'up']].map(([text, way]) => tool(text, text, `size-${way}`, () => sizeCockpitWidget(id, way))),
+        cockpitButton(tx('Take it out'), 'take-out', () => takeCockpitWidget(id), 'ghost tiny danger'));
+    } else nodes.push(el('span', null, cells.length ? tx('Drag a widget in from the list. Drag one here to move it, by an edge to size it, off the window to take it out. Dropped on another it takes half of its place, and two in the window change places.')
+      : tx('Drag a widget in from the list, or click one and then click where it goes.')));
+    if (cockpit.undo.get(w.id)?.length) nodes.push(cockpitButton(tx('Undo'), 'undo', () => {
+      const past = cockpit.undo.get(w.id), before = past.pop();
+      cockpit.cell = null;
+      return arrangeCockpit(before, '', true);
+    }, 'ghost tiny'));
+  }
+  fillCockpit('#cockpit-tools', ...nodes);
+  const small = cells ? QwPanel.tight(cells, cockpitSize(w)) : [];
+  $('#cockpit-tight').hidden = !small.length;
+  $('#cockpit-tight').textContent = small.length ? tx('Hard to read at this size: {widgets}. Give it more room, or make the window larger on your screen.', { widgets: small.map(widgetName).join(', ') }) : '';
+}
+
+/* The one big cockpit has no arrangement to show: it makes its own, and
+   another for every shape and situation. It can be made into one that has. */
+function renderCockpitWhole(w) {
+  const words = el('div', 'cockpit-whole-words');
+  words.append(el('b', null, tx('This one arranges itself')),
+    el('p', null, tx('It lays its readings out by its shape and changes them when you fight, land or walk. Which readings it shows is set in the window itself: the ⚙ in its lower right corner, while it is not pinned.')),
+    el('p', null, tx('Made into a window you can arrange, it starts with the same readings in the same places, and then stays as you leave it: it no longer changes by itself, and on foot the ship’s readings say that you are not in one.')));
+  const row = el('div', 'cockpit-whole-do');
+  row.append(cockpitButton(tx('Make it one I can arrange'), 'whole-panel', () => cockpitWindow(w.id, { cells: QwPanel.whole(cockpitSize(w)) }), 'primary'),
+    cockpitButton(tx('Break it into separate windows'), 'whole-apart', () => changeCockpit('/api/display/shape', { body: { shape: 'separate' } })));
+  words.append(row);
+  fillCockpit('#cockpit-whole', cockpitPicture(), words);
+}
+
+function cockpitControls(s, w, cells) {
+  const nodes = [];
   const row = (name, control, about) => {
     const line = el('div', 'cockpit-control');
     line.append(el('span', 'cockpit-control-name', name), control, el('span', 'cockpit-control-about', about));
-    box.append(line);
+    nodes.push(line);
   };
-  const tick = (key, on, change) => {
+  const tick = (key, name, on, change) => {
     const input = el('input');
     input.type = 'checkbox'; input.checked = on; input.dataset.cockpit = `${key}-${w.id}`;
-    input.setAttribute('aria-label', key);
+    input.setAttribute('aria-label', name);
     input.addEventListener('change', () => cockpitWindow(w.id, change(input.checked)));
     return input;
   };
-  const pick = (key, value, options, change) => {
-    const select = el('select', 'select');
-    select.dataset.cockpit = `${key}-${w.id}`;
-    for (const [v, text] of options) { const o = el('option', null, text); o.value = String(v); if (String(v) === String(value)) o.selected = true; select.append(o); }
-    select.value = String(value);
-    select.setAttribute('aria-label', key);
-    select.addEventListener('change', () => cockpitWindow(w.id, change(select.value)));
-    return select;
-  };
+  const head = el('div', 'cockpit-controls-head');
+  head.append(el('b', null, tx(w.name)), el('span', null, w.place));
+  nodes.push(head);
   const why = cockpitWhy(w);
-  if (why) box.append(el('p', 'cockpit-why', why));
+  if (why) nodes.push(el('p', 'cockpit-why', why));
 
   const seg = el('span', 'seg');
   for (const [clear, text] of [[false, tx('Solid')], [true, tx('See-through')]]) {
@@ -325,16 +692,59 @@ function cockpitControls(s, w) {
     button.setAttribute('aria-pressed', String(w.seeThrough === clear));
     seg.append(button);
   }
-  row(tx('Background'), seg, tx('See-through has the game showing between the readings.'));
-  row(tx('Pinned'), tick('pinned', w.pinned, (pinned) => ({ pinned })), tx('Clicks go through it to the game. It cannot be moved until it is unpinned.'));
-  const opacities = COCKPIT_OPACITIES.includes(w.opacity) ? COCKPIT_OPACITIES : [w.opacity, ...COCKPIT_OPACITIES].sort((a, b) => b - a);
-  row(tx('Opacity'), pick('opacity', w.opacity, opacities.map((n) => [n, `${n}%`]), (v) => ({ opacity: Number(v) })), w.pinned ? tx('How much of it shows.') : tx('How much of it shows once it is pinned.'));
-  if (w.widget !== 'full') row(tx('Only when it has something to show'), tick('only', w.onlyWhenActive, (onlyWhenActive) => ({ onlyWhenActive })), tx('Out of the way until then: no jump, no contract, no lamp lit.'));
-  if (w.widget === 'full' || w.widget === 'picture') row(tx('Still'), tick('still', w.still, (still) => ({ still })), tx('Only the readings move. The ship’s streaks and engine glow take about a quarter of one processor core while it flies.'));
-  if (s.screens.length > 1) row(tx('Screen'), pick('screen', w.monitor, s.screens.map((m) => [m.id, cockpitScreenName(m)]), (monitor) => ({ monitor })), tx('Moves it to the same place on another monitor.'));
-  box.append(cockpitButton(tx('Close it'), `close-${w.id}`, () => { cockpit.selected = null; return changeCockpit(`/api/display/widgets/${encodeURIComponent(w.id)}`, { method: 'DELETE' }); }, 'ghost danger'));
-  return box;
+  row(tx('Background'), seg, tx('See-through has the game showing between the readings, and takes a little more of the processor.'));
+  const slide = el('span', 'cockpit-slide'), range = el('input'), said = el('output', null, `${w.opacity}%`);
+  range.type = 'range'; range.min = '20'; range.max = '100'; range.step = '5'; range.value = String(w.opacity);
+  range.dataset.cockpit = `opacity-${w.id}`;
+  range.setAttribute('aria-label', tx('Opacity'));
+  // Seen on the canvas as it slides, and sent when it is let go.
+  range.addEventListener('input', () => { cockpit.sliding = true; said.textContent = `${range.value}%`; if (cockpit.canvas) cockpit.canvas.frame.style.opacity = String(range.value / 100); });
+  range.addEventListener('change', () => { cockpit.sliding = false; cockpit.drawn = ''; return cockpitWindow(w.id, { opacity: Number(range.value) }); });
+  slide.append(range, said);
+  row(tx('Opacity'), slide, w.pinned ? tx('How much of all of it shows.') : tx('How much of all of it shows, once it is pinned.'));
+  row(tx('Pinned'), tick('pinned', tx('Pinned'), w.pinned, (pinned) => ({ pinned })), tx('Over the game, and clicks go through it to the game. It cannot be moved until it is unpinned.'));
+  if (w.widget !== 'full') row(tx('Only when it has something to show'), tick('only', tx('Only when it has something to show'), w.onlyWhenActive, (onlyWhenActive) => ({ onlyWhenActive })),
+    (cells?.length > 1 ? tx('Out of the way until one of its widgets has: a jump, a lit lamp. The headline and the map always have.') : tx('Out of the way until then: no jump, no contract, no lamp lit.')));
+  if (!cells || cells.some((c) => c.widget === 'picture')) row(tx('Still'), tick('still', tx('Still'), w.still, (still) => ({ still })), tx('Only the readings move. The ship’s streaks and engine glow take about a quarter of one processor core while it flies.'));
+  if (s.screens.length > 1) {
+    const select = el('select', 'select');
+    select.dataset.cockpit = `screen-${w.id}`;
+    for (const m of s.screens) { const o = el('option', null, cockpitScreenName(m)); o.value = m.id; if (m.id === w.monitor) o.selected = true; select.append(o); }
+    select.value = w.monitor;
+    select.setAttribute('aria-label', tx('Screen'));
+    select.addEventListener('change', () => cockpitWindow(w.id, { monitor: select.value }));
+    row(tx('Screen'), select, tx('Moves it to the same place on another monitor.'));
+  }
+  const last = s.windows.length === 1, sure = cockpit.deleting === `window ${w.id}`;
+  const end = el('div', 'cockpit-controls-end');
+  // Unpinned, or the copy would lie where the mouse cannot get it.
+  if (cells) end.append(cockpitButton(tx('Duplicate'), `copy-${w.id}`, () => openCockpitWindow({ widget: w.cells ? 'panel' : w.widget, ...(w.cells ? { cells } : {}),
+    seeThrough: w.seeThrough, opacity: w.opacity, onlyWhenActive: w.onlyWhenActive, still: w.still, monitor: w.monitor, width: w.width, height: w.height })));
+  end.append(cockpitButton(sure ? tx('Yes, delete it') : tx('Delete'), `close-${w.id}`, () => {
+    // One widget is opened again in a click; an arrangement is not.
+    if (!sure && cells?.length > 1 && !last) { cockpit.deleting = `window ${w.id}`; renderCockpit(); return; }
+    cockpit.deleting = null;
+    return changeCockpit(`/api/display/widgets/${encodeURIComponent(w.id)}`, { method: 'DELETE' });
+  }, 'ghost danger'));
+  nodes.push(end);
+  if (last) nodes.push(el('p', 'cockpit-control-about', tx('The only window of this layout is not lost: the Cockpit is turned off and keeps it.')));
+  return nodes;
 }
+
+/* On the document, since a drag leaves whatever it began on. */
+function wireCockpitBench() {
+  document.addEventListener('pointermove', dragCockpit);
+  document.addEventListener('pointerup', dropCockpit);
+  document.addEventListener('pointercancel', (event) => { if (cockpit.drag?.id === event.pointerId) { const drag = endCockpitDrag(); if (drag.lifted) renderCockpit(); } });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && cockpit.drag) { endCockpitDrag(); renderCockpit(); } });
+  $('#cockpit-canvas')?.addEventListener('click', (event) => pressCockpitCanvas(event));
+  // Once a thing is lifted the finger is carrying it, not scrolling the page.
+  $('#cockpit-bench')?.addEventListener('touchmove', (event) => { if (cockpit.drag?.lifted) event.preventDefault(); }, { passive: false });
+  // A finger resting on a widget would otherwise open the browser's own menu.
+  $('#cockpit-bench')?.addEventListener('contextmenu', (event) => event.preventDefault());
+  window.addEventListener('resize', () => { if (shownView === 'cockpit') renderCockpit(); });
+}
+
 
 const cockpitScreenName = (m) => tx('Screen {n} · {w} × {h}', { n: m.number, w: m.width, h: m.height }) + (m.primary ? ' · ' + tx('main') : '');
 
@@ -357,7 +767,7 @@ function renderCockpitSets(s) {
       chip.append(drop);
     }
     return chip;
-  }), !s.layouts.length && el('span', 'muted', tx('None yet. Put some widgets out and save them under a name, or start from one of these.')));
+  }), !s.layouts.length && el('span', 'muted', tx('None yet. Open a window and save it under a name, or start from one of these.')));
   $('#cockpit-save').hidden = !s.windows.length || s.fresh;
 
   const pick = $('#cockpit-screen');
@@ -368,7 +778,14 @@ function renderCockpitSets(s) {
   pick.value = cockpit.screen;
   $('#cockpit-screen-pick').hidden = s.screens.length < 2;
 
-  fillCockpit('#cockpit-starters', ...s.starters.map((starter) => {
+  // The one that is no arrangement at all: it lays itself out, and is told here from the ones that can be changed.
+  const one = el('div', 'cockpit-starter');
+  one.append(cockpitPicture(), el('b', null, tx('One big cockpit')), el('span', null, tx('Every reading in one window that lays itself out by its shape and by what you are doing: flying, fighting, landing, on foot. It cannot be arranged, but it can be turned into a window that can.')),
+    s.shape === 'one' ? el('em', null, tx('This is how it is now')) : cockpitButton(tx('Use it'), 'shape-one', async () => {
+      const done = await changeCockpit('/api/display/shape', { body: { shape: 'one' } });
+      if (done.ok) { pickCockpitWindow(done.state.windows.find((w) => w.widget === 'full')?.id || null); renderCockpit(); }
+    }));
+  fillCockpit('#cockpit-starters', one, ...s.starters.map((starter) => {
     const card = el('div', 'cockpit-starter');
     const picture = el('span', `cockpit-starter-picture${starter.seeThrough ? ' clear' : ''}`);
     picture.setAttribute('aria-hidden', 'true');
@@ -392,68 +809,61 @@ function renderCockpitSets(s) {
 
 /* ---------- the gallery ---------- */
 
-/* The names, sizes and words are the widget page's own table. Whole cockpit
-   included only without the app: with it, that is the switch on top. */
-const cockpitKinds = (app) => QwDisplay.WIDGETS.filter((w) => !app || w.id !== 'full');
+/* The names, sizes and words are the widget page's own table. */
 const cockpitPage = (id) => (id === 'full' ? 'display.html' : `display.html?widget=${id}`);
 
-/* Cards are made once and kept: they hold the pictures, and a picture is a
-   page that would load again. What changes on them is the last line. */
-function renderCockpitGallery(app) {
-  const box = $('#cockpit-gallery');
-  const made = app ? 'app' : 'browser';
-  $('#cockpit-gallery-title').textContent = !app ? tx('Widgets') : cockpit.state.fresh ? tx('Or start with a single widget') : cockpit.state.shape === 'one' ? tx('Add a widget beside it') : tx('Add a widget');
-  if (cockpit.gallery !== made) {
-    cockpit.gallery = made;
-    box.replaceChildren(...cockpitKinds(app).map((w) => cockpitCard(w, app)));
-    watchCockpitPreviews();
-  }
-  if (!app) return;
-  for (const card of box.children) {
-    const out = cockpit.state.windows.filter((w) => w.widget === card.dataset.widget && w.open);
-    card.classList.toggle('out', out.length > 0);
-    card.cockpitOpen.textContent = out.length ? (out.length > 1 ? tx('{n} open', { n: out.length }) : out[0].status === 'showing' ? tx('Open · {place}', { place: out[0].place }) : `${tx('Open')} · ${tx(out[0].status)}`) : tx('Open it');
-    card.cockpitMore.hidden = !out.length;
-  }
+/* Without the app, or on a tablet: every widget as a link, and the windows
+   there are on the PC, which this screen can show as well. Cards are made once
+   and kept: they hold the pictures, and a picture is a page that would load
+   again. */
+function renderCockpitGallery(state) {
+  const yours = state?.windows || [];
+  fillCockpit('#cockpit-yours', yours.length && el('span', null, tx('Your windows, on this screen:')), ...yours.map((w) => {
+    const link = el('a', 'ghost', tx(w.name));
+    link.href = w.cells ? `display.html?widget=panel&key=${encodeURIComponent(w.id)}` : cockpitPage(w.widget);
+    link.target = '_blank'; link.rel = 'noopener';
+    return link;
+  }));
+  $('#cockpit-yours').hidden = !yours.length;
+  if (cockpit.gallery) return;
+  cockpit.gallery = 'browser';
+  $('#cockpit-gallery').replaceChildren(...QwDisplay.WIDGETS.map(cockpitCard));
+  watchCockpitPreviews();
 }
 
-function cockpitCard(w, app) {
-  const card = el('div', 'cockpit-card');
-  card.dataset.widget = w.id;
-  const main = app ? cockpitButton(null, `open-${w.id}`, () => openCockpitWidget(w.id), 'cockpit-card-main') : el('a', 'cockpit-card-main');
-  if (!app) { main.href = cockpitPage(w.id); main.target = '_blank'; main.rel = 'noopener'; }
+/** A widget's picture, in the shape of its window, inside a box of this size. */
+function cockpitStage(card, w, wide, high) {
   const stage = el('span', 'cockpit-stage');
   stage.setAttribute('aria-hidden', 'true');
-  if (w.id === 'full') stage.append(cockpitPicture('one'));
-  else {
-    // The window's shape, inside the card's picture.
-    const scale = Math.min(1, 232 / w.w, 132 / w.h);
-    const frame = el('span', 'cockpit-preview');
-    frame.style.width = `${Math.round(w.w * scale)}px`; frame.style.height = `${Math.round(w.h * scale)}px`;
-    stage.append(frame);
-    card.cockpitFrame = frame;
-  }
+  if (w.id === 'full') { stage.append(cockpitPicture()); return stage; }
+  const scale = Math.min(1, wide / w.w, high / w.h);
+  const frame = el('span', 'cockpit-preview');
+  frame.style.width = `${Math.round(w.w * scale)}px`; frame.style.height = `${Math.round(w.h * scale)}px`;
+  stage.append(frame);
+  card.cockpitFrame = frame;
+  // The map's names have a least size, and at a fifth of its window they lie over each other.
+  card.cockpitZoom = { w: w.w, h: w.h, scale };
+  return stage;
+}
+
+function cockpitCard(w) {
+  const card = el('div', 'cockpit-card');
+  card.dataset.widget = w.id;
+  const main = el('a', 'cockpit-card-main');
+  main.href = cockpitPage(w.id); main.target = '_blank'; main.rel = 'noopener';
   const words = el('span', 'cockpit-card-words');
-  const open = el('em', null, app ? tx('Open it') : tx('Open in a tab'));
-  words.append(el('b', null, tx(w.name)), el('span', null, tx(w.about)), open);
-  main.append(stage, words);
+  words.append(el('b', null, tx(w.name)), el('span', null, tx(w.about)), el('em', null, tx('Open in a tab')));
+  main.append(cockpitStage(card, w, 232, 132), words);
   card.append(main);
-  card.cockpitOpen = open;
-  if (app) {
-    const more = cockpitButton(tx('Open another'), `more-${w.id}`, () => openCockpitWidget(w.id, true), 'ghost tiny cockpit-more');
-    more.hidden = true;
-    card.cockpitMore = more;
-    card.append(more);
-  }
   if (card.cockpitFrame) {
-    const live = () => liveCockpitPreview(card, w.id);
-    main.addEventListener('mouseenter', live);
-    main.addEventListener('focus', live);
+    main.addEventListener('mouseenter', () => liveCockpitPreview(card, w.id));
+    main.addEventListener('focus', () => liveCockpitPreview(card, w.id));
     main.addEventListener('mouseleave', () => exampleCockpitPreview(card));
     main.addEventListener('blur', () => exampleCockpitPreview(card));
   }
   return card;
 }
+const cockpitCards = () => [...($('#cockpit-gallery')?.children || []), ...(cockpit.palette || [])].filter((card) => card.cockpitFrame);
 
 /* The pictures. Each is the widget's own page drawn once from example
    readings: it asks the app for nothing afterwards, so fourteen of them cost
@@ -474,18 +884,23 @@ function watchCockpitPreviews() {
   cockpit.watcher = new IntersectionObserver((seen) => {
     for (const one of seen) if (one.isIntersecting) drawCockpitPreview(one.target);
   }, { rootMargin: '200px' });
-  for (const card of $('#cockpit-gallery').children) if (card.cockpitFrame && !card.cockpitFrame.childElementCount) cockpit.watcher.observe(card);
+  for (const card of cockpitCards()) if (!card.cockpitFrame.childElementCount) cockpit.watcher.observe(card);
 }
 function drawCockpitPreview(card) {
   cockpit.watcher?.unobserve(card);
-  if (!card.cockpitFrame.childElementCount) card.cockpitFrame.append(cockpitFramePage(card.dataset.widget, '&example=1'));
+  if (card.cockpitFrame.childElementCount) return;
+  const frame = cockpitFramePage(card.dataset.widget, '&example=1'), { w, h, scale } = card.cockpitZoom;
+  Object.assign(frame.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${scale.toFixed(4)})` });
+  card.cockpitFrame.append(frame);
 }
 function showCockpitPreviews(wanted) {
-  if (wanted) { if (!cockpit.watcher) watchCockpitPreviews(); return; }
+  // The canvas went with the page, and has to be asked for again.
+  if (wanted) { if (!cockpit.watcher) watchCockpitPreviews(); if (!cockpit.canvas && cockpit.state) { cockpit.drawn = ''; renderCockpit(); } return; }
   cockpit.watcher?.disconnect();
   cockpit.watcher = null;
   // A tab merely hidden keeps its pictures; they do nothing. Another view is another matter.
-  for (const card of $('#cockpit-gallery')?.children || []) { exampleCockpitPreview(card); if (shownView !== 'cockpit') card.cockpitFrame?.replaceChildren(); }
+  for (const card of cockpitCards()) { exampleCockpitPreview(card); if (shownView !== 'cockpit') card.cockpitFrame.replaceChildren(); }
+  if (shownView !== 'cockpit') dropCockpitCanvas();
 }
 function liveCockpitPreview(card, id) {
   if (card.cockpitLive || !nowState || gameClosed(nowState) || !card.cockpitFrame.childElementCount) return;
@@ -517,6 +932,7 @@ function renderCockpitTablet() {
 
 /* Called by app.js once $ is there. */
 function wireCockpit() {
+  wireCockpitBench();
   $('#cockpit-screen')?.addEventListener('change', (event) => { cockpit.screen = event.target.value; });
   $('#cockpit-save')?.addEventListener('submit', async (event) => {
     event.preventDefault();

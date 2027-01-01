@@ -755,6 +755,9 @@ Off this PC every write is refused, as all are (LanGuard). Bodies are JSON.
 | `POST /api/display?visible=true\|false` | | As before: all of it on or off. Never on before, it opens separate widgets |
 | `POST /api/display/pin?pinned=true\|false` | | As before, and now every window |
 
+Since 1.4.88 a **change** may also carry `cells`, the whole arrangement of a
+panel (*Panels*, below); to the first route by itself it opens one.
+
 A **change** is any of `seeThrough`, `opacity` (20 to 100), `pinned`,
 `onlyWhenActive`, `still`, `monitor` (a screen's `id`), `x`, `y`, `width`,
 `height`. One side given for a widget with an `aspect` brings the other.
@@ -853,8 +856,8 @@ The app alone with the display off: 1.8%, 235 MB.
   only change with a reading cost the same either way.
 - **Memory is what each window does add**: about 40 MB solid and 65 MB
   see-through.
-- So no arrangement of several widgets in one see-through window is needed.
-  A pilot short of processor time should close *Ship and shields*, or set the
+- So several widgets in one window (*Panels*, 1.4.88) are for the pilot's
+  arranging and for the memory, not for the processor. A pilot short of processor time should close *Ship and shields*, or set the
   page to **Still**.
 - A window hidden for having nothing to show goes on reading, since it has to
   notice when there is something. Only Ctrl+Alt+W and closing stop that.
@@ -921,7 +924,9 @@ dashboard's cards and pages in a panel. No text calls one by the other's name.
 - **Where**: *Cockpit* in the navigation, between Now and Actions, `#cockpit`.
   Not in a menu: it was looked for and not found once already. Settings keeps
   the switch and a button to the page.
-- **One big, or separate** is the first thing on it, two pictures and one
+- **Since 1.4.88 the bench leads the page** (*Panels*, below), and the switch
+  described next is a ready-made card and two buttons on the big window.
+- **One big, or separate** was the first thing on it, two pictures and one
   click. The first time, the one is made of the other where it stands; after
   that each is a layout of its own and the switch goes between them, so
   neither is made over (`lastOne` and `lastSeparate` in `widget-layouts.json`).
@@ -935,10 +940,11 @@ dashboard's cards and pages in a panel. No text calls one by the other's name.
   beside the big one stays there. **Gathering** is one window over what the
   widgets cover on the monitor that holds most of them.
 - **On your screens**: the monitors as they stand on the desk with the windows
-  on them, the same windows as a list, and the controls of the one picked, with
-  what each does beside it. With anything pinned, *Unpin all, to move them* is
+  on them. The list of windows and the controls of the one picked are the
+  bench's since 1.4.88. With anything pinned, *Unpin all, to move them* is
   the button that stands out.
-- **The gallery**: the fourteen widgets, name and words from
+- **The gallery** (since 1.4.88 without the desktop app only; with it, the
+  widgets stand beside the canvas): the fourteen widgets, name and words from
   `QwDisplay.WIDGETS`, which the dashboard now loads (`display-core.js`), so
   there is no third copy. A click opens one, or finds it when it is out;
   *Open another* is a button of its own.
@@ -1041,3 +1047,128 @@ picture on it, and Points and Stream Deck were no lower.
   leaving the middle free, not against the running game.
 - Sizing *Ship and shields* by hand, now that it stays square.
 - What `still=1` saves inside WebView2; it was measured in Chrome.
+
+## Panels: a window the pilot builds (1.4.88)
+
+"I think we should use the action page to help define that cockpit overlay ...
+we should be able to use that page to build an overlay we like. we keep the
+site overlay separate. a bit like the action page we can drag and build. I
+think we should be able to grab telemetry widget and play with transparency and
+number of windows. we should make this customizable by the user" (Nicolas,
+2026-12-31). Until then a window held one widget, or *One big cockpit*, which
+arranges itself.
+
+### A window of several
+
+- **A panel** is a window with `widget: "panel"` and `cells`, each
+  `{ widget, x, y, w, h }` on a grid of 24 by 24 over the whole window. A share
+  of the window and not pixels, so a window sized on the desk takes its widgets
+  along. At least 3 by 2, no two overlapping, 48 at most and each thing once:
+  two of one would say the same twice, and the page keeps one map and one
+  ship's model.
+- **A cell may name what this version does not know.** The Actions page's keys
+  are to become widgets here (Nicolas, 2026-12-31), so `widget` is a telemetry
+  widget's plain id or an id with a word in front, such as `key:` or
+  `section:`. One nobody here knows is kept in the file with its place, can be
+  moved and taken out, and is drawn as a box that says it cannot be shown. A
+  panel holding one counts as active. Only the id and the place are kept: what
+  a key needs besides would be a field this version drops.
+- **The rules are in two places**, `web/panel-core.js` and `PanelCells.cs`, as
+  the widgets' table is, and tests hold the numbers equal and give both the
+  same untidy list. What does not fit is moved inside, what cannot be used is
+  left out, and a file with one bad cell keeps the rest.
+- **In the file**, `cells` is written for a panel only. A file of 1.4.87 loads
+  as it was. The other way, 1.4.87 drops a panel as a widget it does not know,
+  and writes the file without it at its next change.
+- **Cells given to a window of one widget** make it a panel. That is another
+  page, so the window is made again, once. After that only the cells change.
+
+### One page for all of them
+
+`display.html?widget=panel&key=<window id>` (`web/display-panel.js`). One
+document and one set of requests: each feed is asked for as often as the widget
+that needs it most (`QwDisplay.feedsEvery`). The widgets find their parts by
+id, and two of them would find each other's, so each has the display's markup
+in a shadow root of its own and is drawn by the functions that draw it alone.
+It is fitted to its box as it is to a window.
+
+- **What it holds** it asks for at the start, by its key, from
+  `GET /api/display/widgets`. After that the desktop app posts
+  `{ type: 'qw-cells', cells }` into the page; a browser or a tablet, which
+  nobody can tell, asks every 3 s. `&cells=flight.0.0.12.24_map.12.0.12.24` in
+  the address fixes them, for a bookmark or a picture.
+- **Changing them loads nothing.** A widget that is still there keeps its
+  nodes and its place in them; one that goes gives back its WebGL context.
+- **Active** while any cell is. Empty counts as active, since a window that
+  went away could not be built.
+- **The same sentence is said once**: by the largest widget that says it, or
+  over the middle when all do. See-through, a widget with nothing to show is
+  left out while another has something, so the game shows there.
+
+### The bench
+
+- **The strip** has the windows of the layout that is on, and *New window*.
+  The one picked is on the canvas, at its own shape.
+- **The canvas is the window's page** with example readings, at the window's
+  real size in CSS pixels and scaled as a whole, so letters are as small
+  against their boxes as they will be. See-through, something bright and
+  something dark stand behind it.
+- **Dragged in**, a widget has the size it opens at alone, or the room there
+  is; on another it takes the half it is dropped in, which is how a second
+  widget gets into a window of one. **Dragged on the canvas**, onto another the
+  two change places, as on the Actions page. **By an edge**, neighbours give
+  way down to their least. **Off the window**, it is out.
+- **Without dragging**: click a widget, click where it goes, or *put it where
+  there is room*; arrows move, Shift and arrows size, Delete takes out; buttons
+  for all of it. A finger rests 0.3 s before it lifts anything, so the page can
+  be scrolled past the canvas; a widget picked already, and an edge, it has at
+  once.
+- **Saved when let go**, in the layout that is on. *Undo* goes back 40 changes,
+  for as long as the page is open. The sums are all in `panel-core.js`.
+- **A widget under its own least size** is drawn, outlined, and named as hard
+  to read.
+- **Beside the canvas** is everything else about the window: background,
+  opacity as a slider, pinned, only when it has something to show, still (when the
+  ship is in it), screen, duplicate, delete. The old list of windows is gone:
+  two places for one setting would be one too many.
+
+### What became of one big or separate
+
+The switch on top of the page is gone. *One big cockpit* does one thing a panel
+cannot, changing its readings in a fight, at a landing and on foot, so it
+stays, as the first of the ready-made ones. On the bench it says that it
+arranges itself and offers to be made into a panel of the same eight readings
+(`QwPanel.whole`) or broken into separate windows. The tray, the API and both
+remembered arrangements are as they were.
+
+### Not in it
+
+- A panel does not change with the situation. On foot the ship's widgets say
+  *Not in a ship*; vitals have to be given a place of their own, or a window.
+- No keys yet. Nothing says a cell takes no input, and the list beside the
+  canvas is made of groups (`cockpitGroups`) with one in it. The pin is the
+  window's, though, and a pinned window lets every click through: a window of
+  keys has to be unpinned, or pinned another way, before they can be pressed.
+- No opacity per widget: it is the window's.
+- Building needs the desktop app, on its PC. Without it the page says so.
+
+### Checked
+
+- `CockpitBuilderTests` (the sums, 400 steps of everything in a fixed order
+  with nothing overlapping after any, and what a drag, a tap and the keys
+  send), `CockpitPanelTests` (boxes, parts, requests, active, sentences,
+  changing in place), `PanelCellsTests` (the file there and back, 1.4.87's, bad
+  cells, what makes a window again).
+- In headless Chrome with real pointer and touch input against the real pages
+  and a stand-in for the desktop app's answers: dragged in, onto another,
+  swapped, sized, off the window, tapped, by keys, undone; by touch the rest
+  and carry, a swipe that only scrolls, an edge.
+
+### Unverified
+
+- **No window has been opened by the desktop app with any of this.** That the
+  app's message reaches the page in WebView2, and that a real window follows
+  the canvas without a flash, are built and not seen.
+- Over the running game, and what a panel costs there. One page drawing eight
+  widgets should cost less memory than eight; it has not been measured.
+- The ship's 3D look in a panel: there was no model in the install used.

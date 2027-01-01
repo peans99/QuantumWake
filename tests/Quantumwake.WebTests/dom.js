@@ -188,6 +188,22 @@ class El {
   }
   addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); }
   removeEventListener() {}
+
+  /* The parts of a panel are copies of one page, each with ids of its own in a
+     shadow root (display-panel.js). Ids are made on demand there as they are
+     in the document, and kept apart, which is the whole of what is tested. */
+  cloneNode() { return new El(this.tagName, this.id); }
+  attachShadow() {
+    const root = new El('#shadow'), made = new Map();
+    root.getElementById = (id) => {
+      const found = root.descendants().find((n) => n.id === id) || made.get(id);
+      if (found) return found;
+      const el = new El('div', id);
+      made.set(id, el);
+      return el;
+    };
+    return root;
+  }
   getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 700 }; }
   setPointerCapture() {}
   releasePointerCapture() {}

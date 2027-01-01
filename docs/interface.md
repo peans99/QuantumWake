@@ -884,19 +884,20 @@ which show in each situation.
 either transparent or not but we should be able to spawn multiple small
 windows", and then "the cockpit should be the widget and should be breakable in
 different one or just one big one" (Nicolas, 2026-12-31). **The Cockpit** is the
-ship's own readings in windows of the desktop app: one big window, or a small
-one for each. **The Overlay** is the other thing beside the game, the
+ship's own readings in windows of the desktop app, arranged by the pilot since
+1.4.88: several readings in a window, or a small window for each. **The Overlay** is the other thing beside the game, the
 dashboard's cards and pages in a panel. What was built, the endpoints and what
 it costs are in docs/plan-display.md, *Widgets in windows of their own* and *The
 Cockpit page*. What a pilot meets:
 
-- **Cockpit**, beside Now in the navigation. *Separate widgets* or *One big
-  cockpit* on top, two pictures and one click; the windows drawn on the
-  pilot's own monitors, with the controls of the one picked; every widget as a
-  picture of itself, one click to open; the pilot's layouts and four
-  ready-made ones.
-- **The first time**, the page asks which of the two it should be, and nothing
-  opens until it is answered. Someone who had the one window keeps it.
+- **Cockpit**, beside Now in the navigation. The windows there are and *New
+  window* on top; the one picked on a canvas, with every widget beside it to
+  drag in and its background, opacity, pin and screen on the other side; the
+  windows drawn on the pilot's own monitors; the pilot's layouts and five
+  ready-made ones, *One big cockpit* among them. How the dragging works is in
+  docs/plan-display.md, *Panels*.
+- **The first time**, the page asks how it should be: a new window to build, or
+  a ready-made one. Nothing opens until one is picked. Someone who had the one window keeps it.
 - **Tray → Show the Cockpit**, and **Tray → Cockpit**: open the page, one big
   or separate, add, change, close, layouts, pin all. Its words for a window
   that is not on the screen are the page's: *waiting*, *put away*, *closed*.

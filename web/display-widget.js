@@ -20,6 +20,8 @@ const qww = {
   example: false,
   beat: null,
   map: null,
+  // The box it has in a panel, in pixels; null for one with the window to itself.
+  room: null,
 };
 /* The widget the address asks for: null for the whole display, which is what
    no word and `full` both mean. */
@@ -52,13 +54,13 @@ function showRegions(id, line) {
   if (line && message.textContent !== line) message.textContent = line;
 }
 
-function widgetFrame(now) {
+function widgetFrame(now, shared = null) {
   if (qww.example) return exampleFrame(now);
-  const { m, telemetry } = frameModel(now);
+  const { m, telemetry } = shared || frameModel(now);
   const id = qww.id;
   const quantum = id === 'quantum' || id === 'map' ? QwMfd.instrument('quantum', telemetry, null, null, now) : null;
   const jump = quantum?.kind === 'quantum' ? quantum : null;
-  const map = id === 'map' ? mapFrame(jump) : null;
+  const map = id === 'map' && window.QwMapScene ? mapFrame(jump) : null;
   const lost = qww.okAt ? now - qww.okAt > STREAM_SILENT_MS : now - qww.opened > STREAM_SILENT_MS;
   const says = QwDisplay.widgetSays(id, { m, state: qwd.state, reading: qwd.reading, readAt: qwd.readAt, live: qwd.live, quantum: jump, map, lost, now });
   return { m, telemetry, jump, map, says };
@@ -68,7 +70,8 @@ function exampleFrame(now) {
   const ex = QwDisplay.widgetExample(qww.id, now);
   qwd.state = ex.state;
   const m = QwDisplay.model({ state: ex.state, telemetry: ex.reading, flight: ex.flight, look: 'still', now, live: ex.live, trail: ex.trail, gunNames: qwd.gunNames });
-  return { m, telemetry: null, jump: ex.jump, map: qww.id === 'map' ? mapFrame(ex.jump) : null, says: { kind: 'shown', line: null } };
+  const says = QwDisplay.widgetNamed(qww.id) ? { kind: 'shown', line: null } : QwDisplay.widgetSays(qww.id, { m });
+  return { m, telemetry: null, jump: ex.jump, map: qww.id === 'map' ? mapFrame(ex.jump) : null, says };
 }
 
 /* How many things there are to place, for the arrangement (widgetBoxes). */
@@ -98,13 +101,17 @@ function drawWidgetModule(id, m, jump, map) {
 }
 
 function renderWidget() {
-  const now = Date.now(), id = qww.id;
-  const { m, telemetry, jump, map, says } = widgetFrame(now);
-  qww.step = QwDisplay.widgetStep(qww.step, says, now);
-  qww.jumping = !!jump && jump.phase !== 'idle';
+  if (qwp.on) return renderPanel();
+  const now = Date.now();
+  const frame = widgetFrame(now);
+  qww.step = QwDisplay.widgetStep(qww.step, frame.says, now);
+  qww.jumping = !!frame.jump && frame.jump.phase !== 'idle';
   // Said even while the window is hidden: that is how it comes back.
-  tellHost(id, qww.step.active);
-  if (document.hidden) return;
+  tellHost(qww.id, qww.step.active);
+  if (!document.hidden) drawWidget(frame, now);
+}
+function drawWidget({ m, telemetry, jump, map, says }) {
+  const id = qww.id;
   const root = $d('display');
   root.dataset.mode = m.mode;
   root.dataset.view = m.mode === 'ship' ? m.fly.view : '';
@@ -122,7 +129,7 @@ function renderWidget() {
 /* The unit and the arrangement, set only when they change. A sentence gets a
    box of its own: it is read once, not at a glance. */
 function fitWidget(id, m, line) {
-  const w = window.innerWidth, h = window.innerHeight;
+  const [w, h] = qww.room || [window.innerWidth, window.innerHeight];
   const fit = line ? { layout: 'line', u: Math.min(w / 34, h / 9, Math.sqrt(w * h / 700)) } : QwDisplay.widgetFit(id, w, h, widgetParts(id, m));
   const key = JSON.stringify([w, h, fit]);
   if (key === qww.fitKey) return;
@@ -281,8 +288,10 @@ function mountMap() {
     document.head.append(script);
   });
   const nothing = () => {};
+  const host = $d('map-stage');
   ready.then(() => {
-    const host = $d('map-stage');
+    // Taken out of its panel while this loaded.
+    if (host.isConnected === false) return;
     mapw.view = window.QWMap3D.mount(host, { place: nothing, body: nothing, move: nothing, leave: nothing, open: item => mapw.view.focus(item), story: nothing, empty: nothing }, { fps: MAP_FPS });
     // The pilot's own turn of the map is kept for this window and nothing
     // here moves it again but a jump, which gives it back.
@@ -316,7 +325,7 @@ async function loadMapData() {
 /* ---------- data ---------- */
 const FEED_URLS = { now: '/api/now', telemetry: '/api/telemetry', live: '/api/live' };
 async function askFeed(feed, now) {
-  const every = QwDisplay.feedEvery(qww.id, feed, { reading: qwd.reading, live: qwd.live, closed: QwMfd.gameClosed(qwd.state), jumping: qww.jumping });
+  const every = QwDisplay.feedsEvery(shownWidgets(), feed, { reading: qwd.reading, live: qwd.live, closed: QwMfd.gameClosed(qwd.state), jumping: qww.jumping });
   if (!every || qww.busy[feed] || now - qww.asked[feed] < every - 60) return false;
   qww.busy[feed] = true; qww.asked[feed] = now;
   try {
@@ -334,8 +343,9 @@ async function askFeed(feed, now) {
 async function askWidget() {
   const now = Date.now();
   // Answers that come together are drawn once.
-  const asked = await Promise.all([askFeed('now', now), askFeed('telemetry', now), askFeed('live', now), qww.id === 'map' ? loadMapData() : null]);
-  if (asked.includes(true) || (qww.step?.since && qww.step.active)) renderWidget();
+  const asked = await Promise.all([askFeed('now', now), askFeed('telemetry', now), askFeed('live', now), shownWidgets().includes('map') ? loadMapData() : null]);
+  const steps = qwp.on ? qwp.cells.map(c => c.own.step) : [qww.step];
+  if (asked.includes(true) || steps.some(step => step?.since && step.active)) renderWidget();
 }
 /* Hidden in a browser, the page asks for nothing, as the whole display does.
    Hidden by the desktop app it has to go on listening, or it could never say
@@ -343,10 +353,12 @@ async function askWidget() {
    minute, so the beat comes from a worker, which nobody slows. */
 function watchHidden() {
   const hidden = document.hidden;
-  $d('display').classList.toggle('paused', hidden);
+  for (const cell of qwp.cells) inCell(cell, () => $d('display').classList.toggle('paused', hidden));
+  if (!qwp.on) $d('display').classList.toggle('paused', hidden);
   if (!hidden) {
     qww.beat?.terminate(); qww.beat = null;
     qwd.drawn = {};
+    for (const cell of qwp.cells) cell.drawn = {};
     askWidget();
   } else if (inHost() && !qww.beat && typeof Worker === 'function') {
     qww.beat = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' })));
@@ -395,6 +407,7 @@ function loadScript(src) {
 }
 async function bootWidget(id) {
   loadSettings();
+  if (id === 'panel') return bootPanel();
   if (!QwDisplay.widgetNamed(id)) { widgetIndex(id === 'index' ? null : id); return; }
   const url = new URLSearchParams(location.search);
   qww.id = id;

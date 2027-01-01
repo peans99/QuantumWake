@@ -15,6 +15,10 @@ internal sealed record WidgetWindow
 
     public string Widget { get; init; } = DisplayWidgets.Full;
 
+    /// <summary>What a panel holds and where; null for a window of one widget, and then not in the file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PanelCells? Cells { get; init; }
+
     /// <summary>The monitor it was left on, by Windows' name; empty when it has never been placed.</summary>
     public string Monitor { get; init; } = "";
 
@@ -152,6 +156,7 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
                 var scale = double.IsFinite(w.Scale) && w.Scale is >= .5 and <= 8 ? w.Scale : 1;
                 windows.Add(w with
                 {
+                    Cells = widget == DisplayWidgets.Panel ? w.Cells ?? PanelCells.Empty : null,
                     Monitor = w.Width > 0 && w.Height > 0 ? w.Monitor ?? "" : "",
                     Scale = scale,
                     Width = Math.Clamp(w.Width, (int)(widget.MinWidth * scale), 16384),
@@ -333,7 +338,8 @@ internal sealed record WidgetLayouts(string Current, WidgetLayout[] Layouts)
         var there = open.ToDictionary(w => w.Id);
         // AllowsTransparency is fixed before a window is shown, and the widget
         // and its stillness are in the page's address: none can change under
-        // an open window.
+        // an open window. What is in a panel is not: the page is told, so a
+        // widget dragged about does not load it again at every step.
         bool Built(WidgetWindow w) => there.TryGetValue(w.Id, out var o) && o.Widget == w.Widget && o.SeeThrough == w.SeeThrough && o.Still == w.Still;
         return new(
             [.. open.Where(o => wanted.All(w => w.Id != o.Id)).Select(o => o.Id)],

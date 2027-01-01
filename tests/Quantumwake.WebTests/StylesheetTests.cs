@@ -187,7 +187,8 @@ public class StylesheetTests
         var css = System.Text.RegularExpressions.Regex.Replace(Css(name), @"/\*.*?\*/", "", System.Text.RegularExpressions.RegexOptions.Singleline);
         // The see-through cockpit display (1.4.35) edges its words in black so
         // they read over the game behind the window: a shadow, not a glow.
-        css = System.Text.RegularExpressions.Regex.Replace(css, @"html\.clear[^{}]*\{[^{}]*\}", "");
+        // Said without html for the widgets, which in a panel are not under it (1.4.88).
+        css = System.Text.RegularExpressions.Regex.Replace(css, @"(?:html)?\.clear[^{}]*\{[^{}]*\}", "");
         Assert.DoesNotContain("text-shadow", css);
         Assert.DoesNotMatch(@"filter\s*:[^;}]*blur\(", css);
         foreach (System.Text.RegularExpressions.Match shadow in System.Text.RegularExpressions.Regex.Matches(css, @"drop-shadow\(\s*\S+\s+\S+\s+([\d.]+)(px)?"))

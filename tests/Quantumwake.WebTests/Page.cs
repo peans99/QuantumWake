@@ -63,6 +63,7 @@ public sealed class Page
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "mfd-draw.js")), "mfd-draw.js");
         // The Cockpit page, before app.js as index.html has it; the table of widgets
         // it lists (display-core.js) is loaded by the tests that open the page.
+        Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "panel-core.js")), "panel-core.js");
         Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "cockpit.js")), "cockpit.js");
         Run(WithoutAutoStart(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web", "app.js"))), "app.js");
     }

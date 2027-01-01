@@ -182,7 +182,7 @@ internal sealed class WidgetHandle
     public void Attach(DisplayWindow window)
     {
         On = window;
-        _name.Text = DisplayWidgets.Find(window.State.Widget)?.Name ?? "";
+        _name.Text = DisplayWidgets.NameOf(window.State);
         _build.ToolTip = window.State.SeeThrough
             ? DesktopText.T("Make it solid")
             : DesktopText.T("Make it see-through: the game shows behind it");
